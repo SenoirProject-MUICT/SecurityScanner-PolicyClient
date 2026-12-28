@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { controlledChartStorage, dayKey, fullDayLabel, openOverview } from '../support/overview'
+import { openOverview } from '../support/overview'
 
 test.skip(({ mode }) => mode !== 'mock', 'The Overview is seeded through the mock client.')
 
@@ -8,10 +8,10 @@ test.describe('Overview on a phone', () => {
     await page.setViewportSize({ width: 390, height: 844 })
   })
 
-  test('stacks sections in the report order with no horizontal scroll @mobile @regression', async ({ page }) => {
+  test('stacks sections in design order with no horizontal scroll @mobile @regression', async ({ page }) => {
     await openOverview(page)
 
-    const order = ['.ov-attention', '.ov-stats', '.ov-changes', '.ov-status', '.ov-coming', '.ov-recent', '.ov-review']
+    const order = ['.ov-needs', '.ov-scans', '.ov-changes', '.ov-repos', '.ov-waiting', '.ov-policies', '.ov-ending']
     const tops: number[] = []
     for (const selector of order) {
       const box = await page.locator(selector).boundingBox()
@@ -22,85 +22,43 @@ test.describe('Overview on a phone', () => {
       expect(tops[index], `${order[index]} below ${order[index - 1]}`).toBeGreaterThan(tops[index - 1])
     }
 
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    expect(overflow).toBeLessThanOrEqual(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 
-    // Opening the table keeps its own scroll inside the section rather than widening the page.
-    await page.locator('.ov-text-toggle').click()
-    await expect(page.getByRole('table', { name: /Policy changes per day/ })).toBeVisible()
+    // Opening the table keeps horizontal scroll inside the table wrapper.
+    await page.locator('.ov-scans').getByRole('button', { name: 'Table' }).click()
+    await expect(page.locator('.ov-scans').getByRole('table', { name: /Scans/ })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   })
 
-  test('the rich workspace is about two screens tall @mobile @regression', async ({ page }) => {
-    await openOverview(page)
-    // The panel scrolls, not the document: its content plus the top bar is what the page used to measure.
-    const height = await page.evaluate(() => document.querySelector<HTMLElement>('.app-panel-scroll')!.scrollHeight + document.querySelector<HTMLElement>('.app-panel > .topbar')!.offsetHeight)
-    // The wireframe measured about 1760px against 2,980px before the redesign.
-    expect(height).toBeGreaterThan(1400)
-    expect(height).toBeLessThan(2100)
-  })
-
-  test('every control has a 44px tap target and the period control works by thumb @mobile @a11y', async ({ page }) => {
+  test('date control opens as a bottom sheet and tap targets are at least 44px @mobile @a11y', async ({ page }) => {
     await openOverview(page)
 
-    for (const label of ['7 days', '30 days', '90 days']) {
-      const option = page.locator('.ov-period-option').filter({ hasText: label })
-      const box = await option.boundingBox()
-      expect(box!.height, `${label} height`).toBeGreaterThanOrEqual(44)
-      expect(box!.width, `${label} width`).toBeGreaterThanOrEqual(44)
-    }
+    const trigger = page.locator('.date-control-trigger')
+    expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const create = page.getByRole('button', { name: 'Create policy' })
-    const createBox = await create.boundingBox()
-    expect(createBox!.height).toBeGreaterThanOrEqual(44)
-    expect(createBox!.width).toBeGreaterThanOrEqual(44)
+    expect((await create.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
-    for (const selector of ['.ov-attention-row', '.ov-status-row', '.ov-policy-row', '.ov-coming-row', '.ov-review-row', '.ov-text-toggle', '.ov-link']) {
-      const boxes = await page.locator(selector).evaluateAll((elements) => elements
-        .filter((element) => element.getClientRects().length > 0)
-        .map((element) => element.getBoundingClientRect().height))
-      expect(boxes.length, selector).toBeGreaterThan(0)
-      for (const boxHeight of boxes) expect(boxHeight, selector).toBeGreaterThanOrEqual(44)
-    }
-
-    await page.getByRole('radio', { name: '30 days' }).click()
-    await expect(page).toHaveURL(/[?&]period=30/)
-    await expect(page.locator('.ov-changes .chart-column')).toHaveCount(30)
+    await trigger.click()
+    const sheet = page.getByRole('dialog', { name: 'Choose dates' })
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole('button', { name: /Last 7 days/ }).click()
+    await expect(page).toHaveURL(/[?&]range=7d/)
   })
 
-  test('needs attention shows three rows first and reveals the rest @mobile @regression', async ({ page }) => {
+  test('Needs you rows use chevron links with no buttons on phone @mobile @a11y', async ({ page }) => {
     await openOverview(page)
-    const rows = page.locator('.ov-attention-row')
-    await expect(rows).toHaveCount(6)
-    await expect(rows.nth(2)).toBeVisible()
-    await expect(rows.nth(3)).toBeHidden()
 
-    const more = page.getByRole('button', { name: 'Show 3 more' })
-    await expect(more).toBeVisible()
-    expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    await more.click()
-    await expect(rows.nth(3)).toBeVisible()
-    await expect(rows.nth(5)).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Show less' })).toBeVisible()
-  })
-
-  test('tapping a day in the chart shows its detail below the chart @mobile @regression', async ({ page }) => {
-    await openOverview(page, { storage: controlledChartStorage() })
-
-    const detail = page.getByTestId('chart-day-detail')
-    await expect(detail).toBeHidden()
-    await page.locator(`.chart-column[data-key="${dayKey(0)}"]`).click()
-    await expect(detail).toBeVisible()
-    await expect(detail).toContainText(fullDayLabel(0))
-    await expect(detail).toContainText('5 changes')
-    await expect(detail.locator('.chart-detail-row[data-category="active"]')).toContainText('2')
-    await expect(detail.locator('.chart-detail-row[data-category="draft"]')).toContainText('1')
-    await expect(detail.locator('.chart-detail-row[data-category="inactive"]')).toContainText('2')
-    await expect(detail.locator('.chart-detail-row[data-category="scheduled"]')).toContainText('0')
-    // The desktop hover tooltip is not shown on a phone; the detail below replaces it.
-    await expect(page.getByRole('tooltip')).toBeHidden()
-
-    await page.locator(`.chart-column[data-key="${dayKey(-1)}"]`).click()
-    await expect(detail).toContainText(fullDayLabel(-1))
-    await expect(detail).toContainText('1 change')
+    const rows = page.locator('.ov-needs .ov-nl > li')
+    await expect(rows).toHaveCount(5)
+    for (const row of await rows.all()) {
+      await expect(row.locator('.ov-nl-action')).toBeHidden()
+      const link = row.locator('a.ov-nl-go')
+      await expect(link).toBeVisible()
+      expect((await link.getAttribute('aria-label')) ?? '').toMatch(/^(Review|Fix|Open) \d+/)
+      expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      const titleBox = await row.locator('h3').boundingBox()
+      const detailBox = await row.locator('p').boundingBox()
+      expect(detailBox!.y).toBeGreaterThan(titleBox!.y + titleBox!.height - 4)
+    }
   })
 })

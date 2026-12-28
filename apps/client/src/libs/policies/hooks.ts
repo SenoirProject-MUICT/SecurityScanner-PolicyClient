@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { overviewQueryKeys } from '@/libs/overview/hooks'
 import { workspaceSettingsQueryKeys } from '@/libs/workspace-settings/query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -38,6 +39,7 @@ export function usePolicies() {
   const refreshActivity = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.activity(workspaceId) }),
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.allHistory(workspaceId) }),
+    queryClient.invalidateQueries({ queryKey: overviewQueryKeys.all(workspaceId) }),
   ])
 
   // A refused change usually means an admin switched policy review or someone else edited this policy.

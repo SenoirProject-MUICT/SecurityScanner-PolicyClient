@@ -63,7 +63,7 @@ for (const view of views) {
       await team.as('admin')
       await page.evaluate((theme) => localStorage.setItem('zentra-theme', theme), view.theme)
       for (const [path, ready] of [
-        ['', 'Recently updated'],
+        ['', 'Needs you'],
         ['/policies', 'Policy number 14 for a long list'],
         ['/workspace-management', 'Administration'],
       ] as const) {

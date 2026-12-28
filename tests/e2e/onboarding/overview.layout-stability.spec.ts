@@ -66,7 +66,7 @@ async function prepareDashboard(page: Page, { members = 0, pending = false, name
 
 async function loadAndMeasure(page: Page) {
   await page.reload()
-  await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(Needs you|Good to know)/ })).toBeVisible()
   // Past the delayed team response, so a card that appears late has already done so.
   await page.waitForTimeout(MEMBERS_DELAY_MS + 700)
   return readShift(page)
@@ -111,7 +111,7 @@ test.describe('Overview layout stability', () => {
       const firstLoad = await loadAndMeasure(page)
       const repeat = await loadAndMeasure(page)
       console.log(`approval banner ${viewport.width}x${viewport.height}: first ${firstLoad.toFixed(3)}, repeat ${repeat.toFixed(3)}`)
-      await expect(page.locator('.ov-attention-row').filter({ hasText: 'Waiting for your approval' })).toBeVisible()
+      await expect(page.locator('.ov-needs li[data-need="approve"]')).toBeVisible()
       expect(repeat, `repeat load at ${viewport.width}x${viewport.height}`).toBeLessThan(0.05)
     }
   })

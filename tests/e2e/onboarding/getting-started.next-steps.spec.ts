@@ -75,7 +75,7 @@ test.describe('next steps in an empty workspace', () => {
     await expect(guide).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Account menu/ })).toBeFocused()
     await page.reload()
-    await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^(Needs you|Good to know)/ })).toBeVisible()
     await expect(guide).toHaveCount(0)
   })
 
@@ -144,5 +144,5 @@ async function addFirstPolicy(page: Page) {
   await expect(page).toHaveURL(/\/policies\/[^/]+$/)
   await expect(dialog).toBeHidden()
   await page.getByRole('link', { name: 'Overview' }).first().click()
-  await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(Needs you|Good to know)/ })).toBeVisible()
 }

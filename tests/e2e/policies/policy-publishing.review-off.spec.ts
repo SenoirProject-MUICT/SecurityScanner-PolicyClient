@@ -72,10 +72,10 @@ test.describe('approval UI is hidden', () => {
     await team.createPolicy('admin', 'One', 'draft')
     const page = await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
-    const legend = page.locator('.ov-status-list')
+    const legend = page.locator('.ov-policies .chart-parts')
     await expect(legend.getByText('Draft')).toBeVisible()
-    await expect(legend.getByText(/Pending|Rejected/)).toHaveCount(0)
-    await expect(page.getByText(/waiting for approval/)).toHaveCount(0)
+    await expect(legend.getByText(/Waiting for approval|Sent back|Pending|Rejected/)).toHaveCount(0)
+    await expect(page.getByText(/waiting for approval/i)).toHaveCount(0)
 
     await page.goto(`/${team.workspaceId}/policies?status=pending`)
     await page.getByRole('button', { name: 'Filter' }).click()
