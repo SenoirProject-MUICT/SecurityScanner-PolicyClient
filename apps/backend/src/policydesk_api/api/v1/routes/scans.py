@@ -1,9 +1,11 @@
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.permissions import require_reviewer_or_above
+from policydesk_api.schemas.policy import ErrorResponse
 from policydesk_api.schemas.scan import (
     DisconnectedRepository,
     PullRequestScan,
@@ -13,10 +15,78 @@ from policydesk_api.schemas.scan import (
     ScanDetail,
     ScanFile,
     ScanFinding,
+    ScanTrends,
 )
 from policydesk_api.services import scan_history
 
 router = APIRouter(tags=["scans"])
+
+
+@router.get(
+    "/workspaces/{workspace_id}/scans/trends",
+    responses={
+        403: {
+            "model": ErrorResponse,
+            "description": "The caller is not an active member of this workspace.",
+        },
+        422: {
+            "model": ErrorResponse,
+            "description": "Invalid date range (must be from <= to, at most 366 days, valid IANA time zone).",
+        },
+        429: {
+            "model": ErrorResponse,
+            "description": "Too many Overview or Scan trends requests. See `Retry-After`.",
+        },
+    },
+)
+def get_scan_trends(
+    workspace_id: UUID,
+    user: CurrentUser,
+    from_date: Annotated[
+        str,
+        Query(
+            alias="from",
+            min_length=10,
+            max_length=10,
+            description="Start calendar date (YYYY-MM-DD, inclusive) in `time_zone`.",
+        ),
+    ],
+    to_date: Annotated[
+        str,
+        Query(
+            alias="to",
+            min_length=10,
+            max_length=10,
+            description="End calendar date (YYYY-MM-DD, inclusive) in `time_zone`.",
+        ),
+    ],
+    time_zone: Annotated[
+        str,
+        Query(
+            min_length=1,
+            max_length=100,
+            description="IANA time zone name used to split days and hours.",
+        ),
+    ],
+    repository_id: Annotated[
+        list[UUID] | None,
+        Query(
+            max_length=100,
+            description="Optional repository ID filter. Repeat the parameter for multiple repositories.",
+        ),
+    ] = None,
+) -> ScanTrends:
+    """Results, severity, risk types, repositories, and reviews over a date range.
+    Each commit counts once with its last finished trusted result; unconfirmed results are left out
+    and counted separately. Reviews are omitted for reviewers."""
+    return scan_history.scan_trends(
+        user,
+        str(workspace_id),
+        from_str=from_date,
+        to_str=to_date,
+        time_zone=time_zone,
+        repository_ids=[str(rid) for rid in repository_id] if repository_id else None,
+    )
 
 
 @router.get("/repositories/disconnected")
