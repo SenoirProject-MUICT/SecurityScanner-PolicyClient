@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Download } from 'lucide-react'
+import { Download, Ellipsis } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { saveBlob } from '@/libs/api/download'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
@@ -31,13 +32,15 @@ export type PolicyExportProps = {
   label?: string
   /** Disables the button when no policies match the current filters/tab. */
   disabled?: boolean
-  /** Tooltip shown when `disabled` is true. */
+  /** Tooltip/hint shown when `disabled` is true. */
   disabledTooltip?: string
+  /** Extra menu entries shown inside the phone "More policy actions" menu (e.g. Select mode). */
+  extraMenuItems?: ReactNode
 }
 
 /**
- * Header Export button + desktop popover / phone bottom sheet.
- * Designed so Select mode can reuse `PolicyExportContent` directly with picked `policyIds`.
+ * Header Export button + desktop popover, or phone "More policy actions" (`···`) menu + bottom sheet.
+ * Designed so Select mode can add its item via `extraMenuItems` and reuse `PolicyExportContent` with picked `policyIds`.
  */
 export function PolicyExport({
   workspaceId,
@@ -48,60 +51,17 @@ export function PolicyExport({
   label = 'Export',
   disabled = false,
   disabledTooltip = 'No policies to export',
+  extraMenuItems,
 }: PolicyExportProps) {
   const [open, setOpen] = useState(false)
   const [openCycle, setOpenCycle] = useState(0)
+  const moreButtonRef = useRef<HTMLButtonElement>(null)
   const isPhone = useIsMobile()
 
   function handleOpenChange(next: boolean) {
     if (next) setOpenCycle((cycle) => cycle + 1)
     setOpen(next)
   }
-
-  const buttonContent = (
-    <>
-      <Download aria-hidden="true" />
-      {!isPhone && label}
-    </>
-  )
-
-  if (disabled) {
-    return (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <span
-              className="policy-export-disabled-wrap"
-              tabIndex={0}
-              aria-label={`${disabledTooltip}. Can’t export`}
-            />
-          }
-        >
-          <Button
-            type="button"
-            variant="outline"
-            size={isPhone ? 'icon' : 'page'}
-            className="library-export"
-            aria-label={label}
-            disabled
-          >
-            {buttonContent}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent role="tooltip" side="bottom" align="end">{disabledTooltip}</TooltipContent>
-      </Tooltip>
-    )
-  }
-
-  const trigger = (
-    <Button
-      type="button"
-      variant="outline"
-      size={isPhone ? 'icon' : 'page'}
-      className="library-export"
-      aria-label={label}
-    />
-  )
 
   const handleChangeFilters = onChangeFilters
     ? () => {
@@ -125,15 +85,98 @@ export function PolicyExport({
 
   if (isPhone) {
     return (
-      <Sheet open={open} onOpenChange={handleOpenChange}>
-        <SheetTrigger render={trigger}>{buttonContent}</SheetTrigger>
-        <SheetContent side="bottom" className="policy-export-box policy-export-sheet">
-          <div className="policy-export-grab" aria-hidden="true" />
-          {renderContent((text) => <SheetTitle className="policy-export-title">{text}</SheetTitle>)}
-        </SheetContent>
-      </Sheet>
+      <>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                ref={moreButtonRef}
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="library-more-actions"
+                aria-label="More policy actions"
+                title="More policy actions"
+              />
+            }
+          >
+            <Ellipsis aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="policy-more-menu">
+            {extraMenuItems}
+            <DropdownMenuItem
+              disabled={disabled}
+              className={disabled ? 'policy-more-item-disabled' : undefined}
+              onClick={() => {
+                if (!disabled) handleOpenChange(true)
+              }}
+            >
+              <Download aria-hidden="true" />
+              <span className="policy-more-item-text">
+                <span>{label}</span>
+                {disabled && <span className="policy-more-item-hint">{disabledTooltip}</span>}
+              </span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Sheet open={open} onOpenChange={handleOpenChange}>
+          <SheetContent
+            side="bottom"
+            className="policy-export-box policy-export-sheet"
+            finalFocus={() => moreButtonRef.current}
+          >
+            <div className="policy-export-grab" aria-hidden="true" />
+            {renderContent((text) => <SheetTitle className="policy-export-title">{text}</SheetTitle>)}
+          </SheetContent>
+        </Sheet>
+      </>
     )
   }
+
+  const buttonContent = (
+    <>
+      <Download aria-hidden="true" />
+      {label}
+    </>
+  )
+
+  if (disabled) {
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <span
+              className="policy-export-disabled-wrap"
+              tabIndex={0}
+              aria-label={`${disabledTooltip}. Can’t export`}
+            />
+          }
+        >
+          <Button
+            type="button"
+            variant="outline"
+            size="page"
+            className="library-export"
+            aria-label={label}
+            disabled
+          >
+            {buttonContent}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent role="tooltip" side="bottom" align="end">{disabledTooltip}</TooltipContent>
+      </Tooltip>
+    )
+  }
+
+  const trigger = (
+    <Button
+      type="button"
+      variant="outline"
+      size="page"
+      className="library-export"
+      aria-label={label}
+    />
+  )
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
