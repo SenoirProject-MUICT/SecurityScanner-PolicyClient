@@ -1,5 +1,5 @@
 import type { StatusKind } from '../../components/status-label.tsx'
-import { compareNames, formatCount } from '../../libs/format/index.ts'
+import { compareNames, formatCount, formatDayMonth, formatMonthShort } from '../../libs/format/index.ts'
 import type { OverviewNeeds } from '../../libs/overview/types.ts'
 import { canActOnPullRequests } from '../../libs/workspaces/permissions.ts'
 
@@ -22,8 +22,6 @@ export type PolicySummary = {
   submittedAt?: string | null
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
-
 export function localDateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
@@ -34,8 +32,7 @@ export function parseDateKey(key: string) {
 }
 
 export function dateKeyLabel(key: string) {
-  const date = parseDateKey(key)
-  return `${date.getDate()} ${MONTHS[date.getMonth()]}`
+  return formatDayMonth(parseDateKey(key))
 }
 
 export function addDaysToKey(key: string, days: number) {
@@ -379,7 +376,7 @@ export function buildEndingMonthTicks(todayKey: string, days = 90): EndingMonthT
     if (daysAway <= 0 || daysAway > days) continue
     const percent = (daysAway / days) * 100
     if (percent < 14 || percent > 96) continue
-    ticks.push({ label: MONTHS[firstOfMonth.getMonth()], percent })
+    ticks.push({ label: formatMonthShort(firstOfMonth), percent })
   }
   return ticks
 }
