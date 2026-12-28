@@ -70,6 +70,12 @@ The rule follows the account that opened the pull request. It does not cover som
 
 </details>
 
+## Scan a pull request again
+
+A workspace owner or security admin can open the pull request’s **Pipeline** tab, choose **Scan again**, and confirm. This runs the scanner on the same commit and uses GitHub Actions minutes and your TypeSafe key. The earlier result stays in the list.
+
+If GitHub doesn’t answer, the scan may have started. Check again in a minute.
+
 ## Make the check required
 
 Do this after you merge the setup pull request and the check has run once.

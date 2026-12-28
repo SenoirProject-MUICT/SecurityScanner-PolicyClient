@@ -41,6 +41,24 @@ class MergeInput(BaseModel):
     message: str | None = Field(default=None, max_length=65_000)
 
 
+class ScanAgainInput(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True, extra="forbid")
+
+    head_sha: str = Field(
+        pattern=r"^[0-9a-f]{40}$", description="The full commit SHA shown in the confirmation."
+    )
+
+
+class ScanAgainResult(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    head_sha: str
+    run_id: int
+    attempt: int
+    url: str
+    started_by: str
+
+
 class CompleteGithubLinkInput(BaseModel):
     code: str = Field(min_length=1, max_length=200)
     state: str = Field(min_length=1, max_length=4000)

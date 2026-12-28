@@ -102,6 +102,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review-requests/{request_id}/scan-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan Pull Request Again
+         * @description Ask GitHub to run the latest scan of the confirmed commit again.
+         */
+        post: operations["scan_pull_request_again_api_v1_review_requests__request_id__scan_again_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/review-requests/{request_id}/scans": {
         parameters: {
             query?: never;
@@ -629,6 +649,27 @@ export interface components {
              */
             workspace_id: string;
         };
+        /** ScanAgainInput */
+        ScanAgainInput: {
+            /**
+             * Headsha
+             * @description The full commit SHA shown in the confirmation.
+             */
+            headSha: string;
+        };
+        /** ScanAgainResult */
+        ScanAgainResult: {
+            /** Headsha */
+            headSha: string;
+            /** Runid */
+            runId: number;
+            /** Attempt */
+            attempt: number;
+            /** Url */
+            url: string;
+            /** Startedby */
+            startedBy: string;
+        };
         /** ScanRun */
         ScanRun: {
             /** Advisory Reason */
@@ -761,6 +802,52 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    scan_pull_request_again_api_v1_review_requests__request_id__scan_again_post: {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanAgainInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanAgainResult"];
+                };
+            };
+            /** @description The rerun was refused, including if the confirmed commit changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     repository_scans_api_v1_repositories__repository_id__scans_get: {
         parameters: {
             query: {

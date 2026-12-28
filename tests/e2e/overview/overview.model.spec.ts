@@ -69,10 +69,9 @@ test.describe('overview model', () => {
 
     const rows = buildNeedRows(needs, { workspaceId: 'ws-1', role: 'security_admin' })
     expect(rows.map((row) => row.key)).toEqual(['reviews', 'scanner', 'failed', 'ending'])
-    // Scan error opens the pull request (no "Scan again" button yet).
     const failed = rows.find((row) => row.key === 'failed')!
-    expect(failed.actionLabel).toBe('Open')
-    expect(failed.href).toBe('/ws-1/repositories/repo-3/mr-88')
+    expect(failed.actionLabel).toBe('Scan again')
+    expect(failed.href).toBe('/ws-1/repositories/repo-3/mr-88?tab=pipeline')
     // TypeSafe key missing flag is surfaced for the TypeSafe logo.
     const scanner = rows.find((row) => row.key === 'scanner')!
     expect(scanner.hasTypeSafeKeyMissing).toBe(true)

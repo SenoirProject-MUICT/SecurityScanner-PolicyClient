@@ -48,13 +48,14 @@ test.describe('Overview on a phone', () => {
   test('Needs you rows use chevron links with no buttons on phone @mobile @a11y', async ({ page }) => {
     await openOverview(page)
 
+    await expect(page.getByRole('link', { name: 'Scan again 1 scan error' })).toBeVisible()
     const rows = page.locator('.ov-needs .ov-nl > li')
     await expect(rows).toHaveCount(5)
     for (const row of await rows.all()) {
       await expect(row.locator('.ov-nl-action')).toBeHidden()
       const link = row.locator('a.ov-nl-go')
       await expect(link).toBeVisible()
-      expect((await link.getAttribute('aria-label')) ?? '').toMatch(/^(Review|Fix|Open) \d+/)
+      expect((await link.getAttribute('aria-label')) ?? '').toMatch(/^(Review|Fix|Open|Scan again) \d+/)
       expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
       const titleBox = await row.locator('h3').boundingBox()
       const detailBox = await row.locator('p').boundingBox()
