@@ -1,11 +1,22 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { CircleAlert, Lock, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
+import { ScanAgainDialog } from '@/components/scan-again-dialog'
+import { Button } from '@/components/ui/button'
+import { relativeTime } from '@/libs/notifications/format'
+import { repositoryQueryKeys } from '@/libs/repositories/query-keys'
 import { PipelineGithubLink } from '@/components/pull-request-workflows'
 import { PullRequestJobLog } from '@/components/pull-request-job-log'
 import { ScannerVerdict } from '@/components/scanner-verdict'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useScanFindings, useScanReviewPeople, useScanReviews, visibleText, type CheckJob, type ScanFinding, type ScanRun, type usePullRequestScans } from '@/libs/repositories/scanner'
+import {
+  SCAN_AGAIN_BASE_CHANGED, SCAN_AGAIN_FORBIDDEN, SCAN_AGAIN_RUN_LIMIT, SCAN_AGAIN_TOO_OLD,
+  scanAfter, scanAgain, scanAgainFailure, scanRunUrl, useScanAgainFollow, useScanFindings, useScanReviewPeople,
+  useScanReviews, verdictLabels, visibleText, type CheckJob, type ScanAgainMessage, type ScanFinding, type ScanRun, type usePullRequestScans,
+} from '@/libs/repositories/scanner'
 import type { ReviewRequest } from '@/libs/repositories/types'
 import { useScannerStatus } from '@/libs/scanner/hooks'
 
@@ -33,18 +44,121 @@ function advisoryReason(scan: ScanRun, defaultBranch: string) {
 
 const jobForRun = (jobs: ReadonlyMap<string, CheckJob> | undefined, scan: ScanRun) => jobs?.get(`${scan.provider_run_id}:${scan.run_attempt}`)
 
-export function PullRequestScanner({ request, scans, current, defaultBranch, canReview, scannerJobs, isScanning }: {
+function scanAgainLimit(scan: ScanRun, runs: ScanRun[]) {
+  if (scan.run_attempt >= 51) return SCAN_AGAIN_RUN_LIMIT
+  // The 30 days start with the original workflow run, even after a recent attempt.
+  const first = runs.find((run) => run.provider_run_id === scan.provider_run_id && run.run_attempt === 1)
+  if (first?.started_at && Date.now() - Date.parse(first.started_at) > 30 * 86_400_000) return SCAN_AGAIN_TOO_OLD
+}
+
+function useDeadline(deadline: number | undefined) {
+  const [elapsed, setElapsed] = useState<number>()
+  useEffect(() => {
+    if (deadline === undefined) return
+    const timer = window.setTimeout(() => setElapsed(deadline), Math.max(0, deadline - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [deadline])
+  return deadline !== undefined && elapsed !== deadline
+}
+
+export function PullRequestScanner({ request, scans, current, defaultBranch, canReview, connected, scannerJobs, isScanning }: {
   request: ReviewRequest
   scans: ReturnType<typeof usePullRequestScans>
   current: ScanRun | undefined
   defaultBranch: string
   canReview: boolean
+  connected: boolean
   scannerJobs?: ReadonlyMap<string, CheckJob>
   isScanning: boolean
 }) {
   const runs = scans.data ?? []
   const advisory = runs.filter((run) => run.authority === 'advisory' && run.head_sha === request.headSha)
-  const history = runs.filter((run) => run !== current && !advisory.includes(run))
+  const client = useQueryClient()
+  const { data: follow, follow: track } = useScanAgainFollow(request)
+  const [target, setTarget] = useState<ScanRun>()
+  const [failure, setFailure] = useState<{ id: string; message: ScanAgainMessage }>()
+  const [pending, setPending] = useState(false)
+  const submitting = useRef(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const region = useRef<HTMLElement>(null)
+  const newest = runs.reduce<ScanRun | undefined>((latest, run) =>
+    !latest || run.provider_run_id > latest.provider_run_id
+      || (run.provider_run_id === latest.provider_run_id && run.run_attempt > latest.run_attempt) ? run : latest, undefined)
+  const candidate = newest?.head_sha === request.headSha ? newest : undefined
+  const observed = follow ? scanAfter(runs, request.headSha, follow) : undefined
+  const tracking = follow && observed?.status !== 'completed' ? follow : undefined
+  const waitingToCheck = useDeadline(tracking?.message ? tracking.at + 60_000 : undefined)
+  const activeFailure = failure && (target ?? candidate)?.id === failure.id ? failure.message : undefined
+  const waitingToRetry = useDeadline(activeFailure?.retryAt)
+  const activeRerun = tracking?.startedBy ? tracking
+    : candidate?.status === 'scanning' && (candidate.requested_by_name || tracking)
+      ? {
+          runId: candidate.provider_run_id, attempt: candidate.run_attempt,
+          url: scanRunUrl(request, candidate.provider_run_id), startedBy: candidate.requested_by_name,
+          at: Date.parse(candidate.started_at ?? candidate.created_at),
+        }
+      : undefined
+  const earlier = activeRerun ? runs.find((run) => run.provider_run_id === activeRerun.runId
+    && run.run_attempt < activeRerun.attempt && run.status === 'completed') : undefined
+  const history = runs.filter((run) => run !== current && run !== earlier && !advisory.includes(run))
+  const completed = follow && observed?.status === 'completed' ? observed : undefined
+
+  useEffect(() => {
+    if (!completed?.verdict || !follow || follow.announced) return
+    track({ ...follow, announced: true })
+    toast(`Scan finished: ${verdictLabels[completed.verdict]}`)
+  }, [completed, follow, track])
+
+  function refreshScan() {
+    void scans.refetch()
+    void client.invalidateQueries({ queryKey: repositoryQueryKeys.pullRequestStatus(request.workspaceId, request.id) })
+    void client.invalidateQueries({ queryKey: ['workflow-checks', request.workspaceId, request.id] })
+  }
+
+  function staticNotice(run: ScanRun) {
+    if (run !== candidate || request.state !== 'open' || !connected || run.status !== 'completed') return
+    if (run.advisory_reason === 'base_changed') return SCAN_AGAIN_BASE_CHANGED
+    if (run.authority !== 'trusted') return
+    if (!canReview) return SCAN_AGAIN_FORBIDDEN
+    return scanAgainLimit(run, runs) ?? activeFailure?.inline
+  }
+
+  const canStart = candidate && request.state === 'open' && connected && canReview
+    && candidate.status === 'completed' && candidate.authority === 'trusted'
+    && !isScanning && !activeRerun && !waitingToCheck && staticNotice(candidate) === undefined
+
+  async function submit() {
+    if (!target || target.id !== candidate?.id || !canStart || submitting.current || waitingToRetry) return
+    submitting.current = true
+    setPending(true)
+    setFailure(undefined)
+    try {
+      const result = await scanAgain(request, target)
+      track({ ...result, at: Date.now() })
+      setTarget(undefined)
+      refreshScan()
+    } catch (error) {
+      const message = scanAgainFailure(error, request, target, (code) =>
+        advisoryReason({ ...target, advisory_reason: code as ScanRun['advisory_reason'] }, defaultBranch))
+      setFailure({ id: target.id, message })
+      if (message.follow) {
+        track({ runId: target.provider_run_id, attempt: target.run_attempt + 1,
+          url: scanRunUrl(request, target.provider_run_id), at: Date.now(), message: message.text })
+        refreshScan()
+      } else if (message.inline !== undefined) {
+        refreshScan()
+      }
+    } finally {
+      submitting.current = false
+      setPending(false)
+    }
+  }
+
+  const dialogOpen = Boolean(target && (pending || activeFailure || (canStart && target.id === candidate.id)))
+  const action = canStart && <Button ref={trigger} variant="outline" size="sm" className="max-sm:min-h-11" onClick={() => {
+    if (tracking?.message) setFailure(undefined)
+    setTarget(candidate)
+  }}><RefreshCw aria-hidden="true" />Scan again</Button>
   const review = useScanReviews(request, canReview && current?.verdict === 'review')
   const currentReview = review.data?.find((item) => item.scan_run_id === current?.id && !item.superseded_at)
   const reviewerId = currentReview?.decision ? currentReview.decided_by : currentReview?.assignee_id
@@ -77,12 +191,25 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
     else reviewStatus = reviewer ? `Waiting for review by ${visibleText(reviewer)}` : 'Waiting for review'
   }
 
-  return <section aria-label="Security scan" className="mb-8 min-w-0 space-y-3 [overflow-wrap:anywhere]">
+  return <section ref={region} tabIndex={-1} aria-label="Security scan" className="mb-8 min-w-0 space-y-3 [overflow-wrap:anywhere]">
     {scans.isError && <StateNotice kind="error" message="Scanner results couldn’t refresh." action={retry} />}
-    {isScanning && <div className="flex flex-wrap items-center gap-3 text-sm" role="status"><ScannerVerdict verdict="scanning" /> <span>Security scan in progress</span></div>}
-    {current && <ScannerRun key={current.id} request={request} scan={current} defaultBranch={defaultBranch} reviewStatus={reviewStatus} job={jobForRun(scannerJobs, current) ?? scannerJobs?.get(String(current.provider_run_id))} />}
-    {advisory.map((scan) => <ScannerRun key={scan.id} request={request} scan={scan} defaultBranch={defaultBranch} job={jobForRun(scannerJobs, scan)} />)}
-    {!!history.length && <details className="rounded-lg border px-4">
+    {activeRerun ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-3 text-sm" role="status">
+      <ScannerVerdict verdict="scanning" />
+      {activeRerun.startedBy && <span className="text-muted-foreground">
+        {visibleText(activeRerun.startedBy)}, {relativeTime(new Date(activeRerun.at).toISOString()).replace('Just now', 'just now')}
+      </span>}
+      <PipelineGithubLink href={activeRerun.url}>Follow on GitHub</PipelineGithubLink>
+    </div> : isScanning && <div className="flex flex-wrap items-center gap-3 text-sm" role="status"><ScannerVerdict verdict="scanning" /> <span>Security scan in progress</span></div>}
+    {tracking?.message && !activeRerun && !target && <p className="flex items-start gap-2 text-sm text-muted-foreground" role="status">
+      <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{tracking.message}
+    </p>}
+    {earlier && <ScannerRun key={earlier.id} request={request} scan={earlier} defaultBranch={defaultBranch} preceding />}
+    {current && (!activeRerun || current.status !== 'scanning' && current !== earlier) && <ScannerRun key={current.id} request={request} scan={current} defaultBranch={defaultBranch} reviewStatus={reviewStatus} job={jobForRun(scannerJobs, current) ?? scannerJobs?.get(String(current.provider_run_id))} action={current === candidate ? action : undefined} notice={staticNotice(current)} />}
+    {advisory.map((scan) => <ScannerRun key={scan.id} request={request} scan={scan} defaultBranch={defaultBranch} job={jobForRun(scannerJobs, scan)} notice={staticNotice(scan)} />)}
+    <ScanAgainDialog open={dialogOpen && (canReview || pending)} headSha={target?.head_sha ?? ''} pending={pending}
+      failure={activeFailure} waiting={waitingToRetry} onClose={() => setTarget(undefined)} onConfirm={() => void submit()}
+      finalFocus={() => trigger.current ?? region.current ?? true} />
+    {!!history.length && <details className="rounded-lg border px-4" open={current?.requested_by_name ? true : undefined}>
       <summary className="cursor-pointer py-3 text-sm font-medium">{history.length} earlier {history.length === 1 ? 'run' : 'runs'}</summary>
       <ul className="mb-4 space-y-3">
         {history.map((run) => <li key={run.id}><HistoricalRun request={request} run={run} defaultBranch={defaultBranch} /></li>)}
@@ -99,12 +226,14 @@ function HistoricalRun({ request, run, defaultBranch }: { request: ReviewRequest
   </details>
 }
 
-function ScannerRun({ request, scan, defaultBranch, reviewStatus, job, historical }: {
-  request: ReviewRequest; scan: ScanRun; defaultBranch: string; reviewStatus?: string; job?: CheckJob; historical?: boolean
+function ScannerRun({ request, scan, defaultBranch, reviewStatus, job, historical, preceding, action, notice }: {
+  request: ReviewRequest; scan: ScanRun; defaultBranch: string; reviewStatus?: string; job?: CheckJob
+  historical?: boolean; preceding?: boolean; action?: ReactNode; notice?: string
 }) {
   const advisory = scan.authority === 'advisory'
   const count = scan.finding_count_total
-  const findings = useScanFindings(request.workspaceId, count !== 0 && scan.status === 'completed' ? scan.id : undefined)
+  const showFindings = scan.status === 'completed' && scan.verdict !== 'error'
+  const findings = useScanFindings(request.workspaceId, count !== 0 && showFindings ? scan.id : undefined)
   const verdict = scan.verdict ?? (scan.status === 'scanning' ? 'scanning' : undefined)
   const files = new Map<string, ScanFinding[]>()
   for (const finding of findings.data ?? []) {
@@ -119,17 +248,25 @@ function ScannerRun({ request, scan, defaultBranch, reviewStatus, job, historica
 
   return <article className={`rounded-lg border bg-card p-4 sm:p-5 ${advisory ? 'border-dashed' : ''}`}>
     <div className="flex flex-wrap items-center justify-between gap-x-3">
-      <h2 className="text-lg font-medium">{historical ? 'Earlier security scan' : 'Security scan'}{verdict && <>: <span className="align-middle text-sm"><ScannerVerdict verdict={verdict} /></span></>}</h2>
+      <h2 className="text-lg font-medium">{preceding ? 'Earlier result' : historical ? 'Earlier security scan' : 'Security scan'}{verdict && <>: <span className="align-middle text-sm"><ScannerVerdict verdict={verdict} /></span></>}</h2>
       <div className="flex flex-wrap items-center gap-3">
+        {action}
         {job && job.status === 'completed' && <PullRequestJobLog request={request} job={job} workflow="Security scan" />}
-        <PipelineGithubLink href={scanUrl}>View scan on GitHub</PipelineGithubLink>
+        <PipelineGithubLink href={scanUrl}>View on GitHub</PipelineGithubLink>
       </div>
     </div>
-    {advisory && <p className="mt-2 text-sm text-muted-foreground"><strong className="font-medium text-foreground">Advisory</strong> · <span>{advisoryReason(scan, defaultBranch)}</span></p>}
+    {advisory && notice !== SCAN_AGAIN_BASE_CHANGED && <p className="mt-2 text-sm text-muted-foreground"><strong className="font-medium text-foreground">Advisory</strong> · <span>{advisoryReason(scan, defaultBranch)}</span></p>}
     {scan.reasons.length > 0 && <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
       {scan.reasons.map((reason, index) => <li key={index}>{visibleText(reason)}</li>)}
     </ul>}
-    {scan.status === 'completed' && <div className="mt-4 border-t pt-3">
+    {notice && <p className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
+      {notice === SCAN_AGAIN_FORBIDDEN ? <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+      {notice}
+    </p>}
+    {!historical && !preceding && scan.verdict === 'allow' && scan.blocked_before && <p className="mt-2 flex items-start gap-2 text-sm text-[var(--warning-text)]">
+      <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />Same commit, two results. An earlier scan was blocked.
+    </p>}
+    {showFindings && <div className="mt-4 border-t pt-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
         <h3 className="font-medium">{count == null ? 'Findings' : `${count} ${count === 1 ? 'finding' : 'findings'}`}</h3>
         {Object.entries(scan.severity_counts).map(([severity, total]) => <span key={severity} className="text-muted-foreground">{total} {visibleText(severity)}</span>)}
@@ -162,7 +299,7 @@ function ScannerRun({ request, scan, defaultBranch, reviewStatus, job, historica
       {!advisory && 'Trusted · '}
       {scan.scanner_version && `Scanner ${visibleText(scan.scanner_version)} · `}
       {(scan.policy_version || scan.policy_source) && `Policy ${visibleText(scan.policy_version ?? scan.policy_source!)} · `}
-      Run #{scan.provider_run_id} · Attempt {scan.run_attempt}
+      Run #{scan.provider_run_id} · Attempt {scan.run_attempt}{scan.requested_by_name && ` · ${visibleText(scan.requested_by_name)}`}
     </p>
   </article>
 }

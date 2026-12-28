@@ -97,6 +97,7 @@ const githubRequests = new Map<string, [verb: string, rest: string]>([
   ['pull_request.closed', ['close ', '']],
   ['pull_request.reopened', ['reopen ', '']],
   ['scanner.setup_pr_opened', ['open a scanner setup pull request in ', '']],
+  ['scanner.rerun_requested', ['scan ', ' again']],
 ])
 
 type Sentence = (x: SentencePart, details: Details) => SentencePart[]
@@ -183,6 +184,7 @@ const sentences = new Map<string, Sentence>([
   ['github.unsuspended', about('restored the connection to ')],
   ['repository.history_deleted', about('deleted the history of ')],
   ['scanner.setup_pr_opened', about('opened a scanner setup pull request in ')],
+  ['scanner.rerun_requested', about('started another scan of ')],
   ['scanner.trust_changed', (x, details) => {
     const on = after(details, 'enabled')
     const verb = on === true ? 'turned on' : on === false ? 'turned off' : 'changed'
@@ -247,7 +249,7 @@ export function describeEntry(entry: AuditEntry): SentencePart[] {
   const actor = strong(actorName(entry))
   const x = strong(entry.category === 'members' ? personName(entry.target.label) : entry.target.label || '(no name)')
   const request = entry.outcome === 'succeeded' ? undefined : githubRequests.get(entry.action)
-  if (request) return [actor, plain(entry.outcome === 'failed' ? ' tried to ' : ' asked GitHub to '), plain(request[0]), x]
+  if (request) return [actor, plain(entry.outcome === 'failed' ? ' tried to ' : ' asked GitHub to '), plain(request[0]), x, ...(request[1] ? [plain(request[1])] : [])]
   if (removedByGitHub(entry)) return [actor, plain(' removed access to the repository '), x]
   // A change with no known result must not read as done, so it only says what it was about.
   const sentence = entry.outcome === 'started' ? undefined : sentences.get(entry.action)
@@ -268,7 +270,7 @@ export function outcomeSentence(entry: AuditEntry) {
   if (entry.outcome === 'failed') return github ? 'Failed. GitHub did not make this change.' : 'Failed.'
   if (entry.outcome === 'started') {
     if (!github) return 'Result unknown.'
-    return `Result unknown. Zentra asked GitHub but has no record of the answer. Check the ${entry.action.startsWith('scanner.') ? 'repository' : 'pull request'}.`
+    return `Result unknown. Zentra asked GitHub but has no record of the answer. Check the ${entry.action === 'scanner.setup_pr_opened' ? 'repository' : 'pull request'}.`
   }
   return 'Succeeded'
 }

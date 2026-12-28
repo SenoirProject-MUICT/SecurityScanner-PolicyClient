@@ -1,4 +1,6 @@
+import { ApiError } from '@/libs/api/client'
 import type { components } from '@/libs/api/scanner.generated'
+import type { ScanAgainResult, ScanRun } from './scanner'
 import type { PullRequestCheck, ReviewRequest } from './types'
 
 /** A test can pick a scenario for this tab only (sessionStorage `mock-scenario:<name>`). */
@@ -6,7 +8,61 @@ export function mockScenario(name: string) {
   try { return window.sessionStorage.getItem(`mock-scenario:${name}`) } catch { return null }
 }
 
-export function mockScans(request: ReviewRequest): components['schemas']['ScanRun'][] {
+const mockRerunKey = (request: ReviewRequest) => `mock-scan-rerun:${request.workspaceId}:${request.id}:${request.headSha}`
+const mockRunUrl = (request: ReviewRequest, runId: number) => `https://github.com/${request.repositoryFullName}/actions/runs/${runId}`
+const mockRerunRefusals: Record<string, [number, string, number?]> = {
+  already_started: [409, 'Priya Shah already started this scan.'],
+  already_running: [409, 'This scan is already running.'],
+  try_again: [429, 'Another scan request is still going. Try again in a moment.', 1],
+  workflow_off: [409, 'The scanner workflow is off on GitHub. Turn it on, then try again.'],
+  permission_missing: [409, 'Zentra can’t start scans yet. A GitHub owner of northwind must accept the Actions permission.'],
+  permission_app: [409, 'The GitHub App needs Actions: Read and write. The platform owner adds it in the App’s GitHub settings, then a GitHub owner of northwind accepts the request on GitHub.'],
+  too_many_scans: [429, '20 scans in the last hour. Try again in 12 minutes.', 720],
+  no_answer: [504, 'GitHub didn’t answer. The scan may have started, so check again in a minute.'],
+  no_scan: [409, 'There is no scan to run again.'],
+  pr_closed: [409, 'The pull request is closed.'],
+  repository_disconnected: [409, 'Reconnect GitHub for this repository, then try again.'],
+  head_changed: [409, 'A newer commit was pushed. It gets its own scan.'],
+  run_missing: [409, 'Can’t scan again. GitHub no longer has this run. Push a commit.'],
+  run_too_old_after_press: [409, 'Can’t scan again. Older than 30 days. Push a commit.'],
+  run_limit_after_press: [409, 'Can’t scan again. GitHub’s limit of 50 runs is reached. Push a commit.'],
+  base_changed_after_press: [409, 'Can’t scan again. The target branch changed. Push a commit.'],
+  fork_after_press: [409, 'This pull request comes from a fork.'],
+  workflow_changed_after_press: [409, 'This pull request changed the scanner workflow.'],
+  workflow_only_on_branch_after_press: [409, 'The scanner workflow only exists on this branch.'],
+  github_busy: [429, 'GitHub is busy. Try again in a minute.', 60],
+  github_unavailable: [502, 'GitHub didn’t answer. Try again in a minute.'],
+  github_refused: [409, 'GitHub did not start the scan.'],
+  forbidden: [403, 'Only a security admin or the owner can scan again.'],
+  not_found: [404, 'Pull request not found.'],
+}
+
+export function mockScanAgain(request: ReviewRequest, scan: ScanRun): ScanAgainResult {
+  const scenario = mockScenario('scan-again') ?? ''
+  const refusal = Object.hasOwn(mockRerunRefusals, scenario) ? mockRerunRefusals[scenario] : undefined
+  if (refusal) {
+    const [status, message, retryAfterSeconds] = refusal
+    throw new ApiError(message, status, {
+      code: scenario === 'permission_app' ? 'permission_missing' : scenario.replace(/_after_press$/, ''),
+      retryAfterSeconds,
+      url: scenario.startsWith('permission_') ? 'https://github.com/settings/installations' : undefined,
+    })
+  }
+  const saved = window.sessionStorage.getItem(mockRerunKey(request))
+  const previous: (ScanAgainResult & { at: number }) | null = saved ? JSON.parse(saved) : null
+  if (previous && previous.attempt > scan.run_attempt) {
+    throw new ApiError(`${previous.startedBy} already started this scan.`, 409, { code: 'already_started' })
+  }
+  const result = {
+    headSha: scan.head_sha, runId: scan.provider_run_id, attempt: scan.run_attempt + 1,
+    url: mockRunUrl(request, scan.provider_run_id), startedBy: 'Alex Morgan',
+  }
+  window.sessionStorage.setItem(mockRerunKey(request), JSON.stringify({ ...result, at: Date.now() }))
+  if (scenario === 'no_answer_started') throw new ApiError(mockRerunRefusals.no_answer[1], 504, { code: 'no_answer' })
+  return result
+}
+
+export function mockScans(request: ReviewRequest): ScanRun[] {
   if (request.number !== 131 || mockScenario('scans') === 'none') return []
   const trusted: components['schemas']['ScanRun'] = {
     id: 'mock-trusted-scan', repository_id: request.repositoryId, merge_request_id: request.id,
@@ -18,6 +74,31 @@ export function mockScans(request: ReviewRequest): components['schemas']['ScanRu
     scanner_version: '1.4.0', rulepack_version: null, policy_source: 'built-in default',
     policy_version: null, policy_hash: null, content_hash: null, created_at: request.updatedAt,
     started_at: request.updatedAt, completed_at: request.updatedAt, superseded_at: null, is_current_trusted: true,
+  }
+  const mode = mockScenario('scans')
+  if (mode === 'scan-error' || mode === 'scan-blocked') {
+    const scenario = mockScenario('scan-again')
+    const older = scenario === 'run_too_old' ? new Date(Date.now() - 31 * 86_400_000).toISOString() : new Date().toISOString()
+    const original: ScanRun = {
+      ...trusted,
+      started_at: older,
+      run_attempt: scenario === 'run_limit' ? 51 : 1,
+      verdict: mode === 'scan-error' ? 'error' : 'block',
+      reasons: mode === 'scan-error' ? ['Intent analysis did not answer.'] : ['Changes need attention.'],
+      severity_counts: {}, category_counts: {}, finding_count_total: 0,
+    }
+    if (scenario === 'base_changed' || scenario === 'workflow_changed' || scenario === 'fork') {
+      return [{ ...original, advisory_reason: scenario, authority: 'advisory', is_current_trusted: false }]
+    }
+    const saved = window.sessionStorage.getItem(mockRerunKey(request))
+    if (!saved) return [original]
+    const rerun: ScanAgainResult & { at: number } = JSON.parse(saved)
+    const done = Date.now() - rerun.at >= 4_000
+    return [{
+      ...original, id: 'mock-rerun-scan', run_attempt: rerun.attempt, status: done ? 'completed' : 'scanning',
+      verdict: done ? 'allow' : null, reasons: [], is_current_trusted: true,
+      blocked_before: mode === 'scan-blocked', requested_by_name: rerun.startedBy,
+    }, { ...original, is_current_trusted: false }]
   }
   const advisoryReason = mockScenario('scans') === 'opened-later' ? 'opened_after_scan' : 'fork'
   return [{ ...trusted, id: 'mock-advisory-scan', provider_run_id: 49, check_run_id: 149,
