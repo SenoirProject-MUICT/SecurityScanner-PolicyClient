@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node
       - uses: ./.github/actions/reserve-test-ports
-      - run: node --test deploy/ci/*.test.mjs
+      - run: node --test deploy/ci/*.test.mjs deploy/tools/*.test.mjs
       - run: bash deploy/ci/parity.sh
 
   stack:
@@ -40,4 +40,5 @@ jobs:
       - uses: ./.github/actions/setup-node
         with:
           browser: 'true'
+      - run: docker build --tag zentra-tools:ci deploy/tools
       - run: bash deploy/ci/stack.sh
