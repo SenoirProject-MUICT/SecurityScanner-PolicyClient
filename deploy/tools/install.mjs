@@ -1,0 +1,198 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import tls from 'node:tls'
+import { spawnSync } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { setTimeout as delay } from 'node:timers/promises'
+import { complete, ensureSecrets, prepareFolders, readSecrets, readSettings, writeSettings } from './config.mjs'
+import { prepareDirectory, readState, withLock, writeAtomic, writeState } from './state.mjs'
+import { fail, version } from './release.mjs'
+import { cleanEnv, verifyRelease } from './verify.mjs'
+import { runCompose } from './compose.mjs'
+import { questions } from './questions.mjs'
+import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
+
+const [number, tools, mode, ...args] = process.argv.slice(2)
+const etc = '/etc/zentra'
+const update = '/var/lib/zentra/update'
+const releaseDir = '/opt/zentra/releases/' + number
+const marked = etc + '/registration-set'
+const command = '/host-bin/zentra'
+const print = console.log
+const stop = message => fail('install', message)
+let reader
+let lines
+async function ask(prompt) {
+  process.stdout.write(prompt)
+  reader ??= createInterface({ input: process.stdin })
+  lines ??= reader[Symbol.asyncIterator]()
+  const line = await lines.next()
+  if (line.done) stop('Input stopped. Run the command again.')
+  return line.value.trim()
+}
+
+async function getRelease(installed) {
+  const tag = 'v' + number
+  const verify = () => verifyRelease({ dir: releaseDir, tag, installed, allowSame: true })
+  prepareDirectory(releaseDir, 0o700)
+  try { return verify() } catch {
+    if (mode !== 'install') stop('Check the release files. Run sudo sh install.sh again.')
+  }
+  const base = 'https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases/download/' + tag
+  for (const name of ['release.json', 'release.json.sigstore.json', 'compose.yml', 'compose.ports.yml',
+    'compose.proxy.yml', 'database/roles.sql', 'database/pg_hba.conf', 'router/Caddyfile']) {
+    const response = await fetch(base + '/' + name.split('/').at(-1), { signal: AbortSignal.timeout(60000) })
+    if (!response.ok || !response.url.startsWith('https:')) stop('Check the release on GitHub and try again.')
+    const chunks = []
+    let size = 0
+    for await (const chunk of response.body) {
+      size += chunk.length
+      if (size > 4 << 20) stop('The release is too large. Check the release on GitHub.')
+      chunks.push(chunk)
+    }
+    writeAsset(releaseDir, name, Buffer.concat(chunks))
+  }
+  return verify()
+}
+
+function docker(...args) {
+  const result = spawnSync('docker', args, { env: cleanEnv, encoding: 'utf8' })
+  if (result.status !== 0) stop('Check Docker and try again.')
+  return result.stdout.trim()
+}
+
+function volumes() {
+  const names = new Set(docker('volume', 'ls', '-q').split('\n'))
+  const owned = []
+  for (const key of ['db', 'db_config', 'storage', 'jobs', 'tmp', 'web']) {
+    const name = 'zentra_' + key
+    if (!names.has(name)) continue
+    const labels = JSON.parse(docker('volume', 'inspect', '-f', '{{json .Labels}}', name))
+    if (labels?.['com.docker.compose.project'] !== 'zentra' || labels['com.docker.compose.volume'] !== key) {
+      stop('A Docker volume belongs to another project. Check ' + name + '.')
+    }
+    owned.push(name)
+  }
+  return owned
+}
+
+// Ask the local web server, even if the public address is behind NAT.
+async function fingerprint(settings, ip) {
+  if (settings.ZENTRA_CONNECTION === 'http') return
+  const own = settings.ZENTRA_CONNECTION === 'own'
+  const host = new URL(settings.SITE_URL).hostname
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const result = await new Promise(resolve => {
+      const socket = tls.connect({ host: ip, port: 443, servername: own ? undefined : host,
+        rejectUnauthorized: !own, timeout: 3000 })
+      const finish = value => { socket.destroy(); resolve(value) }
+      socket.on('secureConnect', () => {
+        const cert = socket.getPeerX509Certificate()
+        finish(own && !cert.checkIP(host) ? null : cert.fingerprint256)
+      })
+      socket.on('timeout', () => finish(null))
+      socket.on('error', () => finish(null))
+    })
+    if (result) return own ? result : undefined
+    await delay(2000)
+  }
+  stop('Check the address and ports 80 and 443, then run the installer again.')
+}
+
+function setupCode(compose) {
+  const code = compose('code').match(/Setup code:\s+([A-Z2-9]{4}(?:-[A-Z2-9]{4}){3})\b/)?.[1]
+  return code ? '  Setup code   ' + code + '   (works once, for 24 hours)' : 'Zentra already has an owner.'
+}
+
+async function manage(compose, settings, owned) {
+  const [action, option] = args
+  if (args.length > 2) stop('Run sudo zentra help.')
+  if (action === 'uninstall') {
+    if (option && option !== '--delete-data') stop('Run sudo zentra help.')
+    if (option && await ask('Type ' + settings.SITE_URL + ' to delete the data: ') !== settings.SITE_URL) {
+      stop('The address did not match. Nothing was removed.')
+    }
+    compose('down')
+    if (option) {
+      for (const name of owned) docker('volume', 'rm', name)
+      fs.rmSync(marked, { force: true })
+      for (const name of ['state.json', 'settings.env', 'secrets.env']) fs.unlinkSync(etc + '/' + name)
+    }
+    fs.rmSync(releaseDir, { recursive: true })
+    fs.unlinkSync(command)
+    return print(option ? 'Zentra data removed. Backups kept.' : 'Zentra removed. Data, keys and backups kept.')
+  }
+  if (action === 'logs') return process.stdout.write(compose('logs', option))
+  if (option !== undefined) stop('Run sudo zentra help.')
+  if (action === 'setup-code') return print(setupCode(compose))
+  if (action === 'status') return print(settings.SITE_URL, '\n' + compose('status'))
+  if (action === 'start' || action === 'stop') return compose(action === 'start' ? 'up' : 'stop')
+  stop('Run sudo zentra help.')
+}
+
+async function main() {
+  if (!version(number)) stop('Download install.sh from a published release.')
+  if (mode === 'command' && (!args.length || args[0] === 'help')) {
+    return print('sudo zentra status | start | stop | logs [service] | setup-code | help | uninstall [--delete-data]')
+  }
+  const existing = fs.lstatSync(command, { throwIfNoEntry: false })
+  if (existing && (!existing.isFile() || !ownsCommand(fs.readFileSync(command, 'utf8')))) {
+    stop('Move the other command at /usr/local/bin/zentra and try again.')
+  }
+  const state = readState(etc)
+  if (mode === 'install' && state?.installed && changesAddress(args.slice(1))) {
+    stop('Zentra is already installed. Its address is changed with a later command. Nothing was changed.')
+  }
+  const owned = volumes()
+  const task = recovery(state, number, owned.length > 0, complete(readSecrets(etc)))
+  let settings = readSettings(etc)
+  if (state && !settings) stop('Restore the Zentra settings and try again.')
+  if ((task === 'repair' || fs.existsSync(marked)) && !owned.includes('zentra_db')) stop('Restore the Zentra database before continuing.')
+  const release = await getRelease(state?.installed)
+  if (release.images.tools !== tools) stop('Download install.sh for this release.')
+  const compose = (action, service) => runCompose({ action, service, release, releaseDir, etcDir: etc })
+  if (mode === 'command') return manage(compose, settings, owned)
+
+  const ip = args.shift()
+  const repair = task === 'repair'
+  print('Zentra ' + number + (repair ? ' is already installed.' : ''))
+  prepareFolders({ etc, update })
+  // Until an install has finished, its address and connection can still be corrected.
+  if (!settings || !state?.installed) {
+    const addresses = Object.values(os.networkInterfaces()).flat().map(item => item.address)
+    const previous = settings ? { address: new URL(settings.SITE_URL).hostname, connection: settings.ZENTRA_CONNECTION } : undefined
+    const choice = await questions({ args, ip, addresses, ask, print, previous })
+    if (!choice) return
+    writeSettings(etc, choice)
+    settings = readSettings(etc)
+  }
+  ensureSecrets(etc)
+  if (!repair) writeState(etc, { installed: null, installing: number })
+  compose('check')
+  if (!repair && !fs.existsSync(marked)) {
+    compose('private')
+    compose('mark')
+    writeAtomic(marked, number)
+  }
+  compose('up')
+  const hash = await fingerprint(settings, ip)
+  const script = fs.readFileSync(new URL('./zentra', import.meta.url), 'utf8')
+  writeAtomic(command, script.replace('@VERSION@', number).replace('@TOOLS_IMAGE@', tools), { mode: 0o755 })
+  print('Zentra is ready.\n\n  Open         ' + settings.SITE_URL)
+  if (!repair) print(setupCode(compose))
+  if (hash) print('  Your browser will show a warning. Compare this fingerprint before you go on:\n  SHA-256  ' + hash)
+  writeState(etc, { installed: number, installing: null })
+  print('  Help:  sudo zentra help')
+}
+
+try {
+  await withLock('/var/lib/zentra/server.lock', main)
+} catch (error) {
+  const safe = ['install', 'question', 'busy', 'compose-failed']
+  console.error(safe.includes(error.code) ? failureText(error, mode) :
+    error.code === 'signature' || error.code === 'changed-file' ? 'Zentra could not verify the release. Download it again.' :
+      'Check the Zentra files, network and free disk space, then try again.')
+  process.exitCode = 1
+} finally {
+  reader?.close()
+}

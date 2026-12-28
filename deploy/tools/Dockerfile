@@ -6,7 +6,8 @@ COPY --from=cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=cli /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 WORKDIR /opt/zentra/tools
-COPY compose.mjs config.mjs release.mjs state.mjs verify.mjs ./
+COPY tools/compose.mjs tools/config.mjs tools/release.mjs tools/state.mjs tools/verify.mjs ./
+COPY tools/questions.mjs tools/recovery.mjs tools/install.mjs zentra ./
 RUN cosign verify-blob --help | grep -q -- '--certificate-github-workflow-ref' \
     && docker compose version && flock --version && node --input-type=module -e "import './compose.mjs'"
 ENTRYPOINT ["node"]

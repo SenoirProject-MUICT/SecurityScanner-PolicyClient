@@ -3,6 +3,7 @@ import { failMockRequest, failMockUpload, simulateMockLoading, simulateMockUploa
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 import { ApiError } from '@/libs/api/client'
 import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maintenance-store'
+import { clearRecentSearches } from '@/libs/search/recent'
 
 const storageKey = 'policy-desk.mock-auth.v1'
 const devicesKey = 'zentra.mock.devices'
@@ -97,6 +98,8 @@ export const mockAuthService: AuthService = {
     } catch (cause) {
       if (cause instanceof ApiError) throw cause
     }
+    const previous = readSession()
+    if (previous && previous.id !== user.id) clearRecentSearches()
     writeSession(user)
     rememberPassword(user.id, password)
     notify(user)
@@ -107,6 +110,8 @@ export const mockAuthService: AuthService = {
     const user: AuthUser = { id: `mock-${simpleHash(email.trim().toLocaleLowerCase())}`, email: email.trim().toLocaleLowerCase(), name: name.trim() || 'New member', avatarUrl: null }
     // A test can switch on "confirm your email": sign-up then returns no session, as the API does with confirmation on.
     if (window.localStorage.getItem('zentra.mock.auth.confirmEmail') === '1') return null
+    const previous = readSession()
+    if (previous && previous.id !== user.id) clearRecentSearches()
     writeSession(user)
     rememberPassword(user.id, password)
     notify(user)
@@ -246,7 +251,11 @@ export const mockAuthService: AuthService = {
     writeSession(null)
     notify(null)
   },
-  async signOut() { writeSession(null); notify(null) },
+  async signOut() {
+    writeSession(null)
+    clearRecentSearches()
+    notify(null)
+  },
   async listDevices(after) {
     await simulateMockLoading('device-sessions')
     failMockRequest('device-sessions')

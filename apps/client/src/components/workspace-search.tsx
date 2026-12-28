@@ -1,24 +1,30 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, type RefObject } from 'react'
 
-type SearchDialogProps = { open: boolean; onOpenChange: (open: boolean) => void; returnFocusRef: RefObject<HTMLElement | null> }
+type SearchDialogProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  returnFocusRef: RefObject<HTMLElement | null>
+}
 type SearchDialogComponent = ComponentType<SearchDialogProps>
 
 /**
- * Global policy search and its ⌘K shortcut. The app shell owns it, because the buttons that open it
- * live in the sidebar, which is unmounted while the phone drawer is closed.
+ * Global workspace search and its ⌘K / Ctrl+K shortcut. The app shell owns it so the
+ * opener in the sidebar drawer can hand focus back cleanly to the top bar search button.
  */
-export function usePolicySearch() {
+export function useWorkspaceSearch() {
   const [open, setOpen] = useState(false)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const [SearchDialog, setSearchDialog] = useState<SearchDialogComponent | null>(null)
 
   const preload = useCallback(function preload() {
-    void import('./policy-search-dialog').then(({ PolicySearchDialog }) => setSearchDialog(() => PolicySearchDialog))
+    void import('./workspace-search-dialog').then(({ WorkspaceSearchDialog }) => {
+      setSearchDialog(() => WorkspaceSearchDialog)
+    })
   }, [])
 
-  /** `returnTo` is for openers that will be gone by the time search closes. */
+  /** `returnTo` is for openers that unmount before search closes (such as the phone drawer). */
   const show = useCallback(function show(returnTo?: HTMLElement | null) {
-    returnFocusRef.current = returnTo ?? document.activeElement as HTMLElement | null
+    returnFocusRef.current = returnTo ?? (document.activeElement as HTMLElement | null)
     setOpen(true)
     preload()
   }, [preload])
@@ -35,5 +41,9 @@ export function usePolicySearch() {
     return () => window.removeEventListener('keydown', handleShortcut)
   }, [open, show])
 
-  return { show, preload, dialog: SearchDialog && <SearchDialog open={open} onOpenChange={setOpen} returnFocusRef={returnFocusRef} /> }
+  return {
+    show,
+    preload,
+    dialog: SearchDialog ? <SearchDialog open={open} onOpenChange={setOpen} returnFocusRef={returnFocusRef} /> : null,
+  }
 }
