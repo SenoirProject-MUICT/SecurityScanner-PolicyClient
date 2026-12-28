@@ -82,6 +82,11 @@ test('push to main: client, backend, database, checks, issue and notify; no test
   assert.deepEqual(on(run({ event: 'push' })), ['backend', 'client', 'database', 'help', 'issue', 'notify', 'workflows'])
 })
 
+test('push to main: packaging runs when a packaging file changed, so main fills the image cache', () => {
+  assert.equal(run({ event: 'push', affected: ['packaging'] }).packaging, true)
+  assert.equal(run({ event: 'push', affected: ['client'] }).packaging, false)
+})
+
 test('schedule: the full pipeline with E2E and the report, no PR-only jobs', () => {
   assert.deepEqual(on(run({ event: 'schedule' })),
     ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'help', 'integration', 'issue', 'notify', 'publish', 'report'])
@@ -110,6 +115,8 @@ test('unknown events are refused', () => {
 test('rules parser rejects bad values', () => {
   const bad = 'jobs:\n  a:\n    pull_request: maybe\n    push: no\n    schedule: no\n    manual: no\nnotify:\n  push: always\n  schedule: changes\n  manual: always\n'
   assert.throws(() => parseRules(bad), /pull_request must be/)
+  const scheduled = 'jobs:\n  a:\n    pull_request: no\n    push: modified:a\n    schedule: modified:a\n    manual: no\nnotify:\n  push: always\n  schedule: changes\n  manual: always\n'
+  assert.throws(() => parseRules(scheduled), /modified: only works/)
 })
 
 test('README table is in step with the rules', () => {

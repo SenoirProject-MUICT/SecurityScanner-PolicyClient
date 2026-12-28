@@ -3,7 +3,8 @@
 forwarded_net="$COMPOSE_PROJECT_NAME-forwarded"
 forwarded_web_image=zentra-web:dev
 forwarded_python_image=zentra-api:dev
-forwarded_proxy_image=$(sed -n 's/^ *image: \(docker\.io\/library\/caddy:.*\)$/\1/p' deploy/compose.yml)
+# The local tag of the pinned image: a loaded image does not keep its registry digest.
+forwarded_proxy_image=$(sed -n 's/^ *image: \(docker\.io\/library\/caddy:[^@]*\)@sha256:.*$/\1/p' deploy/compose.yml)
 
 remove_forwarded_check() {
   docker rm --force "$forwarded_net-api" "$forwarded_net-web" "$forwarded_net-proxy" >/dev/null 2>&1 || true

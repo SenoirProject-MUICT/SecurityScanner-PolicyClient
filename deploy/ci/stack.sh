@@ -19,7 +19,15 @@ mkdir "$ZENTRA_CERT_DIR"
 # As the installer will: the API (user 10001) may write requests, the helper (root) writes status.
 sudo install -d -o 10001 -g 10001 -m 0750 "$ZENTRA_UPDATE_DIR"
 
-compose() { docker compose -f deploy/compose.yml -f deploy/compose.ports.yml "$@"; }
+# The pinned third-party images, read from deploy/compose.yml only. A normal run finds them in the
+# GitHub Actions cache (ZENTRA_IMAGE_CACHE); otherwise it pulls them by their pinned digest once and
+# keeps them there. Docker's classic image store drops the registry digest when a saved image is
+# loaded, so the images are used by their local tag: the override points the same services at it.
+mapfile -t images < <(node deploy/ci/images.mjs list)
+[[ ${#images[@]} -gt 0 ]] || { echo 'No pinned images found in deploy/compose.yml' >&2; exit 1; }
+node deploy/ci/images.mjs override "$tmp/compose.images.yml"
+image_cache=${ZENTRA_IMAGE_CACHE:-}
+compose() { docker compose -f deploy/compose.yml -f "$tmp/compose.images.yml" -f deploy/compose.ports.yml "$@"; }
 # Logs with every secret of this run removed, also if a part ever printed one.
 redact_secrets() {
   local key expressions=()
@@ -59,8 +67,53 @@ retry_pull() {
   done
 }
 
+# A loaded image has its local tag but no registry digest; the lock records the image ID each pinned
+# digest was pulled as, and a hit is used only when every loaded image ID still matches it.
+images_from_cache() {
+  local ref id tag
+  [[ -n $image_cache && -f $image_cache/images.tar && -f $image_cache/images.lock ]] || return 1
+  step 'Restore the pinned images from the cache'
+  docker load --quiet --input "$image_cache/images.tar" || return 1
+  for ref in "${images[@]}"; do
+    id=$(awk -v ref="$ref" '$1 == ref { print $2 }' "$image_cache/images.lock")
+    tag=${ref%%@*}
+    [[ -n $id && $(docker image inspect --format '{{.Id}}' "$tag" 2>/dev/null || true) == "$id" ]] || return 1
+    echo "Restored from the cache: $ref ${id}"
+  done
+}
+digest_ref() {
+  local name=${1%@*}
+  printf '%s@%s\n' "${name%:*}" "${1#*@}"
+}
+images_from_registry() {
+  local ref id tag
+  local tags=() lock=()
+  step 'Pull the pinned images by digest'
+  for ref in "${images[@]}"; do
+    retry_pull docker pull --quiet "$ref"
+  done
+  for ref in "${images[@]}"; do
+    id=$(docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null ||
+      docker image inspect --format '{{.Id}}' "$(digest_ref "$ref")")
+    tag=${ref%%@*}
+    docker tag "$id" "$tag"
+    lock+=("$ref $id")
+    tags+=("$tag")
+  done
+  [[ -n $image_cache ]] || return 0
+  mkdir -p "$image_cache"
+  printf '%s\n' "${lock[@]}" >"$image_cache/images.lock"
+  step 'Keep the pinned images for the next run'
+  docker save --output "$image_cache/images.tar" "${tags[@]}"
+}
+
 step 'Build the images'
-retry_pull compose pull --quiet db auth storage rest router
+if ! images_from_cache; then
+  if [[ -n $image_cache && -f $image_cache/images.tar ]]; then
+    echo '::warning::The cached images do not match deploy/compose.yml; pulling them again'
+  fi
+  images_from_registry
+fi
 retry_pull compose build --quiet
 step 'Start everything and wait until it is healthy'
 compose up -d --wait --wait-timeout 300

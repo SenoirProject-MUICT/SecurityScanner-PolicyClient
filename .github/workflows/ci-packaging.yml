@@ -40,5 +40,16 @@ jobs:
       - uses: ./.github/actions/setup-node
         with:
           browser: 'true'
+      # The key follows the pinned image references in deploy/compose.yml (see deploy/ci/images.mjs).
+      - id: images
+        run: echo "key=$(node deploy/ci/images.mjs key)" >> "$GITHUB_OUTPUT"
+      # Restores on a hit. On a miss the job pulls the images once and stack.sh saves them for the
+      # post step; a cache made on main is visible to every pull request.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/server-images
+          key: ${{ steps.images.outputs.key }}
       - run: docker build --tag zentra-tools:ci deploy/tools
       - run: bash deploy/ci/stack.sh
+        env:
+          ZENTRA_IMAGE_CACHE: ${{ runner.temp }}/server-images
