@@ -62,7 +62,7 @@ export function clearPendingInviteToken(): void {
   }
 }
 
-export { isUnencryptedPage as isPlainHttpInviteEnvironment } from '../platform/connection'
+export { isUnencryptedPage as isPlainHttpInviteEnvironment } from '../platform/connection.ts'
 
 /** Display masked email addresses using two dots, matching the approved design. */
 export function formatMaskedEmail(maskedEmail: string): string {
