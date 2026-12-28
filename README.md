@@ -125,4 +125,5 @@ The first run takes several minutes. Then open <http://localhost:5173> and enter
 | Use a hosted database | [Hosted Supabase setup](docs/supabase-setup.md) |
 | Fix a start-up problem or a port clash | [Troubleshooting](docs/troubleshooting.md) |
 | Fetch policies from a tool | [API guide](docs/help/api/README.md), [API safety for operators](docs/api-keys.md) |
+| Translate Zentra into Thai | [Thai word list](docs/glossary-th.md) |
 | Work on the code | [Project layout and commands](docs/development.md), [Contributing](CONTRIBUTING.md) |
