@@ -9,8 +9,8 @@ import type { ReviewRequest } from './types'
 import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { mockChecks, mockFindings, mockScanAgain, mockScans } from './mock-scanner'
 
-type GetJson<Path extends keyof paths> = paths[Path]['get']['responses'][200] extends {
-  content: { 'application/json': infer Data }
+type GetJson<Path extends keyof paths> = paths[Path] extends {
+  get: { responses: { 200: { content: { 'application/json': infer Data } } } }
 } ? Data : never
 
 export type ScanRun = components['schemas']['ScanRun'] & {

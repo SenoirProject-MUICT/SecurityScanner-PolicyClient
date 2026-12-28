@@ -4,7 +4,7 @@ import { CircleAlert, Lock, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { ScanAgainDialog } from '@/components/scan-again-dialog'
 import { Button } from '@/components/ui/button'
-import { relativeTime } from '@/libs/notifications/format'
+import { relativeTimeShort } from '@/libs/format'
 import { repositoryQueryKeys } from '@/libs/repositories/query-keys'
 import { PipelineGithubLink } from '@/components/pull-request-workflows'
 import { PullRequestJobLog } from '@/components/pull-request-job-log'
@@ -198,7 +198,7 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
     {activeRerun ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-3 text-sm" role="status">
       <ScannerVerdict verdict="scanning" />
       {activeRerun.startedBy && <span className="text-muted-foreground">
-        {visibleText(activeRerun.startedBy)}, {relativeTime(new Date(activeRerun.at).toISOString()).replace('Just now', 'just now')}
+        {visibleText(activeRerun.startedBy)}, {relativeTimeShort(activeRerun.at).replace('Just now', 'just now')}
       </span>}
       <PipelineGithubLink href={activeRerun.url}>Follow on GitHub</PipelineGithubLink>
     </div> : isScanning && <div className="flex flex-wrap items-center gap-3 text-sm" role="status"><ScannerVerdict verdict="scanning" /> <span>Security scan in progress</span></div>}
