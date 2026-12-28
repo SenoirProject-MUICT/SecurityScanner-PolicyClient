@@ -77,6 +77,16 @@ def compose(
             link,
             "If you did not request this, ignore this email.",
         )
+    elif purpose == "password_reset" and link:
+        subject = "Reset your Zentra password"
+        paragraphs = (
+            f"Someone asked to reset the password for {to_email}. If it was you, use this link "
+            "to choose a new password.",
+            link,
+            "The link works once, for 1 hour. Saving a new password signs you out on every device.",
+            "It wasn’t you? You can ignore this email. Your password stays the same.",
+            f"Sent by Zentra at {link.split('/reset-password#')[0]}",
+        )
     else:
         subject, paragraphs = _TEMPLATES[purpose]
     if not _TOKEN.fullmatch(token):

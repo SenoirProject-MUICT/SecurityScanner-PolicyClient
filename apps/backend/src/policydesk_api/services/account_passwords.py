@@ -29,3 +29,21 @@ def current_password_matches(user_id: str, password: str) -> bool | None:
     except Exception as exc:
         raise unavailable() from exc
     return result if isinstance(result, bool) else None
+
+
+def reset_pending(user_id: str) -> bool:
+    """Whether a reset may still be writing this account's password."""
+    try:
+        result = (
+            supabase.get_admin_client()
+            .rpc("password_reset_pending", {"p_user": user_id})
+            .execute()
+            .data
+        )
+    except APIError as exc:
+        if exc.code == "PGRST202":  # The function is not in this database yet.
+            return False
+        raise unavailable() from exc
+    except Exception as exc:
+        raise unavailable() from exc
+    return result is True

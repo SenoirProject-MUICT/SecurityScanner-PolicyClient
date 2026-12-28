@@ -128,3 +128,37 @@ def _with_outcome(query: Any, outcome: ReviewOutcomeFilter | None) -> Any:
     if outcome == "open":
         return query.is_("scan_reviews.decision", "null").is_("scan_reviews.superseded_at", "null")
     return query
+
+
+def latest_scan(client: Any, repository_id: str, pr_number: int) -> dict | None:
+    """The pull request's newest attempt, in GitHub's order rather than the order of import."""
+    rows = (
+        client.table("scan_runs")
+        .select("head_sha,provider_run_id,run_attempt,workflow_path,status,advisory_reason")
+        .eq("repository_id", repository_id)
+        .eq("pr_number", pr_number)
+        .order("provider_run_id", desc=True)
+        .order("run_attempt", desc=True)
+        .limit(1)
+        .execute()
+        .data
+    )
+    return rows[0] if rows else None
+
+
+def list_blocked_attempts(client: Any, repository_id: str, head_shas: list[str]) -> list[dict]:
+    """Every blocked scan of these commits, on whichever pull request."""
+    return fetch_all_rows(
+        lambda: client.table("scan_runs")
+        .select("head_sha,provider_run_id,run_attempt,status,completed_at")
+        .eq("repository_id", repository_id)
+        .eq("verdict", "block")
+        .in_("head_sha", head_shas)
+        .order("id")
+    )
+
+
+def list_rerun_requesters(admin: Any, workspace_id: str, request_id: str) -> list[dict]:
+    """Who GitHub accepted "Scan again" from: run, attempt and name. The log is closed to us."""
+    params = {"p_workspace_id": workspace_id, "p_request_id": request_id}
+    return fetch_all_rows(lambda: admin.rpc("scan_rerun_requesters", params))

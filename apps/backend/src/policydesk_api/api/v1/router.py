@@ -16,6 +16,7 @@ from policydesk_api.api.v1.routes.me import router as me_router
 from policydesk_api.api.v1.routes.notifications import router as notifications_router
 from policydesk_api.api.v1.routes.notifications import workspace_router as notification_rules_router
 from policydesk_api.api.v1.routes.overview import router as overview_router
+from policydesk_api.api.v1.routes.password_resets import router as password_resets_router
 from policydesk_api.api.v1.routes.platform import router as platform_router
 from policydesk_api.api.v1.routes.platform_email import router as platform_email_router
 from policydesk_api.api.v1.routes.policies import router as policies_router
@@ -51,6 +52,7 @@ api_router = APIRouter()
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
 api_router.include_router(registration_router)
+api_router.include_router(password_resets_router)
 api_router.include_router(policies_router)
 api_router.include_router(external_policies_router)
 api_router.include_router(scanner_policies_router)

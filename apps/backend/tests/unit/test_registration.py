@@ -302,7 +302,7 @@ def test_capabilities(backend, monkeypatch, opened, state, expected):
         body["registrationPolicyAvailable"],
         body["emailLinkState"],
     ) == expected
-    assert body["passwordRecovery"] == "contactPlatformOwner"
+    assert body["passwordRecovery"] == ("email" if state == "available" else "contactPlatformOwner")
 
 
 def test_asking_for_a_link_gives_one_answer_and_queues_after_it(backend):

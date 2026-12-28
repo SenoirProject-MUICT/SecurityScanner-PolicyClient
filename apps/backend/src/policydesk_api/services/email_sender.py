@@ -17,6 +17,7 @@ from policydesk_api.services.email_messages import compose
 LEASE_SECONDS = 90
 # Waits after the first, second, third and fourth attempt; the database stops after the fifth.
 RETRY_DELAYS = (30, 120, 600, 1800)
+_NOT_WANTED = SendFailed("not_wanted", retry=False)
 
 
 def send_next(transport=smtp_transport.send) -> bool:
@@ -25,6 +26,9 @@ def send_next(transport=smtp_transport.send) -> bool:
     if job is None:
         return False
     failure = _attempt(job, transport)
+    if failure is _NOT_WANTED:  # The database closed it already.
+        LOG.info("email=%s purpose=%s outcome=not_wanted", job["id"], job["purpose"])
+        return True
     if failure is None:
         outcome, code, delay, fault = "submitted", None, 0, False
     else:
@@ -54,6 +58,8 @@ def _link(purpose: str, payload: dict) -> str | None:
         return account_proofs.confirmation_link(payload)
     if purpose == registration.PURPOSE:
         return registration.registration_link(payload)
+    if purpose == "password_reset":
+        return account_proofs.reset_link(payload)
     return None
 
 
@@ -63,6 +69,8 @@ def _attempt(job: dict, transport) -> SendFailed | None:
     payload = email_services.decrypt_payload(job["payload_ciphertext"])
     if credentials is None or payload is None:
         return SendFailed("credentials_unavailable", retry=False)
+    if job["purpose"] == "password_reset" and not account_proofs.bind_reset(job, payload):
+        return _NOT_WANTED
     try:
         message = compose(
             purpose=job["purpose"],

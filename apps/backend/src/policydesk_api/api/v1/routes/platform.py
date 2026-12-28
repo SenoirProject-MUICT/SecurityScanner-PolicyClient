@@ -47,7 +47,7 @@ router = APIRouter(prefix="/platform", tags=["platform"], route_class=PlatformRo
 
 
 AuditArea = Literal[
-    "update", "github", "limits", "owner", "flags", "maintenance", "scanner", "email"
+    "update", "github", "limits", "owner", "flags", "maintenance", "scanner", "email", "accounts"
 ]
 
 

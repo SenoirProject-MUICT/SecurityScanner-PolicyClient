@@ -146,7 +146,7 @@ def _send(admin, review: dict) -> Outcome:
     app = get_github_app()
     installation = app.get_installation(connection["installation_id"])
     if installation.permissions.get("checks") != "write":
-        return _permission_missing(app, installation, "checks", "Checks")
+        return permission_missing(app, installation, "checks", "Checks")
     may_rerun = installation.permissions.get("actions") == "write"
     # Reads use the scanner's read-only token, so the token that can write needs no more than that.
     reads = app.scanner_installation_token(installation.id, repo["provider_repository_id"])
@@ -191,7 +191,7 @@ def _send(admin, review: dict) -> Outcome:
     outcome = (
         _rerun_decision(github, app, installation, run_id, safe)
         if may_rerun
-        else _permission_missing(app, installation, "actions", "Actions")
+        else permission_missing(app, installation, "actions", "Actions")
     )
     if not safe and outcome.state == "failed":
         # An earlier approval may still hold the required job green: the failed check does not.
@@ -377,17 +377,17 @@ def _rerun_decision(
     status, message = github.rerun_job(job["id"])
     if status == 201:
         return SENT
-    lowered = message.lower()
-    if "not accessible" in lowered:
-        return _permission_missing(app, installation, "actions", "Actions")
-    if "already running" in lowered:
+    refusal = rerun_refusal(message)
+    if refusal == "no_access":
+        return permission_missing(app, installation, "actions", "Actions")
+    if refusal == "already_running":
         return _failed("run_in_progress", "The workflow is still running. Try again in a minute.")
-    if "month" in lowered or "30 days" in lowered or "too old" in lowered:
+    if refusal == "too_old":
         return _failed(
             "run_too_old",
             "This workflow run is too old for GitHub to re-run. Push a new commit to scan again.",
         )
-    if "maximum" in lowered:
+    if refusal == "limit":
         return _failed(
             "rerun_limit",
             "This workflow run reached GitHub's re-run limit. Push a new commit to scan again.",
@@ -395,7 +395,21 @@ def _rerun_decision(
     return _failed("github_refused", f"GitHub did not re-run the decision job: {message[:300]}")
 
 
-def _permission_missing(app: GitHubApp, installation, name: str, label: str) -> Outcome:
+def rerun_refusal(message: str) -> str | None:
+    """Which known reason GitHub gave for refusing to run something again."""
+    lowered = message.lower()
+    if "not accessible" in lowered:
+        return "no_access"
+    if "already running" in lowered:
+        return "already_running"
+    if "month" in lowered or "30 days" in lowered or "too old" in lowered:
+        return "too_old"
+    if "maximum" in lowered:
+        return "limit"
+    return "disabled" if "disabled" in lowered else None
+
+
+def permission_missing(app: GitHubApp, installation, name: str, label: str) -> Outcome:
     info = app.get_app_info()
     owner = f"a GitHub owner of {installation.account_login}"
     accept = f"{owner} accepts the request on GitHub"

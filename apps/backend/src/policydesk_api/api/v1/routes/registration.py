@@ -160,7 +160,7 @@ def capabilities() -> dict:
         "registration": "open" if opened else "inviteOrCode",
         "registrationPolicyAvailable": readable,
         "emailLinkState": links,
-        "passwordRecovery": "contactPlatformOwner",
+        "passwordRecovery": "email" if links == "available" else "contactPlatformOwner",
     }
 
 

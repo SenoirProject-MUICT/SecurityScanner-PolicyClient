@@ -302,6 +302,29 @@ def test_a_mailed_link_proves_the_address_once(api, team, db, owner, person, clo
     assert again.status_code == 404
 
 
+def test_sign_up_links_use_at_most_half_of_the_days_emails(db, owner):  # noqa: F811
+    turn_on(owner, db, add(owner))
+    assert db.delete("email_outbox", purpose="registration").is_success
+    sql("delete from zentra_joins.email_proofs;")
+    [mail] = db.select("email_settings", order="singleton")
+    for _ in range(3):
+        digest = uuid.uuid4().hex * 2
+        asked = {
+            "kind": "open",
+            "email": address(),
+            "peer": digest,
+            "digest": digest,
+            "origin": "https://zentra.example.com",
+            "payload": "sealed",
+            "generation": mail["generation"],
+            "daily": 4,
+            "capacity": 1000,
+        }
+        assert db.rpc("registration_email", {"p_input": asked}).json() == {}
+    assert len(db.select("email_outbox", purpose="registration")) == 2
+    assert db.delete("email_outbox", purpose="registration").is_success
+
+
 def test_only_the_service_role_can_call_these(db, anon):
     for name, body in (
         ("account_admission", {"p_action": "check", "p_input": {}}),

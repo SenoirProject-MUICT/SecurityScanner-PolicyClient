@@ -422,6 +422,12 @@ begin
         where created_at > clock_timestamp() - interval '1 hour') >= 100 then
     return '{}';
   end if;
+  -- Strangers can ask for these, so they never use more than half of the day's emails.
+  if (select count(*) from public.email_outbox
+        where purpose = 'registration' and created_at > now() - interval '24 hours')
+      >= greatest(1, (p_input->>'daily')::integer / 2) then
+    return '{}';
+  end if;
   if v_kind = 'open' then
     if not public.registration_open() then
       return '{}';
