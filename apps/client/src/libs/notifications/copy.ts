@@ -24,6 +24,20 @@ export const roleCopy: Record<RuleRole, { label: string; tip: string }> = {
 }
 export const roleOrder: RuleRole[] = ['owner', 'security_admin', 'reviewer']
 
+/** The approved order of the workspace rule rows. Types the server adds later keep their server order at the end. */
+export const ruleOrder: string[] = [
+  'workspace.scan_blocked',
+  'workspace.policy_waiting_approval',
+  'workspace.policy_changed',
+  'workspace.policy_ending_soon',
+  'workspace.github_sync_failed',
+  'workspace.member_joined',
+  'workspace.member_left',
+  'workspace.member_role_changed',
+  'workspace.invitation_answered',
+  'workspace.github_connection_lost',
+]
+
 export const categoryCopy = {
   app: { label: 'App notifications', help: 'Zentra updates, maintenance and new releases.', tip: 'Zentra itself: a new version is available, maintenance is scheduled, or release notes are published.' },
   workspace: { label: 'Workspace notifications', help: 'Invitations, role changes and what happens in your workspaces.', tip: 'Everything about your workspaces: invitations, role changes, members joining or leaving, and the events your Owner chose to send you. Turning this off also stops those workspace events.' },

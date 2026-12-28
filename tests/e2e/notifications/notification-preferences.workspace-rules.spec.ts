@@ -227,6 +227,69 @@ test.describe('Workspace settings > Notifications', () => {
     await expect(page.getByRole('tooltip').filter({ hasText: 'Manages policies' })).toBeVisible()
   })
 
+  test('lists every rule in the approved order, with an On or Off word and icon for each @smoke', async ({ team }) => {
+    const page = await open(team)
+    const labels = await page.locator('.nfs-rules .nfs-event > span:first-child').allInnerTexts()
+    expect(labels).toEqual(ruleEvents.map((item) => item.label))
+    for (const item of ruleEvents) {
+      const word = group(page, item.label).locator('.nfs-send-word')
+      await expect(word).toHaveText(item.defaults.length ? 'On' : 'Off')
+      await expect(word.locator('svg')).toHaveCount(1)
+      await expect(word).toHaveAttribute('aria-hidden', 'true')
+    }
+  })
+
+  test('the new rows follow the server roles: reviewers can get blocked scans but not approvals @regression', async ({ team }) => {
+    const page = await open(team)
+    const scan = 'A scan blocks a pull request'
+    await expect(sendSwitch(page, scan)).toBeChecked()
+    await expect(roleBox(page, scan, 'Owner')).toBeChecked()
+    await expect(roleBox(page, scan, 'Security admin')).toBeChecked()
+    await expect(roleBox(page, scan, 'Reviewer')).not.toBeChecked()
+    await expect(roleBox(page, scan, 'Reviewer')).toBeEnabled()
+
+    const approval = 'A policy waits for approval'
+    await expect(sendSwitch(page, approval)).toBeChecked()
+    await expect(roleBox(page, approval, 'Owner')).toBeChecked()
+    await expect(roleBox(page, approval, 'Security admin')).toBeChecked()
+    await expect(roleBox(page, approval, 'Reviewer')).toBeDisabled()
+    await expect(group(page, approval)).toContainText('Not available for Reviewer')
+  })
+
+  test('turning a new row off keeps its roles, saves, and shows Off with its icon after a reload @regression', async ({ team }) => {
+    const page = await open(team)
+    const label = 'A scan blocks a pull request'
+    await sendSwitch(page, label).uncheck()
+    await expect(roleBox(page, label, 'Owner')).toBeChecked()
+    await expect(roleBox(page, label, 'Security admin')).toBeChecked()
+    await expect(roleBox(page, label, 'Security admin')).toBeDisabled()
+    await expect(group(page, label).locator('.nfs-send-word')).toHaveText('Off')
+    await save(page).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
+    const stored = await readLocal<Record<string, Record<string, { enabled: boolean; roles: string[] }>>>(page, RULES_KEY)
+    expect(Object.values(stored)[0]['workspace.scan_blocked']).toEqual({ enabled: false, roles: ['owner', 'security_admin'] })
+    await page.reload()
+    await expect(sendSwitch(page, label)).not.toBeChecked()
+    await expect(group(page, label).locator('.nfs-send-word')).toHaveText('Off')
+    await expect(group(page, label).locator('.nfs-send-word svg')).toHaveCount(1)
+  })
+
+  test('a locked role says why in a short tooltip from the keyboard @a11y', async ({ team }) => {
+    const page = await open(team)
+    const label = 'An invitation is answered'
+    const trigger = group(page, label).getByRole('button', { name: `Why Security admin cannot get ${label}` })
+    await focusByKeyboard(page, trigger)
+    const tip = page.getByRole('tooltip').filter({ hasText: 'Only the Owner can get this notification.' })
+    await expect.poll(() => tip.count()).toBeGreaterThan(0)
+    await expect(tip.first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => tip.count()).toBe(0)
+    await expect(group(page, label)).toContainText('Not available for Security admin')
+
+    await focusByKeyboard(page, group(page, 'A policy waits for approval').getByRole('button', { name: 'Why Reviewer cannot get A policy waits for approval' }))
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Only the Owner and Security admin can get this notification.' })).toBeVisible()
+  })
+
   for (const theme of ['light', 'dark'] as const) {
     test(`every control is named in ${theme} @a11y`, async ({ team }) => {
       const page = await team.as('owner')
@@ -259,5 +322,19 @@ test.describe('Workspace settings > Notifications on a phone', () => {
     for (const height of rows) expect(height).toBeGreaterThanOrEqual(44)
     await joins.getByRole('button', { name: 'About A member joins' }).tap()
     await expect(page.getByRole('tooltip').filter({ hasText: 'Someone accepts an invitation' })).toBeVisible()
+  })
+
+  test('the new rows show On or Off with an icon and a locked role explains itself by tap @mobile', async ({ team }) => {
+    const page = await team.as('owner')
+    await page.goto(settingsPath(team.workspaceId, 'notifications'))
+    const scan = group(page, 'A scan blocks a pull request')
+    await expect(scan).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await expect(scan.locator('.nfs-send-word')).toHaveText('On')
+    await expect(scan.locator('.nfs-send-word svg')).toHaveCount(1)
+    await expect(group(page, 'A policy is changed').locator('.nfs-send-word')).toHaveText('Off')
+    await expect(scan.getByRole('button', { name: 'About A scan blocks a pull request' })).toBeVisible()
+    await group(page, 'GitHub connection is lost').getByRole('button', { name: 'Why Reviewer cannot get GitHub connection is lost' }).tap()
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Only the Owner can get this notification.' })).toBeVisible()
   })
 })
