@@ -76,7 +76,10 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /workspaces/{workspaceId}/email-invites/{inviteId}/rotate": ("member.invite_rotated",),
     "DELETE /workspaces/{workspaceId}/email-invites/{inviteId}": ("member.invite_cancelled",),
     "POST /auth/sign-in": _SESSION,
-    "POST /auth/sign-up": NotAudited("Creates an account, which is in no workspace yet."),
+    # Joining with an invitation or a code is recorded by the membership trigger.
+    "POST /auth/sign-up": ("member.joined",),
+    "POST /auth/registration-email": NotAudited("Mails a link to someone without an account."),
+    "POST /auth/registration-email/inspect": NotAudited("Reads only."),
     "POST /auth/refresh": _SESSION,
     "POST /auth/sign-out": _SESSION,
     "DELETE /auth/me/sessions/others": _SESSION,

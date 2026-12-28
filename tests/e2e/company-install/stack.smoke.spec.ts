@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { createFirstWorkspace } from '../support/onboarding'
+import { watchPasswordChange } from '../support/password-report'
 import { makePicture, pickInWindow, rowAvatar, saveButton } from '../support/profile-picture'
 import { createOwner, enterSetupCode } from '../support/setup'
 
@@ -18,6 +19,7 @@ test('owner creates a workspace, saves a photo and signs back in with a changed 
   const email = 'owner@example.com'
   const password = randomUUID()
   const next = randomUUID()
+  const passwordReport = watchPasswordChange(page, { current: password, next })
   await page.goto('/')
   await enterSetupCode(page, code)
   await createOwner(page, { email, password })
@@ -49,7 +51,11 @@ test('owner creates a workspace, saves a photo and signs back in with a changed 
   await page.getByLabel('New password', { exact: true }).fill(next)
   await page.getByLabel('Confirm new password', { exact: true }).fill(next)
   await page.getByRole('button', { name: 'Update password', exact: true }).click()
-  await expect(page.getByText('Password updated', { exact: true })).toBeVisible()
+  // A failure here leaves no trace of the request in the server logs, so say what the browser saw.
+  await expect(page.getByText('Password updated', { exact: true })).toBeVisible().catch(async (error: unknown) => {
+    console.log(await passwordReport())
+    throw error
+  })
   console.log('SAFE: smoke step=sign-out')
   const devices = page.getByRole('region', { name: 'Where you’re signed in' })
   await devices.getByRole('button', { name: 'Sign out', exact: true }).click()

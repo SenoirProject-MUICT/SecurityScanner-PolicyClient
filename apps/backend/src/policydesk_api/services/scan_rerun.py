@@ -270,7 +270,7 @@ def _start(user: AuthenticatedUser, request: dict) -> dict:
     except GitHubResultUnknown as error:
         raise CodedError(504, "no_answer", NO_ANSWER) from error
     except GitHubRateLimited as error:
-        raise CodedError(429, "github_busy", str(error)) from error
+        raise CodedError(429, "github_busy", str(error), retry_after=error.retry_after) from error
     except GitHubRefused as refused:
         raise _refusal(app, installation, str(refused)) from refused
     return {
