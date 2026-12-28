@@ -83,6 +83,8 @@ export type PolicyInput = PolicyFields & Pick<Policy, 'workspaceId' | 'ownerId' 
  */
 export type PolicyUpdateInput = PolicyInput & { expectedVersion: number; baseLabels?: string[] }
 export type PolicyDraftInput = PolicyFields & Pick<PolicyUpdateInput, 'baseLabels' | 'pickedLabels'>
+export type PolicyExportRequest = { policyIds?: string[]; localDate?: string }
+export type PolicyExportFile = { blob: Blob; filename: string; count: number; missing: number }
 export type PolicyRepository = {
   list(workspaceId: string): Promise<Policy[]>
   create(input: PolicyInput): Promise<Policy>
@@ -97,4 +99,5 @@ export type PolicyRepository = {
   listActivity(workspaceId: string): Promise<PolicyActivity[]>
   listVersions(id: string, workspaceId: string): Promise<PolicyVersion[]>
   getVersion(id: string, version: number, workspaceId: string): Promise<PolicyVersion>
+  export(workspaceId: string, input: PolicyExportRequest, signal?: AbortSignal): Promise<PolicyExportFile>
 }

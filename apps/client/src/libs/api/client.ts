@@ -1,4 +1,4 @@
-import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
+import axios, { type AxiosInstance, type AxiosRequestConfig, type AxiosResponse } from 'axios'
 import { ApiRoute, HttpStatus } from './routes'
 import { apiBaseUrl } from './config'
 import { clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession, type ApiSession } from '@/libs/auth/session'
@@ -156,7 +156,20 @@ function toApiError(error: unknown, redactCause = false): unknown {
   return error
 }
 
-export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {}, authenticate = true): Promise<T> {
+async function normalizeError(error: unknown, redactCause = false): Promise<unknown> {
+  if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+    try {
+      const text = await error.response.data.text()
+      const parsed: unknown = JSON.parse(text)
+      if (parsed && typeof parsed === 'object') {
+        error.response.data = parsed
+      }
+    } catch { /* non-JSON blob error bodies fall back to the generic status message */ }
+  }
+  return toApiError(error, redactCause)
+}
+
+export async function apiResponse<T>(path: string, config: AxiosRequestConfig = {}, authenticate = true): Promise<{ data: T; headers: AxiosResponse['headers'] }> {
   const session: ApiSession | null = authenticate ? readApiSession() : null
   const multipartUpload = config.data instanceof FormData
   const requestConfig: AxiosRequestConfig = {
@@ -173,7 +186,7 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
 
   try {
     const response = await http.request<T>({ url: path, ...requestConfig })
-    return response.data
+    return { data: response.data, headers: response.headers }
   } catch (error) {
     if (isUnauthorizedResponse(error, authenticate, path)) {
       const refreshToken = session?.refreshToken
@@ -185,10 +198,11 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
             headers: { ...requestConfig.headers, Authorization: `Bearer ${refreshed.accessToken}` },
           }
           try {
-            return (await http.request<T>({ url: path, ...retryConfig })).data
+            const retried = await http.request<T>({ url: path, ...retryConfig })
+            return { data: retried.data, headers: retried.headers }
           } catch (retryError) {
             if (isUnauthorizedResponse(retryError, authenticate, path)) expireSession()
-            const mappedRetry = toApiError(retryError, isCredentialPath(path))
+            const mappedRetry = await normalizeError(retryError, isCredentialPath(path))
             if (mappedRetry instanceof ApiError && mappedRetry.status === HttpStatus.Forbidden && path.startsWith('/platform/') && path !== ApiRoute.platform.me) {
               clearPlatformOwnerCache()
             }
@@ -199,12 +213,16 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
       expireSession()
     }
 
-    const mapped = toApiError(error, isCredentialPath(path))
+    const mapped = await normalizeError(error, isCredentialPath(path))
     if (mapped instanceof ApiError && mapped.status === HttpStatus.Forbidden && path.startsWith('/platform/') && path !== ApiRoute.platform.me) {
       clearPlatformOwnerCache()
     }
     throw mapped
   }
+}
+
+export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {}, authenticate = true): Promise<T> {
+  return (await apiResponse<T>(path, config, authenticate)).data
 }
 
 type DetailObject = {

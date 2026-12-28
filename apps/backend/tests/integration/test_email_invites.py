@@ -313,6 +313,39 @@ def test_each_accepted_invitation_is_reported(team, person, db):
     assert len(rows) == 2
 
 
+def test_overview_counts_waiting_invitations_once(team, person, db):
+    def waiting():
+        response = team.admin.get(f"/workspaces/{team.workspace}/overview")
+        assert response.status_code == 200, response.text
+        invites = response.json()["needs"]["invites"]
+        return invites["count"], sorted(item["email"] for item in invites["items"])
+
+    earlier, fresh = f"{uuid4()}@example.org", f"{uuid4()}@example.org"
+    legacy = {
+        "workspace_id": team.workspace,
+        "email": earlier,
+        "role": "reviewer",
+        "status": "invited",
+    }
+    assert db.insert("workspace_memberships", legacy).status_code == 201
+    assert waiting() == (1, [earlier])
+    renewed, _ = issue(team, earlier)
+    added, _ = issue(team, fresh)
+    assert waiting() == (2, sorted([earlier, fresh]))
+    assert team.admin.delete(added).status_code == 204
+    friend = person("Sam")
+    _, proof = issue(team, friend.email)
+    assert friend.post(ACCEPT, json=proof).is_success
+    assert waiting() == (1, [earlier])
+    db.update(
+        "workspace_email_invites",
+        {"expires_at": "2000-01-01T00:00:00Z"},
+        id=renewed.rsplit("/", 1)[1],
+    )
+    # The old row is still there to act on; its expired link adds nothing.
+    assert waiting() == (1, [earlier])
+
+
 def test_owner_only_invitation_fields(team):
     base = f"/workspaces/{team.workspace}/email-invites"
     result = team.admin.post(base, json={"email": f"{uuid4()}@example.org", "delivery": "copy"})

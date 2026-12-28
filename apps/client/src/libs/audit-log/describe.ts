@@ -126,6 +126,16 @@ const sentences = new Map<string, Sentence>([
   ['policy.turned_on', about('turned on ')],
   ['policy.turned_off', about('turned off ')],
   ['policy.deleted', about('deleted the policy ')],
+  ['policy.exported', (_, details) => {
+    const exported = number(details.count)
+    if (exported === null) return [plain('exported policies')]
+    const label = plural(exported, 'policy', 'policies')
+    const total = number(details.total)
+    if (details.selection === 'picked' && total !== null && exported < total) {
+      return [plain('exported '), strong(label), plain(` of ${total.toLocaleString('en-US')}`)]
+    }
+    return [plain('exported '), strong(label)]
+  }],
   ['label.created', about('created the label ')],
   ['label.edited', about('edited the label ')],
   ['label.deleted', (x, details) => [plain('deleted the label '), x, ...changing(details)]],
@@ -312,6 +322,20 @@ const fields = new Map<string, Field[]>([
   ['audit', [['rows', 'Entries', count]]],
 ])
 
+const exportSelectionLabels = new Map([['all', 'All policies'], ['picked', 'Filtered or selected']])
+const exportSelection = (value: unknown) => { const found = text(value); return found === null ? null : exportSelectionLabels.get(found) ?? words(found) }
+const positiveCount = (value: unknown) => { const found = number(value); return found !== null && found > 0 ? found.toLocaleString('en-US') : null }
+
+/** Fields that belong only to one action, rather than its whole category. */
+const actionFields = new Map<string, Field[]>([
+  ['policy.exported', [
+    ['count', 'Exported', count],
+    ['total', 'Total in workspace', count],
+    ['selection', 'Which policies', exportSelection],
+    ['missing', 'Deleted meanwhile', positiveCount],
+  ]],
+])
+
 /** On/off fields whose words depend on the action. */
 const switches = new Map<string, Field>([
   ['scanner.trust_changed', ['enabled', 'Trust only the main-branch workflow', onOff]],
@@ -327,7 +351,8 @@ const isEmpty = (value: unknown) => value === null || value === '' || (Array.isA
 /** The fields of an open entry, leaving out every empty one. A value that was removed or first set reads "None" on that side. */
 export function detailRows(entry: AuditEntry): DetailRow[] {
   const toggle = switches.get(entry.action)
-  const known = [...(toggle ? [toggle] : []), ...(fields.get(entry.action.split('.')[0]) ?? []), delivery]
+  const specific = actionFields.get(entry.action)
+  const known = [...(toggle ? [toggle] : []), ...(specific ?? fields.get(entry.action.split('.')[0]) ?? []), delivery]
   // A scanner setting that is not set is not missing: the scanner's own value applies.
   const unset = entry.action === 'scanner.settings_changed' ? 'Default' : 'None'
   return known.flatMap(([key, label, one]): DetailRow[] => {
@@ -355,6 +380,7 @@ const leftOut: [actions: RegExp, note: string][] = [
   [/^join_code\./, 'The code itself is not in the log.'],
   [/^policy\.(created|edited)$/, 'The policy text is not in the log.'],
   [/^policy\.(submitted|approved|rejected)$/, 'Notes on the policy are not in the log.'],
+  [/^policy\.exported$/, 'The policy text and approval notes are in the file, not in the log.'],
   [/^member\.invite/, 'Email addresses are not in the log.'],
   [/^training\.sample_/, 'The file text is not in the log.'],
   [/^risk_type\.added$/, 'The definition of the risk type is not in the log.'],
@@ -374,6 +400,7 @@ const githubNoun = (action: string) => {
 }
 /** The link that searches for this entry's thing; null when the search could not find it by name. */
 export function aboutLink(entry: AuditEntry) {
+  if (entry.action === 'policy.exported') return null
   const name = entry.target.label.trim()
   if (name.length < 2) return null
   const family = entry.action.split('.')[0]

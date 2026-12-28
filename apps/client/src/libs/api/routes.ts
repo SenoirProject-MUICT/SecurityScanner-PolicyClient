@@ -46,6 +46,7 @@ export const ApiRoute = {
   policies: {
     collection: '/policies',
     activity: '/policies/activity',
+    export: '/policies/export',
     item: (id: string) => `/policies/${encodeURIComponent(id)}`,
     status: (id: string) => `/policies/${encodeURIComponent(id)}/status`,
     publish: (id: string) => `/policies/${encodeURIComponent(id)}/publish`,
@@ -140,6 +141,7 @@ export const HttpStatus = {
   NotFound: 404,
   Conflict: 409,
   Gone: 410,
+  PayloadTooLarge: 413,
   UnprocessableEntity: 422,
   TooManyRequests: 429,
   InternalServerError: 500,

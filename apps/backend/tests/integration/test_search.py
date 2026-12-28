@@ -101,13 +101,8 @@ def test_search_isolation_across_workspaces_and_inactive_members(world, person):
 
     # Invited-only person is refused.
     invitee = person("Invitee")
-    assert (
-        owner.post(
-            f"/workspaces/{world.workspace}/email-invites",
-            json={"email": invitee.email, "delivery": "copy"},
-        ).status_code
-        == 201
-    )
+    invites = f"/workspaces/{world.workspace}/email-invites"
+    assert owner.post(invites, json={"email": invitee.email, "delivery": "copy"}).status_code == 201
     assert _search(invitee, world.workspace, "First").status_code == 403
 
     # Disabled / removed member is refused.

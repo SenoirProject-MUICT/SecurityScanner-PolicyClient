@@ -6,12 +6,13 @@ import { SectionHeader } from '../../section-header'
 import { sectionById } from '../../sections'
 
 export default function AdminServerSection() {
+  const address = new URL(apiBaseUrl, window.location.origin).href
   const isProd = useRuntimeModeStore((state) => state.isProd)
   return <>
     <SectionHeader section={sectionById('admin-server')} />
     <SettingsRow rowId="api-address" label="API address" help={isProd ? 'This is where Zentra sends requests.' : 'Your demo data stays in this browser.'}>
       {isProd
-        ? <div className="so-inline"><code className="min-w-0 [overflow-wrap:anywhere]">{apiBaseUrl}</code><CopyButton content={apiBaseUrl} variant="outline" aria-label="Copy API address" /></div>
+        ? <div className="so-inline"><code className="min-w-0 [overflow-wrap:anywhere]">{address}</code><CopyButton content={address} variant="outline" aria-label="Copy API address" /></div>
         : <span className="so-status is-warning">Local demo mode</span>}
     </SettingsRow>
   </>

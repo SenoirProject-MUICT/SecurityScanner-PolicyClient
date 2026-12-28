@@ -610,9 +610,10 @@ export function getMockWorkspaceAccess(workspaceId: string) {
   const members = data.members.filter((member) => member.workspaceId === workspaceId)
   const user = readCurrentUser()
   const caller = members.find((member) => member.userId === user?.id && member.status === 'active')
+  const workspace = data.workspaces.find((workspace) => workspace.id === workspaceId)
   // Review is off unless an admin turned it on.
-  const policyReviewEnabled = data.workspaces.find((workspace) => workspace.id === workspaceId)?.policyReviewEnabled === true
-  return { user, role: caller?.role ?? null, activeAdminCount: members.filter((member) => ['owner', 'security_admin'].includes(member.role) && member.status === 'active').length, policyReviewEnabled }
+  const policyReviewEnabled = workspace?.policyReviewEnabled === true
+  return { user, role: caller?.role ?? null, workspaceName: workspace?.name ?? 'Workspace', activeAdminCount: members.filter((member) => ['owner', 'security_admin'].includes(member.role) && member.status === 'active').length, policyReviewEnabled }
 }
 
 export function getMockWorkspaceBanner(workspaceId: string) {
