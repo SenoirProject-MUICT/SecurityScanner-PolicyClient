@@ -14,13 +14,15 @@ test('database comparison is order independent and catches changes in either dir
   }
 })
 
-test('only the planned transition from CLI defaults to KAN-86 settings is allowed', () => {
+test('only the CLI token lifetime may differ from the server', () => {
   const current = 'GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD'
-  const cli = { GOTRUE_DISABLE_SIGNUP: 'false', GOTRUE_JWT_EXP: '3600', [current]: 'false' }
+  const cli = { GOTRUE_DISABLE_SIGNUP: 'false', GOTRUE_JWT_EXP: '3600', [current]: 'true' }
   const server = { ...cli, GOTRUE_JWT_EXP: '600', [current]: 'true' }
   assert.deepEqual(authDifferences(cli, server), [])
+  assert.deepEqual(authDifferences({ ...cli, [current]: 'false' }, server), [current])
+  assert.deepEqual(authDifferences({ ...server, [current]: 'false' }, { ...server, [current]: 'false' }), [current])
   assert.deepEqual(authDifferences(server, server), [])
-  assert.deepEqual(authDifferences(cli, cli), ['GOTRUE_JWT_EXP', current])
+  assert.deepEqual(authDifferences(cli, cli), ['GOTRUE_JWT_EXP'])
   assert.deepEqual(authDifferences({ ...cli, GOTRUE_JWT_EXP: '900' }, server), ['GOTRUE_JWT_EXP'])
   assert.deepEqual(authDifferences(cli, { ...server, GOTRUE_DISABLE_SIGNUP: 'true' }), ['GOTRUE_DISABLE_SIGNUP'])
   assert.deepEqual(authDifferences(cli, { ...server, GOTRUE_DISABLE_SIGNUP: undefined }), ['GOTRUE_DISABLE_SIGNUP'])

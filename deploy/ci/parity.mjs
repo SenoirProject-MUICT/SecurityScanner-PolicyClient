@@ -15,16 +15,11 @@ export function rightsDifferences(cli, server) {
     key + ': ' + left + ' CLI only, ' + right + ' server only').sort()
 }
 
-// Remove these two transitions when KAN-86 lands. Never accept the old server values.
-const transition = {
-  GOTRUE_JWT_EXP: ['3600', '600'],
-  GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD: ['false', 'true'],
-}
-
 export function authDifferences(cli, server) {
   return Object.keys(cli).filter(key => {
-    if (!Object.hasOwn(transition, key)) return cli[key] !== server[key]
-    const [before, target] = transition[key]
-    return server[key] !== target || ![before, target].includes(cli[key])
+    // Local development uses the CLI default. The server always issues ten-minute tokens.
+    if (key === 'GOTRUE_JWT_EXP') return server[key] !== '600' || !['3600', '600'].includes(cli[key])
+    if (key === 'GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD' && server[key] !== 'true') return true
+    return cli[key] !== server[key]
   })
 }
