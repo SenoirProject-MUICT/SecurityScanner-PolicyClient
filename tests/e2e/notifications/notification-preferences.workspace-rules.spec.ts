@@ -274,6 +274,25 @@ test.describe('Workspace settings > Notifications', () => {
     await expect(group(page, label).locator('.nfs-send-word svg')).toHaveCount(1)
   })
 
+  for (const width of [1024, 1440]) {
+    test(`at ${width}px the Send word clears the Owner box by at least 24px and headers line up @regression`, async ({ team }) => {
+      const page = await team.as('owner')
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(settingsPath(team.workspaceId, 'notifications'))
+      await expect(group(page, 'A scan blocks a pull request')).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      const row = group(page, 'A scan blocks a pull request')
+      const word = await row.locator('.nfs-send-word').boundingBox()
+      const owner = await roleBox(page, 'A scan blocks a pull request', 'Owner').boundingBox()
+      expect(owner!.x - (word!.x + word!.width)).toBeGreaterThanOrEqual(24)
+      const headSend = await page.locator('.nfs-head-label').filter({ hasText: 'Send' }).boundingBox()
+      const switchBox = await sendSwitch(page, 'A scan blocks a pull request').boundingBox()
+      expect(Math.abs(headSend!.x - switchBox!.x)).toBeLessThanOrEqual(2)
+      const headOwner = await page.locator('.nfs-head-role').filter({ hasText: 'Owner' }).boundingBox()
+      expect(Math.abs(headOwner!.x - owner!.x)).toBeLessThanOrEqual(2)
+    })
+  }
+
   test('a locked role says why in a short tooltip from the keyboard @a11y', async ({ team }) => {
     const page = await open(team)
     const label = 'An invitation is answered'

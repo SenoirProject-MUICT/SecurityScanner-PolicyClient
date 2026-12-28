@@ -23,7 +23,7 @@
 
 /* Workspace rules matrix: event | send | three roles. */
 .nfs-rules { margin: 0; padding: 0; list-style: none; }
-.nfs-head, .nfs-rule { display: grid; grid-template-columns: minmax(0, 1fr) 76px repeat(3, 116px); align-items: center; column-gap: 8px; }
+.nfs-head, .nfs-rule { display: grid; grid-template-columns: minmax(0, 1fr) 104px repeat(3, 116px); align-items: center; column-gap: 8px; }
 .nfs-head { padding: 0 0 8px; color: var(--text-muted); font-size: var(--type-xs); font-weight: 500; }
 .nfs-head-role { display: inline-flex; align-items: center; gap: 2px; }
 .nfs-rule { min-height: 64px; padding: 12px 0; border-top: 1px solid var(--border-subtle); }
