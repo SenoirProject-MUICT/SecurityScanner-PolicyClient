@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { complete, readSecrets, readSettings, writeImages } from './config.mjs'
@@ -26,7 +27,12 @@ const hints = {
   up: 'Check the service logs and whether the ports are free.',
 }
 
-function composeFailure(action, { error, status, signal }) {
+function composeFailure(action, { error, status, signal, stderr }) {
+  if (action === 'private') {
+    const service = /zentra-([a-z]+)-[0-9]+ (?:is unhealthy|exited|Error|failed)/i.exec(stderr)?.[1]
+    const name = service === 'db' ? 'database' : services.includes(service) ? service : 'server'
+    fail('compose-failed', `Zentra could not start the ${name}. Check the container logs and free disk space.`)
+  }
   if (error?.code === 'ENOENT') fail('compose-failed', 'Docker was not found in the tools image.')
   if (error?.code === 'ENOBUFS') fail('compose-failed', 'Compose output exceeded the 8 MiB limit. Select one service.')
   const reason = Number.isInteger(status) ? 'exit code ' + status : signal ? 'interrupted' : 'could not start'
@@ -58,11 +64,16 @@ export function runCompose({ etcDir, releaseDir, release, action, service, run =
   const capture = ['logs', 'status', 'code'].includes(action)
   const result = run('docker', args, {
     env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
-    encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', capture ? 'pipe' : 'ignore', 'ignore'],
+    encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', capture || action === 'private' ? 'pipe' : 'ignore', action === 'private' ? 'pipe' : 'ignore'],
   })
+  function redact(output) {
+    for (const secret of Object.values(secrets)) output = output.replaceAll(secret, '[secret]')
+    return output
+  }
+  if (action === 'private') {
+    const diagnostics = channel('zentra.compose')
+    if (diagnostics.hasSubscribers) diagnostics.publish(redact([result.stdout, result.stderr].join('\n')).slice(-3000))
+  }
   if (result.status !== 0 || result.error) composeFailure(action, result)
-  if (!capture) return ''
-  let output = result.stdout
-  for (const secret of Object.values(secrets)) output = output.replaceAll(secret, '[secret]')
-  return output
+  return capture ? redact(result.stdout) : ''
 }

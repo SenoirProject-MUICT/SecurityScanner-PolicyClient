@@ -60,3 +60,14 @@ test('domain can fall back to IP and unsupported choices fail closed', async () 
   await assert.rejects(interview(['--yes', '--address', 'zentra.company.com', '--https', 'own']))
   await assert.rejects(interview(['--yes', '--address', ip, '--https', 'proxy']))
 })
+
+test('only public bind mounts are readable to non-root containers', async t => {
+  const { folder } = await import('./fixtures.mjs')
+  const { writeAsset } = await import('./recovery.mjs')
+  const { statSync } = await import('node:fs')
+  const dir = folder(t)
+  for (const name of ['database/roles.sql', 'database/pg_hba.conf', 'router/Caddyfile', 'release.json', 'compose.yml']) {
+    writeAsset(dir, name, Buffer.from('example'))
+    assert.equal(statSync(dir + '/' + name).mode & 0o777, name.includes('/') ? 0o644 : 0o600)
+  }
+})

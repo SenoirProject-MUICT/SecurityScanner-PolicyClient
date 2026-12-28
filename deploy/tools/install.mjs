@@ -10,7 +10,7 @@ import { fail, version } from './release.mjs'
 import { cleanEnv, verifyRelease } from './verify.mjs'
 import { runCompose } from './compose.mjs'
 import { questions } from './questions.mjs'
-import { ownsCommand, recovery } from './recovery.mjs'
+import { ownsCommand, recovery, writeAsset } from './recovery.mjs'
 
 const [number, tools, mode, ...args] = process.argv.slice(2)
 const etc = '/etc/zentra'
@@ -50,8 +50,7 @@ async function getRelease(installed) {
       if (size > 4 << 20) stop('The release is too large. Check the release on GitHub.')
       chunks.push(chunk)
     }
-    if (name.includes('/')) prepareDirectory(releaseDir + '/' + name.split('/')[0], 0o700)
-    writeAtomic(releaseDir + '/' + name, Buffer.concat(chunks))
+    writeAsset(releaseDir, name, Buffer.concat(chunks))
   }
   return verify()
 }

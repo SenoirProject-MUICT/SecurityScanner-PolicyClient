@@ -1,3 +1,4 @@
+import { prepareDirectory, writeAtomic } from './state.mjs'
 import { fail } from './release.mjs'
 
 export function recovery(state, version, data, keys) {
@@ -15,4 +16,12 @@ export function recovery(state, version, data, keys) {
 
 export function ownsCommand(text) {
   return text.startsWith('#!/bin/sh\n# Zentra server command\n')
+}
+
+// These files are mounted individually. Postgres opens them after dropping root.
+// Their parent stays private on the host, as do all settings and keys.
+export function writeAsset(dir, name, data) {
+  const mount = ['database/roles.sql', 'database/pg_hba.conf', 'router/Caddyfile'].includes(name)
+  if (mount) prepareDirectory(dir + '/' + name.split('/')[0], 0o700)
+  writeAtomic(dir + '/' + name, data, { mode: mount ? 0o644 : 0o600 })
 }

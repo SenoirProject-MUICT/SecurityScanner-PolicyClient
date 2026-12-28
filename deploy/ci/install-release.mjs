@@ -23,6 +23,8 @@ echo "${hash(manifest)}  $blob" | sha256sum -c -
 `, { mode: 0o755 })
 fs.writeFileSync(dir + '/download.mjs', `
 import fs from 'node:fs'
+import { channel } from 'node:diagnostics_channel'
+channel('zentra.compose').subscribe(text => console.error(text))
 globalThis.fetch = async url => ({
   url, ok: true, body: fs.createReadStream('/test/' + new URL(url).pathname.split('/').at(-1)),
 })

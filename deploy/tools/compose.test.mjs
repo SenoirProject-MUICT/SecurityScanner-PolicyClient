@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -137,4 +138,27 @@ test('private startup runs through the API before web and writes the registratio
   assert.equal(calls[0].args.at(-1), 'api')
   assert.match(calls[1].args.at(-1), /openRegistration.*false/)
   assert.deepEqual(calls[2].args.slice(-4), ['python', '-m', 'policydesk_api.platform_cli', 'setup-code'])
+})
+
+test('private startup reports the failed service and never prints raw output', t => {
+  const where = server(t)
+  const calls = []
+  const stderr = 'dependency failed to start: container zentra-db-1 is unhealthy\n' + readSecrets(where.etcDir).DB_PASSWORD
+  assert.throws(() => runCompose({ ...where, action: 'private', run: record(calls, { status: 1, stderr }) }),
+    error => error.message.includes('database') && !error.message.includes('socket') && !error.message.includes(stderr.split('\n')[1]))
+  assert.equal(calls[0].options.stdio[2], 'pipe')
+})
+
+test('CI diagnostics redact both streams of failed startup', t => {
+  const where = server(t)
+  const secret = readSecrets(where.etcDir).JWT_SECRET
+  const stdout = 'Starting ' + secret
+  const stderr = 'Container zentra-db-1 Error ' + secret
+  const diagnostics = channel('zentra.compose')
+  let output
+  const collect = text => { output = text }
+  diagnostics.subscribe(collect)
+  t.after(() => diagnostics.unsubscribe(collect))
+  assert.throws(() => runCompose({ ...where, action: 'private', run: record([], { status: 1, stdout, stderr }) }))
+  assert.equal(output, 'Starting [secret]\nContainer zentra-db-1 Error [secret]')
 })
