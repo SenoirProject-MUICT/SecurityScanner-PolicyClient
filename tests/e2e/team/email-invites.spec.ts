@@ -114,7 +114,7 @@ test.describe('personal email invites', () => {
     const list = page.getByRole('list', { name: 'Invitations' })
     const activeRow = list.getByRole('listitem').filter({ hasText: 'sam.new@example.com' })
     await activeRow.getByRole('button', { name: 'Copy new link' }).click()
-    const askDialog = page.getByRole('alertdialog', { name: 'Make a new link?' })
+    const askDialog = page.getByRole('dialog', { name: 'Make a new link?' })
     await expect(askDialog).toBeVisible()
     await askDialog.getByRole('button', { name: 'Make new link' }).click()
     await expect(dialog.getByRole('heading', { name: 'Send this link to sam.new@example.com' })).toBeVisible()
@@ -125,14 +125,14 @@ test.describe('personal email invites', () => {
     // Expired invite skips the question.
     const expiredRow = list.getByRole('listitem').filter({ hasText: 'expired-user@example.com' })
     await expiredRow.getByRole('button', { name: 'Copy new link' }).click()
-    await expect(page.getByRole('alertdialog', { name: 'Make a new link?' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Make a new link?' })).toHaveCount(0)
     await expect(dialog.getByRole('heading', { name: 'Send this link to expired-user@example.com' })).toBeVisible()
     await dialog.getByRole('button', { name: 'Done' }).click()
 
     // Cancel an invitation.
     await activeRow.getByRole('button', { name: 'Actions for sam.new@example.com' }).click()
     await page.getByRole('menuitem', { name: 'Cancel invitation…' }).click()
-    const cancelDialog = page.getByRole('alertdialog', { name: 'Cancel this invitation?' })
+    const cancelDialog = page.getByRole('dialog', { name: 'Cancel this invitation?' })
     await cancelDialog.getByRole('button', { name: 'Cancel invitation' }).click()
     await expect(list.getByText('sam.new@example.com')).toHaveCount(0)
   })
@@ -218,7 +218,7 @@ test.describe('personal email invites', () => {
 
     const row = page.getByRole('list', { name: 'Invitations' }).getByRole('listitem').filter({ hasText: 'conflict@example.com' })
     await row.getByRole('button', { name: 'Copy new link' }).click()
-    await page.getByRole('alertdialog', { name: 'Make a new link?' }).getByRole('button', { name: 'Make new link' }).click()
+    await page.getByRole('dialog', { name: 'Make a new link?' }).getByRole('button', { name: 'Make new link' }).click()
     await expect(page.getByText('This invitation has changed. Look again.')).toBeVisible()
   })
 

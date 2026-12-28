@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
 import { AuthSplitLayout } from '@/components/auth/auth-split-layout'
+import { StateView } from '@/components/state-view/state-view'
+import { WaitingIllustration } from '@/components/illustrations/waiting-illustration'
+import { LockedIllustration } from '@/components/illustrations/locked-illustration'
+import { LostPageIllustration } from '@/components/illustrations/lost-page-illustration'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -167,15 +171,15 @@ export function InvitePage() {
   if (inspectState.kind === 'error') {
     return (
       <AuthSplitLayout>
-        <div className="login-welcome" role="status">
-          <h2 ref={headingRef} tabIndex={-1} className="invite-page-heading">Couldn’t check this link</h2>
-          <p>{inspectState.message}</p>
-        </div>
-        <div className="invite-page-actions">
-          <Button type="button" className="login-submit" onClick={() => { setInspectState({ kind: 'loading' }); setRetryCount((count) => count + 1) }}>
-            Try again
-          </Button>
-          <Link to="/" className="invite-page-link" onClick={clearPendingInviteToken}>Go home</Link>
+        <div className="invite-state">
+          <StateView
+            kind="error"
+            title="Couldn’t check this link"
+            description={inspectState.message}
+            headingRef={headingRef}
+            action={{ label: 'Try again', onClick: () => { setInspectState({ kind: 'loading' }); setRetryCount((count) => count + 1) } }}
+            secondaryAction={{ label: 'Go home', href: '/', onClick: clearPendingInviteToken }}
+          />
         </div>
       </AuthSplitLayout>
     )
@@ -184,15 +188,16 @@ export function InvitePage() {
   if (inspectState.kind === 'invalid') {
     return (
       <AuthSplitLayout>
-        <div className="login-welcome" role="status">
-          <h2 ref={headingRef} tabIndex={-1} className="invite-page-heading">This invite link doesn’t work</h2>
-          <p>Each link works once, for 7 days, and stops when a newer one is made. If you already joined, sign in. If not, ask the person who invited you for a new link.</p>
-        </div>
-        <div className="invite-page-actions">
-          <Button type="button" className="login-submit" onClick={() => navigate('/login')}>
-            Sign in
-          </Button>
-          <Link to="/" className="invite-page-link">I have a join code</Link>
+        <div className="invite-state">
+          <StateView
+            kind="not-found"
+            illustration={<LostPageIllustration />}
+            title="This invite link doesn’t work"
+            description="Each link works once, for 7 days, and stops when a newer one is made. If you already joined, sign in. If not, ask the person who invited you for a new link."
+            headingRef={headingRef}
+            action={{ label: 'Sign in', onClick: () => navigate('/login') }}
+            secondaryAction={{ label: 'I have a join code', href: '/' }}
+          />
         </div>
       </AuthSplitLayout>
     )
@@ -220,14 +225,15 @@ export function InvitePage() {
   if (disabledError) {
     return (
       <AuthSplitLayout>
-        <div className="login-welcome" role="status">
-          <h2 ref={headingRef} tabIndex={-1} className="invite-page-heading">Access turned off</h2>
-          <p>{disabledError}</p>
-        </div>
-        <div className="invite-page-actions">
-          <Button type="button" className="login-submit" onClick={handleDismissToHome}>
-            Go home
-          </Button>
+        <div className="invite-state">
+          <StateView
+            kind="no-access"
+            illustration={<LockedIllustration />}
+            title="Access turned off"
+            description={disabledError}
+            headingRef={headingRef}
+            action={{ label: 'Go home', onClick: handleDismissToHome }}
+          />
         </div>
       </AuthSplitLayout>
     )
@@ -237,17 +243,16 @@ export function InvitePage() {
   if (isWrongAccount) {
     return (
       <AuthSplitLayout>
-        <div className="login-welcome" role="status">
-          <h2 ref={headingRef} tabIndex={-1} className="invite-page-heading">This invitation is for another address</h2>
-          <p>It’s for {maskedEmail}, but you’re signed in as {user.email}. Sign out, then sign in or create an account with that address.</p>
-        </div>
-        <div className="invite-page-actions">
-          <Button type="button" className="login-submit" disabled={authBusy} onClick={() => void handleSignOutAndContinue()}>
-            {authBusy ? 'Signing out…' : 'Sign out and continue'}
-          </Button>
-          <button type="button" className="invite-page-link" onClick={handleDismissToHome}>
-            Stay signed in
-          </button>
+        <div className="invite-state is-danger">
+          <StateView
+            kind="no-access"
+            illustration={<LockedIllustration />}
+            title="This invitation is for another address"
+            description={`It’s for ${maskedEmail}, but you’re signed in as ${user.email}. Sign out, then sign in or create an account with that address.`}
+            headingRef={headingRef}
+            action={{ label: authBusy ? 'Signing out…' : 'Sign out and continue', busy: authBusy, onClick: () => void handleSignOutAndContinue() }}
+            secondaryAction={{ label: 'Stay signed in', onClick: handleDismissToHome }}
+          />
         </div>
       </AuthSplitLayout>
     )
@@ -255,18 +260,17 @@ export function InvitePage() {
 
   return (
     <AuthSplitLayout>
-      <div className="login-welcome" role="status">
-        <h2 ref={headingRef} tabIndex={-1} className="invite-page-heading">Join {workspaceName}?</h2>
-        <p>{inviterName} invited you. You’re signed in as {user.email}. You’ll join as a Reviewer: you can read its policies and pull requests but not change them.</p>
-      </div>
-      {acceptError && <div role="alert" className="login-alert">{acceptError}</div>}
-      <div className="invite-page-actions">
-        <Button type="button" className="login-submit" disabled={accepting} onClick={() => void handleAccept()}>
-          {accepting ? 'Accepting…' : 'Accept invitation'}
-        </Button>
-        <button type="button" className="invite-page-link" disabled={accepting} onClick={handleDismissToHome}>
-          Not now
-        </button>
+      <div className="invite-state">
+        {acceptError && <div role="alert" className="login-alert invite-state-alert">{acceptError}</div>}
+        <StateView
+          kind="done"
+          illustration={<WaitingIllustration />}
+          title={`Join ${workspaceName}?`}
+          description={`${inviterName} invited you. You’re signed in as ${user.email}. You’ll join as a Reviewer: you can read its policies and pull requests but not change them.`}
+          headingRef={headingRef}
+          action={{ label: accepting ? 'Accepting…' : 'Accept invitation', busy: accepting, onClick: () => void handleAccept() }}
+          secondaryAction={{ label: 'Not now', disabled: accepting, onClick: handleDismissToHome }}
+        />
       </div>
     </AuthSplitLayout>
   )

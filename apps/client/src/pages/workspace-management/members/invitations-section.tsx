@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Check, Ellipsis, Link2, Mail, Trash2 } from 'lucide-react'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -239,39 +239,39 @@ export function InvitationsSection({
         </>
       )}
 
-      <AlertDialog open={confirmRotateOpen} onOpenChange={(open) => { if (!open && !busy) setConfirmRotateOpen(false) }}>
-        <AlertDialogContent finalFocus={() => returnFocusRef.current ?? true}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Make a new link?</AlertDialogTitle>
-            <AlertDialogDescription>
+      <Dialog open={confirmRotateOpen} onOpenChange={(open) => { if (!open && !busy) setConfirmRotateOpen(false) }}>
+        <DialogContent className="invite-dialog" finalFocus={() => returnFocusRef.current ?? true}>
+          <DialogHeader>
+            <DialogTitle>Make a new link?</DialogTitle>
+            <DialogDescription>
               Zentra can’t show the old link again. The new link works for 7 days, and the old one, also in the email, stops working right away.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Keep the old link</AlertDialogCancel>
-            <AlertDialogAction disabled={busy} onClick={(event) => { event.preventDefault(); void confirmMakeNewLink() }}>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmRotateOpen(false)}>Keep the old link</Button>
+            <Button type="button" className="primary-action" disabled={busy} onClick={() => { void confirmMakeNewLink() }}>
               {busy ? 'Making link…' : 'Make new link'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <AlertDialog open={confirmCancelOpen} onOpenChange={(open) => { if (!open && !busy) setConfirmCancelOpen(false) }}>
-        <AlertDialogContent finalFocus={() => returnFocusRef.current ?? true}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Cancel this invitation?</AlertDialogTitle>
-            <AlertDialogDescription>
+      <Dialog open={confirmCancelOpen} onOpenChange={(open) => { if (!open && !busy) setConfirmCancelOpen(false) }}>
+        <DialogContent className="invite-dialog" finalFocus={() => returnFocusRef.current ?? true}>
+          <DialogHeader>
+            <DialogTitle>Cancel this invitation?</DialogTitle>
+            <DialogDescription>
               The link for {confirmCancel?.email} stops working right away. You can invite them again later.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Keep invitation</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={busy} onClick={(event) => { event.preventDefault(); void confirmCancelInvite() }}>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmCancelOpen(false)}>Keep invitation</Button>
+            <Button type="button" className="invite-danger-confirm" disabled={busy} onClick={() => { void confirmCancelInvite() }}>
               {busy ? 'Cancelling…' : 'Cancel invitation'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

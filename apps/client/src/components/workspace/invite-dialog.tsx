@@ -1,21 +1,32 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
+import { Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { EmailProviderLogo } from '@/components/settings-overlay/sections/admin/email-logos'
+import '@/components/settings-overlay/sections/admin/admin-email.css'
 import { BRAND } from '@/constants/brand'
 import { usePlatformRole } from '@/libs/platform/hooks'
+import type { EmailProvider } from '@/libs/platform/types'
 import {
   inviteCreateErrorMessage,
   inviteEmailFailureCopy,
   inviteLongDate,
   isPlainHttpInviteEnvironment,
 } from '@/libs/workspaces/email-invites'
-import type { EmailInvite, InviteEmailAvailability, IssuedEmailInvite } from '@/libs/workspaces/types'
+import type { EmailInvite, EmailInviteServiceName, InviteEmailAvailability, IssuedEmailInvite } from '@/libs/workspaces/types'
 import { InviteLinkField } from './invite-link-field'
 import { InviteDialogStatusRows } from './invite-status-rows'
 import './invite-dialog.css'
+
+function serviceToProvider(service?: EmailInviteServiceName | null): EmailProvider | null {
+  if (service === 'Brevo') return 'brevo'
+  if (service === 'Resend') return 'resend'
+  if (service === 'Amazon SES') return 'ses'
+  return null
+}
 
 export type InviteDialogResult =
   | { kind: 'sent'; issued: IssuedEmailInvite }
@@ -64,7 +75,7 @@ export function InviteDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent finalFocus={returnFocus}>
+      <DialogContent className="invite-dialog" finalFocus={returnFocus}>
         {open && (
           <InviteDialogBody
             key={bodyKey}
@@ -342,10 +353,19 @@ function InviteResultView({
     description = `${BRAND.name} can’t send email over http, so send it yourself. The link isn’t encrypted: use a network you trust.`
   }
 
+  const failureProvider = result.kind === 'failed' ? serviceToProvider(invite.delivery.service) : null
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle ref={headingRef} tabIndex={-1} className="invite-result-heading">{title}</DialogTitle>
+        <DialogTitle ref={headingRef} tabIndex={-1} className={`invite-result-heading${result.kind === 'failed' ? ' has-logo' : ''}`}>
+          {result.kind === 'failed' && (
+            failureProvider
+              ? <EmailProviderLogo provider={failureProvider} size={22} />
+              : <Mail className="invite-title-mail-icon" size={20} strokeWidth={1.75} aria-hidden="true" />
+          )}
+          <span>{title}</span>
+        </DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
 

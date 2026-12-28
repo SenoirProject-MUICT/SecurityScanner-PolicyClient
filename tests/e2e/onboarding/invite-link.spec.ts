@@ -132,6 +132,7 @@ test.describe('invite link landing page', () => {
       await expect(page.getByRole('heading', { name: 'This invite link doesn’t work' })).toBeFocused()
       await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
       await expect(page.getByRole('link', { name: 'I have a join code' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'I have a join code' })).toHaveAttribute('href', '/')
       expect(await page.evaluate((key) => sessionStorage.getItem(key), INVITE_SESSION_KEY)).toBeNull()
     }
     await page.goto('/invite#token=invalid')

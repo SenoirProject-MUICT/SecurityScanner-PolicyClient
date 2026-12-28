@@ -1,6 +1,58 @@
+.invite-dialog {
+  width: min(520px, calc(100vw - 2rem));
+  max-width: 520px;
+  gap: 20px;
+  padding: 28px;
+}
+
+.invite-dialog [data-slot="dialog-close"] {
+  top: 20px;
+  right: 20px;
+}
+
+.invite-dialog [data-slot="dialog-header"] {
+  gap: 8px;
+  padding-right: 36px;
+}
+
+.invite-dialog [data-slot="dialog-title"] {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.invite-dialog [data-slot="dialog-description"] {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.invite-dialog [data-slot="dialog-footer"] {
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.invite-dialog [data-slot="dialog-footer"] [data-slot="button"] {
+  height: 38px;
+  padding-inline: 16px;
+}
+
+.invite-danger-confirm {
+  color: var(--danger-confirm-text);
+  background: var(--danger-confirm-surface);
+  border-color: var(--danger-confirm-surface);
+}
+
+.invite-danger-confirm:hover {
+  background: var(--danger-hover);
+  border-color: var(--danger-hover);
+}
+
 .team-invite-form { display: grid; gap: 20px; }
 
 .invite-result-heading:focus { outline: none; }
+.invite-result-heading.has-logo { display: flex; align-items: center; gap: 10px; }
+.invite-title-mail-icon { flex: none; color: var(--text-secondary); }
 .invite-result-body { display: grid; gap: 14px; }
 .invite-result-note { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
 .invite-result-error { margin: 0; color: var(--danger-text); font-size: 13px; line-height: 1.45; }
@@ -37,6 +89,13 @@
 }
 .invite-inline-link:hover { text-decoration-color: var(--text-primary); }
 .invite-inline-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
+
+@media (max-width: 640px) {
+  .invite-dialog { padding: 20px; gap: 16px; }
+  .invite-dialog [data-slot="dialog-close"] { top: 14px; right: 14px; }
+  .invite-dialog [data-slot="dialog-footer"] { flex-direction: column-reverse; }
+  .invite-dialog [data-slot="dialog-footer"] [data-slot="button"] { height: 46px; width: 100%; }
+}
 
 @media (max-width: 767px) {
   .invite-link-row { grid-template-columns: 1fr; }
