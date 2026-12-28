@@ -4,7 +4,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -24,8 +24,9 @@ from policydesk_api.core.rate_limit import (
     get_sign_in_limiter,
     too_many_attempts,
 )
+from policydesk_api.schemas.capabilities import Capabilities
 from policydesk_api.services import account_passwords as passwords
-from policydesk_api.services import account_proofs, admission
+from policydesk_api.services import account_proofs, admission, capabilities
 from policydesk_api.services import device_sessions as sessions
 
 logger = logging.getLogger("policydesk.api.auth")
@@ -134,6 +135,13 @@ async def _enforce_maintenance_for_session(data: dict) -> None:
 
 CONFIRM_EMAIL_MESSAGE = "Confirm your email address first, then sign in."
 SIGN_IN_FAILED_MESSAGE = "We could not sign you in. Try again."
+
+
+@router.get("/capabilities")
+def get_capabilities(response: Response) -> Capabilities:
+    """Public: what the sign-in pages may offer."""
+    response.headers["Cache-Control"] = "no-store"
+    return capabilities.read()
 
 
 @router.post("/sign-in")

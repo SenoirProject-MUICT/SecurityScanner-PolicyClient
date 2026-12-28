@@ -383,6 +383,7 @@ def test_maintenance_middleware_blocks_non_owners_and_allows_allowlist(monkeypat
     # Allowlisted paths bypass 503
     assert client.get("/api/v1/health").status_code == 200
     assert client.get("/api/v1/maintenance").status_code == 200
+    assert client.get("/api/v1/auth/capabilities").status_code == 200
     # GitHub webhook keeps processing during maintenance (returns 401 invalid signature, NOT 503)
     webhook = client.post("/api/v1/integrations/github/webhook", content=b"{}")
     assert webhook.status_code != 503
