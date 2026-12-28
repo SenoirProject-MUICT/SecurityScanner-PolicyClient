@@ -38,6 +38,7 @@ from policydesk_api.api.v1.routes.scanner_versions import (
 )
 from policydesk_api.api.v1.routes.scanner_versions import router as scanner_versions_router
 from policydesk_api.api.v1.routes.scans import router as scans_router
+from policydesk_api.api.v1.routes.search import router as search_router
 from policydesk_api.api.v1.routes.setup import router as setup_router
 from policydesk_api.api.v1.routes.training import router as training_router
 from policydesk_api.api.v1.routes.updates import router as updates_router
@@ -67,6 +68,7 @@ api_router.include_router(repository_connections_router)
 api_router.include_router(review_requests_router)
 api_router.include_router(pull_request_checks_router)
 api_router.include_router(scans_router)
+api_router.include_router(search_router)
 api_router.include_router(history_deletion_router)
 api_router.include_router(audit_log_router)
 api_router.include_router(overview_router)

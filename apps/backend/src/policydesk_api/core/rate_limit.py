@@ -12,7 +12,8 @@ import math
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from functools import lru_cache
 
 from fastapi import HTTPException
@@ -193,6 +194,55 @@ def get_audit_count_limiter() -> BoundedRateLimiter:
     return BoundedRateLimiter(
         settings.audit_count_window_seconds, settings.rate_limit_max_tracked_keys
     )
+
+
+@lru_cache
+def get_search_limiter() -> BoundedRateLimiter:
+    """Workspace searches per person and workspace (see `services.search`)."""
+    settings = get_settings()
+    return BoundedRateLimiter(settings.search_window_seconds, settings.rate_limit_max_tracked_keys)
+
+
+class InFlightLimiter:
+    """Bounds how many calls a key may have running at once in this process.
+
+    Entries are removed as soon as the active count returns to zero.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._active: dict[str, int] = {}
+
+    @contextmanager
+    def acquire(self, key: str, limit: int, detail: str, retry_after: int = 1) -> Generator[None]:
+        with self._lock:
+            count = self._active.get(key, 0)
+            if count >= limit:
+                raise HTTPException(
+                    status_code=429,
+                    detail=detail,
+                    headers={"Retry-After": str(retry_after)},
+                )
+            self._active[key] = count + 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                remaining = self._active.get(key, 1) - 1
+                if remaining <= 0:
+                    self._active.pop(key, None)
+                else:
+                    self._active[key] = remaining
+
+    def clear(self) -> None:
+        with self._lock:
+            self._active.clear()
+
+
+@lru_cache
+def get_search_concurrency_limiter() -> InFlightLimiter:
+    """Simultaneous searches running per person (see `services.search`)."""
+    return InFlightLimiter()
 
 
 @lru_cache

@@ -47,6 +47,7 @@ def api(monkeypatch):
     client = SimpleNamespace(auth=SimpleNamespace(get_user=get_user))
     monkeypatch.setattr(dependencies, "create_user_client", lambda _: client)
     monkeypatch.setattr(supabase, "get_admin_client", lambda **kwargs: SimpleNamespace(rpc=rpc))
+    monkeypatch.setattr(auth.account_proofs, "verified", lambda _: False)
     monkeypatch.setattr(auth, "_own_avatar_url", lambda *_: None)
     monkeypatch.setattr(admission, "registration_open", lambda: True)
     state.client = TestClient(app, headers={"Authorization": f"Bearer {token()}"})
@@ -238,3 +239,49 @@ def test_only_the_live_check_has_a_short_timeout(settings_env, monkeypatch):
         assert check.call_count == 1
         assert 0 < check.calls.last.request.extensions["timeout"]["read"] <= 5
     assert supabase.get_admin_client().postgrest.session.timeout.read == normal > 5
+
+
+def test_confirmation_never_echoes_input(api, monkeypatch, caplog):
+    path = AUTH + "/me/email-confirmation/complete"
+    token_value = "ab" * 32
+    malformed = api.client.post(path, json={"token": [token_value]})
+    assert malformed.status_code == 422
+    assert token_value not in malformed.text
+    proofs = auth.account_proofs
+    monkeypatch.setattr(proofs.get_settings(), "app_base_url", "https://zentra.example")
+    monkeypatch.setattr(proofs.get_settings(), "email_encryption_key", "test-only")
+    monkeypatch.setattr(
+        proofs.email_services, "overview", lambda: {"emailLinkState": "available", "generation": 1}
+    )
+
+    def reject(name, **params):
+        assert name == "complete_email_confirmation"
+        assert token_value not in str(params)
+        return {"result": "invalid"}
+
+    monkeypatch.setattr(proofs.repository, "rpc", reject)
+    response = api.client.post(path, json={"token": token_value})
+    assert response.status_code == 404
+    assert response.json()["code"] == "confirmation_unavailable"
+    assert token_value not in response.text + caplog.text
+
+    caplog.set_level("INFO")
+    monkeypatch.setattr(
+        proofs.repository,
+        "rpc",
+        lambda *a, **kw: {"emailVerified": True, "verifiedAt": "2026-12-28T00:00:00Z"},
+    )
+    assert api.client.post(path, json={"token": token_value}).status_code == 200
+    assert caplog.messages.count("Email confirmation succeeded") == 1
+    assert token_value not in caplog.text and "ada@example.com" not in caplog.text
+
+
+@pytest.mark.parametrize("value", [r"\ud800", "a" * 63, "a" * 65, "A" * 64, "g" * 64])
+def test_confirmation_rejects_malformed_tokens(api, value):
+    response = api.client.post(
+        AUTH + "/me/email-confirmation/complete",
+        content='{"token":"' + value + '"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
