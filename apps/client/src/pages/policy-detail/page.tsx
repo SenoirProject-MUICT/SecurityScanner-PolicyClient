@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { toast } from 'sonner'
 import { LoaderCircle, TriangleAlert } from 'lucide-react'
@@ -16,11 +17,14 @@ import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { getPolicyStatusView } from '@/libs/policies/status-view'
 import { PolicyDuplicateDialog } from '@/components/policy-duplicate-dialog'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
-import { usePolicies, usePolicyHistory } from '@/libs/policies/hooks'
+import { PolicyReadersSheet } from '@/components/policy-readers-sheet'
+import { refreshReadConfirmationsReport, usePolicies, usePolicyHistory, usePolicyReadConfirmations } from '@/libs/policies/hooks'
+import { readConfirmationVersion } from '@/libs/policies/read-confirmation'
 import { useWorkspaceMembers, useWorkspaceRole } from '@/libs/workspaces/hooks'
 import { canChangePolicyStatus, canCreatePolicy, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { useAuth } from '@/stores/auth-store'
+import { useWorkspaceStore } from '@/stores/workspace-store'
 import type { Policy, PolicyDraftInput, PolicyToggleStatus } from '@/libs/policies'
 
 type Decision = 'submit' | 'approve' | 'reject'
@@ -35,9 +39,11 @@ export function PolicyDetailPage() {
   const [searchParams] = useSearchParams()
   const navigate = useWorkspaceNavigate()
   const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { role } = useWorkspaceRole()
   const { members } = useWorkspaceMembers()
-  const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, confirmRead, refetchPolicies, isWorkflowUpdating } = usePolicies()
+  const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, confirmRead, setReadConfirmation, isReadSettingUpdating, readSettingPolicyId, refetchPolicies, isWorkflowUpdating } = usePolicies()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const history = usePolicyHistory(policyId)
   const offline = useOffline()
@@ -53,18 +59,32 @@ export function PolicyDetailPage() {
   const [decisionConflict, setDecisionConflict] = useState('')
   const [note, setNote] = useState('')
   const [noteError, setNoteError] = useState('')
+  const [readersOpen, setReadersOpen] = useState(false)
   const decidedRef = useRef(false)
   const policy = policies.find((candidate) => candidate.id === policyId)
   const canEdit = canWritePolicies(role)
   const canDelete = canDeletePolicies(role)
   const canReview = canChangePolicyStatus(role)
   const canCreate = canCreatePolicy(role)
+  const canManageReadConfirmation = canReview
+  const expectedReadVersion = policy ? readConfirmationVersion(policy) : undefined
+  const readConfirmations = usePolicyReadConfirmations(
+    policy?.id,
+    Boolean(policy && canManageReadConfirmation),
+    expectedReadVersion,
+  )
   const access = { canReview, canEdit, currentUserId: user?.id ?? '', activeWriterCount: members.filter((member) => canWritePolicies(member.role) && member.status === 'active').length }
   usePageBreadcrumb(policy ? [{ label: 'Policies', to: '/policies' }, { label: formatPolicyDisplayName(policy.name) }] : isLoading ? [{ label: 'Policies', to: '/policies' }, { label: '', pending: true }] : [{ label: 'Policies', to: '/policies' }])
   // Refetch only when the connection comes back, not on first mount, so a fresh cache is kept.
   const wasOffline = useRef(offline)
   useEffect(() => {
-    if (wasOffline.current && !offline) { void refetchPolicies(); void history.refetch() }
+    if (wasOffline.current && !offline) {
+      void refetchPolicies()
+      void history.refetch()
+      if (canManageReadConfirmation && policyId && workspaceId) {
+        void refreshReadConfirmationsReport(queryClient, workspaceId, policyId)
+      }
+    }
     wasOffline.current = offline
   }, [offline]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -95,6 +115,9 @@ export function PolicyDetailPage() {
   }
 
   async function refreshPolicies(): Promise<Policy[] | undefined> {
+    if (canManageReadConfirmation && policyId && workspaceId) {
+      void refreshReadConfirmationsReport(queryClient, workspaceId, policyId)
+    }
     const result = await refetchPolicies()
     if (result.isError) throw result.error ?? new Error('Could not check for changes.')
     return result.data
@@ -102,6 +125,9 @@ export function PolicyDetailPage() {
 
   async function reloadLatestPolicy(): Promise<Policy | undefined> {
     if (!policyId) return undefined
+    if (canManageReadConfirmation && workspaceId) {
+      void refreshReadConfirmationsReport(queryClient, workspaceId, policyId)
+    }
     const result = await refetchPolicies()
     if (result.isError) {
       toast.error('Could not load latest version', { description: getMessage(result.error) })
@@ -114,6 +140,16 @@ export function PolicyDetailPage() {
     if (!policy) return
     try { const updated = await setStatus(policy.id, status); toast.success(status === 'active' ? 'Policy turned on' : 'Policy turned off', { description: updated.name }); setAnnouncement(status === 'active' ? 'Policy turned on' : 'Policy turned off') }
     catch (cause) { toast.error('Couldn’t update the policy status', { description: getMessage(cause) }) }
+  }
+
+  async function toggleReadConfirmation(required: boolean) {
+    if (!policy) return
+    try {
+      await setReadConfirmation(policy.id, required)
+      setAnnouncement(required ? 'Asking everyone to read this policy' : 'Stopped asking people to read this policy')
+    } catch (cause) {
+      toast.error(cause instanceof ApiError && cause.message ? cause.message : 'Couldn’t save this. Check your connection, then try again.')
+    }
   }
 
   async function publishCurrent() {
@@ -205,7 +241,7 @@ export function PolicyDetailPage() {
     catch { toast.error('Couldn’t copy. Select the text and copy it yourself.') }
   }
   const copy = shownDecision ? decisionCopy[shownDecision] : null
-  return <><PolicyDetail policy={policy} policies={policies} members={members} view={view} events={history.events} historyLoading={history.isLoading} historyError={history.error} currentUserId={user?.id ?? ''} initialExpanded={initialExpanded} canEdit={canEdit} canDelete={canDelete} offline={offline} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} isBusy={isWorkflowUpdating} announcement={announcement} onEdit={() => setEditorOpen(true)} onDuplicate={canCreate ? () => setDuplicating(policy) : undefined} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(checked) => void toggle(checked ? 'active' : 'inactive')} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onRetrySettings={() => void refetchSettings()} onRetryHistory={() => void history.refetch()} onCopy={(kind) => void copyValue(kind)} onConfirmRead={confirmRead} onRefreshPolicies={refreshPolicies} />{duplicating && canCreate
+  return <><PolicyDetail policy={policy} policies={policies} members={members} view={view} events={history.events} historyLoading={history.isLoading} historyError={history.error} currentUserId={user?.id ?? ''} initialExpanded={initialExpanded} canEdit={canEdit} canDelete={canDelete} canManageReadConfirmation={canManageReadConfirmation} readReport={readConfirmations.report} readReportLoading={readConfirmations.isLoading} readReportError={readConfirmations.isError} isReadSettingUpdating={isReadSettingUpdating && readSettingPolicyId === policy.id} onSetReadConfirmation={canManageReadConfirmation ? (required) => void toggleReadConfirmation(required) : undefined} onOpenReaders={canManageReadConfirmation ? () => setReadersOpen(true) : undefined} offline={offline} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} isBusy={isWorkflowUpdating} announcement={announcement} onEdit={() => setEditorOpen(true)} onDuplicate={canCreate ? () => setDuplicating(policy) : undefined} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(checked) => void toggle(checked ? 'active' : 'inactive')} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onRetrySettings={() => void refetchSettings()} onRetryHistory={() => void history.refetch()} onCopy={(kind) => void copyValue(kind)} onConfirmRead={confirmRead} onRefreshPolicies={refreshPolicies} />{canManageReadConfirmation ? <PolicyReadersSheet open={readersOpen} onOpenChange={setReadersOpen} policy={policy} report={readConfirmations.report} isLoading={readConfirmations.isLoading} isError={readConfirmations.isError} offline={offline} isReminding={readConfirmations.isReminding} remindedToday={readConfirmations.remindedToday} onRetry={() => void readConfirmations.refetch()} onRemind={readConfirmations.remind} /> : null}{duplicating && canCreate
       ? <PolicyDuplicateDialog policy={duplicating} onClose={() => setDuplicating(null)} />
       : <PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />}
     <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) { setDecision(null); setDecisionConflict('') } }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('policy-status') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>

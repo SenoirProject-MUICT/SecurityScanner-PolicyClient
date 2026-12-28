@@ -38,7 +38,7 @@ test.describe('policy detail redesign', () => {
       await page.reload()
       await expect(spine.getByRole('heading', { level: 2, name: 'Ended on Jan 2, 2000' })).toBeVisible()
       await expect(spine.getByRole('button', { name: 'Edit dates' })).toBeVisible()
-      await expect(spine.getByRole('switch')).toHaveCount(0)
+      await expect(spine.getByRole('switch', { name: 'Applies to AI checks' })).toHaveCount(0)
 
       // Turned off policy
       await setMockPolicy(page, activeId, { status: 'inactive', effectiveFrom: null, effectiveUntil: null })

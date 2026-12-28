@@ -59,6 +59,8 @@ export const ApiRoute = {
     version: (id: string, version: number) => `/policies/${encodeURIComponent(id)}/versions/${version}`,
     readConfirmation: (id: string) => `/policies/${encodeURIComponent(id)}/read-confirmation`,
     confirmRead: (id: string) => `/policies/${encodeURIComponent(id)}/read-confirmation/confirm`,
+    readConfirmations: (id: string) => `/policies/${encodeURIComponent(id)}/read-confirmations`,
+    remindReadConfirmations: (id: string) => `/policies/${encodeURIComponent(id)}/read-confirmations/remind`,
   },
   labels: {
     collection: '/labels',
