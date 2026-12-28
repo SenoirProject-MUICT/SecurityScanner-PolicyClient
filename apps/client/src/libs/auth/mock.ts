@@ -222,6 +222,10 @@ export const mockAuthService: AuthService = {
       notify(null)
       return { emailVerified: true }
     }
+    if (window.localStorage.getItem('zentra.mock.emailConfirm.refreshError') === '1') {
+      window.localStorage.removeItem('zentra.mock.emailConfirm.refreshError')
+      return { emailVerified: true }
+    }
     const updated = { ...current, emailVerified: true }
     notify(updated)
     return { emailVerified: true }

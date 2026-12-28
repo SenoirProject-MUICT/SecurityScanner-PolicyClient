@@ -193,4 +193,35 @@ test.describe('confirm email address', () => {
     await expect(page.getByRole('heading', { name: 'Your email address is confirmed' })).toBeVisible()
     await expect(page.evaluate(() => localStorage.getItem('policy-desk.mock-auth.v1'))).resolves.toBeNull()
   })
+
+  test('marks the matching signed-in user Confirmed even when the post-confirm refresh fails @regression', async ({ page, mode }) => {
+    test.skip(mode !== 'mock', 'uses mock auth service')
+    await page.addInitScript(() => {
+      if (localStorage.getItem('zentra.mock.auth.emailVerified') === null) {
+        localStorage.setItem('zentra.mock.auth.emailVerified', '0')
+      }
+      localStorage.setItem('zentra.mock.emailConfirm.refreshError', '1')
+    })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
+    await expect(settingsDialog(page).getByText('Not confirmed yet')).toBeVisible()
+
+    // Navigate via SPA route so auth-store stays in memory (no reload).
+    await page.evaluate((token) => {
+      window.history.pushState({}, '', `/confirm-email#token=${token}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    }, VALID_HEX_TOKEN)
+    await expect(page.getByRole('heading', { name: 'Confirm your email address?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Confirm address' }).click()
+    await expect(page.getByRole('heading', { name: 'Your email address is confirmed' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Open Zentra' }).click()
+    await page.evaluate(() => {
+      const url = new URL(window.location.href)
+      url.searchParams.set('settings', 'account')
+      window.history.pushState({}, '', `${url.pathname}${url.search}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await expect(settingsDialog(page).getByText('Confirmed', { exact: true })).toBeVisible()
+    await expect(settingsDialog(page).getByRole('button', { name: /Send confirmation|Send again/ })).toHaveCount(0)
+  })
 })

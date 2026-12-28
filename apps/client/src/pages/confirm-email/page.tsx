@@ -20,7 +20,7 @@ import {
   readProofTokenFromHash,
   setPendingConfirmToken,
 } from '@/libs/auth/account-proofs'
-import { useAuth } from '@/stores/auth-store'
+import { useAuth, useAuthStore } from '@/stores/auth-store'
 import '@/pages/forgot-password/recovery.css'
 
 type ConfirmOutcome =
@@ -113,12 +113,19 @@ function ConfirmEmailInner({ token }: { token: string | null }) {
 
   async function handleConfirm() {
     if (!token || confirming) return
+    const initialUserId = user?.id ?? null
     setConfirming(true)
     setError('')
     try {
       const result = await authService.completeEmailConfirmation(token)
       clearPendingConfirmToken()
       if (result.emailVerified) {
+        // Apply the confirmed flag to the matching active user when the post-confirm refresh fails;
+        // never restore a signed-out user or overwrite a different account.
+        const active = useAuthStore.getState().user
+        if (active && initialUserId && active.id === initialUserId && active.emailVerified !== true) {
+          useAuthStore.setState({ user: { ...active, emailVerified: true } })
+        }
         void queryClient.invalidateQueries({ queryKey: authQueryKeys.current() })
       }
       setOutcome({ kind: 'done' })

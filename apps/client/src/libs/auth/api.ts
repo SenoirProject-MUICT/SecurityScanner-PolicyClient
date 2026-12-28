@@ -9,12 +9,18 @@ function mergeEmailVerified(result: MeResult | AuthResult): AuthUser {
   return result.emailVerified === undefined ? result.user : { ...result.user, emailVerified: result.emailVerified }
 }
 
+function isSameSession(expectedToken: string | null): boolean {
+  return Boolean(expectedToken) && readApiSession()?.accessToken === expectedToken
+}
+
 export const apiAuthService: AuthService = {
   hasStoredSession: () => readApiSession() !== null,
   async getCurrentUser() {
-    if (!readApiSession()) return null
+    const session = readApiSession()
+    if (!session) return null
     // apiRequest handles a definitive refusal after attempting refresh.
     const data = await apiRequest<MeResult>(ApiRoute.auth.me)
+    if (!isSameSession(session.accessToken)) return null
     const user = mergeEmailVerified(data)
     notifyApiAuthChange(user)
     return user
@@ -27,7 +33,7 @@ export const apiAuthService: AuthService = {
     if (!result.session) throw new Error('No active session was returned. Try signing in again.')
     saveApiSession(result.session)
     notifyApiAuthChange(result.user)
-    return tryRefreshCurrentUser(result.user)
+    return tryRefreshCurrentUser(result.user, result.session.accessToken)
   },
   async signUp(email, password, name) {
     const result = await apiRequest<AuthResult>(ApiRoute.auth.signUp, { method: HttpMethod.Post, data: { email, password, name } }, false)
@@ -37,12 +43,15 @@ export const apiAuthService: AuthService = {
     }
     saveApiSession(result.session)
     notifyApiAuthChange(result.user)
-    return tryRefreshCurrentUser(result.user)
+    return tryRefreshCurrentUser(result.user, result.session.accessToken)
   },
   async updateProfile(name) {
+    const session = readApiSession()
+    if (!session) throw new Error('Sign in before updating your profile.')
     const { user } = await apiRequest<{ user: AuthUser }>(ApiRoute.auth.me, { method: HttpMethod.Patch, data: { name } })
+    if (!isSameSession(session.accessToken)) throw new Error('Your session ended. Sign in again.')
     notifyApiAuthChange(user)
-    return tryRefreshCurrentUser(user)
+    return tryRefreshCurrentUser(user, session.accessToken, true)
   },
   async uploadAvatar(file, { signal, onProgress } = {}) {
     await apiRequest<{ avatarUrl: string }>(ApiRoute.me.avatar, {
@@ -73,9 +82,11 @@ export const apiAuthService: AuthService = {
     await apiRequest<void>(ApiRoute.auth.emailConfirmation, { method: HttpMethod.Post })
   },
   async completeEmailConfirmation(token) {
+    const session = readApiSession()
     const result = await apiRequest<{ emailVerified: boolean }>(ApiRoute.auth.emailConfirmationComplete, { method: HttpMethod.Post, data: { token } })
-    if (result.emailVerified && readApiSession()) {
-      try { await refreshCurrentUser() } catch { /* confirmation already succeeded */ }
+    if (result.emailVerified && session && isSameSession(session.accessToken)) {
+      // Ignore refresh failures here; the caller updates the matching active user directly.
+      try { await refreshCurrentUser(session.accessToken) } catch { /* confirmation already succeeded */ }
     }
     return result
   },
@@ -110,14 +121,23 @@ export const apiAuthService: AuthService = {
 }
 
 /** The avatar endpoints answer with the stored URL only; the account itself is re-read from /auth/me. */
-async function refreshCurrentUser(): Promise<AuthUser> {
+async function refreshCurrentUser(expectedToken?: string | null): Promise<AuthUser> {
+  const token = expectedToken ?? readApiSession()?.accessToken ?? null
   const data = await apiRequest<MeResult>(ApiRoute.auth.me)
+  if (!isSameSession(token)) {
+    throw new Error('Your session ended. Sign in again.')
+  }
   const user = mergeEmailVerified(data)
   notifyApiAuthChange(user)
   return user
 }
 
 /** Re-read /auth/me to pick up emailVerified without failing the call that already succeeded. */
-async function tryRefreshCurrentUser(fallback: AuthUser): Promise<AuthUser> {
-  try { return await refreshCurrentUser() } catch { return fallback }
+async function tryRefreshCurrentUser(fallback: AuthUser, expectedToken: string | null, requireActiveSession = false): Promise<AuthUser> {
+  try {
+    return await refreshCurrentUser(expectedToken)
+  } catch (error) {
+    if (requireActiveSession && !isSameSession(expectedToken)) throw error
+    return fallback
+  }
 }

@@ -19,6 +19,8 @@ export function useAuthCapabilities(enabled = true) {
 export function useAuthMutations() {
   const queryClient = useQueryClient()
   const applyUser = (user: AuthUser) => {
+    const current = useAuthStore.getState().user
+    if (!current || current.id !== user.id) return
     useAuthStore.setState({ user })
     void queryClient.invalidateQueries({ queryKey: authQueryKeys.current() })
   }
