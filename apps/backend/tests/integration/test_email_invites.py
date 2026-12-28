@@ -337,10 +337,11 @@ def test_overview_counts_waiting_invitations_once(team, person, db):
     _, proof = issue(team, friend.email)
     assert friend.post(ACCEPT, json=proof).is_success
     assert waiting() == (1, [earlier])
-    db.update(
-        "workspace_email_invites",
-        {"expires_at": "2000-01-01T00:00:00Z"},
-        id=renewed.rsplit("/", 1)[1],
+    from tests.integration.test_audit_log import sql
+
+    sql(
+        "update public.workspace_email_invites set expires_at=now()-interval '1 minute'"
+        f" where id='{renewed.rsplit('/', 1)[1]}'"
     )
     # The old row is still there to act on; its expired link adds nothing.
     assert waiting() == (1, [earlier])

@@ -309,3 +309,10 @@ def test_the_server_addresses_are_for_the_platform_owner_only(monkeypatch, caplo
 
     assert response.status_code == 403
     assert "localhost" not in response.text
+
+
+def test_backend_runner_disables_uvicorn_access_log():
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[4] / "scripts" / "run-backend.mjs"
+    assert "'--no-access-log'" in script.read_text()

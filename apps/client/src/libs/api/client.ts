@@ -111,7 +111,11 @@ const CREDENTIAL_PATHS = new Set<string>([
   ApiRoute.auth.signIn,
   ApiRoute.auth.signUp,
   ApiRoute.auth.changePassword,
+  ApiRoute.auth.emailConfirmationComplete,
+  ApiRoute.auth.passwordResets,
+  ApiRoute.auth.passwordResetsComplete,
   ApiRoute.platform.ownerTransfers,
+  ApiRoute.platform.passwordResetLinks,
 ])
 
 function isCredentialPath(path: string): boolean {
@@ -312,7 +316,7 @@ function refreshSession(refreshToken: string) {
 async function requestRefresh(refreshToken: string) {
   try {
     const { data } = await http.post<{ session: { accessToken: string; refreshToken: string; expiresAt: number } }>(ApiRoute.auth.refresh, { refreshToken }, { timeout: REFRESH_TIME_LIMIT_MS })
-    saveApiSession(data.session)
+    saveApiSession(data.session, { isRefresh: true })
     return data.session
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === HttpStatus.Unauthorized) return null

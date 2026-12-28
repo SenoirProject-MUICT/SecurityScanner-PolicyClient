@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { dayGroup } from '@/libs/notifications/format'
+import { dayGroup } from '@/libs/format'
 import type { AppNotification } from '@/libs/notifications/types'
 import { NotificationRow, type RowDensity } from './notification-row'
 

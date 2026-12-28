@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Avatar } from '@/components/ui/avatar'
+import { formatDateNumeric, formatMonthDayAutoYear } from '@/libs/format'
 import { isWorkspaceOwner, type AssignableRole, type WorkspaceMember } from '@/libs/workspaces'
 import { RoleSelect } from './role-select'
 import { roleNames } from './roles'
@@ -38,7 +39,7 @@ export function MemberRow({ member, isSelf, canManage, busy, onRoleChange, onRea
       <span className="team-role">{canManage && !isOwnerRow
         ? <RoleSelect ref={roleRef} quiet label={`Role for ${member.email}`} value={member.role} readOnly={busy} onChange={(role) => { if (role !== member.role) onRoleChange(role, roleRef.current) }} />
         : roleNames[member.role]}</span>
-      <time className="team-added" dateTime={member.createdAt} title={`Added ${added.toLocaleDateString()}`}><span className="sr-only">Added </span>{shortDate(added)}</time>
+      <time className="team-added" dateTime={member.createdAt} title={`Added ${formatDateNumeric(added)}`}><span className="sr-only">Added </span>{formatMonthDayAutoYear(added)}</time>
     </div>
     {canManage && !isOwnerRow && <DropdownMenu>
       <DropdownMenuTrigger render={<Button ref={menuRef} variant="ghost" size="icon-sm" className="team-menu" aria-label={`Actions for ${name}`} />}><Ellipsis /></DropdownMenuTrigger>
@@ -53,8 +54,4 @@ export function MemberRow({ member, isSelf, canManage, busy, onRoleChange, onRea
       </DropdownMenuContent>
     </DropdownMenu>}
   </li>
-}
-
-function shortDate(date: Date) {
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
 }

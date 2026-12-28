@@ -9,6 +9,7 @@ import { StateNotice, StateView } from '@/components/state-view/state-view'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
+import { formatMonthDayYear } from '@/libs/format'
 import { getPolicyLifecycle, policySeverity, type Policy } from '@/libs/policies'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { formatEditedDate, getLifecycleEntryLabel } from '@/libs/policies/library'
@@ -19,7 +20,6 @@ import { LabelDot } from '@/components/label-dot'
 import { policyCountText, type LabelEntry } from './types'
 
 const PAGE_SIZE = 8
-const createdDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
 type Props = {
   entry: LabelEntry
@@ -54,7 +54,7 @@ export function LabelDetail({ entry, colorOf, canManage, narrow, policiesLoading
   const facts = [
     countsKnown ? policies.length ? policyCountText(policies.length) : 'No policies' : '—',
     record ? `Created by ${record.createdBy}` : 'Added on a policy',
-    record ? createdDate.format(new Date(record.createdAt)) : '',
+    record ? formatMonthDayYear(new Date(record.createdAt)) : '',
   ].filter(Boolean)
 
   const actions = canManage && <div className={narrow ? 'labels-dock' : 'labels-pane-actions'}>

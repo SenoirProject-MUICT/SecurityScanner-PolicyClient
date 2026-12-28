@@ -158,7 +158,7 @@ test.describe('policies calendar view', () => {
     const page = await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
     await expect(monthRegion(page)).toHaveCount(0)
-    await page.getByRole('link', { name: 'Open the calendar' }).click()
+    await page.locator('.ov-ending').getByRole('link', { name: 'Calendar' }).click()
     await expect(page).toHaveURL(/[?&]view=calendar(&|$)/)
     await expect(monthRegion(page)).toBeVisible()
     await expect(page.getByText('Policy schedule', { exact: true })).toBeVisible()

@@ -1,3 +1,4 @@
+import { compareNames, formatDayMonthYearUtc, formatFullDateTime as fullDateTime, formatTime } from '../format/index.ts'
 import {
   API_KEY_EXPIRING_DANGER_DAYS,
   API_KEY_EXPIRING_WARN_DAYS,
@@ -37,39 +38,20 @@ export interface ApiKeyCounts {
   history: number
 }
 
-const dateFormatter = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
-
-const timeFormatter = new Intl.DateTimeFormat('en-GB', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-})
-
 export function formatShortDate(iso: string): string {
   const time = Date.parse(iso)
   if (!Number.isFinite(time)) return 'Unknown date'
-  return dateFormatter.format(new Date(time))
+  return formatDayMonthYearUtc(time)
 }
 
 export function formatFullDateTime(iso: string): string {
   const time = Date.parse(iso)
   if (!Number.isFinite(time)) return 'Unknown date'
-  return new Date(time).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  return fullDateTime(time)
 }
 
 export function formatClockTime(timeMs: number): string {
-  return timeFormatter.format(new Date(timeMs))
+  return formatTime(timeMs)
 }
 
 export function formatRelativePast(iso: string, now: Date, prefix: 'Used' | 'Created'): string {
@@ -200,7 +182,7 @@ export function sortApiKeys(
     switch (sort) {
       case 'expires-soonest': {
         const diff = Date.parse(a.expiresAt) - Date.parse(b.expiresAt)
-        return diff !== 0 ? diff : a.name.localeCompare(b.name)
+        return diff !== 0 ? diff : compareNames(a.name, b.name)
       }
       case 'last-used': {
         const aTime = a.lastUsedAt ? Date.parse(a.lastUsedAt) : -Infinity
@@ -210,7 +192,7 @@ export function sortApiKeys(
       case 'newest':
         return Date.parse(b.createdAt) - Date.parse(a.createdAt)
       case 'name':
-        return a.name.localeCompare(b.name)
+        return compareNames(a.name, b.name)
     }
   })
 }
@@ -226,7 +208,7 @@ export function resolveCreatorName(
 }
 
 export function formatExpiryPreview(days: number, now: Date = new Date()): string {
-  return dateFormatter.format(new Date(now.getTime() + days * DAY_MS))
+  return formatDayMonthYearUtc(now.getTime() + days * DAY_MS)
 }
 
 export interface ApiKeyType {

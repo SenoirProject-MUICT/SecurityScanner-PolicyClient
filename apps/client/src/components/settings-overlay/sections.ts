@@ -1,5 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
-import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, Mail, Server, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, LockKeyhole, Mail, Server, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
 import { GithubIcon } from '@/components/github-icon'
 
 export type SectionId =
@@ -15,6 +15,7 @@ export type SectionId =
   | 'admin-server'
   | 'admin-limits'
   | 'admin-flags'
+  | 'admin-password-resets'
   | 'admin-maintenance'
   | 'admin-owner'
 
@@ -159,6 +160,16 @@ export const SECTIONS: SectionDef[] = [
     keywords: ['flag', 'feature', 'draft', 'ai', 'soon', 'notifications'],
     rows: [],
     Component: lazy(() => import('./sections/admin/admin-flags-section')),
+  },
+  {
+    id: 'admin-password-resets', label: 'Password resets', group: 'Administration', Icon: LockKeyhole,
+    visibility: 'platform-owner',
+    description: 'Help someone who forgot their password and can’t get an email.',
+    keywords: ['password', 'reset', 'recovery', 'link', 'forgot'],
+    rows: [
+      { rowId: 'password-reset-link', label: 'Make a reset link', keywords: ['reset link', 'one-time', 'recovery'] },
+    ],
+    Component: lazy(() => import('./sections/admin/admin-password-resets-section')),
   },
   {
     id: 'admin-maintenance', label: 'Maintenance', group: 'Administration', Icon: Wrench,

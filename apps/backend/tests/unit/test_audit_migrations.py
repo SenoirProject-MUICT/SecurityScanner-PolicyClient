@@ -49,6 +49,10 @@ ALLOWED = {
         {"audit_category", "record_audit_event"},
         "KAN-102: adds scanner.rerun_requested: its category, and that the server may record it.",
     ),
+    "20270127000000_announcements.sql": (
+        {"audit_category"},
+        "KAN-122: adds announcement.created, announcement.edited, announcement.ended, and announcement.deleted.",
+    ),
 }
 
 

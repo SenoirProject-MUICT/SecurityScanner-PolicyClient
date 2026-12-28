@@ -4,6 +4,7 @@ import { ReviewEvidence } from '@/components/scan-reviews/review-evidence'
 import { SeverityWord } from '@/components/scan-reviews/severity'
 import { StateNotice } from '@/components/state-view/state-view'
 import { goneBecause, onDate, ownConnection, scanTitle } from '@/libs/disconnected-history/format'
+import { compareText } from '@/libs/format'
 import type { DisconnectedRepository } from '@/libs/disconnected-history/types'
 import { shortSha } from '@/libs/repositories/format'
 import { eventText, riskTypeNames } from '@/libs/scan-reviews/format'
@@ -33,7 +34,7 @@ export function ReviewRecord({ review, detail, repository, connections, nameOf }
   const awaitsAccount = !removed && repository && connections && !ownConnection(repository, connections)
   const title = scanTitle(review)
   const names = riskTypeNames(review.risk_type_keys, types)
-  const events = [...detail.events].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+  const events = [...detail.events].sort((a, b) => compareText(b.created_at, a.created_at) || b.id - a.id)
 
   return <div className="w-full">
     <PageHeading title={<span className="[overflow-wrap:anywhere]">{title}{review.pr_number != null && <>{' '}<span className="ml-2 font-normal text-muted-foreground">#{review.pr_number}</span></>}</span>}

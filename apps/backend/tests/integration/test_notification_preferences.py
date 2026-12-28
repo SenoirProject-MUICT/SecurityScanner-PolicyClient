@@ -96,7 +96,7 @@ def test_member_producers_use_saved_roles_and_avoid_personal_duplicates(person, 
         json={
             "rules": [
                 {"type": rule_type, "enabled": True, "roles": ["reviewer", "security_admin"]},
-                {"type": "workspace.pr_opened", "enabled": True, "roles": ["reviewer"]},
+                {"type": "workspace.policy_changed", "enabled": True, "roles": ["reviewer"]},
             ]
         },
     ).is_success
@@ -107,7 +107,9 @@ def test_member_producers_use_saved_roles_and_avoid_personal_duplicates(person, 
     assert len(joined) == 2
     assert (
         notifications.notify_workspace(
-            workspace, "workspace.pr_opened", data={"number": 5, "repository": "org/repo"}
+            workspace,
+            "workspace.policy_changed",
+            data={"policy_id": "p-1", "policy": "Secrets", "name": "Owner"},
         )
         == 2
     )

@@ -61,11 +61,12 @@ test.describe('Overview and Repositories agree on Needs attention', () => {
 
   async function readOverviewFailingTotal(page: Awaited<ReturnType<typeof connectGithub>>, workspaceId: string) {
     await page.goto(`/${workspaceId}`)
-    const attention = page.locator('.ov-attention')
-    const item = attention.getByRole('link', { name: /Pull requests with failing checks/ })
+    const needs = page.locator('.ov-needs')
+    const item = needs.locator('li[data-need="blocked"]')
     await expect(item).toBeVisible()
-    const countText = (await item.locator('.ov-count').innerText()).trim()
-    return Number(countText)
+    const headingText = (await item.locator('h3').innerText()).trim()
+    const match = headingText.match(/^(\d+)/)
+    return match ? Number(match[1]) : 0
   }
 
   test('matches between Overview and Repositories when sync is fresh @smoke', async ({ team }) => {

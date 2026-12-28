@@ -91,8 +91,12 @@ def _client_address(request: Request) -> str:
 def _record_last_used(key_id: str) -> None:
     try:
         repository.touch_last_used(get_admin_client(), key_id)
-    except Exception:
-        logger.warning("Could not record API key use key_id=%s", key_id, exc_info=True)
+    except Exception as error:
+        logger.warning(
+            "Could not record API key use key_id=%s error_type=%s",
+            key_id,
+            getattr(error, "code", None) or type(error).__name__,
+        )
 
 
 def _transport_is_acceptable(request: Request) -> bool:

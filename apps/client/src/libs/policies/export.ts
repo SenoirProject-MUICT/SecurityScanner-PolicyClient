@@ -1,3 +1,5 @@
+import { formatCount } from '../format/index.ts'
+
 export const POLICY_EXPORT_MAX_POLICIES = 500
 export const POLICY_EXPORT_MAX_HISTORY = 10_000
 export const POLICY_EXPORT_INCOMPLETE_MESSAGE = 'The export was cut short. Nothing was saved. Try again.'
@@ -90,13 +92,13 @@ export function classifyExportError(error: unknown): ExportFailure {
       return {
         kind: 'too_many_history',
         title: 'Too much history for one file',
-        detail: `These policies have more than ${POLICY_EXPORT_MAX_HISTORY.toLocaleString('en-US')} history entries.`,
+        detail: `These policies have more than ${formatCount(POLICY_EXPORT_MAX_HISTORY)} history entries.`,
         hint: 'Add a filter, or select fewer policies.',
       }
     }
     const matchCount = /^(\d+)\s+policies match/i.exec(raw)?.[1]
     const detail = matchCount
-      ? `${Number(matchCount).toLocaleString('en-US')} policies match. One file holds up to ${POLICY_EXPORT_MAX_POLICIES}.`
+      ? `${formatCount(Number(matchCount))} policies match. One file holds up to ${POLICY_EXPORT_MAX_POLICIES}.`
       : `One file holds up to ${POLICY_EXPORT_MAX_POLICIES} policies.`
     return {
       kind: 'too_many_policies',

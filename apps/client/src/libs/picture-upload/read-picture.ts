@@ -1,4 +1,5 @@
 /** Checks a chosen file before the crop opens. The server checks again: this only spares people a wasted upload. */
+import { formatCount as count } from '../format/index.ts'
 
 export const MAX_SOURCE_BYTES = 10 * 1024 * 1024
 /** The server's own limits on pixels. */
@@ -26,8 +27,6 @@ function sniff(head: Uint8Array): Kind {
   if (text.slice(4, 8) === 'ftyp' && /^(hei|hev|mif1|msf1)/.test(text.slice(8, 12))) return 'heic'
   return null
 }
-
-const count = (value: number) => value.toLocaleString('en-US')
 
 /** Looks at up to a few hundred pixels a side: enough to find any see-through part. */
 function hasSeeThrough(bitmap: ImageBitmap) {

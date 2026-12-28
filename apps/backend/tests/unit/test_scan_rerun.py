@@ -399,6 +399,8 @@ def test_a_refusal_from_github_is_named_and_recorded_as_failed(world, status, me
     [
         httpx.ReadTimeout("slow"),
         httpx.DecodingError("unreadable"),
+        httpx.Response(408),
+        httpx.Response(408, headers={"x-ratelimit-remaining": "0"}),
         httpx.Response(500),
         httpx.Response(200, json={}),
     ],
@@ -415,6 +417,30 @@ def test_no_clear_answer_is_never_reported_as_not_started(world, answer):
     # A second press does not start another one blindly.
     assert world.refused(name="Priya").code == "no_answer"
     assert world.github.reruns == 1
+
+
+def test_github_rate_limit_on_rerun_passes_retry_after(world):
+    world.github.rerun = httpx.Response(
+        429,
+        json={"message": "API rate limit exceeded"},
+        headers={"retry-after": "120"},
+    )
+
+    refused = world.refused()
+
+    assert (refused.code, refused.status_code) == ("github_busy", 429)
+    assert refused.headers["Retry-After"] == "120"
+    assert world.outcomes == ["started", "failed"]
+
+
+def test_non_default_target_branch_workflow_mismatch_is_refused(world):
+    set_pull(world, base={"ref": "release"})
+    world.github.files["refs/heads/release"] = "on: push\njobs: {}\n"
+
+    refused = world.refused()
+
+    assert refused.code == "workflow_changed"
+    assert world.github.reruns == 0
 
 
 def test_one_press_a_minute_for_a_pull_request(world, monkeypatch):

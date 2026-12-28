@@ -12,6 +12,7 @@ from policydesk_api.integrations.github import GitHubError, GitHubNotFound, get_
 from policydesk_api.integrations.github_scans import GitHubScans, InvalidArtifact
 from policydesk_api.integrations.workflow_yaml import load_workflow
 from policydesk_api.repositories import scan_reviews
+from policydesk_api.services import notifications
 from policydesk_api.services.scan_records import (
     MAX_FINDINGS,
     ZIP_LIMIT,
@@ -436,6 +437,7 @@ def import_run(
     *,
     source: str,
     active_check_id: int | None = None,
+    notify_blocked: list[tuple[int, int]] | None = None,
 ) -> bool | None:
     """Store one attempt of a scanner workflow run.
 
@@ -581,6 +583,11 @@ def import_run(
     ).execute()
     if shared:
         scan_reviews.queue_shared_check(admin, repo["id"], run_id, attempt)
+    if complete and values.get("verdict") == "block" and values.get("authority") == "trusted":
+        if notify_blocked is not None:
+            notify_blocked.append((run_id, attempt))
+        else:
+            notifications.notify_scan_blocked(repo["id"], run_id, attempt)
     return True
 
 

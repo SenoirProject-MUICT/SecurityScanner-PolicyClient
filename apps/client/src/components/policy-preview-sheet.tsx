@@ -10,6 +10,7 @@ import { PolicyStatusWord } from '@/components/policy-switch'
 import { SeverityWord } from '@/components/scan-reviews/severity'
 import { SheetGrab } from '@/components/shell/sheet-grab'
 import { StateView } from '@/components/state-view/state-view'
+import { formatDayMonthYear, toDate } from '@/libs/format'
 import { getPolicyLifecycle, policySeverity, toDateKey, type Policy, type PolicyToggleStatus } from '@/libs/policies'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import {
@@ -38,9 +39,8 @@ type PreviewNote = {
 const REFRESH_DEBOUNCE_MS = 150
 
 function formatPreviewDate(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'recently'
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
+  const date = toDate(value)
+  return date ? formatDayMonthYear(date) : 'recently'
 }
 
 function isSameLocalDay(value: string, now: Date): boolean {

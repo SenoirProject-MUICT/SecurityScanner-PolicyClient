@@ -9,6 +9,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { BRAND } from '@/constants/brand'
+import { compareNames } from '@/libs/format'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { usePlatformRole } from '@/libs/platform/hooks'
 import type { GithubCallbackReason } from '@/libs/repositories/callback'
@@ -52,7 +53,7 @@ export function GithubAccountPicker({ token, onLinked, onCancel, onFailed }: Pro
   const consequenceId = useId()
 
   // The person's own account first, then organizations by name.
-  const accounts = useMemo(() => [...installations].sort((a, b) => Number(a.accountType !== 'User') - Number(b.accountType !== 'User') || a.accountLogin.localeCompare(b.accountLogin)), [installations])
+  const accounts = useMemo(() => [...installations].sort((a, b) => Number(a.accountType !== 'User') - Number(b.accountType !== 'User') || compareNames(a.accountLogin, b.accountLogin)), [installations])
   const isReady = !isLoading && !error
 
   useEffect(() => { if (isReady) headingRef.current?.focus() }, [isReady])

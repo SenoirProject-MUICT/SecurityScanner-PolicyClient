@@ -4,6 +4,7 @@ import { type ResolvedChartRange } from '@/libs/dates'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { formatCount } from '@/components/charts/format'
 import type { BucketUnit, ScanBucket, VerdictCounts } from '@/components/charts/scan-buckets'
+import { browserTimeZone } from '@/libs/format'
 
 type DateSpan = { from: string; to: string }
 export type Counts = Record<string, number>
@@ -74,7 +75,7 @@ export type ScanTrends = {
 export type RepositoryOption = { id: string; name: string; disconnected?: boolean }
 export const quantity = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? '' : 's'}`
 export const production = useRuntimeModeStore.getState().isProd
-export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+export const timeZone = browserTimeZone
 
 export function useScanTrends({
   workspaceId, range, ids, reviews, repositoriesReady, repositories, enabled = true,

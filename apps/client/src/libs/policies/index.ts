@@ -1,9 +1,9 @@
 import { mockPolicyRepository } from './mock'
 import { apiPolicyRepository } from './api'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
-import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyReadConfirmResult, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
+import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyReadConfirmationSettingResult, PolicyReadConfirmationsReport, PolicyReadConfirmResult, PolicyReadRemindResult, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
 
-export type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyBulkAction, PolicyBulkFailure, PolicyBulkItem, PolicyBulkRequest, PolicyBulkResult, PolicyBulkResultCode, PolicyDraftInput, PolicyExportFile, PolicyExportRequest, PolicyFields, PolicyInput, PolicyReadConfirmResult, PolicySeverity, PolicyStatus, PolicySubmitStatus, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
+export type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyBulkAction, PolicyBulkFailure, PolicyBulkItem, PolicyBulkRequest, PolicyBulkResult, PolicyBulkResultCode, PolicyDraftInput, PolicyExportFile, PolicyExportRequest, PolicyFields, PolicyInput, PolicyReadConfirmationSettingResult, PolicyReadConfirmationsReport, PolicyReadConfirmResult, PolicyReaderEntry, PolicyReadRemindResult, PolicySeverity, PolicyStatus, PolicySubmitStatus, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
 export { POLICY_SEVERITIES, policySeverity } from './severity'
 export { getPolicyLifecycle, isPolicyApproved, policyLifecycleLabels, toDateKey } from './status'
 
@@ -25,4 +25,7 @@ export const listPolicyVersions = (id: string, workspaceId: string): Promise<Pol
 export const getPolicyVersion = (id: string, version: number, workspaceId: string): Promise<PolicyVersion> => repository.getVersion(id, version, workspaceId)
 export const exportPolicies = (workspaceId: string, input: PolicyExportRequest, signal?: AbortSignal): Promise<PolicyExportFile> => repository.export(workspaceId, input, signal)
 export const confirmPolicyRead = (id: string, workspaceId: string, expectedVersion: number): Promise<PolicyReadConfirmResult> => repository.confirmRead(id, workspaceId, expectedVersion)
+export const setPolicyReadConfirmation = (id: string, workspaceId: string, required: boolean): Promise<PolicyReadConfirmationSettingResult> => repository.setReadConfirmation(id, workspaceId, required)
+export const listPolicyReadConfirmations = (id: string, workspaceId: string): Promise<PolicyReadConfirmationsReport> => repository.listReadConfirmations(id, workspaceId)
+export const remindPolicyReadConfirmations = (id: string, workspaceId: string): Promise<PolicyReadRemindResult> => repository.remindReadConfirmations(id, workspaceId)
 export const bulkChangePolicies = (workspaceId: string, input: PolicyBulkRequest): Promise<PolicyBulkResult[]> => repository.bulkChange(workspaceId, input)

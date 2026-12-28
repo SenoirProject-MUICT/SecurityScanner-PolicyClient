@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Check, ChevronDown, ChevronUp, CircleHelp, Copy, Pencil, Send, Upload } from 'lucide-react'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -9,7 +10,8 @@ import { PolicyLabelBadge } from '@/components/policy-label-badge'
 import { SeverityWord } from '@/components/scan-reviews/severity'
 import { policySeverity } from '@/libs/policies'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
-import { getPolicyLifecycle, type Policy, type PolicyApprovalAction, type PolicyApprovalEvent } from '@/libs/policies'
+import { getPolicyLifecycle, type Policy, type PolicyApprovalAction, type PolicyApprovalEvent, type PolicyReadConfirmationsReport } from '@/libs/policies'
+import { READ_CONFIRMATION_COPY, readConfirmationVersion } from '@/libs/policies/read-confirmation'
 import { formatAppliesWhen, formatDateTime, formatDay, formatRelative, type PolicyStatusView } from '@/libs/policies/status-view'
 
 const NOTE_FOLD_CHARS = 220
@@ -39,6 +41,13 @@ export type PolicySpineProps = {
   historyError: string
   currentUserId: string
   canEdit: boolean
+  canManageReadConfirmation?: boolean
+  readReport?: PolicyReadConfirmationsReport
+  readReportLoading?: boolean
+  readReportError?: boolean
+  isReadSettingUpdating?: boolean
+  onSetReadConfirmation?: (required: boolean) => void
+  onOpenReaders?: () => void
   offline: boolean
   isStatusUpdating: boolean
   isBusy: boolean
@@ -121,6 +130,13 @@ export function PolicySpine({
   historyError,
   currentUserId,
   canEdit,
+  canManageReadConfirmation = false,
+  readReport,
+  readReportLoading = false,
+  readReportError = false,
+  isReadSettingUpdating = false,
+  onSetReadConfirmation,
+  onOpenReaders,
   offline,
   isStatusUpdating,
   isBusy,
@@ -141,7 +157,14 @@ export function PolicySpine({
 }: PolicySpineProps) {
   const [historyExpanded, setHistoryExpanded] = useState(false)
   const [labelsExpanded, setLabelsExpanded] = useState(false)
+  const [readDialog, setReadDialog] = useState<'on' | 'off' | null>(null)
   const lifecycle = getPolicyLifecycle(policy)
+  const readRequired = Boolean(policy.readConfirmationRequired)
+  const isActivePolicy = policy.status === 'active'
+  const currentReadVersion = readConfirmationVersion(policy)
+  const matchingReadReport = readReport && readReport.readConfirmationVersion === currentReadVersion ? readReport : undefined
+  const readPendingCount = matchingReadReport ? matchingReadReport.pending.length : null
+  const formatPeople = (count: number) => (count === 1 ? '1 person' : `${count} people`)
   const disabled = offline || isBusy
   const saving = isStatusUpdating
   const nowTitle = saving ? (policy.status === 'active' ? 'Turning off…' : 'Turning on…') : view.title
@@ -501,6 +524,107 @@ export function PolicySpine({
 
       {showFacts && (
         <div className="policy-facts">
+          {canManageReadConfirmation && onSetReadConfirmation && (
+            <>
+              <div>
+                <div className="policy-facts-k">Ask everyone to read this</div>
+                <div className="rd-fact">
+                  <Switch
+                    checked={readRequired}
+                    disabled={offline || isReadSettingUpdating}
+                    aria-label="Ask everyone to read this"
+                    onCheckedChange={(nextChecked) => {
+                      if (nextChecked) {
+                        if (isActivePolicy) setReadDialog('on')
+                        else onSetReadConfirmation(true)
+                      } else {
+                        setReadDialog('off')
+                      }
+                    }}
+                  />
+                  <span>{isReadSettingUpdating ? 'Saving…' : readRequired ? 'On' : 'Off'}</span>
+                </div>
+              </div>
+              {readRequired && (
+                <div>
+                  <div className="policy-facts-k">Read by</div>
+                  {!isActivePolicy ? (
+                    <p className="rd-fact-note">{READ_CONFIRMATION_COPY.notApproved}</p>
+                  ) : matchingReadReport ? (
+                    <div className="rd-fact">
+                      <span>{matchingReadReport.confirmedCount} of {formatPeople(matchingReadReport.totalCount)}</span>
+                      {onOpenReaders && (
+                        <button type="button" className="rd-link rd-fact-link" onClick={onOpenReaders}>
+                          See who has not
+                        </button>
+                      )}
+                    </div>
+                  ) : readReportLoading || (readReport && !readReportError) ? (
+                    <Skeleton className="h-4 w-28" />
+                  ) : readReportError && onOpenReaders ? (
+                    <div className="rd-fact">
+                      <button type="button" className="rd-link rd-fact-link" onClick={onOpenReaders}>
+                        See who has not
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              )}
+              <AlertDialog open={readDialog === 'on'} onOpenChange={(open) => { if (!open) setReadDialog(null) }}>
+                <AlertDialogContent className="delete-dialog">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Ask everyone to read this policy?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {readPendingCount === null
+                        ? `People who have not read version ${currentReadVersion} yet are asked in Zentra. New members are asked when they join.`
+                        : readPendingCount === 0
+                          ? `Everyone has read version ${currentReadVersion}. New members are asked when they join.`
+                          : `${formatPeople(readPendingCount)} ${readPendingCount === 1 ? 'has' : 'have'} not read version ${currentReadVersion} yet. They are asked in Zentra. New members are asked when they join.`}
+                    </AlertDialogDescription>
+                    <AlertDialogDescription>
+                      If the text changes, everyone is asked again.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      className="primary-action"
+                      onClick={() => {
+                        setReadDialog(null)
+                        onSetReadConfirmation(true)
+                      }}
+                    >
+                      {readPendingCount === null
+                        ? 'Ask people'
+                        : readPendingCount === 0
+                          ? 'Turn on'
+                          : `Ask ${formatPeople(readPendingCount)}`}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+              <AlertDialog open={readDialog === 'off'} onOpenChange={(open) => { if (!open) setReadDialog(null) }}>
+                <AlertDialogContent className="delete-dialog">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Stop asking people to read this?</AlertDialogTitle>
+                    <AlertDialogDescription>Their answers are kept.</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      className="primary-action"
+                      onClick={() => {
+                        setReadDialog(null)
+                        onSetReadConfirmation(false)
+                      }}
+                    >
+                      Stop asking
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </>
+          )}
           <div role="group" aria-label="Severity">
             <div className="policy-facts-k">Severity</div>
             <div className="policy-facts-v"><SeverityWord severity={policySeverity(policy)} /></div>

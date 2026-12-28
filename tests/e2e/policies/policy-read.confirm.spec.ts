@@ -261,7 +261,9 @@ test.describe('policy read confirmation for the reader', () => {
     await expect(page.getByRole('heading', { level: 2, name: /To read/ })).toHaveCount(0)
     await expect(page.locator('.policy-entry')).toHaveCount(30)
 
-    await page.getByRole('button', { name: /Show more/ }).click()
+    // Reaching the end of the feed auto-loads the next batch through the sentinel observer,
+    // which replaces the Show more button, so scroll to it instead of racing a click.
+    await page.locator('.policy-feed-more').scrollIntoViewIfNeeded()
     await expect(page.locator('.policy-entry')).toHaveCount(40)
     await expect(page.getByRole('link', { name: 'Approve policy 01' })).toContainText('Your turn: approve v1')
     await expect(page.getByRole('link', { name: 'Read policy 01' })).toContainText('Your turn: read and confirm')

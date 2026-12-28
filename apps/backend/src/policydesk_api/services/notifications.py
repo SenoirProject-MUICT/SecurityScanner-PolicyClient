@@ -27,7 +27,13 @@ from policydesk_api.schemas.notifications import (
     NotificationPreferencesInput,
     NotificationRulesInput,
 )
-from policydesk_api.services.notification_catalogue import CATALOGUE, NotificationType, render
+from policydesk_api.services.notification_catalogue import (
+    CATALOGUE,
+    EVENT_ONLY_CATEGORIES,
+    SAFE_DATA_KEYS,
+    NotificationType,
+    render,
+)
 
 logger = logging.getLogger("policydesk.notifications")
 
@@ -204,6 +210,129 @@ def _effective_roles(kind: NotificationType, row: dict) -> list[str]:
 # --- producing ---
 
 
+def record_event(
+    type: str,
+    *,
+    workspace_id: str | None = None,
+    subject_type: str | None = None,
+    subject_id: str | None = None,
+    actor_id: str | None = None,
+    link: str | None = None,
+    data: dict[str, Any] | None = None,
+    dedupe_key: str | None = None,
+    cooldown_seconds: int | None = None,
+) -> str | None:
+    """Write one neutral event for bell and future channels (Slack, Discord, email).
+    Returns the event id, or None if suppressed by cooldown/dedupe or failed. Never raises."""
+    try:
+        kind = CATALOGUE.get(type)
+        category = kind.category if kind is not None else EVENT_ONLY_CATEGORIES.get(type)
+        if category is None:
+            raise ValueError(f"unknown notification event type {type}")
+        workspace = str(UUID(workspace_id)) if workspace_id else None
+        actor = str(UUID(actor_id)) if actor_id else None
+        if link is not None and not LINK_PATTERN.match(link):
+            raise ValueError(f"link is not an app-relative path: {link!r}")
+        return repo.record_event(
+            get_admin_client(),
+            event_type=type,
+            category=category,
+            workspace_id=workspace,
+            subject_type=subject_type,
+            subject_id=subject_id,
+            actor_id=actor,
+            link=link,
+            data=_safe_data(data or {}),
+            dedupe_key=dedupe_key,
+            cooldown_seconds=cooldown_seconds,
+        )
+    except Exception:
+        logger.exception("Notification event not written type=%s", type)
+        return None
+
+
+def notify_scan_blocked(repository_id: str, provider_run_id: int, run_attempt: int) -> bool:
+    """Evaluate and emit a blocked-PR event and bell notification when eligible. Never raises."""
+    try:
+        claimed = repo.claim_scan_blocked_event(
+            get_admin_client(), str(UUID(repository_id)), provider_run_id, run_attempt
+        )
+        if not claimed:
+            return False
+        workspace_id = str(claimed["workspace_id"])
+        repo_id = str(claimed["repository_id"])
+        mr_id = str(claimed["merge_request_id"]) if claimed.get("merge_request_id") else None
+        scan_run_id = str(claimed["scan_run_id"])
+        link = (
+            f"/{workspace_id}/repositories/{repo_id}/{mr_id}"
+            if mr_id
+            else f"/{workspace_id}/repositories/{repo_id}/scans/{scan_run_id}"
+        )
+        data: dict[str, Any] = {
+            "repository_id": repo_id,
+            "repository": str(claimed.get("repository") or ""),
+            "number": int(claimed["number"]),
+            "scan_run_id": scan_run_id,
+        }
+        if mr_id:
+            data["merge_request_id"] = mr_id
+        notify_workspace(
+            workspace_id,
+            "workspace.scan_blocked",
+            data=data,
+            link=link,
+            event_id=str(claimed["event_id"]),
+            dedupe_key=f"scan-blocked:{repo_id}:{claimed['number']}:{scan_run_id}",
+        )
+        return True
+    except Exception:
+        logger.exception(
+            "Blocked scan notification failed repository_id=%s run_id=%s attempt=%s",
+            repository_id,
+            provider_run_id,
+            run_attempt,
+        )
+        return False
+
+
+def notify_current_blocked_scan(repository_id: str, pr_number: int) -> bool:
+    """Recheck a pull request's current trusted blocked scan after its PR head catches up.
+    Never raises so a notification failure never breaks repository sync."""
+    try:
+        rows = (
+            get_admin_client()
+            .table("scan_runs")
+            .select("provider_run_id,run_attempt")
+            .eq("repository_id", str(UUID(repository_id)))
+            .eq("pr_number", pr_number)
+            .eq("status", "completed")
+            .eq("authority", "trusted")
+            .eq("is_current_trusted", True)
+            .eq("verdict", "block")
+            .order("completed_at", desc=True)
+            .order("provider_run_id", desc=True)
+            .order("run_attempt", desc=True)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        if not rows:
+            return False
+        run = rows[0]
+        return notify_scan_blocked(
+            repository_id, int(run["provider_run_id"]), int(run["run_attempt"])
+        )
+    except Exception as error:
+        logger.error(
+            "Current blocked scan lookup failed repository_id=%s pr_number=%s error_type=%s",
+            repository_id,
+            pr_number,
+            type(error).__name__,
+        )
+        return False
+
+
 def notify(
     user_id: str,
     type: str,
@@ -214,6 +343,8 @@ def notify(
     dedupe_key: str | None = None,
     title: str | None = None,
     body: str | None = None,
+    link: str | None = None,
+    event_id: str | None = None,
 ) -> bool:
     """Notify one user. True if a row was written; False if it was skipped (unknown type, bad
     input, duplicate) or failed. Never raises."""
@@ -227,6 +358,8 @@ def notify(
             dedupe_key,
             title=title,
             body=body,
+            link_override=link,
+            event_id=event_id,
         )
         > 0
     )
@@ -242,6 +375,8 @@ def notify_many(
     dedupe_key: str | None = None,
     title: str | None = None,
     body: str | None = None,
+    link: str | None = None,
+    event_id: str | None = None,
 ) -> int:
     """Notify many users in one batched write. Never raises."""
     return _write(
@@ -253,6 +388,8 @@ def notify_many(
         dedupe_key,
         title=title,
         body=body,
+        link_override=link,
+        event_id=event_id,
     )
 
 
@@ -266,6 +403,8 @@ def notify_many_written(
     dedupe_key: str | None = None,
     title: str | None = None,
     body: str | None = None,
+    link: str | None = None,
+    event_id: str | None = None,
     raise_on_error: bool = False,
 ) -> list[str]:
     """Notify many users and return the user ids whose rows were actually written."""
@@ -278,6 +417,8 @@ def notify_many_written(
         dedupe_key,
         title=title,
         body=body,
+        link_override=link,
+        event_id=event_id,
         raise_on_error=raise_on_error,
     )
 
@@ -290,6 +431,8 @@ def notify_workspace(
     *,
     dedupe_key: str | None = None,
     exclude_user_ids: set[str] | None = None,
+    link: str | None = None,
+    event_id: str | None = None,
 ) -> int:
     """Notify eligible active members, excluding the actor and any personal recipients."""
     try:
@@ -321,7 +464,16 @@ def notify_workspace(
             "Notification recipients failed type=%s workspace_id=%s", type, workspace_id
         )
         return 0
-    return _write(recipients, type, data or {}, workspace_id, actor_id, dedupe_key)
+    return _write(
+        recipients,
+        type,
+        data or {},
+        workspace_id,
+        actor_id,
+        dedupe_key,
+        link_override=link,
+        event_id=event_id,
+    )
 
 
 def purge_for_removed_member(workspace_id: str, user_id: str) -> int:
@@ -388,6 +540,8 @@ def _write(
     *,
     title: str | None = None,
     body: str | None = None,
+    link_override: str | None = None,
+    event_id: str | None = None,
 ) -> int:
     return len(
         _write_returning_users(
@@ -399,6 +553,8 @@ def _write(
             dedupe_key,
             title=title,
             body=body,
+            link_override=link_override,
+            event_id=event_id,
             raise_on_error=False,
         )
     )
@@ -414,6 +570,8 @@ def _write_returning_users(
     *,
     title: str | None = None,
     body: str | None = None,
+    link_override: str | None = None,
+    event_id: str | None = None,
     raise_on_error: bool = False,
 ) -> list[str]:
     try:
@@ -425,11 +583,15 @@ def _write_returning_users(
         users = list(dict.fromkeys(str(UUID(user_id)) for user_id in user_ids))
         workspace = str(UUID(workspace_id)) if workspace_id else None
         actor = str(UUID(actor_id)) if actor_id else None
-        default_title, default_body, link = render(kind, {**data, "workspace_id": workspace or ""})
+        default_title, default_body, default_link = render(
+            kind, {**data, "workspace_id": workspace or ""}
+        )
         rendered_title = default_title if title is None else " ".join(title.split())
         rendered_body = default_body if body is None else body
+        link = default_link if link_override is None else link_override
         if link is not None and not LINK_PATTERN.match(link):
             raise ValueError(f"link is not an app-relative path: {link!r}")
+        ev_id = str(UUID(event_id)) if event_id else None
         admin = get_admin_client()
         if kind.category in ("app", "workspace"):
             column = f"{kind.category}_enabled"
@@ -451,6 +613,7 @@ def _write_returning_users(
                 "actor_id": actor,
                 "data": _safe_data(data),
                 "dedupe_key": dedupe_key,
+                "event_id": ev_id,
             }
             for user in users
         ]
@@ -463,8 +626,15 @@ def _write_returning_users(
 
 
 def _safe_data(data: dict) -> dict:
-    """Only plain scalars are stored, for re-rendering; never nested payloads."""
-    return {k: v for k, v in data.items() if isinstance(v, str | int | float | bool)}
+    """Only allowlisted plain scalars are stored; never nested payloads or private fields."""
+    cleaned: dict[str, Any] = {}
+    for key, value in data.items():
+        if key not in SAFE_DATA_KEYS or not isinstance(value, str | int | float | bool):
+            continue
+        if key in ("name", "actor") and isinstance(value, str) and "@" in value:
+            continue
+        cleaned[key] = value
+    return cleaned
 
 
 def _present(row: dict) -> dict:

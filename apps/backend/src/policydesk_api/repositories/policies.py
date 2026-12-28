@@ -164,7 +164,7 @@ def get_bulk_policy_rows(client: Any, workspace_id: str, ids: list[str]) -> list
     for start in range(0, len(ids), 50):
         rows.extend(
             client.table("policies")
-            .select("id,status,updated_at,effective_from")
+            .select("id,workspace_id,name,version,status,updated_at,effective_from")
             .eq("workspace_id", workspace_id)
             .in_("id", ids[start : start + 50])
             .execute()

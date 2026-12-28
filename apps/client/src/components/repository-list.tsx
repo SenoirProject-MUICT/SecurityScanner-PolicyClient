@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { formatCount } from '@/libs/format'
 import { summarizeRepositoryAttention, type RepositoryAttentionSummary } from '@/libs/repositories/attention'
 import { formatAsOf, formatRelative } from '@/libs/repositories/format'
 import { useReviewRequests } from '@/libs/repositories/hooks'
@@ -325,11 +326,11 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, re
         )}
         <span className="inline-flex items-center gap-1 tabular-nums">
           <Star className="size-3.5 shrink-0" />
-          <span>{starsCount.toLocaleString()}</span>
+          <span>{formatCount(starsCount)}</span>
         </span>
         <span className="inline-flex items-center gap-1 tabular-nums">
           <GitFork className="size-3.5 shrink-0" />
-          <span>{forksCount.toLocaleString()}</span>
+          <span>{formatCount(forksCount)}</span>
         </span>
         {updatedDate && (
           <span>

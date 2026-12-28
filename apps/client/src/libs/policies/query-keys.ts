@@ -6,6 +6,8 @@ export const policyQueryKeys = {
   history: (workspaceId: string, policyId: string) => ['policy-history', workspaceId, policyId] as const,
   versions: (workspaceId: string, policyId: string) => ['policy-versions', workspaceId, policyId] as const,
   version: (workspaceId: string, policyId: string, version: number) => ['policy-versions', workspaceId, policyId, version] as const,
+  allReadConfirmations: (workspaceId: string) => ['policy-read-confirmations', workspaceId] as const,
+  readConfirmations: (workspaceId: string, policyId: string) => ['policy-read-confirmations', workspaceId, policyId] as const,
 }
 
 export const policyMutationKeys = {
@@ -18,4 +20,6 @@ export const policyMutationKeys = {
   submit: (workspaceId: string) => ['policies', 'submit', workspaceId] as const,
   review: (workspaceId: string) => ['policies', 'review', workspaceId] as const,
   confirmRead: (workspaceId: string) => ['policies', 'confirm-read', workspaceId] as const,
+  setReadConfirmation: (workspaceId: string) => ['policies', 'set-read-confirmation', workspaceId] as const,
+  remindReadConfirmations: (workspaceId: string) => ['policies', 'remind-read-confirmations', workspaceId] as const,
 }

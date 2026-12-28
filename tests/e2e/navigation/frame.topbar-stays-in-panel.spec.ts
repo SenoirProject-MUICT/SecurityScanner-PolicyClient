@@ -16,14 +16,14 @@ test.describe('Top bar inside the panel', () => {
     await team.createPolicy('admin', 'A policy so the dashboard scrolls')
     await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
-    await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^(Needs you|Good to know)/ })).toBeVisible()
 
     for (const viewport of viewports) {
       await page.setViewportSize(viewport)
       for (const theme of ['dark', 'light'] as const) {
         await page.evaluate((value) => localStorage.setItem('zentra-theme', value), theme)
         await page.reload()
-        await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+        await expect(page.getByRole('heading', { name: /^(Needs you|Good to know)/ })).toBeVisible()
         await settleLayout(page)
         const sidebar = page.locator('[data-slot="sidebar"][data-state]')
         const before = await sidebar.getAttribute('data-state')
