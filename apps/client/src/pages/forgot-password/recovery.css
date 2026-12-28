@@ -113,6 +113,10 @@
   line-height: 1.5;
 }
 
+.pwreset-sheet-handle {
+  display: none;
+}
+
 /* Account email confirmation row */
 .account-email-value {
   margin: 0;
@@ -208,6 +212,60 @@
   .pwreset-field [data-slot="input"] {
     height: 44px;
     font-size: 16px;
+  }
+
+  /* Match other phone dialogs (devices confirm, policy editor): bottom sheet with handle. */
+  [data-slot="dialog-content"].pwreset-link-dialog {
+    top: auto !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: calc(100dvh - 24px);
+    padding: 12px 20px calc(20px + env(safe-area-inset-bottom));
+    --tw-translate-x: 0 !important;
+    --tw-translate-y: 0 !important;
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-exit-scale: 1 !important;
+    transform: none !important;
+    translate: none !important;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: var(--radius-surface) var(--radius-surface) 0 0;
+    box-shadow: var(--shadow-sheet);
+    overflow-y: auto;
+  }
+
+  .pwreset-sheet-handle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    justify-self: center;
+    background: var(--border-default);
+    border-radius: var(--radius-full);
+  }
+
+  .pwreset-link-dialog [data-slot="dialog-close"] {
+    top: 10px;
+    right: 10px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .pwreset-link-dialog [data-slot="dialog-header"] {
+    padding-right: 40px;
+  }
+
+  .pwreset-link-dialog [data-slot="dialog-footer"] [data-slot="button"] {
+    width: 100%;
+    height: 48px;
+    font-size: 15px;
   }
 
   .account-email-inline-link {

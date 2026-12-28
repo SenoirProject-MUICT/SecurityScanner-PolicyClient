@@ -23,12 +23,17 @@ function InviteLinkFieldInner({ url, plainHttp }: InviteLinkFieldProps) {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
   }, [])
 
+  function selectFromStart(input: HTMLInputElement) {
+    input.setSelectionRange(0, input.value.length, 'backward')
+    input.scrollLeft = 0
+    window.requestAnimationFrame(() => { input.scrollLeft = 0 })
+  }
+
   function selectLink() {
     const input = inputRef.current
     if (!input) return
     input.focus()
-    input.select()
-    input.setSelectionRange(0, input.value.length)
+    selectFromStart(input)
     setSelectedNotice(true)
   }
 
@@ -62,7 +67,7 @@ function InviteLinkFieldInner({ url, plainHttp }: InviteLinkFieldProps) {
           value={url}
           spellCheck={false}
           className={`invite-link-input${selectedNotice ? ' is-selected' : ''}`}
-          onFocus={(event) => { event.currentTarget.select() }}
+          onFocus={(event) => { selectFromStart(event.currentTarget) }}
         />
         <Button
           type="button"

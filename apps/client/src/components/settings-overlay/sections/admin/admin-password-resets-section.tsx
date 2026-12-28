@@ -267,9 +267,10 @@ export default function AdminPasswordResetsSection() {
     <Dialog open={issued !== null} onOpenChange={(next) => { if (!next) closeIssuedDialog() }}>
       <DialogContent
         layer="nested"
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-lg"
+        className="pwreset-link-dialog max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-lg"
         finalFocus={submitButtonRef}
       >
+        <span className="pwreset-sheet-handle" aria-hidden="true" />
         <DialogHeader>
           <DialogTitle>Send this link to {issued?.targetEmail}</DialogTitle>
           <DialogDescription>

@@ -134,7 +134,7 @@ test.describe('Administration: Password resets', () => {
     await replayModal.getByRole('button', { name: 'Done' }).click()
   })
 
-  test('works on phone 390px without horizontal overflow @mobile @a11y', async ({ page }) => {
+  test('works on phone 390px as a bottom sheet with handle and link scrolled to the start @mobile @a11y', async ({ page }) => {
     await fakePlatformAdmin(page, { isPlatformOwner: true })
     await page.route('**/api/v1/platform/email', (route) => route.fulfill({
       status: 200,
@@ -146,10 +146,38 @@ test.describe('Administration: Password resets', () => {
       contentType: 'application/json',
       body: JSON.stringify({ items: [], nextBefore: null }),
     }))
+    await page.route('**/api/v1/platform/password-reset-links', (route) => route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'reset-phone-1',
+        resetUrl: `https://zentra.example.com/reset-password#token=${'d'.repeat(64)}`,
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      }),
+    }))
     await page.setViewportSize({ width: 390, height: 844 })
     await openMockWorkspace(page, { path: '?settings=admin-password-resets', shell: false })
-    await expect(settingsDialog(page).getByRole('heading', { name: 'Password resets' })).toBeVisible()
+    const settings = settingsDialog(page)
+    await expect(settings.getByRole('heading', { name: 'Password resets' })).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
     expect(overflow).toBe(true)
+
+    await settings.getByLabel('Email address of the account').fill('sam@example.com')
+    await settings.getByLabel('Your Zentra password').fill('owner-pass')
+    await settings.getByRole('button', { name: 'Make reset link' }).click()
+
+    const sheet = page.getByRole('dialog', { name: 'Send this link to sam@example.com' })
+    await expect(sheet).toBeVisible()
+    await expect.poll(async () => {
+      const box = await sheet.boundingBox()
+      return box ? { x: Math.round(box.x), width: Math.round(box.width), bottom: Math.round(box.y + box.height) } : null
+    }).toEqual({ x: 0, width: 390, bottom: 844 })
+    await expect(sheet.locator('.pwreset-sheet-handle')).toBeVisible()
+
+    const linkInput = sheet.getByLabel('Link')
+    await expect(linkInput).toBeVisible()
+    await expect.poll(() => linkInput.evaluate((el) => (el as HTMLInputElement).scrollLeft)).toBe(0)
+    await sheet.getByRole('button', { name: 'Done' }).click()
+    await expect(sheet).toHaveCount(0)
   })
 })
