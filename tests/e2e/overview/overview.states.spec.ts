@@ -100,6 +100,27 @@ test.describe('Overview states', () => {
     await expect(page.locator('.ov-scans')).toContainText(/unconfirmed results? left out/)
   })
 
+  test('when all scans are advisory, shows No confirmed scans and keeps the unconfirmed count @regression', async ({ page }) => {
+    await openOverview(page, { overviewScenario: 'advisory-only' })
+
+    const scans = page.locator('.ov-scans')
+    await expect(scans).toContainText('No confirmed scans on these dates')
+    await expect(scans).toContainText('3 unconfirmed results left out')
+    await expect(scans.getByRole('button', { name: 'Show last 30 days' })).toBeVisible()
+  })
+
+  test('retained scans still render after GitHub is disconnected @regression', async ({ page }) => {
+    await openOverview(page, {
+      overviewScenario: 'retained-scans',
+      storage: { [MOCK_KEYS.repositories]: '{}' },
+    })
+
+    const scans = page.locator('.ov-scans')
+    await expect(scans.locator('h2')).toContainText(/\d+/)
+    await expect(scans.locator('.chart-column').first()).toBeVisible()
+    await expect(scans).not.toContainText('Connect GitHub to see scans')
+  })
+
   test('loading state shows skeletons with Loading your overview status @regression', async ({ page }) => {
     await seedOverview(page, { session: { 'mock-delay:overview-now': '1200', 'mock-delay:overview-dates': '1200' } })
     await expect(page.locator('.overview-page').getByRole('status')).toContainText(/Loading your overview/i)

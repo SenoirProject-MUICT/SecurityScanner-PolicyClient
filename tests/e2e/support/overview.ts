@@ -13,6 +13,8 @@ export type OverviewMockScenario =
   | 'audit-not-kept'
   | 'audit-partial'
   | 'untrusted'
+  | 'advisory-only'
+  | 'retained-scans'
 
 export type OverviewOptions = {
   scenario?: MockScenario

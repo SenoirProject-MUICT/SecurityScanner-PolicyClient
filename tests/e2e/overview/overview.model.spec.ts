@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test'
 import {
   addDaysToKey,
+  buildEndingMonthTicks,
   buildEndingPolicies,
   buildNeedRows,
   buildPolicyBarParts,
   describeImportantChange,
   formatAgeDays,
+  policyChangeVerb,
   type PolicySummary,
 } from '../../../apps/client/src/pages/overview/overview-model'
 import type { OverviewNeeds } from '../../../apps/client/src/libs/overview/types'
@@ -163,5 +165,35 @@ test.describe('overview model', () => {
     expect(text(describeImportantChange({ action: 'repository.history_deleted', target_label: 'kb-articles', details: {} }))).toBe('Scan history deleted for kb-articles')
     expect(text(describeImportantChange({ action: 'workspace.review_setting_changed', target_label: '', details: { after: { enabled: true } } }))).toBe('Policy approval turned on')
     expect(text(describeImportantChange({ action: 'workspace.self_approval_changed', target_label: '', details: { after: { enabled: false } } }))).toBe('Own-PR decisions stopped')
+  })
+
+  test('computes Ending in 90 days month tick positions from today', () => {
+    const dec28 = buildEndingMonthTicks('2026-12-28', 90)
+    expect(dec28.map((tick) => tick.label)).toEqual(['Feb', 'Mar'])
+    expect(dec28[0].percent).toBeCloseTo((35 / 90) * 100, 1)
+    expect(dec28[1].percent).toBeCloseTo((63 / 90) * 100, 1)
+
+    const dec10 = buildEndingMonthTicks('2026-12-10', 90)
+    expect(dec10.map((tick) => tick.label)).toEqual(['Jan', 'Feb', 'Mar'])
+    expect(dec10[0].percent).toBeCloseTo((22 / 90) * 100, 1)
+    expect(dec10[1].percent).toBeCloseTo((53 / 90) * 100, 1)
+    expect(dec10[2].percent).toBeCloseTo((81 / 90) * 100, 1)
+
+    const jun01 = buildEndingMonthTicks('2026-06-01', 90)
+    expect(jun01.map((tick) => tick.label)).toEqual(['Jul', 'Aug'])
+    expect(jun01[0].percent).toBeCloseTo((30 / 90) * 100, 1)
+    expect(jun01[1].percent).toBeCloseTo((61 / 90) * 100, 1)
+  })
+
+  test('maps every real backend policy_approval_events action to plain wording', () => {
+    expect(policyChangeVerb('submitted')).toBe('sent for approval')
+    expect(policyChangeVerb('approved')).toBe('approved')
+    expect(policyChangeVerb('rejected')).toBe('sent back')
+    expect(policyChangeVerb('reopened')).toBe('edited')
+    expect(policyChangeVerb('deactivated')).toBe('turned off')
+    expect(policyChangeVerb('reactivated')).toBe('turned on')
+    expect(policyChangeVerb('published')).toBe('published')
+    expect(policyChangeVerb('returned_to_draft')).toBe('moved back to draft')
+    expect(policyChangeVerb('labels_changed')).toBe('labels changed')
   })
 })

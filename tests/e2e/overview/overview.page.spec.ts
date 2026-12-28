@@ -11,11 +11,12 @@ test.describe('Overview page', () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Good / })).toBeVisible()
     await expect(page.locator('.ov-hd')).toContainText(/things? need(s)? you\./)
 
-    // No "AI checks" text anywhere, and no unbuilt links/buttons.
-    await expect(page.locator('.overview-page')).not.toContainText(/AI checks/i)
-    await expect(page.getByRole('link', { name: 'Scan trends' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Scan again' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Scan again' })).toHaveCount(0)
+    // No "AI checks" text anywhere on Overview, and no Scan trends / Scan again links or buttons inside Overview yet.
+    const overview = page.locator('.overview-page')
+    await expect(overview).not.toContainText(/AI checks/i)
+    await expect(overview.getByRole('link', { name: 'Scan trends' })).toHaveCount(0)
+    await expect(overview.getByRole('button', { name: 'Scan again' })).toHaveCount(0)
+    await expect(overview.getByRole('link', { name: 'Scan again' })).toHaveCount(0)
 
     // Needs you shows first 5 rows with Show more for the rest, one line per item on desktop.
     const needs = page.locator('.ov-needs')
@@ -128,8 +129,34 @@ test.describe('Overview page', () => {
 
     await expect(page.locator('.ov-waiting')).toHaveCount(0)
     await expect(page.locator('.ov-changes')).toContainText('Changed policies')
+    await expect(page.locator('.ov-changes')).toContainText('approved')
+    await expect(page.locator('.ov-changes')).toContainText('edited')
+    await expect(page.locator('.ov-changes')).toContainText('turned off')
+    await expect(page.locator('.ov-changes')).toContainText('sent for approval')
     await expect(page.locator('.ov-changes')).not.toContainText('Audit log')
     await expect(page.locator('.ov-changes').getByRole('link', { name: 'All policies' })).toHaveAttribute('href', `/${WORKSPACE_ID}/policies`)
+  })
+
+  test('refreshes Needs you when returning to Overview within 30 seconds after approving a policy @regression', async ({ page }) => {
+    const seed = buildMockSeed('rich')
+    const policies = (JSON.parse(seed.storage[MOCK_KEYS.policies]) as Array<Record<string, unknown>>).map((item) =>
+      item.id === 'shared-policy-vendor' ? { ...item, submittedBy: 'mock-user-priya' } : item,
+    )
+    await openOverview(page, { storage: { [MOCK_KEYS.policies]: JSON.stringify(policies) } })
+
+    const approveRow = page.locator('.ov-needs li[data-need="approve"]')
+    await expect(approveRow).toContainText('2 policies to approve')
+    await approveRow.locator('.ov-nl-action').click()
+    await expect(page).toHaveURL(new RegExp(`/${WORKSPACE_ID}/policies\\?status=pending`))
+
+    // Open Priya's pending policy and approve it, then go straight back to Overview within 30s.
+    await page.getByRole('link', { name: /Vendor security assessment/i }).first().click()
+    await page.getByRole('button', { name: 'Approve' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click()
+    await expect(page.getByText('Applies to AI checks').first()).toBeVisible()
+
+    await page.getByRole('link', { name: 'Overview' }).first().click()
+    await expect(page.locator('.ov-needs li[data-need="approve"]')).toContainText('1 policy to approve')
   })
 
   test('with policy review off, Policies hides Waiting for approval and Sent back @regression', async ({ page }) => {

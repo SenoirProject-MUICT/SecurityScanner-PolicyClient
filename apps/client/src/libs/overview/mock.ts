@@ -587,7 +587,7 @@ export const mockOverviewService: OverviewService = {
       ? addDays(localDayKey(now), -2)
       : scenario === 'before-start'
         ? '2026-03-12'
-        : scenario === null
+        : scenario === null || scenario === 'retained-scans'
           ? addDays(localDayKey(now), -400)
           : workspace?.createdAt
             ? localDayKey(new Date(workspace.createdAt))
@@ -610,7 +610,7 @@ export const mockOverviewService: OverviewService = {
     const notKeptInRange = beforeStart || query.to < auditKeptDate || scenario === 'audit-not-kept'
     const partiallyKept = !notKeptInRange && query.from < auditKeptDate
 
-    const noScans = scenario === 'no-scans' || scenario === 'no-github' || scenario === 'no-scans-in-range' || beforeStart
+    const noScans = scenario === 'no-scans' || scenario === 'no-github' || scenario === 'no-scans-in-range' || scenario === 'advisory-only' || beforeStart
     const fewScans = scenario === 'few'
     const scale = scenario === 'busy' ? 4 : 1
 
@@ -663,9 +663,9 @@ export const mockOverviewService: OverviewService = {
       ? []
       : [
         { id: 'pc-1', policy_id: 'pol-1', policy_name: 'Customer refunds over $500', policy_version: 3, action: 'approved', actor_name: 'Priya Shah', occurred_at: new Date(now.getTime() - 4 * 3600_000).toISOString() },
-        { id: 'pc-2', policy_id: 'pol-2', policy_name: 'Handling medical questions', policy_version: 2, action: 'edited', actor_name: 'Sam Rivera', occurred_at: new Date(now.getTime() - 26 * 3600_000).toISOString() },
-        { id: 'pc-3', policy_id: 'pol-3', policy_name: 'Old chat tone guide', policy_version: 1, action: 'turned_off', actor_name: 'Alex Morgan', occurred_at: new Date(now.getTime() - 3 * 86_400_000).toISOString() },
-        { id: 'pc-4', policy_id: 'pol-4', policy_name: 'Pilot chatbot limits', policy_version: 1, action: 'created', actor_name: 'Sam Rivera', occurred_at: new Date(now.getTime() - 6 * 86_400_000).toISOString() },
+        { id: 'pc-2', policy_id: 'pol-2', policy_name: 'Handling medical questions', policy_version: 2, action: 'reopened', actor_name: 'Sam Rivera', occurred_at: new Date(now.getTime() - 26 * 3600_000).toISOString() },
+        { id: 'pc-3', policy_id: 'pol-3', policy_name: 'Old chat tone guide', policy_version: 1, action: 'deactivated', actor_name: 'Alex Morgan', occurred_at: new Date(now.getTime() - 3 * 86_400_000).toISOString() },
+        { id: 'pc-4', policy_id: 'pol-4', policy_name: 'Pilot chatbot limits', policy_version: 1, action: 'submitted', actor_name: 'Sam Rivera', occurred_at: new Date(now.getTime() - 6 * 86_400_000).toISOString() },
       ]
 
     return {
@@ -685,7 +685,7 @@ export const mockOverviewService: OverviewService = {
       scans: {
         total,
         counts,
-        untrusted_count: scenario === 'untrusted' ? 3 : 0,
+        untrusted_count: scenario === 'untrusted' || scenario === 'advisory-only' ? 3 : 0,
         buckets,
         recent,
         previous,

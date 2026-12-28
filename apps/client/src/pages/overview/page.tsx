@@ -17,10 +17,14 @@ import {
   OctagonX,
   Pencil,
   Plus,
+  Power,
   PowerOff,
+  RotateCcw,
+  Send,
   ShieldAlert,
   ShieldOff,
   ShieldQuestion,
+  Tag,
   TriangleAlert,
   UserPlus,
   Users,
@@ -47,7 +51,7 @@ import { SplitBar, SplitRows, type SplitRow } from '@/components/charts/split-ba
 import { scanColumns, scanSeries } from '@/components/charts/scan-buckets'
 import { formatCount } from '@/components/charts/format'
 import type { PolicyStarter } from '@/constants/policy-starters'
-import { MONTHS, dayStart, formatRangeWords, shortDay } from '@/libs/dates'
+import { dayStart, formatRangeWords, shortDay } from '@/libs/dates'
 import { useDateRangeParams } from '@/libs/dates/use-date-range-params'
 import {
   useOverviewDates,
@@ -68,12 +72,14 @@ import { canConnectGitHub, canCreatePolicy, canSetUpScanner } from '@/libs/works
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { useAuth } from '@/stores/auth-store'
 import {
+  buildEndingMonthTicks,
   buildEndingPolicies,
   buildNeedRows,
   buildPolicyBarParts,
   describeImportantChange,
   formatAgeDays,
   localDateKey,
+  policyChangeVerb,
   type ImportantSentencePart,
   type NeedRow,
   type NeedRowKey,
@@ -346,7 +352,9 @@ export function OverviewPage() {
   const hasAnyScannerSetUp = repositories.some(
     (repo) => repo.scanner.status !== 'not_set_up' || repo.scanner.last_run !== null,
   )
-  const hasNoScansYet = hasGithub && !hasAnyScannerSetUp && (!datesData || datesData.scans.total === 0)
+  const hasRetainedScans = Boolean(datesData && (datesData.scans.total > 0 || datesData.scans.untrusted_count > 0))
+  const showConnectGithub = Boolean(nowData) && !hasGithub && !hasRetainedScans
+  const hasNoScansYet = hasGithub && !hasAnyScannerSetUp && !hasRetainedScans
 
   const visibleNeeds = showAllNeeds ? needRows : needRows.slice(0, MAX_NEEDS_VISIBLE)
   const hiddenNeedsCount = Math.max(0, needRows.length - MAX_NEEDS_VISIBLE)
@@ -394,7 +402,7 @@ export function OverviewPage() {
       <div className="ov-sh">
         <h2 id="ov-scans-title">
           Scans
-          {datesData && !datesError && !hasNoScansYet && (nowData ? hasGithub : true) && (
+          {datesData && !datesError && !hasNoScansYet && !showConnectGithub && (
             <>{' '}<span className="ov-count-num">{formatCount(datesData.scans.total)}</span></>
           )}
         </h2>
@@ -407,7 +415,7 @@ export function OverviewPage() {
       </div>
 
       <div className="ov-block-body">
-        {nowData && !hasGithub ? (
+        {showConnectGithub ? (
           <StateView
             kind="empty"
             size="section"
@@ -615,12 +623,12 @@ export function OverviewPage() {
           action={{ label: 'Try again', onClick: () => void refetchPolicies() }}
         />
       ) : (
-        <EndingSoonChart rows={endingPolicies} workspaceId={workspaceId} now={nowDate} />
+        <EndingSoonChart rows={endingPolicies} workspaceId={workspaceId} todayKey={todayKey} />
       )}
     </section>
   )
 
-  const showSeparateNoGithubLayout = Boolean(nowData) && !hasGithub && !hasNoScansYet
+  const showSeparateNoGithubLayout = showConnectGithub && !hasNoScansYet
 
   return (
     <>
@@ -855,10 +863,17 @@ function ScansContent({
     return (
       <>
         <p className="ov-none">
-          <StatusLabel kind="off">No scans on these dates</StatusLabel>
+          <StatusLabel kind="off">
+            {scans.untrusted_count > 0 ? 'No confirmed scans on these dates' : 'No scans on these dates'}
+          </StatusLabel>
         </p>
         <p className="ov-lks">
           <button type="button" className="ov-link" onClick={onShowLast30Days}>Show last 30 days</button>
+          {scans.untrusted_count > 0 && (
+            <span className="ov-meta-note">
+              {formatCount(scans.untrusted_count)} unconfirmed {scans.untrusted_count === 1 ? 'result' : 'results'} left out
+            </span>
+          )}
         </p>
       </>
     )
@@ -1212,11 +1227,11 @@ function PoliciesChart({ parts, workspaceId }: { parts: ReturnType<typeof buildP
 function EndingSoonChart({
   rows,
   workspaceId,
-  now,
+  todayKey,
 }: {
   rows: ReturnType<typeof buildEndingPolicies>
   workspaceId: string
-  now: Date
+  todayKey: string
 }) {
   if (rows.length === 0) {
     return (
@@ -1251,8 +1266,7 @@ function EndingSoonChart({
     }
   })
 
-  const nextMonth = MONTHS[(now.getMonth() + 1) % 12].slice(0, 3)
-  const followingMonth = MONTHS[(now.getMonth() + 2) % 12].slice(0, 3)
+  const monthTicks = buildEndingMonthTicks(todayKey, 90)
 
   return (
     <BarRows
@@ -1267,8 +1281,9 @@ function EndingSoonChart({
             <span />
             <span className="ov-ending-axis-ticks">
               <span style={{ left: '0%' }}>Today</span>
-              <span style={{ left: '39%' }}>{nextMonth}</span>
-              <span style={{ left: '72%' }}>{followingMonth}</span>
+              {monthTicks.map((tick) => (
+                <span key={tick.label} style={{ left: `${tick.percent.toFixed(2)}%` }}>{tick.label}</span>
+              ))}
             </span>
           </div>
           <p className="ov-lks">
@@ -1297,21 +1312,17 @@ function changeIcon(action: string) {
 }
 
 function policyChangeIcon(action: string) {
-  if (action === 'approved') return ClipboardCheck
-  if (action === 'turned_off') return PowerOff
-  if (action === 'edited') return Pencil
-  return Plus
-}
-
-function policyChangeVerb(action: string): string {
   switch (action) {
-    case 'approved': return 'approved'
-    case 'edited': return 'edited'
-    case 'turned_off': return 'turned off'
-    case 'turned_on': return 'turned on'
-    case 'created': return 'added'
-    case 'published': return 'published'
-    default: return action.replaceAll('_', ' ')
+    case 'submitted': return Send
+    case 'approved': return ClipboardCheck
+    case 'rejected': return RotateCcw
+    case 'reopened':
+    case 'returned_to_draft': return Pencil
+    case 'deactivated': return PowerOff
+    case 'reactivated': return Power
+    case 'labels_changed': return Tag
+    case 'published':
+    default: return Plus
   }
 }
 

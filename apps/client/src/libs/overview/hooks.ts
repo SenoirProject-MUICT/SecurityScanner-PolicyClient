@@ -21,6 +21,7 @@ export function useOverviewNow(workspaceId: string | null | undefined, timeZone:
     queryFn: ({ signal }) => overviewService.getNow(id, timeZone, signal),
     enabled: enabled && Boolean(id),
     staleTime: 30_000,
+    refetchOnMount: 'always',
     retry: shouldRetry,
   })
 }
@@ -36,6 +37,7 @@ export function useOverviewDates(
     queryFn: ({ signal }) => overviewService.getDates(id, query, signal),
     enabled: enabled && Boolean(id) && Boolean(query.from) && Boolean(query.to),
     staleTime: 30_000,
+    refetchOnMount: 'always',
     retry: shouldRetry,
     // Keep the previous dates' numbers visible while new dates load, never another workspace's data.
     placeholderData: (previous, prevQuery) => (prevQuery?.queryKey[1] === id ? previous : undefined),

@@ -362,6 +362,43 @@ export function buildEndingPolicies(
   return rows.sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name))
 }
 
+export type EndingMonthTick = { label: string; percent: number }
+
+/**
+ * First-of-month ticks inside the next `days` days from `todayKey` (`YYYY-MM-DD`).
+ * Skips ticks too close to "Today" (< 14%) or the right edge (> 96%) so labels never collide.
+ */
+export function buildEndingMonthTicks(todayKey: string, days = 90): EndingMonthTick[] {
+  const [year, month] = todayKey.split('-').map(Number)
+  const ticks: EndingMonthTick[] = []
+  for (let offset = 1; offset <= 4; offset += 1) {
+    const firstOfMonth = new Date(year, month - 1 + offset, 1)
+    const firstKey = localDateKey(firstOfMonth)
+    const daysAway = daysBetweenKeys(todayKey, firstKey)
+    if (daysAway <= 0 || daysAway > days) continue
+    const percent = (daysAway / days) * 100
+    if (percent < 14 || percent > 96) continue
+    ticks.push({ label: MONTHS[firstOfMonth.getMonth()], percent })
+  }
+  return ticks
+}
+
+/** Plain wording for every real `policy_approval_events` action from the backend. */
+export function policyChangeVerb(action: string): string {
+  switch (action) {
+    case 'submitted': return 'sent for approval'
+    case 'approved': return 'approved'
+    case 'rejected': return 'sent back'
+    case 'reopened': return 'edited'
+    case 'deactivated': return 'turned off'
+    case 'reactivated': return 'turned on'
+    case 'published': return 'published'
+    case 'returned_to_draft': return 'moved back to draft'
+    case 'labels_changed': return 'labels changed'
+    default: return action.replaceAll('_', ' ')
+  }
+}
+
 export type ImportantSentencePart = { text: string; strong?: boolean }
 
 export type ImportantChangeLike = {
