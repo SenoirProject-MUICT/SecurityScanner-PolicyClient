@@ -109,8 +109,19 @@ if ! pnpm exec playwright test --config deploy/ci/playwright.config.ts migration
 fi
 
 check_logs() {
-  logs_hold_no_secret DB_PASSWORD AUTH_DB_PASSWORD STORAGE_DB_PASSWORD REST_DB_PASSWORD JWT_SECRET \
-    JOIN_CODE_ENCRYPTION_KEY EMAIL_ENCRYPTION_KEY ANON_KEY SERVICE_ROLE_KEY STACK_SETUP_CODE || fail 'The log check failed'
+  local keys=(DB_PASSWORD AUTH_DB_PASSWORD STORAGE_DB_PASSWORD REST_DB_PASSWORD JWT_SECRET
+    JOIN_CODE_ENCRYPTION_KEY EMAIL_ENCRYPTION_KEY ANON_KEY SERVICE_ROLE_KEY STACK_SETUP_CODE)
+  if logs_hold_no_secret "${keys[@]}"; then return 0; fi
+  local svc key
+  for svc in $(compose config --services); do
+    compose logs --no-color "$svc" >"$tmp/svc.log" 2>/dev/null || continue
+    for key in "${keys[@]}"; do
+      if grep -qF -- "${!key}" "$tmp/svc.log"; then
+        echo "Log match: service=$svc key=$key" >&2
+      fi
+    done
+  done
+  fail 'The log check failed'
 }
 check_logs
 
