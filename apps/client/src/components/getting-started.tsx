@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 import { Check, ChevronDown, ChevronRight, Plus } from 'lucide-react'
+import { GithubIcon } from '@/components/github-icon'
 import { Button } from '@/components/ui/button'
 import { SectionHeading } from '@/components/app-shell'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -73,7 +74,7 @@ export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePoli
         </div>}
       </li>
       <li><StepLink {...team} onClick={isOwner ? () => onNavigate('/workspace-management?section=members') : undefined} /></li>
-      <li><StepLink {...github} onClick={() => onNavigate('/repositories')} /></li>
+      <li><StepLink {...github} icon={<GithubIcon className="size-4 shrink-0" aria-hidden="true" />} onClick={() => onNavigate('/repositories')} /></li>
     </ol>
   </section>
 }
@@ -126,11 +127,11 @@ function StepMark({ done = false }: { done?: boolean }) {
 }
 
 /** A step that is not the current one: short, quiet, and still a way in. Without an action it is just a status line. */
-function StepLink({ title, detail, done, onClick }: { title: string; detail: string; done: boolean; onClick?: () => void }) {
+function StepLink({ title, detail, done, icon, onClick }: { title: string; detail: string; done: boolean; icon?: React.ReactNode; onClick?: () => void }) {
   const id = useId()
   const mark = <StepMark done={done} />
   const copy = <span>
-    <strong id={`${id}-title`}>{title}{done && <span className="sr-only">, done</span>}</strong>
+    <strong id={`${id}-title`} className="inline-flex items-center gap-1.5">{icon}{title}{done && <span className="sr-only">, done</span>}</strong>
     {!done && <small id={`${id}-detail`}>{detail}</small>}
   </span>
   if (!onClick) return <div className={`setup-row${done ? ' is-done' : ''}`}>{mark}{copy}</div>
@@ -160,7 +161,7 @@ function useGithubStep(isOwner: boolean) {
       : repositories.error ? 'Optional · couldn’t check'
       : repositories.connections.length ? 'Optional · no repositories linked yet'
       : !status.configured ? 'Optional · not set up here'
-      : isOwner ? 'Optional · for code review'
+      : isOwner ? 'Optional · scan your pull requests'
       : 'Optional · the owner connects it',
   }
 }

@@ -15,8 +15,9 @@ from policydesk_api.core.permissions import (
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import labels as label_repository
 from policydesk_api.repositories import policies as repository
+from policydesk_api.repositories.memberships import get_membership_row
 from policydesk_api.schemas.policy import MAX_POLICY_LABELS, PolicyBulkInput, PolicyEditableFields
-from policydesk_api.services import policy_reading
+from policydesk_api.services import notifications, policy_reading
 from policydesk_api.services.avatars import add_avatar_urls
 from policydesk_api.services.creators import add_creator_details
 
@@ -123,8 +124,10 @@ def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> d
         _record_activity(user, policy, activity_type)
     if policy["status"] == "pending":
         _record_event(user, policy, "submitted")
+        _notify_policy_waiting(user, policy)
     elif policy["status"] == "active":
         _record_event(user, policy, "published")
+        _record_policy_neutral_event(user, policy, "workspace.policy_published")
     return _map_policy(policy)
 
 
@@ -215,8 +218,13 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
         )
     if is_new_submission:
         _record_event(user, policy, "submitted")
+        _notify_policy_waiting(user, policy)
     if not review_enabled and status != "draft":
         _record_event(user, policy, "published")
+    if existing["status"] == "active" and policy["status"] == "active" and content_changed:
+        _notify_policy_changed(user, policy)
+    elif existing["status"] != "active" and policy["status"] == "active":
+        _record_policy_neutral_event(user, policy, "workspace.policy_published")
     became_active = existing["status"] != "active" and policy["status"] == "active"
     read_version_changed = int(policy.get("read_confirmation_version") or 1) != int(
         existing.get("read_confirmation_version") or 1
@@ -246,6 +254,7 @@ def publish_policy(
     for activity_type in _activity_entries(policy, local_date):
         _record_activity(user, policy, activity_type)
     _record_event(user, policy, "published")
+    _record_policy_neutral_event(user, policy, "workspace.policy_published")
     policy_reading.request_reads_for_policy(policy, actor_id=user.id)
     return _map_policy(policy)
 
@@ -275,6 +284,7 @@ def submit_policy(
         expected_version=expected_version,
     )
     _record_event(user, policy, "submitted", note)
+    _notify_policy_waiting(user, policy)
     return _map_policy(policy)
 
 
@@ -310,6 +320,8 @@ def approve_policy(
     for activity_type in _activity_entries(policy, local_date):
         _record_activity(user, policy, activity_type)
     _record_event(user, policy, "approved", note, self_approved=self_approved)
+    _notify_policy_decision(user, existing, policy, "workspace.policy_approved")
+    _record_policy_neutral_event(user, policy, "workspace.policy_published")
     policy_reading.request_reads_for_policy(policy, actor_id=user.id)
     return _map_policy(policy)
 
@@ -336,6 +348,7 @@ def reject_policy(
         user, existing, ["pending"], {"status": "rejected"}, expected_version=expected_version
     )
     _record_event(user, policy, "rejected", reason)
+    _notify_policy_decision(user, existing, policy, "workspace.policy_rejected")
     return _map_policy(policy)
 
 
@@ -407,9 +420,24 @@ def bulk_change(user: AuthenticatedUser, workspace_id: str, payload: PolicyBulkI
         if target == "active":
             changed_ids = [key for key in ids if results.get(key) == "changed"]
             if changed_ids:
+                for key in changed_ids:
+                    if key in rows:
+                        _record_policy_neutral_event(
+                            user,
+                            {**rows[key], "workspace_id": workspace_id},
+                            "workspace.policy_published",
+                        )
                 policy_reading.request_reads_for_policies(
                     workspace_id, changed_ids, actor_id=user.id
                 )
+        elif target == "inactive":
+            for key in ids:
+                if results.get(key) == "changed" and key in rows:
+                    _record_policy_neutral_event(
+                        user,
+                        {**rows[key], "workspace_id": workspace_id},
+                        "workspace.policy_deactivated",
+                    )
     return [{"id": key, "result": results[key]} for key in ids]
 
 
@@ -434,7 +462,10 @@ def set_policy_status(
         _record_activity(user, policy, activity_type)
     _record_event(user, policy, _switch_event(status))
     if status == "active":
+        _record_policy_neutral_event(user, policy, "workspace.policy_published")
         policy_reading.request_reads_for_policy(policy, actor_id=user.id)
+    elif status == "inactive":
+        _record_policy_neutral_event(user, policy, "workspace.policy_deactivated")
     return _map_policy(policy)
 
 
@@ -607,6 +638,127 @@ def _require_writer(user: AuthenticatedUser, workspace_id: str) -> None:
         workspace_id,
         user.id,
         "Only a security admin or the owner can approve, reject, or turn policies on and off.",
+    )
+
+
+def _policy_event_data(user: AuthenticatedUser, policy: dict) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "policy_id": str(policy["id"]),
+        "policy": " ".join(str(policy.get("name") or "").split()) or "Untitled policy",
+    }
+    name = " ".join((user.name or "").split())
+    if name and "@" not in name:
+        data["name"] = name
+    return data
+
+
+def _record_policy_neutral_event(
+    user: AuthenticatedUser, policy: dict, event_type: str
+) -> str | None:
+    workspace_id = str(policy["workspace_id"])
+    policy_id = str(policy["id"])
+    stamp = str(policy.get("updated_at") or "")
+    return notifications.record_event(
+        event_type,
+        workspace_id=workspace_id,
+        subject_type="policy",
+        subject_id=policy_id,
+        actor_id=user.id,
+        link=f"/{workspace_id}/policies/{policy_id}",
+        data=_policy_event_data(user, policy),
+        dedupe_key=f"{event_type}:{policy_id}:v{policy.get('version') or 1}:{stamp}",
+    )
+
+
+def _notify_policy_waiting(user: AuthenticatedUser, policy: dict) -> None:
+    workspace_id = str(policy["workspace_id"])
+    policy_id = str(policy["id"])
+    submitted_at = str(policy.get("submitted_at") or policy.get("updated_at") or "")
+    dedupe_key = f"policy-waiting:{policy_id}:v{policy.get('version') or 1}:{submitted_at}"
+    data = _policy_event_data(user, policy)
+    event_id = notifications.record_event(
+        "workspace.policy_waiting_approval",
+        workspace_id=workspace_id,
+        subject_type="policy",
+        subject_id=policy_id,
+        actor_id=user.id,
+        link=f"/{workspace_id}/policies/{policy_id}",
+        data=data,
+        dedupe_key=dedupe_key,
+    )
+    notifications.notify_workspace(
+        workspace_id,
+        "workspace.policy_waiting_approval",
+        actor_id=user.id,
+        data=data,
+        dedupe_key=dedupe_key,
+        event_id=event_id,
+    )
+
+
+def _notify_policy_changed(user: AuthenticatedUser, policy: dict) -> None:
+    workspace_id = str(policy["workspace_id"])
+    policy_id = str(policy["id"])
+    data = _policy_event_data(user, policy)
+    event_id = notifications.record_event(
+        "workspace.policy_changed",
+        workspace_id=workspace_id,
+        subject_type="policy",
+        subject_id=policy_id,
+        actor_id=user.id,
+        link=f"/{workspace_id}/policies/{policy_id}",
+        data=data,
+        cooldown_seconds=3600,
+    )
+    if not event_id:
+        return
+    notifications.notify_workspace(
+        workspace_id,
+        "workspace.policy_changed",
+        actor_id=user.id,
+        data=data,
+        dedupe_key=f"policy-changed:{event_id}",
+        event_id=event_id,
+    )
+
+
+def _notify_policy_decision(
+    user: AuthenticatedUser, existing: dict, policy: dict, event_type: str
+) -> None:
+    workspace_id = str(policy["workspace_id"])
+    policy_id = str(policy["id"])
+    recipient_id = existing.get("submitted_by") or existing.get("owner_id")
+    if not recipient_id or recipient_id == user.id:
+        return
+    try:
+        membership = get_membership_row(get_admin_client(), workspace_id, str(recipient_id))
+    except Exception:
+        logger.exception("Policy decision membership check failed policy_id=%s", policy_id)
+        return
+    if not membership or membership.get("status") != "active":
+        return
+    stamp = str(policy.get("updated_at") or "")
+    prefix = "policy-approved" if event_type == "workspace.policy_approved" else "policy-rejected"
+    dedupe_key = f"{prefix}:{policy_id}:v{policy.get('version') or 1}:{stamp}"
+    data = _policy_event_data(user, policy)
+    event_id = notifications.record_event(
+        event_type,
+        workspace_id=workspace_id,
+        subject_type="policy",
+        subject_id=policy_id,
+        actor_id=user.id,
+        link=f"/{workspace_id}/policies/{policy_id}",
+        data=data,
+        dedupe_key=dedupe_key,
+    )
+    notifications.notify(
+        str(recipient_id),
+        event_type,
+        data,
+        workspace_id=workspace_id,
+        actor_id=user.id,
+        dedupe_key=dedupe_key,
+        event_id=event_id,
     )
 
 

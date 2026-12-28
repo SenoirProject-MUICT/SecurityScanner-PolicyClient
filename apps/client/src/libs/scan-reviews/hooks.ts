@@ -4,6 +4,7 @@ import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from
 import { ApiError } from '@/libs/api/client'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { overviewQueryKeys } from '@/libs/overview/hooks'
 import { useAuth } from '@/stores/auth-store'
 import { useRepositoryConnections, useReviewRequests } from '@/libs/repositories/hooks'
 import { useWorkspaceMembers } from '@/libs/workspaces/hooks'
@@ -116,7 +117,10 @@ export function useScanReviewActions() {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { user } = useAuth()
-  const refresh = () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.all(workspaceId) })
+  const refresh = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: scanReviewKeys.all(workspaceId) }),
+    queryClient.invalidateQueries({ queryKey: overviewQueryKeys.all(workspaceId) }),
+  ])
   const take = useMutation({ mutationFn: (reviewId: string) => repository.take(workspaceId, reviewId), onSettled: refresh })
   const assign = useMutation({ mutationFn: ({ reviewId, userId }: { reviewId: string; userId: string }) => repository.assign(workspaceId, reviewId, userId), onSettled: refresh })
   const save = useMutation({ mutationFn: ({ reviewId, input }: { reviewId: string; input: ReviewDecisionInput }) => repository.saveDecision(workspaceId, reviewId, input), onSettled: refresh })
@@ -179,7 +183,12 @@ export function useReviewSettings() {
       queryClient.setQueryData(scanReviewKeys.settings(workspaceId), stored)
     },
     onError: (error) => toast.error('Could not change who can approve pull requests', { description: error.message }),
-    onSettled: () => { void queryClient.invalidateQueries({ queryKey: scanReviewKeys.all(workspaceId) }) },
+    onSettled: () => {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: scanReviewKeys.all(workspaceId) }),
+        queryClient.invalidateQueries({ queryKey: overviewQueryKeys.all(workspaceId) }),
+      ])
+    },
   })
   // Read from the shared cache, so a page opened while an earlier one is still saving says so too.
   const saving = useIsMutating({ mutationKey: saveKey }) > 0
