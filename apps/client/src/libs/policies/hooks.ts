@@ -6,7 +6,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { rememberWorkspaceEmpty } from './empty-workspace'
 import { policyMutationKeys, policyQueryKeys } from './query-keys'
 import { toDateKey } from './status'
-import { approvePolicy, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyDraftInput, type PolicyToggleStatus } from './index'
+import { approvePolicy, bulkChangePolicies, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyBulkRequest, type PolicyDraftInput, type PolicyToggleStatus } from './index'
 
 /** The acting user's calendar date, so the server's history matches the badge they see. */
 const localToday = () => toDateKey(new Date())
@@ -172,6 +172,20 @@ export function usePolicies() {
     onError: refreshSettings,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
   })
+  const bulkMutation = useMutation({
+    mutationKey: policyMutationKeys.bulk(workspaceId),
+    mutationFn: async (input: Omit<PolicyBulkRequest, 'localDate'>) => {
+      if (!workspaceId) throw new Error('Choose a workspace before changing policies.')
+      return bulkChangePolicies(workspaceId, { ...input, localDate: localToday() })
+    },
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }),
+        refreshActivity(),
+        queryClient.invalidateQueries({ queryKey: ['audit-log'] }),
+      ])
+    },
+  })
 
   return {
     policies: policiesQuery.data ?? [],
@@ -191,6 +205,8 @@ export function usePolicies() {
     approve: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'approve', note, expectedVersion }),
     reject: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'reject', note, expectedVersion }),
     publish: publishMutation.mutateAsync,
+    bulkChange: bulkMutation.mutateAsync,
+    isBulkUpdating: bulkMutation.isPending,
     refetchPolicies: policiesQuery.refetch,
     isWorkflowUpdating: submitMutation.isPending || reviewMutation.isPending || publishMutation.isPending,
   }

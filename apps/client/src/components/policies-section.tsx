@@ -1,24 +1,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router'
-import { ArrowDownUp, Check, ListFilter, Plus, Search, X } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ArrowDownUp, Check, ListChecks, ListFilter, Plus, Search, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { MainPage, MainPageHeader } from '@/components/main-page'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PolicyBulkDialogs, type BulkConfirmState, type BulkUnknownOutcomeState } from '@/components/policy-bulk-dialogs'
 import { PolicyEntry } from '@/components/policy-entry'
 import { PolicyExport } from '@/components/policy-export'
 import { PolicyFilterSheet } from '@/components/policy-filter-sheet'
 import { PolicySchedule } from '@/components/policy-schedule'
+import { PolicySelectionBar } from '@/components/policy-selection-bar'
 import { PolicyActionsSheet } from '@/components/policy-actions-sheet'
 import { PolicyPreviewSheet, type PolicyToggleResult } from '@/components/policy-preview-sheet'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
+import { ApiError } from '@/libs/api/client'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useLabels } from '@/libs/labels/hooks'
 import { POLICY_SEVERITIES } from '@/libs/policies'
+import {
+  bulkDoneMessage,
+  bulkFailureRowText,
+  bulkLiveSummary,
+  bulkPartialNotice,
+  POLICY_BULK_FORBIDDEN_MESSAGE,
+  summarizeBulkResults,
+  type PolicyBulkAction,
+  type PolicyBulkRequest,
+  type PolicyBulkResult,
+} from '@/libs/policies/bulk'
 import { severityLabel } from '@/libs/scan-reviews/format'
 import type { Policy, PolicyToggleStatus } from '@/libs/policies'
+import { workspaceQueryKeys } from '@/libs/workspaces/query-keys'
 import {
   computeFacetCounts,
   filterAndSortPolicies,
@@ -58,6 +75,7 @@ export function PoliciesSection({
   onDuplicate,
   onDelete,
   onToggleStatus,
+  onBulkChange,
   onRefreshPolicies,
 }: {
   workspaceId?: string
@@ -84,23 +102,49 @@ export function PoliciesSection({
   onDuplicate?: (policy: Policy) => void
   onDelete: (policy: Policy) => void
   onToggleStatus?: (policy: Policy, next: PolicyToggleStatus, options?: { quiet?: boolean }) => Promise<PolicyToggleResult | void> | void
+  onBulkChange?: (input: Omit<PolicyBulkRequest, 'localDate'>) => Promise<PolicyBulkResult[]>
   onRefreshPolicies?: () => Promise<Policy[] | undefined>
 }) {
+  const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const isMobile = useIsMobile()
   const { labels } = useLabels()
   const { reviewEnabled } = useWorkspaceSettings()
   const reviewOn = Boolean(reviewEnabled)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const selectButtonRef = useRef<HTMLButtonElement>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
   const feedRef = useRef<HTMLDivElement>(null)
   const previewOriginIdRef = useRef<string | null>(null)
+  const restoreSelectFocusRef = useRef(false)
   const [now] = useState(() => new Date())
   const [filterOpen, setFilterOpen] = useState(false)
   const [actionsPolicyId, setActionsPolicyId] = useState<string | null>(null)
   const [previewState, setPreviewState] = useState<{ policyId: string; anchorIndex: number } | null>(null)
   const [visibleCount, setVisibleCount] = useState(INITIAL_FEED_COUNT)
   const [pinned, setPinned] = useState<{ viewKey: string; ids: string[] } | null>(null)
+  const [selectWorkspaceId, setSelectWorkspaceId] = useState(workspaceId)
+  const [selectViewKey, setSelectViewKey] = useState<string | null>(null)
+  const [selecting, setSelecting] = useState(false)
+  const [selectedIdSet, setSelectedIdSet] = useState<Set<string>>(() => new Set())
+  const [bulkErrorsById, setBulkErrorsById] = useState<Record<string, string>>({})
+  const [bulkNotice, setBulkNotice] = useState<{ kind: 'error' | 'info'; message: string } | null>(null)
+  const [bulkLiveMessage, setBulkLiveMessage] = useState('')
+  const [bulkConfirm, setBulkConfirm] = useState<BulkConfirmState | null>(null)
+  const [bulkBusyAction, setBulkBusyAction] = useState<PolicyBulkAction | null>(null)
+  const [bulkUnknown, setBulkUnknown] = useState<BulkUnknownOutcomeState | null>(null)
+
+  // Reset select mode immediately when switching workspaces so invisible policies never stay selected.
+  if (selectWorkspaceId !== workspaceId) {
+    setSelectWorkspaceId(workspaceId)
+    if (selecting) setSelecting(false)
+    if (selectedIdSet.size > 0) setSelectedIdSet(new Set())
+    if (Object.keys(bulkErrorsById).length > 0) setBulkErrorsById({})
+    if (bulkNotice) setBulkNotice(null)
+    if (bulkConfirm) setBulkConfirm(null)
+    if (bulkUnknown) setBulkUnknown(null)
+    if (bulkBusyAction) setBulkBusyAction(null)
+  }
 
   const query = searchParams.get('q') ?? ''
   const rawTab = searchParams.get('tab')
@@ -177,6 +221,198 @@ export function PoliciesSection({
     return added.length > 0 ? [...kept, ...added] : kept
   }, [filtered, pinnedIds, policies])
 
+  const displayedById = useMemo(
+    () => new Map(displayed.map((policy) => [policy.id, policy])),
+    [displayed],
+  )
+  // Handle external URL/filter/tab/view changes (e.g. Back/Forward) while selecting so hidden rows never stay selected.
+  if (selecting && selectViewKey !== null && selectViewKey !== viewKey) {
+    setSelectViewKey(viewKey)
+    if (displayView === 'calendar') {
+      setSelecting(false)
+      setSelectedIdSet(new Set())
+      setBulkErrorsById({})
+      setBulkNotice(null)
+      setBulkConfirm(null)
+    } else if (selectedIdSet.size > 0) {
+      const nextVisibleIds = new Set(displayed.map((policy) => policy.id))
+      const dropped = [...selectedIdSet].filter((id) => !nextVisibleIds.has(id))
+      if (dropped.length > 0) {
+        setSelectedIdSet(new Set([...selectedIdSet].filter((id) => nextVisibleIds.has(id))))
+        const notice =
+          dropped.length === 1
+            ? '1 selected policy is no longer shown and was unselected.'
+            : `${dropped.length} selected policies are no longer shown and were unselected.`
+        setBulkNotice({ kind: 'info', message: notice })
+        setBulkLiveMessage(notice)
+      }
+    }
+  }
+  // Derive visible selection so deleted or filtered-away rows can never remain silently selected.
+  const selectedIds = useMemo(
+    () => (selecting ? displayed.filter((policy) => selectedIdSet.has(policy.id)).map((policy) => policy.id) : []),
+    [displayed, selectedIdSet, selecting],
+  )
+  const selectedPolicies = useMemo(
+    () => selectedIds.map((id) => displayedById.get(id)).filter((policy): policy is Policy => Boolean(policy)),
+    [displayedById, selectedIds],
+  )
+  const allDisplayedSelected = displayed.length > 0 && selectedIds.length === displayed.length
+  const canBulkAct = Boolean(onBulkChange) && (canToggle || canDelete || (canExport && Boolean(workspaceId)))
+
+  const exitSelectMode = useCallback((options?: { restoreFocus?: boolean }) => {
+    restoreSelectFocusRef.current = Boolean(options?.restoreFocus)
+    setSelecting(false)
+    setSelectViewKey(null)
+    setSelectedIdSet(new Set())
+    setBulkErrorsById({})
+    setBulkNotice(null)
+    setBulkConfirm(null)
+  }, [])
+
+  const enterSelectMode = useCallback(() => {
+    if (!canBulkAct || displayed.length === 0) return
+    setPreviewState(null)
+    setActionsPolicyId(null)
+    setSelectedIdSet(new Set())
+    setBulkErrorsById({})
+    setBulkNotice(null)
+    setBulkLiveMessage('')
+    setSelectViewKey(viewKey)
+    setSelecting(true)
+    requestAnimationFrame(() => {
+      const firstRow = feedRef.current?.querySelector<HTMLElement>('[role="checkbox"]')
+      if (firstRow) firstRow.focus()
+    })
+  }, [canBulkAct, displayed.length, viewKey])
+
+  // Restore focus to Select (desktop) or More policy actions (phone) after leaving select mode.
+  useEffect(() => {
+    if (selecting || !restoreSelectFocusRef.current) return
+    restoreSelectFocusRef.current = false
+    requestAnimationFrame(() => {
+      if (selectButtonRef.current) {
+        selectButtonRef.current.focus()
+        return
+      }
+      document.querySelector<HTMLElement>('.library-more-actions')?.focus()
+    })
+  }, [selecting])
+
+  // Escape exits select mode when no dialog, sheet, popover, or menu is open.
+  useEffect(() => {
+    if (!selecting || bulkBusyAction) return
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      if (bulkConfirm || bulkUnknown || filterOpen) return
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return
+      event.preventDefault()
+      exitSelectMode({ restoreFocus: true })
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [bulkBusyAction, bulkConfirm, bulkUnknown, exitSelectMode, filterOpen, selecting])
+
+  function toggleSelectPolicy(policy: Policy) {
+    if (bulkBusyAction) return
+    const next = new Set(selectedIdSet)
+    const adding = !next.has(policy.id)
+    if (adding) next.add(policy.id)
+    else next.delete(policy.id)
+    setSelectedIdSet(next)
+    if (!adding && bulkErrorsById[policy.id]) {
+      setBulkErrorsById((current) => {
+        const copy = { ...current }
+        delete copy[policy.id]
+        return copy
+      })
+    }
+    const count = displayed.filter((item) => next.has(item.id)).length
+    setBulkLiveMessage(`${count} ${count === 1 ? 'policy' : 'policies'} selected`)
+  }
+
+  function toggleSelectAll() {
+    if (bulkBusyAction) return
+    if (allDisplayedSelected) {
+      setSelectedIdSet(new Set())
+      setBulkErrorsById({})
+      setBulkLiveMessage('0 policies selected')
+      return
+    }
+    const next = new Set(displayed.map((policy) => policy.id))
+    setSelectedIdSet(next)
+    setBulkLiveMessage(`${next.size} ${next.size === 1 ? 'policy' : 'policies'} selected`)
+  }
+
+  function requestBulkAction(action: PolicyBulkAction) {
+    if (selectedPolicies.length === 0 || bulkBusyAction || offline) return
+    setBulkConfirm({ action, policies: selectedPolicies })
+  }
+
+  async function runBulkAction(action: PolicyBulkAction, targets: Policy[]) {
+    if (!onBulkChange || targets.length === 0 || bulkBusyAction) return
+    setBulkConfirm(null)
+    setBulkBusyAction(action)
+    setBulkNotice(null)
+    setBulkErrorsById({})
+
+    try {
+      const results = await onBulkChange({
+        action,
+        items: targets.map((policy) => ({ id: policy.id, updatedAt: policy.updatedAt })),
+      })
+      const summary = summarizeBulkResults(results)
+      await onRefreshPolicies?.().catch(() => undefined)
+      setBulkLiveMessage(bulkLiveSummary(action, summary.changedCount, summary.failed.length))
+
+      if (summary.failed.length === 0) {
+        const message = bulkDoneMessage(action, summary.changedCount, summary.notFoundCount)
+        if (summary.changedCount > 0) toast.success(message)
+        else toast(message)
+        exitSelectMode({ restoreFocus: true })
+        return
+      }
+
+      const failedIds = new Set(summary.failed.map((item) => item.id))
+      const nextErrors: Record<string, string> = {}
+      for (const item of summary.failed) {
+        nextErrors[item.id] = bulkFailureRowText(action, item.result)
+      }
+      setSelectedIdSet(failedIds)
+      setBulkErrorsById(nextErrors)
+      setBulkNotice({
+        kind: 'error',
+        message: bulkPartialNotice(action, summary.changedCount, summary.failed.length, summary.notFoundCount),
+      })
+      requestAnimationFrame(() => {
+        const firstFailed = feedRef.current?.querySelector<HTMLElement>('[role="checkbox"][aria-checked="true"]')
+        firstFailed?.focus()
+      })
+    } catch (cause) {
+      const status = cause instanceof ApiError ? cause.status : undefined
+      if (status === 403) {
+        toast.error(POLICY_BULK_FORBIDDEN_MESSAGE)
+        void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.all() })
+        void onRefreshPolicies?.().catch(() => undefined)
+        exitSelectMode({ restoreFocus: true })
+        return
+      }
+      if (status === 422) {
+        toast.error(cause instanceof Error ? cause.message : 'Could not change these policies.')
+        return
+      }
+      let refreshFailed = false
+      try {
+        await onRefreshPolicies?.()
+      } catch {
+        refreshFailed = true
+      }
+      setBulkUnknown({ action, count: targets.length, refreshFailed })
+    } finally {
+      setBulkBusyAction(null)
+    }
+  }
+
   const actionsPolicy = useMemo(
     () => (actionsPolicyId ? policies.find((policy) => policy.id === actionsPolicyId) ?? null : null),
     [actionsPolicyId, policies],
@@ -216,6 +452,7 @@ export function PoliciesSection({
 
   // Keyboard shortcut: press "/" outside inputs to jump straight to search.
   useEffect(() => {
+    if (selecting) return
     function onKeyDown(event: globalThis.KeyboardEvent) {
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target as HTMLElement | null
@@ -234,7 +471,7 @@ export function PoliciesSection({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [selecting])
 
   // Progressive rendering for large libraries (300+ policies) without extra dependencies.
   useEffect(() => {
@@ -350,40 +587,103 @@ export function PoliciesSection({
     : []
   const exportPolicyIds = exportFiltered ? displayed.map((policy) => policy.id) : undefined
   const showExportButton = !isLoading && !loadError && canExport && Boolean(workspaceId) && policies.length > 0
+  const showSelectButton = !isLoading && !loadError && canBulkAct && policies.length > 0 && displayView === 'list'
   const showNewButton = !isLoading && !loadError && canCreate && !isEmptyLibrary
+  const selectMenuItem = showSelectButton ? (
+    <DropdownMenuItem
+      disabled={displayed.length === 0}
+      className={displayed.length === 0 ? 'policy-more-item-disabled' : undefined}
+      onClick={() => {
+        if (displayed.length > 0) enterSelectMode()
+      }}
+    >
+      <ListChecks aria-hidden="true" />
+      <span className="policy-more-item-text">
+        <span>Select policies</span>
+        {displayed.length === 0 && <span className="policy-more-item-hint">No policies to select</span>}
+      </span>
+    </DropdownMenuItem>
+  ) : null
 
   return (
-    <MainPage className="policy-library">
+    <MainPage className={`policy-library${selecting && isMobile ? ' is-selecting-mobile' : ''}`}>
       <MainPageHeader
         title="Policies"
         countTestId="policy-library-count"
         count={<>{headerCount}{!isLoading && !loadError && <span className="sr-only"> {countWord}</span>}</>}
-        actions={(showExportButton || showNewButton) && (
-          <>
-            {showExportButton && (
-              <PolicyExport
-                workspaceId={workspaceId}
-                count={displayed.length}
-                policyIds={exportPolicyIds}
-                filterLabels={exportFilterLabels}
-                disabled={displayed.length === 0}
-                onChangeFilters={() => setFilterOpen(true)}
-              />
-            )}
-            {showNewButton && (
+        actions={
+          selecting ? (
+            isMobile ? (
               <Button
-                className="primary-action library-new"
-                size={isMobile ? 'icon' : 'page'}
-                aria-label="New policy"
-                onClick={onCreate}
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={bulkBusyAction !== null}
+                onClick={() => exitSelectMode({ restoreFocus: true })}
               >
-                <Plus aria-hidden="true" />
-                {!isMobile && 'New policy'}
+                Cancel
               </Button>
-            )}
-          </>
-        )}
+            ) : undefined
+          ) : (
+            (showSelectButton || showExportButton || showNewButton) && (
+              <>
+                {showSelectButton && !isMobile && (
+                  <Button
+                    ref={selectButtonRef}
+                    type="button"
+                    variant="outline"
+                    size="page"
+                    className="library-select"
+                    disabled={displayed.length === 0}
+                    onClick={enterSelectMode}
+                  >
+                    <ListChecks aria-hidden="true" />
+                    Select
+                  </Button>
+                )}
+                {showExportButton && (
+                  <PolicyExport
+                    workspaceId={workspaceId}
+                    count={displayed.length}
+                    policyIds={exportPolicyIds}
+                    filterLabels={exportFilterLabels}
+                    disabled={displayed.length === 0}
+                    onChangeFilters={() => setFilterOpen(true)}
+                    extraMenuItems={selectMenuItem}
+                  />
+                )}
+                {!showExportButton && showSelectButton && isMobile && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={displayed.length === 0}
+                    onClick={enterSelectMode}
+                  >
+                    <ListChecks aria-hidden="true" />
+                    Select
+                  </Button>
+                )}
+                {showNewButton && (
+                  <Button
+                    className="primary-action library-new"
+                    size={isMobile ? 'icon' : 'page'}
+                    aria-label="New policy"
+                    onClick={onCreate}
+                  >
+                    <Plus aria-hidden="true" />
+                    {!isMobile && 'New policy'}
+                  </Button>
+                )}
+              </>
+            )
+          )
+        }
       />
+
+      <div className="sr-only" role="status" aria-live="polite">
+        {bulkLiveMessage}
+      </div>
 
       {loadError && policies.length > 0 && (
         <StateNotice
@@ -393,7 +693,29 @@ export function PoliciesSection({
         />
       )}
 
-      {!isEmptyLibrary && (
+      {selecting && (
+        <PolicySelectionBar
+          workspaceId={workspaceId}
+          isMobile={isMobile}
+          totalCount={displayed.length}
+          selectedIds={selectedIds}
+          allSelected={allDisplayedSelected}
+          canToggle={canToggle}
+          canExport={canExport && Boolean(workspaceId)}
+          canDelete={canDelete}
+          offline={offline}
+          busyAction={bulkBusyAction}
+          onToggleSelectAll={toggleSelectAll}
+          onCancel={() => exitSelectMode({ restoreFocus: true })}
+          onRequestAction={requestBulkAction}
+        />
+      )}
+
+      {selecting && bulkNotice && (
+        <StateNotice kind={bulkNotice.kind} message={bulkNotice.message} />
+      )}
+
+      {!isEmptyLibrary && !selecting && (
       <div className="library-toolbar">
         <div className="library-tabs-row">
           <nav className="library-lens-tabs" aria-label="Views">
@@ -488,7 +810,7 @@ export function PoliciesSection({
       </div>
       )}
 
-      {showAppliedLine && (
+      {showAppliedLine && !selecting && (
         <div className="library-applied" role="status" aria-live="polite">
           <span className="library-applied-count">
             {displayed.length} {countWord}
@@ -591,7 +913,13 @@ export function PoliciesSection({
           onViewPolicies={() => updateDisplayView('list')}
         />
       ) : visible.length > 0 ? (
-        <div ref={feedRef} className="policy-feed" role="feed" aria-busy="false">
+        <div
+          ref={feedRef}
+          className={`policy-feed${selecting ? ' is-selecting' : ''}`}
+          role={selecting ? 'group' : 'feed'}
+          aria-label={selecting ? 'Select policies' : undefined}
+          aria-busy={selecting ? Boolean(bulkBusyAction) : 'false'}
+        >
           {visible.map((policy) => (
             <PolicyEntry
               key={policy.id}
@@ -611,6 +939,11 @@ export function PoliciesSection({
               onDelete={onDelete}
               onMore={(selected) => setActionsPolicyId(selected.id)}
               onToggleStatus={handleToggleStatus}
+              selecting={selecting}
+              selected={selecting && selectedIdSet.has(policy.id)}
+              selectionDisabled={Boolean(bulkBusyAction)}
+              bulkError={selecting ? bulkErrorsById[policy.id] : undefined}
+              onToggleSelect={toggleSelectPolicy}
               now={now}
             />
           ))}
@@ -723,6 +1056,19 @@ export function PoliciesSection({
         onToggleStatus={(policy, next) => handleToggleStatus(policy, next, { quiet: true })}
         onRefreshPolicies={onRefreshPolicies}
         getReturnFocusElement={getPreviewReturnFocusElement}
+      />
+
+      <PolicyBulkDialogs
+        confirm={bulkConfirm}
+        busy={bulkBusyAction !== null}
+        unknownOutcome={bulkUnknown}
+        now={now}
+        onCloseConfirm={() => setBulkConfirm(null)}
+        onConfirmAction={(action, targets) => void runBulkAction(action, targets)}
+        onCloseUnknownOutcome={() => {
+          setBulkUnknown(null)
+          exitSelectMode({ restoreFocus: true })
+        }}
       />
     </MainPage>
   )
