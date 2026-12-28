@@ -6,14 +6,28 @@ import { cleanEnv, isVerified } from './verify.mjs'
 
 const actions = {
   check: ['config', '--quiet'],
-  pull: ['pull'],
-  up: ['up', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'],
+  pull: ['pull', '--quiet'],
+  up: ['up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'],
   stop: ['stop'],
   down: ['down'],
   status: ['ps', '--all'],
   logs: ['logs', '--no-color', '--tail', '100'],
 }
 const services = ['db', 'auth', 'storage', 'rest', 'router', 'migrate', 'api', 'jobs', 'web']
+
+const hints = {
+  check: 'Check the server settings and release files.',
+  pull: 'Check the network, registry access and free disk space.',
+  up: 'Check the service logs and whether the ports are free.',
+}
+
+function composeFailure(action, { error, status, signal }) {
+  if (error?.code === 'ENOENT') fail('compose-failed', 'Docker was not found in the tools image.')
+  if (error?.code === 'ENOBUFS') fail('compose-failed', 'Compose output exceeded the 8 MiB limit. Select one service.')
+  const reason = Number.isInteger(status) ? 'exit code ' + status : signal ? 'interrupted' : 'could not start'
+  const hint = hints[action] ?? 'Check that Docker is running and its socket is accessible.'
+  fail('compose-failed', `Compose ${action} failed (${reason}). ${hint}`)
+}
 
 function directory(value) {
   return typeof value === 'string' && /^\/[a-zA-Z0-9_./-]+$/.test(value)
@@ -35,12 +49,14 @@ export function runCompose({ etcDir, releaseDir, release, action, service, run =
     '--env-file', path.join(releaseDir, 'images.env'), '--file', path.join(releaseDir, 'compose.yml'),
     '--file', path.join(releaseDir, overlay), ...actions[action]]
   if (service) args.push(service)
+  // A pull can generate unbounded progress output even without a terminal.
+  const capture = action === 'logs' || action === 'status'
   const result = run('docker', args, {
     env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', capture ? 'pipe' : 'ignore', 'ignore'],
   })
-  if (result.status !== 0 || result.error) fail('compose-failed', 'Zentra could not run Compose. Output hidden [secret].')
-  if (action !== 'logs' && action !== 'status') return ''
+  if (result.status !== 0 || result.error) composeFailure(action, result)
+  if (!capture) return ''
   let output = result.stdout
   for (const secret of Object.values(secrets)) output = output.replaceAll(secret, '[secret]')
   return output

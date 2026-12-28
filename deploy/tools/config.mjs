@@ -33,7 +33,33 @@ export function isPublicIp(ip) {
     || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254))
 }
 
-export function buildSettings({ address, connection, trustedProxy, webhooks = connection === 'auto', ...extra }) {
+function ipv4Number(ip) {
+  if (!isIPv4(ip) || ip.startsWith('0.') || parseInt(ip, 10) >= 224) fail('bad-setting')
+  return ip.split('.').reduce((value, octet) => value * 256 + Number(octet), 0)
+}
+
+function network(cidr) {
+  const match = typeof cidr === 'string' && /^([0-9.]+)\/([1-9]|[12][0-9]|3[0-2])$/.exec(cidr)
+  if (!match) fail('bad-setting')
+  const first = ipv4Number(match[1])
+  const size = 2 ** (32 - Number(match[2]))
+  if (first % size) fail('bad-setting')
+  return { first, last: first + size - 1 }
+}
+
+function networkSettings(appSubnet, appRange, webIp) {
+  if ([appSubnet, appRange, webIp].every(value => value === undefined)) return {}
+  const subnet = network(appSubnet)
+  const range = network(appRange)
+  const web = ipv4Number(webIp)
+  // Docker reserves the first host for its gateway. The API trusts only the static web IP.
+  if (range.first < subnet.first || range.last > subnet.last
+    || web <= subnet.first + 1 || web >= subnet.last || (web >= range.first && web <= range.last)) fail('bad-setting')
+  return { ZENTRA_APP_SUBNET: appSubnet, ZENTRA_APP_RANGE: appRange, ZENTRA_WEB_IP: webIp }
+}
+
+export function buildSettings({ address, connection, trustedProxy, webhooks = connection === 'auto',
+  bindAddress, appSubnet, appRange, webIp, ...extra }) {
   const { host, isIp } = parseAddress(address)
   const proxy = connection === 'proxy'
   const http = connection === 'http'
@@ -42,9 +68,15 @@ export function buildSettings({ address, connection, trustedProxy, webhooks = co
     || (webhooks && ['own', 'http'].includes(connection))
     || (proxy ? !isIPv4(trustedProxy) || trustedProxy.startsWith('0.') || parseInt(trustedProxy, 10) >= 224
       : trustedProxy !== undefined)) fail('bad-setting')
+  if (bindAddress !== undefined) {
+    if (proxy) fail('bad-setting')
+    ipv4Number(bindAddress)
+  }
   const site = (http ? 'http://' : 'https://') + host
   return {
     SITE_URL: site,
+    ...(bindAddress && { ZENTRA_BIND_ADDRESS: bindAddress }),
+    ...networkSettings(appSubnet, appRange, webIp),
     ZENTRA_CONNECTION: connection,
     ZENTRA_SITE_ADDRESS: http || proxy ? ':8080' : site,
     ZENTRA_GITHUB_WEBHOOKS: String(webhooks),
@@ -82,11 +114,14 @@ export function readSettings(dir) {
   const data = readEnv(path.join(dir, 'settings.env'), 'bad-setting')
   if (!data) return null
   const expected = buildSettings({
+    bindAddress: data.ZENTRA_BIND_ADDRESS, appSubnet: data.ZENTRA_APP_SUBNET,
+    appRange: data.ZENTRA_APP_RANGE, webIp: data.ZENTRA_WEB_IP,
     address: data.SITE_URL, connection: data.ZENTRA_CONNECTION,
     trustedProxy: data.ZENTRA_TRUSTED_PROXY?.replace(/\/32$/, ''),
     webhooks: data.ZENTRA_GITHUB_WEBHOOKS === 'true',
   })
-  if (lines(expected) !== lines(data)) fail('bad-setting')
+  if (Object.keys(expected).length !== Object.keys(data).length
+    || Object.entries(expected).some(([key, value]) => data[key] !== value)) fail('bad-setting')
   return expected
 }
 

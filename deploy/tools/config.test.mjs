@@ -216,3 +216,26 @@ test('unsafe permissions and short existing secrets are refused without replacin
   assert.throws(() => ensureSecrets(dir), refused('bad-secrets'))
   assert.equal(fs.readFileSync(file, 'utf8'), bad)
 })
+
+test('custom port and network settings round-trip with the trusted web IP outside the pool', t => {
+  const dir = folder(t)
+  const options = { address: 'a.company.com', connection: 'auto', bindAddress: '192.168.1.10',
+    appSubnet: '10.40.0.0/23', appRange: '10.40.1.0/24', webIp: '10.40.0.2' }
+  writeSettings(dir, options)
+  const settings = readSettings(dir)
+  assert.equal(settings.ZENTRA_BIND_ADDRESS, options.bindAddress)
+  assert.equal(settings.ZENTRA_APP_SUBNET, options.appSubnet)
+  assert.equal(settings.ZENTRA_APP_RANGE, options.appRange)
+  assert.equal(settings.ZENTRA_WEB_IP, options.webIp)
+  const file = path.join(dir, 'settings.env')
+  const [header, ...entries] = fs.readFileSync(file, 'utf8').trimEnd().split('\n')
+  fs.writeFileSync(file, [header, ...entries.reverse()].join('\n') + '\n')
+  assert.deepEqual(readSettings(dir), settings)
+  for (const changes of [
+    { bindAddress: '0.0.0.0' }, { bindAddress: '127.0.0.1:80' }, { bindAddress: '1.2.3.4\nX=y' },
+    { connection: 'proxy', trustedProxy: '127.0.0.1' }, { appRange: undefined }, { webIp: undefined },
+    { webIp: '10.40.1.1' }, { webIp: '10.41.0.2' }, { webIp: '10.40.0.0' }, { webIp: '10.40.0.1' },
+    { appRange: '10.41.0.0/24' }, { appRange: '10.40.1.1/24' }, { appRange: '10.40.1.0/33' },
+    { appSubnet: '10.40.0.0/0' }, { appSubnet: '10.40.0.0/23;id' },
+  ]) assert.throws(() => buildSettings({ ...options, ...changes }), refused('bad-setting'))
+})
