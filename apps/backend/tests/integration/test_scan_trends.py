@@ -211,7 +211,7 @@ def test_scan_trends_roles_isolation_dedup_and_findings(person, github, db):
         completed_at=datetime(2026, 11, 25, 12, 0, tzinfo=UTC),
         verdict="block",
         severity_counts={"high": 2},
-        category_counts={"prompt-injection": 2, "hidden-instructions": 1},
+        category_counts={"prompt-injection": 2, "hidden-instructions": 1, "scanner": 2},
         finding_count_total=3,
     )
 
@@ -237,7 +237,7 @@ def test_scan_trends_roles_isolation_dedup_and_findings(person, github, db):
         completed_at=datetime(2026, 12, 8, 15, 0, tzinfo=UTC),
         verdict="allow",
         severity_counts={"low": 1},
-        category_counts={"prompt-injection": 1, "scanner": 0},
+        category_counts={"prompt-injection": 1, "scanner": 1},
         finding_count_total=1,
     )
 
@@ -337,10 +337,13 @@ def test_scan_trends_roles_isolation_dedup_and_findings(person, github, db):
         "counts": {"critical": 0, "high": 2, "medium": 0, "low": 0, "info": 0},
     }
 
-    # Risk types ignore zero-valued keys ("scanner": 0), replaced commits ("dangerous-command"),
+    # Risk types ignore 'scanner' even when above 0, replaced commits ("dangerous-command"),
     # and advisory scans ("data-exfiltration").
     risk_by_key = {item["key"]: item for item in data["risk_types"]["items"]}
     assert set(risk_by_key) == {"prompt-injection", "excessive-permission", "hidden-instructions"}
+    assert "scanner" not in risk_by_key
+    for bucket in data["risk_types"]["buckets"]:
+        assert "scanner" not in bucket["counts"]
     assert risk_by_key["prompt-injection"] == {
         "key": "prompt-injection",
         "count": 2,
@@ -780,3 +783,46 @@ def test_scan_trends_rpc_is_service_role_only(person, github, db):
         },
     )
     assert resp.status_code in (401, 403, 404), resp.text
+
+
+def test_scan_trends_risk_type_buckets_match_capped_items(person, github, db):
+    env = _setup_workspace(person, github, db, repos=("skills-repo",))
+    ws = env["workspace"]
+    repo = env["repo_ids"]["skills-repo"]
+
+    # Insert 55 distinct categories (each with equal scan/finding count = 1, sorted alphabetically)
+    # plus 'scanner' > 0. Items cap at 50 (cat-01..cat-50); cat-51..cat-55 and 'scanner' must be
+    # absent from both items and buckets.
+    categories = {f"cat-{i:02d}": 1 for i in range(1, 56)}
+    categories["scanner"] = 3
+    _insert_scan(
+        db,
+        workspace_id=ws,
+        repository_id=repo,
+        run_id=700,
+        head_sha=_sha(700),
+        completed_at=datetime(2026, 12, 5, 12, 0, tzinfo=UTC),
+        verdict="review",
+        severity_counts={"medium": 1},
+        category_counts=categories,
+        finding_count_total=58,
+    )
+
+    resp = env["owner"].get(
+        f"/workspaces/{ws}/scans/trends",
+        ws,
+        params={"from": "2026-12-01", "to": "2026-12-10", "time_zone": "UTC"},
+    )
+    assert resp.status_code == 200, resp.text
+    risk_types = resp.json()["risk_types"]
+
+    assert len(risk_types["items"]) == 50
+    item_keys = {item["key"] for item in risk_types["items"]}
+    assert item_keys == {f"cat-{i:02d}" for i in range(1, 51)}
+    assert "scanner" not in item_keys
+
+    by_day = {b["start"]: b["counts"] for b in risk_types["buckets"]}
+    assert set(by_day["2026-12-05"]) == item_keys
+    for bucket_counts in by_day.values():
+        assert set(bucket_counts) <= item_keys
+        assert "scanner" not in bucket_counts

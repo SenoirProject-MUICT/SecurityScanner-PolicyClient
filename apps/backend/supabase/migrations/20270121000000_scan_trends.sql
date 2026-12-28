@@ -227,7 +227,8 @@ begin
       (kv.risk_val #>> '{}')::bigint as finding_count
     from trusted_dims as t
     cross join lateral jsonb_each(t.category_counts) as kv(risk_key, risk_val)
-    where jsonb_typeof(kv.risk_val) = 'number'
+    where kv.risk_key <> 'scanner'
+      and jsonb_typeof(kv.risk_val) = 'number'
       and (kv.risk_val #>> '{}') ~ '^[0-9]+$'
       and (kv.risk_val #>> '{}')::bigint > 0
   ),
@@ -246,12 +247,13 @@ begin
       coalesce(sum((kv.risk_val #>> '{}')::bigint), 0) as finding_count
     from prev_dims as pd
     cross join lateral jsonb_each(pd.category_counts) as kv(risk_key, risk_val)
-    where jsonb_typeof(kv.risk_val) = 'number'
+    where kv.risk_key <> 'scanner'
+      and jsonb_typeof(kv.risk_val) = 'number'
       and (kv.risk_val #>> '{}') ~ '^[0-9]+$'
       and (kv.risk_val #>> '{}')::bigint > 0
     group by kv.risk_key
   ),
-  risk_items as (
+  risk_items as materialized (
     select
       coalesce(c.risk_key, p.risk_key) as key,
       coalesce(c.scan_count, 0) as count,
@@ -269,11 +271,12 @@ begin
   ),
   risk_bucket_counts as (
     select
-      bucket_key,
-      risk_key,
+      e.bucket_key,
+      e.risk_key,
       count(*) as scan_count
-    from curr_risk_entries
-    group by bucket_key, risk_key
+    from curr_risk_entries as e
+    join risk_items as ri on ri.key = e.risk_key
+    group by e.bucket_key, e.risk_key
   ),
   risk_buckets as (
     select
