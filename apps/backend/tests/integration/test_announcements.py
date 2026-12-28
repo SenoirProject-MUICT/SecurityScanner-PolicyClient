@@ -789,6 +789,7 @@ def test_rewrite_after_ownership_transfer_updates_author(team, person, db):
     new_owner = person("Taylor Brooks", email=f"taylor-{uuid4().hex[:12]}@example.com")
     code = team.admin.join_code(team.workspace)["code"]
     assert new_owner.join(code).status_code == 200
+    _promote(team, new_owner, "security_admin")
     membership = team.admin.membership_in(team.workspace, new_owner)
     transfer = team.admin.members("transfer-ownership", team.workspace, memberId=membership["id"])
     assert transfer.status_code == 200, transfer.text
