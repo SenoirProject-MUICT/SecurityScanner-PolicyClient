@@ -24,10 +24,12 @@ export function pinnedImages(text) {
   })
 }
 
-// Changes only when a pinned reference changes (version or digest), never with the date.
+// A bad saved copy is dropped by changing the version; otherwise the key changes only when a pinned
+// reference changes (version or digest), never with the date.
+export const CACHE_VERSION = 'v1'
 export function cacheKey(images) {
   const hash = createHash('sha256').update(images.map((image) => image.ref).join('\n') + '\n').digest('hex')
-  return `server-images-${hash}`
+  return `server-images-${CACHE_VERSION}-${hash}`
 }
 
 // Docker's classic image store loses the registry digest on load, so compose cannot match the pinned

@@ -49,7 +49,10 @@ jobs:
         with:
           path: ${{ runner.temp }}/server-images
           key: ${{ steps.images.outputs.key }}
-      - run: docker build --tag zentra-tools:ci deploy/tools
+      - run: docker build --tag zentra-tools:ci -f deploy/tools/Dockerfile deploy
       - run: bash deploy/ci/stack.sh
+        env:
+          ZENTRA_IMAGE_CACHE: ${{ runner.temp }}/server-images
+      - run: bash deploy/ci/install.sh
         env:
           ZENTRA_IMAGE_CACHE: ${{ runner.temp }}/server-images

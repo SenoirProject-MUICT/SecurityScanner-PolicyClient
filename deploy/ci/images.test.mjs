@@ -21,7 +21,7 @@ test('reads the pinned server images from the compose file, and only those', () 
 test('the cache key is built from the pinned references only', () => {
   const images = pinnedImages(compose)
   const key = cacheKey(images)
-  assert.match(key, /^server-images-[a-f0-9]{64}$/)
+  assert.match(key, /^server-images-v1-[a-f0-9]{64}$/)
   assert.equal(key, cacheKey(images))
   // An unrelated edit to the compose file keeps the key.
   assert.equal(cacheKey(pinnedImages(compose.replace('mem_limit: 700m', 'mem_limit: 800m'))), key)
