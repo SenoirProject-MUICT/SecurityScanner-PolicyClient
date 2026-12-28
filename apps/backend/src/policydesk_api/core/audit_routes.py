@@ -28,7 +28,7 @@ ACTIONS = frozenset(
     api_key.created api_key.revoked
     github.app_created github.connected github.disconnected github.suspended github.unsuspended
     github.repository_linked github.repository_unlinked
-    scanner.setup_pr_opened scanner.trust_changed scanner.settings_changed
+    scanner.setup_pr_opened scanner.trust_changed scanner.settings_changed scanner.rerun_requested
     pull_request.merged pull_request.closed pull_request.reopened
     review.taken review.reassigned review.decided review.decision_edited
     risk_type.added risk_type.removed
@@ -185,6 +185,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /review-requests/{request_id}/merge": ("pull_request.merged",),
     "POST /review-requests/{request_id}/close": ("pull_request.closed",),
     "POST /review-requests/{request_id}/reopen": ("pull_request.reopened",),
+    "POST /review-requests/{request_id}/scan-again": ("scanner.rerun_requested",),
     "POST /workspaces/{workspace_id}/scan-reviews/{review_id}/take": ("review.taken",),
     "PUT /workspaces/{workspace_id}/scan-reviews/{review_id}/assignee": ("review.reassigned",),
     "PUT /workspaces/{workspace_id}/scan-reviews/{review_id}/decision": (
