@@ -14,6 +14,22 @@ function mockTokenDigest(token: string): string {
   return chunks.join('')
 }
 
+async function expectVerticallyCentered(page: Page) {
+  const metrics = await page.evaluate(() => {
+    const panel = document.querySelector('.login-form-side')?.getBoundingClientRect()
+    const state = document.querySelector('.invite-state')?.getBoundingClientRect()
+    if (!panel || !state) return null
+    return {
+      panelCenter: panel.top + panel.height / 2,
+      stateCenter: state.top + state.height / 2,
+      panelHeight: panel.height,
+    }
+  })
+  expect(metrics).not.toBeNull()
+  // Allow modest tolerance for the bottom legal line and font metrics.
+  expect(Math.abs(metrics!.stateCenter - metrics!.panelCenter)).toBeLessThan(metrics!.panelHeight * 0.1)
+}
+
 const VALID_TOKEN = 'B'.repeat(43)
 const INVITE_SESSION_KEY = 'zentra.pending-invite-token'
 
@@ -92,6 +108,7 @@ test.describe('invite link landing page', () => {
 
     await expect(page.getByRole('heading', { name: 'Join Acme Security?' })).toBeFocused()
     await expect(page.getByText('You’ll join as a Reviewer')).toBeVisible()
+    await expectVerticallyCentered(page)
 
     // Clicking Accept joins the workspace and clears the pending token.
     await page.getByRole('button', { name: 'Accept invitation' }).click()
@@ -110,6 +127,7 @@ test.describe('invite link landing page', () => {
     await page.goto(`/invite#token=${token}`)
     await expect(page.getByRole('heading', { name: 'This invitation is for another address' })).toBeFocused()
     await expect(page.getByText('It’s for s••@example.com, but you’re signed in as riley@example.com.')).toBeVisible()
+    await expectVerticallyCentered(page)
 
     await page.getByRole('button', { name: 'Sign out and continue' }).click()
     await expect(page.getByRole('heading', { name: 'Sign in to join Acme Security' })).toBeVisible()
@@ -130,6 +148,7 @@ test.describe('invite link landing page', () => {
       const { token } = await seedMockInvite(page, { status })
       await page.goto(`/invite#token=${token}`)
       await expect(page.getByRole('heading', { name: 'This invite link doesn’t work' })).toBeFocused()
+      await expectVerticallyCentered(page)
       await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
       await expect(page.getByRole('link', { name: 'I have a join code' })).toBeVisible()
       await expect(page.getByRole('link', { name: 'I have a join code' })).toHaveAttribute('href', '/')

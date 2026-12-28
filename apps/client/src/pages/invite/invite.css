@@ -3,6 +3,15 @@
   gap: 12px;
 }
 
+/* Vertically center illustration states (3.4, 3.5, 3.13) in the right panel; keep 3.3 as is. */
+.login-form-wrap:has(.invite-state) {
+  margin-block: auto;
+}
+
+.login-form-wrap:has(.invite-state) + .login-legal {
+  margin-top: 0;
+}
+
 .invite-state .state-view {
   min-height: 0;
   padding: 0;
