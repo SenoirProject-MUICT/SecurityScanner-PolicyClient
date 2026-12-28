@@ -43,13 +43,11 @@ def _setup_workspace(person, github, db, *, repos=("skills-repo", "helper-repo")
 
     repo_ids: dict[str, str] = {}
     conn_ids: dict[str, str] = {}
-    for repo_name in repos:
-        installation = github.install(repo_name, owned=True)
-        owner.connect(workspace, installation)
-        for row in db.select("repositories", workspace_id=workspace):
-            if row["name"] == repo_name:
-                repo_ids[repo_name] = row["id"]
-                conn_ids[repo_name] = row["connection_id"]
+    installation = github.install(*repos, owned=True)
+    owner.connect(workspace, installation)
+    for row in db.select("repositories", workspace_id=workspace):
+        repo_ids[row["name"]] = row["id"]
+        conn_ids[row["name"]] = row["connection_id"]
 
     other_install = github.install("other-secret-repo", owned=True)
     outsider.connect(outsider_ws, other_install)
@@ -131,7 +129,7 @@ def _import_review_scan(
 ):
     wf = workflow_path or f".github/workflows/r{run_id}.yml"
     resp = db.rpc(
-        "store_scan_run",
+        "store_scan_attempt",
         {
             "p_connection_id": connection_id,
             "p_files": [],
