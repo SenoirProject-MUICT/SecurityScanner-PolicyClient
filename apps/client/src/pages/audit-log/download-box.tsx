@@ -10,6 +10,7 @@ import { saveBlob } from '@/libs/api/download'
 import { activeFilters, apiQuery, type AuditFilters } from '@/libs/audit-log/filters'
 import { auditKey, useAuditCount } from '@/libs/audit-log/hooks'
 import { auditRepository } from '@/libs/audit-log/index'
+import { formatCount } from '@/libs/format'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import './audit-log.css'
 
@@ -94,7 +95,7 @@ function DownloadContent({ workspaceId, userId, filters, personName, title, onDo
   }
 
   return <>
-    {title(found === undefined ? 'Download these entries' : `Download ${found.toLocaleString('en-US')} ${found === 1 ? 'entry' : 'entries'}`)}
+    {title(found === undefined ? 'Download these entries' : `Download ${formatCount(found)} ${found === 1 ? 'entry' : 'entries'}`)}
     {counting && <p role="status">Counting entries…</p>}
     {count.isError && <p role="status">Couldn’t count the entries</p>}
     <p>{chosen.length

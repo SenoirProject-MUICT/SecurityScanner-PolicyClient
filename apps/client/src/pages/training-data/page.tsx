@@ -5,6 +5,7 @@ import { MainPage, MainPageHeader } from '@/components/main-page'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
+import { formatCount } from '@/libs/format'
 import { formatShortDate } from '@/libs/platform/format'
 import { trainingApi, trainingKey, type TrainingSample, type TrainingSummary } from '@/libs/training-data/api'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -60,7 +61,7 @@ function TrainingLibrary({ workspaceId, userId }: { workspaceId: string; userId:
     {overall.data && <Summary summary={overall.data} />}
     {overall.isPending && <Skeleton className="h-16 w-full training-summary" aria-label="Loading training summary" role="status" />}
     <div className="training-applied">
-      {samples.data && matching.data && <span role="status">Showing {items.length.toLocaleString()} of {matching.data.total.toLocaleString()}</span>}
+      {samples.data && matching.data && <span role="status">Showing {formatCount(items.length)} of {formatCount(matching.data.total)}</span>}
       {labels.map(([key, label]) => <button className="training-chip" type="button" key={key} aria-label={`Remove ${label}`} onClick={() => setParams(filterParams({ ...filters, [key]: undefined }))}>{label}<X aria-hidden="true" /></button>)}
       {labels.length > 0 && <Button variant="ghost" size="sm" onClick={() => setParams({})}>Clear all</Button>}
       <Link className="training-retention-link" to={withWorkspaceId('/workspace-management?section=training-data', workspaceId)}>Retention settings</Link>
@@ -89,11 +90,11 @@ function Summary({ summary }: { summary: TrainingSummary }) {
   return <section className="training-summary" aria-label="Training data summary">
     <div className="training-summary-counts">
       <strong>{count(summary.total, 'sample')}</strong>
-      <span>{summary.safe.toLocaleString()} safe · {summary.risky.toLocaleString()} risky</span>
+      <span>{formatCount(summary.safe)} safe · {formatCount(summary.risky)} risky</span>
       <span>{count(summary.disagreements, 'disagreement')}</span>
-      <span>{summary.excluded.toLocaleString()} excluded · {summary.incomplete.toLocaleString()} incomplete</span>
+      <span>{formatCount(summary.excluded)} excluded · {formatCount(summary.incomplete)} incomplete</span>
     </div>
-    {summary.top_risk_types.length > 0 && <p><strong>Most common risk types</strong> {summary.top_risk_types.map((risk) => `${risk.name ?? humanize(risk.key)} ${risk.samples.toLocaleString()}`).join(' · ')}</p>}
+    {summary.top_risk_types.length > 0 && <p><strong>Most common risk types</strong> {summary.top_risk_types.map((risk) => `${risk.name ?? humanize(risk.key)} ${formatCount(risk.samples)}`).join(' · ')}</p>}
   </section>
 }
 

@@ -77,6 +77,15 @@ test('dates match the old English output in Bangkok and UTC', () => {
     assert.equal(formatTime(TODAY), '14:05')
     assert.equal(formatHourMinute(TODAY), '2:05 PM')
     assert.equal(formatShortDateTime(TODAY), 'Dec 27, 14:05')
+    // Midnight is 00:05, never 24:05.
+    assert.equal(formatTime('2026-12-27T00:05:00+07:00'), '00:05')
+    assert.equal(formatShortDateTime('2026-12-27T00:05:00+07:00'), 'Dec 27, 00:05')
+    assert.equal(formatFriendlyDateTime('2026-12-27T00:05:00+07:00', new Date('2026-12-27T14:00:00+07:00')), 'Today, 00:05')
+    // Release dates say Sep, not Sept.
+    assert.equal(formatDayMonth('2026-09-05T12:00:00Z'), '5 Sep')
+    assert.equal(formatDayMonthYear('2026-09-05T12:00:00Z'), '5 Sep 2026')
+    assert.equal(formatDayMonthAutoYear('2026-09-05T12:00:00Z', new Date('2026-12-27T14:00:00+07:00')), '5 Sep')
+    assert.equal(formatLongDayMonthYear('2026-09-05T12:00:00Z'), '5 September 2026')
     assert.equal(formatMonthDayYearTime(TODAY), 'Dec 27, 2026, 2:05 PM')
     assert.equal(formatFullDateTime(TODAY), 'Dec 27, 2026, 02:05 PM')
     assert.equal(formatMediumDateTime(TODAY), 'Dec 27, 2026, 2:05 PM')
@@ -88,6 +97,8 @@ test('dates match the old English output in Bangkok and UTC', () => {
     assert.equal(formatMonthDayYear('2026-12-26T17:30:00Z'), 'Dec 26, 2026')
     assert.equal(formatTime(TODAY), '07:05')
     assert.equal(formatDateNumeric('2026-12-26T17:30:00Z'), '12/26/2026')
+    assert.equal(formatTime('2026-12-27T00:05:00Z'), '00:05')
+    assert.equal(formatShortDateTime('2026-12-27T00:05:00Z'), 'Dec 27, 00:05')
   })
   inZone('Asia/Bangkok', () => {
     assert.equal(formatMonthDayYear('2026-12-26T17:30:00Z'), 'Dec 27, 2026')

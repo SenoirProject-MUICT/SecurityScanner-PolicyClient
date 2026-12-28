@@ -1,4 +1,5 @@
 import { ApiError } from '@/libs/api/client'
+import { formatCount } from '@/libs/format'
 import type { DownloadFormat, TrainingFilters } from '@/libs/training-data/api'
 
 export const severities = ['critical', 'high', 'medium', 'low', 'info'] as const
@@ -51,9 +52,8 @@ export function incompleteLabel(reason: string | null) {
   }
 }
 
-const countFormat = new Intl.NumberFormat()
 export function count(value: number, label: string, plural = `${label}s`) {
-  return `${countFormat.format(value)} ${value === 1 ? label : plural}`
+  return `${formatCount(value)} ${value === 1 ? label : plural}`
 }
 
 export function readFilters(params: URLSearchParams): TrainingFilters {
