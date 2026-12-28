@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
+import { compareText, formatMonthDayAutoYear, formatMonthDayAutoYearTime } from '@/libs/format'
 import { useWorkspaceJoinCodes } from '@/libs/workspaces/hooks'
 import type { WorkspaceJoinCode } from '@/libs/workspaces'
 
@@ -41,7 +42,7 @@ export function JoinCodes() {
     return () => window.clearInterval(timer)
   }, [])
 
-  const codes = [...query.codes].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const codes = [...query.codes].sort((a, b) => compareText(b.createdAt, a.createdAt))
   const isActive = (code: WorkspaceJoinCode) => !code.revokedAt && Date.parse(code.expiresAt) > now
   const active = codes.filter(isActive)
   const inactive = codes.filter((code) => !isActive(code))
@@ -159,8 +160,7 @@ export function JoinCodes() {
 }
 
 function dateTime(value: string, withTime = true) {
-  const date = new Date(value)
-  return date.toLocaleString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }), ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}) })
+  return withTime ? formatMonthDayAutoYearTime(value) : formatMonthDayAutoYear(value)
 }
 
 function message(cause: unknown) { return cause instanceof Error ? cause.message : 'Please try again.' }

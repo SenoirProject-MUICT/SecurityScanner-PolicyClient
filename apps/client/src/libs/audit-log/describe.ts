@@ -1,4 +1,5 @@
 import { findApiKeyType } from '../api-keys/describe'
+import { formatCount, formatLongDayMonthYear } from '../format/index.ts'
 import type { ApiKeyScope } from '../api-keys/types'
 import { roleLabels } from '../workspaces/permissions'
 import { dayStart } from './dates'
@@ -39,18 +40,18 @@ const list = (value: unknown, one: (item: unknown) => string | null, total?: unk
   const items = Array.isArray(value) ? value.map(one).filter((item) => item !== null) : []
   if (!items.length) return null
   const rest = (number(total) ?? 0) - (value as unknown[]).length
-  return `${items.join(', ')}${rest > 0 ? ` and ${rest.toLocaleString('en-US')} more` : ''}`
+  return `${items.join(', ')}${rest > 0 ? ` and ${formatCount(rest)} more` : ''}`
 }
 const yesNo = (yes: string, no: string) => (value: unknown) => typeof value === 'boolean' ? (value ? yes : no) : null
-const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`
+const plural = (count: number, one: string, many = `${one}s`) => `${formatCount(count)} ${count === 1 ? one : many}`
 const days = (value: unknown) => { if (value === null) return 'forever'; const found = number(value); return found === null ? null : plural(found, 'day') }
-const count = (value: unknown) => number(value)?.toLocaleString('en-US') ?? null
+const count = (value: unknown) => { const found = number(value); return found === null ? null : formatCount(found) }
 const day = (value: unknown) => {
   const found = text(value)
   if (found === null) return null
   // A date with no time is a calendar day; read as a moment it would be the day before, west of UTC.
   const date = /^\d{4}-\d{2}-\d{2}$/.test(found) ? dayStart(found) : new Date(found)
-  return !date || Number.isNaN(date.getTime()) ? null : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  return !date || Number.isNaN(date.getTime()) ? null : formatLongDayMonthYear(date)
 }
 const role = (value: unknown) => {
   const found = text(value)
@@ -136,7 +137,7 @@ const sentences = new Map<string, Sentence>([
     const label = plural(exported, 'policy', 'policies')
     const total = number(details.total)
     if (details.selection === 'picked' && total !== null && exported < total) {
-      return [plain('exported '), strong(label), plain(` of ${total.toLocaleString('en-US')}`)]
+      return [plain('exported '), strong(label), plain(` of ${formatCount(total)}`)]
     }
     return [plain('exported '), strong(label)]
   }],
@@ -152,7 +153,7 @@ const sentences = new Map<string, Sentence>([
     const removed = number(details.removed)
     if (added === null || removed === null || !(added || removed)) return [plain('changed the policies of the label '), x]
     if (!added) return [plain('removed the label '), x, plain(` from ${plural(removed, 'policy', 'policies')}`)]
-    const also = removed ? ` and removed it from ${removed.toLocaleString('en-US')}` : ''
+    const also = removed ? ` and removed it from ${formatCount(removed)}` : ''
     return [plain('added the label '), x, plain(` to ${plural(added, 'policy', 'policies')}${also}`)]
   }],
   ['member.invited', (_, details) => {
@@ -333,7 +334,7 @@ const fields = new Map<string, Field[]>([
 
 const exportSelectionLabels = new Map([['all', 'All policies'], ['picked', 'Filtered or selected']])
 const exportSelection = (value: unknown) => { const found = text(value); return found === null ? null : exportSelectionLabels.get(found) ?? words(found) }
-const positiveCount = (value: unknown) => { const found = number(value); return found !== null && found > 0 ? found.toLocaleString('en-US') : null }
+const positiveCount = (value: unknown) => { const found = number(value); return found !== null && found > 0 ? formatCount(found) : null }
 
 /** Fields that belong only to one action, rather than its whole category. */
 const actionFields = new Map<string, Field[]>([

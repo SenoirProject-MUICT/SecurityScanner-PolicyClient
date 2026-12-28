@@ -53,6 +53,7 @@ import { scanColumns, scanSeries } from '@/components/charts/scan-buckets'
 import { formatCount } from '@/components/charts/format'
 import type { PolicyStarter } from '@/constants/policy-starters'
 import { dayStart, formatRangeWords, shortDay, writeChartRange } from '@/libs/dates'
+import { browserTimeZone } from '@/libs/format'
 import { useDateRangeParams } from '@/libs/dates/use-date-range-params'
 import {
   useOverviewDates,
@@ -116,14 +117,6 @@ const SEVERITY_SERIES = [
   { key: 'low', label: 'Low', tone: 's4' },
 ]
 
-function getBrowserTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-  } catch {
-    return 'UTC'
-  }
-}
-
 export function OverviewPage() {
   const { user } = useAuth()
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
@@ -152,7 +145,7 @@ export function OverviewPage() {
   const { reviewEnabled, reviewStatus, refetch: refetchSettings } = useWorkspaceSettings()
   const reviewOn = Boolean(reviewEnabled)
 
-  const timeZone = useMemo(() => getBrowserTimeZone(), [])
+  const timeZone = useMemo(() => browserTimeZone(), [])
   const {
     data: nowData,
     isLoading: nowLoading,

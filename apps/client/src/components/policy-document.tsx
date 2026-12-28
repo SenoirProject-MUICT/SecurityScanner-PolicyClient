@@ -21,6 +21,7 @@ import {
   type ReadConfirmationConflict,
 } from '@/libs/policies/read-confirmation'
 import { formatDay, type PolicyStatusView } from '@/libs/policies/status-view'
+import { formatCount } from '@/libs/format'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import type { WorkspaceMember } from '@/libs/workspaces/types'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -302,7 +303,7 @@ function ExpandableText({ text, initialExpanded }: { text: string; initialExpand
             </Button>
             {folded && (
               <span className="policy-fold-meta">
-                {remainingChars.toLocaleString()} more characters · about {remainingMinutes} min
+                {formatCount(remainingChars)} more characters · about {remainingMinutes} min
               </span>
             )}
           </>

@@ -1,4 +1,5 @@
 import type { EmailInvite, EmailInviteServiceName } from './types'
+import { formatMonthDayAutoYear, formatMonthDayLongAutoYear } from '../format/index.ts'
 
 export const INVITE_TOKEN_SESSION_KEY = 'zentra.pending-invite-token'
 export const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -150,23 +151,11 @@ export function isInviteExpired(invite: EmailInvite): boolean {
 }
 
 export function inviteShortDate(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
-  })
+  return formatMonthDayAutoYear(iso)
 }
 
 export function inviteLongDate(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleDateString(undefined, {
-    month: 'long',
-    day: 'numeric',
-    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
-  })
+  return formatMonthDayLongAutoYear(iso)
 }
 
 export function inviteDayLabel(iso: string): string {
