@@ -4,6 +4,7 @@ Every read runs with the caller's client, so row-level security limits it to the
 hides reviews from people who may not see them.
 """
 
+from datetime import datetime
 from typing import Any
 
 from policydesk_api.repositories.pagination import fetch_all_rows
@@ -128,3 +129,37 @@ def _with_outcome(query: Any, outcome: ReviewOutcomeFilter | None) -> Any:
     if outcome == "open":
         return query.is_("scan_reviews.decision", "null").is_("scan_reviews.superseded_at", "null")
     return query
+
+
+def fetch_scan_trends(
+    admin: Any,
+    workspace_id: str,
+    *,
+    from_utc: datetime,
+    to_utc: datetime,
+    time_zone: str,
+    unit: str,
+    prev_from_utc: datetime | None,
+    prev_to_utc: datetime | None,
+    repository_ids: list[str] | None,
+    include_reviews: bool,
+) -> dict | None:
+    """Service-only RPC for Scan trends; caller must verify workspace membership and role first."""
+    return (
+        admin.rpc(
+            "scan_trends",
+            {
+                "p_workspace_id": workspace_id,
+                "p_from": from_utc.isoformat(),
+                "p_to": to_utc.isoformat(),
+                "p_time_zone": time_zone,
+                "p_unit": unit,
+                "p_prev_from": prev_from_utc.isoformat() if prev_from_utc else None,
+                "p_prev_to": prev_to_utc.isoformat() if prev_to_utc else None,
+                "p_repository_ids": repository_ids,
+                "p_include_reviews": include_reviews,
+            },
+        )
+        .execute()
+        .data
+    )

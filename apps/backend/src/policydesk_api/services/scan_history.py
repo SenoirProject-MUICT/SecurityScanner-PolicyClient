@@ -9,17 +9,42 @@ from typing import Any
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import WRITE_ROLES, require_reviewer_or_above
+from policydesk_api.core.rate_limit import get_overview_limiter, reserve
+from policydesk_api.core.supabase import get_admin_client
+from policydesk_api.repositories import overview as overview_repository
 from policydesk_api.repositories import repository_integrations as integrations
 from policydesk_api.repositories import scan_history as repository
+from policydesk_api.schemas.overview import (
+    DateSpan,
+    OverviewRangeInfo,
+    OverviewScans,
+    PreviousScanTotals,
+    ScanBucket,
+    SeverityTotals,
+    VerdictCounts,
+)
 from policydesk_api.schemas.scan import (
     DisconnectedRepository,
+    PreviousSeverityTotals,
     RepositoryScan,
     RepositoryScanCounts,
+    RepositoryTrendItem,
+    ReviewOutcomeCounts,
     ReviewOutcomeFilter,
+    ReviewTrendBucket,
+    RiskTypeBucket,
+    RiskTypeTrendItem,
     ScanDetail,
     ScanRun,
+    ScanTrends,
+    ScanTrendsReviews,
+    ScanTrendsRiskTypes,
+    ScanTrendsSeverity,
+    SeverityBucket,
 )
+from policydesk_api.services import overview as overview_service
 from policydesk_api.services.scan_import import shown_reason
 
 _REVIEW_PERMISSION = "Only security admins and owners can access security reviews."
@@ -183,3 +208,217 @@ def _outcome(reviews: list[dict]) -> dict | None:
     )
     review = current[0] if current else decided[-1] if decided else None
     return {**review, "review_id": review["id"]} if review else None
+
+
+def scan_trends(
+    user: AuthenticatedUser,
+    workspace_id: str,
+    *,
+    from_str: str,
+    to_str: str,
+    time_zone: str,
+    repository_ids: list[str] | None,
+) -> ScanTrends:
+    """Date-scoped scan and review trends reusing Overview's date rules and rate limit."""
+    membership = require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    reserve(
+        get_overview_limiter(),
+        f"{workspace_id}:{user.id}",
+        get_settings().overview_rate_limit,
+        "Too many Overview or Scan trends requests. Try again in a minute.",
+    )
+    parsed = overview_service.parse_date_range(from_str, to_str, time_zone)
+    is_admin = membership["role"] in WRITE_ROLES
+    deduped_repo_ids = list(dict.fromkeys(repository_ids)) if repository_ids else []
+
+    admin = get_admin_client()
+    created_at_raw = overview_repository.get_workspace_created_at(admin, workspace_id)
+    if not created_at_raw:
+        raise HTTPException(status_code=404, detail="Workspace not found.")
+
+    plan = overview_service.build_range_plan(
+        parsed, overview_service._parse_timestamp(created_at_raw)
+    )
+    range_info = OverviewRangeInfo(
+        from_date=parsed.from_date.isoformat(),
+        to=parsed.to_date.isoformat(),
+        time_zone=parsed.time_zone,
+        days=plan.days,
+        unit=plan.unit,
+        workspace_started_at=plan.workspace_started_at,
+        workspace_started_date=plan.workspace_started_date.isoformat(),
+        effective_from=plan.effective_from.isoformat() if plan.effective_from else None,
+        before_workspace_start=plan.before_workspace_start,
+        cut_at_workspace_start=plan.cut_at_workspace_start,
+        previous=DateSpan(from_date=plan.previous_from.isoformat(), to=plan.previous_to.isoformat())
+        if plan.previous_from and plan.previous_to
+        else None,
+    )
+
+    if plan.before_workspace_start:
+        return ScanTrends(
+            range=range_info,
+            repository_ids=deduped_repo_ids,
+            results=OverviewScans(
+                total=0,
+                counts=VerdictCounts(),
+                untrusted_count=0,
+                buckets=[],
+                recent=[],
+                previous=None,
+            ),
+            severity=ScanTrendsSeverity(
+                total=0,
+                counts=SeverityTotals(),
+                buckets=[],
+                previous=None,
+            ),
+            risk_types=ScanTrendsRiskTypes(items=[], buckets=[]),
+            repositories=[],
+            reviews=(
+                ScanTrendsReviews(
+                    total=0,
+                    counts=ReviewOutcomeCounts(),
+                    median_wait_seconds=None,
+                    buckets=[],
+                )
+                if is_admin
+                else None
+            ),
+        )
+
+    raw = repository.fetch_scan_trends(
+        admin,
+        workspace_id,
+        from_utc=plan.from_utc,
+        to_utc=plan.to_utc,
+        time_zone=parsed.time_zone,
+        unit=plan.unit,
+        prev_from_utc=plan.previous_from_utc,
+        prev_to_utc=plan.previous_to_utc,
+        repository_ids=deduped_repo_ids or None,
+        include_reviews=is_admin,
+    )
+    if not raw:
+        raise HTTPException(status_code=404, detail="Workspace not found.")
+
+    slots = overview_service.empty_buckets(plan)
+
+    result_by_key = {item["key"]: item for item in (raw.get("buckets") or [])}
+    result_buckets = []
+    for start, end, hour in slots:
+        hit = result_by_key.get(overview_service._bucket_lookup_key(plan.unit, start, hour))
+        result_buckets.append(
+            ScanBucket(
+                start=start,
+                end=end,
+                hour=hour,
+                total=hit["total"] if hit else 0,
+                counts=VerdictCounts.model_validate(hit["counts"]) if hit else VerdictCounts(),
+            )
+        )
+
+    previous_results: PreviousScanTotals | None = None
+    if plan.previous_from and plan.previous_to and raw.get("previous") is not None:
+        prev_raw = raw["previous"]
+        previous_results = PreviousScanTotals(
+            from_date=plan.previous_from.isoformat(),
+            to=plan.previous_to.isoformat(),
+            total=prev_raw["total"],
+            counts=VerdictCounts.model_validate(prev_raw["counts"]),
+            untrusted_count=prev_raw["untrusted_count"],
+        )
+
+    sev_raw = raw.get("severity") or {}
+    sev_by_key = {item["key"]: item for item in (sev_raw.get("buckets") or [])}
+    severity_buckets = []
+    for start, end, hour in slots:
+        hit = sev_by_key.get(overview_service._bucket_lookup_key(plan.unit, start, hour))
+        severity_buckets.append(
+            SeverityBucket(
+                start=start,
+                end=end,
+                hour=hour,
+                total=hit["total"] if hit else 0,
+                counts=SeverityTotals.model_validate(hit["counts"]) if hit else SeverityTotals(),
+            )
+        )
+
+    previous_severity: PreviousSeverityTotals | None = None
+    if plan.previous_from and plan.previous_to and sev_raw.get("previous") is not None:
+        prev_sev = sev_raw["previous"]
+        previous_severity = PreviousSeverityTotals(
+            from_date=plan.previous_from.isoformat(),
+            to=plan.previous_to.isoformat(),
+            total=prev_sev["total"],
+            counts=SeverityTotals.model_validate(prev_sev["counts"]),
+        )
+
+    rt_raw = raw.get("risk_types") or {}
+    rt_by_key = {item["key"]: item for item in (rt_raw.get("buckets") or [])}
+    risk_buckets = []
+    for start, end, hour in slots:
+        hit = rt_by_key.get(overview_service._bucket_lookup_key(plan.unit, start, hour))
+        risk_buckets.append(
+            RiskTypeBucket(
+                start=start,
+                end=end,
+                hour=hour,
+                counts=hit["counts"] if hit else {},
+            )
+        )
+
+    # Defense in depth: omit reviews even if upstream data ever included them for a reviewer.
+    reviews: ScanTrendsReviews | None = None
+    if is_admin and raw.get("reviews") is not None:
+        rev_raw = raw["reviews"]
+        rev_by_key = {item["key"]: item for item in (rev_raw.get("buckets") or [])}
+        rev_buckets = []
+        for start, end, hour in slots:
+            hit = rev_by_key.get(overview_service._bucket_lookup_key(plan.unit, start, hour))
+            rev_buckets.append(
+                ReviewTrendBucket(
+                    start=start,
+                    end=end,
+                    hour=hour,
+                    total=hit["total"] if hit else 0,
+                    counts=(
+                        ReviewOutcomeCounts.model_validate(hit["counts"])
+                        if hit
+                        else ReviewOutcomeCounts()
+                    ),
+                )
+            )
+        reviews = ScanTrendsReviews(
+            total=rev_raw["total"],
+            counts=ReviewOutcomeCounts.model_validate(rev_raw["counts"]),
+            median_wait_seconds=rev_raw.get("median_wait_seconds"),
+            buckets=rev_buckets,
+        )
+
+    return ScanTrends(
+        range=range_info,
+        repository_ids=deduped_repo_ids,
+        results=OverviewScans(
+            total=raw["total"],
+            counts=VerdictCounts.model_validate(raw["counts"]),
+            untrusted_count=raw["untrusted_count"],
+            buckets=result_buckets,
+            recent=raw.get("recent") or [],
+            previous=previous_results,
+        ),
+        severity=ScanTrendsSeverity(
+            total=sev_raw.get("total", 0),
+            counts=SeverityTotals.model_validate(sev_raw.get("counts") or {}),
+            buckets=severity_buckets,
+            previous=previous_severity,
+        ),
+        risk_types=ScanTrendsRiskTypes(
+            items=[RiskTypeTrendItem.model_validate(item) for item in (rt_raw.get("items") or [])],
+            buckets=risk_buckets,
+        ),
+        repositories=[
+            RepositoryTrendItem.model_validate(item) for item in (raw.get("repositories") or [])
+        ],
+        reviews=reviews,
+    )
