@@ -11,10 +11,10 @@ test.describe('Overview page', () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Good / })).toBeVisible()
     await expect(page.locator('.ov-hd')).toContainText(/things? need(s)? you\./)
 
-    // No "AI checks" text anywhere on Overview, and no Scan trends / Scan again links or buttons inside Overview yet.
+    // No "AI checks" text anywhere on Overview, no Scan again row yet, and the Scan trends link lives in the Scans footer.
     const overview = page.locator('.overview-page')
     await expect(overview).not.toContainText(/AI checks/i)
-    await expect(overview.getByRole('link', { name: 'Scan trends' })).toHaveCount(0)
+    await expect(overview.getByRole('link', { name: 'Scan trends', exact: true })).toHaveCount(1)
     await expect(overview.getByRole('button', { name: 'Scan again' })).toHaveCount(0)
     await expect(overview.getByRole('link', { name: 'Scan again' })).toHaveCount(0)
 
