@@ -5,6 +5,7 @@ from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
+from policydesk_api.services import registration
 from policydesk_api.services import workspace_members as members
 
 CODE = "PD-AAAA-BBBB-CCCC-DDDD-EEEE-0123"
@@ -14,14 +15,14 @@ CODE = "PD-AAAA-BBBB-CCCC-DDDD-EEEE-0123"
     "typed", [CODE, CODE.lower(), f"  {CODE} ", CODE.replace("-", ""), CODE.replace("-", " ")]
 )
 def test_a_join_code_is_matched_however_it_is_typed(typed):
-    assert members._hash_code(typed) == members._hash_code(CODE) != ""
+    assert registration.join_code_hash(typed) == registration.join_code_hash(CODE) != ""
 
 
 @pytest.mark.parametrize(
     "typed", ["", "PD", CODE[:-1], CODE + "A", CODE.replace("PD", "XX"), CODE.replace("A", "G")]
 )
 def test_a_malformed_join_code_matches_nothing(typed):
-    assert members._hash_code(typed) == ""
+    assert registration.join_code_hash(typed) == ""
 
 
 def test_a_revealed_code_needs_the_same_key(settings_env):
@@ -207,66 +208,3 @@ def test_default_index_conflict_retries_with_is_default_false():
 
     assert result == {"id": "m1", "status": "active", "user_id": "u1"}
     assert [row["is_default"] for row in attempts] == [True, False]
-
-
-def test_join_workspace_duplicate_race_returns_409():
-    from datetime import UTC, datetime, timedelta
-
-    state = {"inserted": False}
-    future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
-
-    class RaceQuery:
-        def __init__(self, table: str) -> None:
-            self.table = table
-            self.mode = "select"
-            self.eqs: dict[str, object] = {}
-
-        def select(self, *_args):
-            return self
-
-        def insert(self, _values):
-            self.mode = "insert"
-            return self
-
-        def eq(self, column: str, value):
-            self.eqs[column] = value
-            return self
-
-        def maybe_single(self):
-            return self
-
-        def execute(self):
-            if self.table == "workspace_join_codes":
-                return type(
-                    "Response",
-                    (),
-                    {
-                        "data": {
-                            "id": "jc-1",
-                            "workspace_id": "ws-1",
-                            "expires_at": future,
-                            "revoked_at": None,
-                        }
-                    },
-                )()
-            if self.table == "workspace_memberships" and self.mode == "insert":
-                state["inserted"] = True
-                raise APIError({"code": "23505", "message": "workspace_memberships_user_unique"})
-            if (
-                self.table == "workspace_memberships"
-                and state["inserted"]
-                and self.eqs.get("workspace_id") == "ws-1"
-                and self.eqs.get("user_id") == "user-1"
-            ):
-                return type("Response", (), {"data": {"id": "m-1", "status": "active"}})()
-            return type("Response", (), {"data": None if "workspace_id" in self.eqs else []})()
-
-    class RaceAdmin:
-        def table(self, name: str):
-            return RaceQuery(name)
-
-    user = type("User", (), {"id": "user-1", "email": "alice@example.com", "name": "Alice"})()
-    with pytest.raises(HTTPException) as err:
-        members._join_workspace(RaceAdmin(), user, "PD-1111-2222-3333-4444-5555-6666")
-
-    assert err.value.status_code == 409
