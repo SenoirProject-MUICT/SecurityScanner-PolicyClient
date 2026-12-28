@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioG
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { BannerImage } from '@/components/banner-image'
+import { compareNames, formatDateTimeNumeric, relativeTimeAuto } from '@/libs/format'
 import { bannerIcon } from '@/libs/picture'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { canViewWorkspaceSettings, countLabel, displayWorkspaceName, roleLabels, type WorkspaceOption } from '@/libs/workspaces'
@@ -53,7 +54,7 @@ export function WorkspaceList({ workspaces, query, onClearQuery, isLoading = fal
     const needle = query.trim().toLowerCase()
     const inScope = scope === 'all' ? workspaces : workspaces.filter((workspace) => (workspace.role === 'owner') === (scope === 'owned'))
     const matching = needle ? inScope.filter((workspace) => workspace.name.toLowerCase().includes(needle)) : inScope
-    const sorted = [...matching].sort((a, b) => (sort === 'name' ? 0 : activityTime(b) - activityTime(a)) || a.name.localeCompare(b.name))
+    const sorted = [...matching].sort((a, b) => (sort === 'name' ? 0 : activityTime(b) - activityTime(a)) || compareNames(a.name, b.name))
     // Groups only help when there is something to tell apart: the All view with both kinds present.
     const owned = sorted.filter((workspace) => workspace.role === 'owner')
     const grouped = scope === 'all' && owned.length > 0 && owned.length < sorted.length
@@ -260,7 +261,7 @@ function Activity({ at, known, prefix = '' }: { at: string | null; known: boolea
   if (!known) return <Unavailable />
   if (!at) return <>No activity yet</>
   const date = new Date(at)
-  return <time dateTime={at} title={date.toLocaleString()}>{prefix}{formatActivity(date)}</time>
+  return <time dateTime={at} title={formatDateTimeNumeric(date)}>{prefix}{relativeTimeAuto(date)}</time>
 }
 
 function WorkspaceListSkeleton({ isPhone, grid }: { isPhone: boolean; grid: boolean }) {
@@ -288,14 +289,3 @@ function readSort(): SortKey {
 }
 
 /** "2 hours ago" and "Yesterday" up to six days, then "Mar 3", then "Mar 3, 2025" for another year. */
-function formatActivity(date: Date, now = new Date()) {
-  const seconds = (date.getTime() - now.getTime()) / 1000
-  const days = Math.floor(-seconds / 86400)
-  const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
-  if (-seconds < 60) return 'Just now'
-  if (-seconds < 3600) return relative.format(Math.round(seconds / 60), 'minute')
-  if (-seconds < 86400) return relative.format(Math.round(seconds / 3600), 'hour')
-  if (days < 7) return relative.format(-days, 'day')
-  const sameYear = date.getFullYear() === now.getFullYear()
-  return date.toLocaleDateString('en', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
-}
