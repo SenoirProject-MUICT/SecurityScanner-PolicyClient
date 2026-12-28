@@ -1,4 +1,5 @@
-import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
+import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyReadConfirmResult, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
+import { POLICY_BULK_FORBIDDEN_MESSAGE, validateBulkInput } from './bulk'
 import {
   buildExportBody,
   exportEndMarker,
@@ -22,6 +23,8 @@ const conflictMessage = 'This policy changed while you were working on it. Refre
 const storageKey = 'policy-desk.policies.v2'
 const activityStorageKey = 'policy-desk.activity.v1'
 const versionsStorageKey = 'policy-desk.policy-versions.v1'
+const readConfirmationsStorageKey = 'policy-desk.policy-read-confirmations.v1'
+type MockReadConfirmation = { workspaceId: string; policyId: string; userId: string; policyVersion: number; confirmedAt: string }
 const demoUser = { id: 'mock-demo-user', name: 'Alex Morgan' }
 const approvedStatuses: PolicyStatus[] = ['active', 'inactive']
 const policyStatuses: PolicyStatus[] = ['draft', 'pending', 'active', 'inactive', 'rejected']
@@ -86,7 +89,11 @@ export const mockPolicyRepository: PolicyRepository = {
       if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
       // Data saved before review became optional may still be waiting for review.
       if (!isReviewEnabled(workspaceId)) returnMockPoliciesToDraft(workspaceId, { id: '', name: 'Zentra' }, 'Policy review is now optional and is off for this workspace.')
-      return readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
+      const userId = access.user.id
+      const mine = readMockConfirmations().filter((row) => row.workspaceId === workspaceId && row.userId === userId)
+      return readLocalPolicies()
+        .filter((policy) => policy.workspaceId === workspaceId)
+        .map((policy) => attachMockReadState(policy, mine))
     } finally {
       // Lets a test wait until a list request has finished answering, not only started.
       countMockCall('policies-done')
@@ -116,6 +123,7 @@ export const mockPolicyRepository: PolicyRepository = {
     const severity = input.severity ?? policySeverity(existing)
     const labels = input.baseLabels ? applyLabelChanges(current, existing, input.baseLabels, input.labels) : input.labels
     const contentChanged = materialKey(existing) !== materialKey({ ...input, severity })
+    const readTextChanged = existing.name !== input.name || existing.description !== input.description
     const labelsChanged = JSON.stringify([...existing.labels].sort()) !== JSON.stringify([...labels].sort())
     const wasApproved = approvedStatuses.includes(existing.status)
     if (wasApproved && !contentChanged) {
@@ -136,9 +144,11 @@ export const mockPolicyRepository: PolicyRepository = {
     const status: PolicyStatus = reviewEnabled ? (input.status === 'draft' ? 'draft' : 'pending') : wasApproved ? existing.status : input.status === 'draft' ? 'draft' : 'active'
     const now = new Date().toISOString()
     const isNewSubmission = status === 'pending' && (existing.status !== 'pending' || material)
+    const nextVersion = material ? existing.version + 1 : existing.version
     const policy: Policy = {
       ...existing, name: input.name, description: input.description, labels, severity, effectiveFrom: input.effectiveFrom, effectiveUntil: input.effectiveUntil,
-      status, version: material ? existing.version + 1 : existing.version, updatedAt: now,
+      status, version: nextVersion, updatedAt: now,
+      readConfirmationVersion: readTextChanged ? nextVersion : (existing.readConfirmationVersion ?? existing.version),
       submittedBy: isNewSubmission ? input.ownerId : status === 'draft' ? null : existing.submittedBy,
       submittedAt: isNewSubmission ? now : status === 'draft' ? null : existing.submittedAt,
     }
@@ -282,6 +292,144 @@ export const mockPolicyRepository: PolicyRepository = {
       missing,
     }
   },
+  async confirmRead(id: string, workspaceId: string, expectedVersion: number): Promise<PolicyReadConfirmResult> {
+    countMockCall('policy-read-confirm')
+    if (window.sessionStorage.getItem('mock-delay:policy-read-confirm')) {
+      await simulateMockLoading('policy-read-confirm')
+    }
+    maybeFailReadConfirmMock()
+    const access = getMockWorkspaceAccess(workspaceId)
+    if (!access.user || !access.role) {
+      throw new ApiError('You are not an active member of this workspace.', HttpStatus.Forbidden)
+    }
+    const existing = readLocalPolicies().find((item) => item.id === id && item.workspaceId === workspaceId)
+    if (!existing) {
+      throw new ApiError('This policy could not be found. Refresh the page and try again.', HttpStatus.NotFound)
+    }
+    if (!existing.readConfirmationRequired) {
+      throw new ApiError('This policy does not ask people to confirm reading it.', HttpStatus.Conflict, {
+        reason: 'not_required',
+        body: { reason: 'not_required', message: 'This policy does not ask people to confirm reading it.' },
+      })
+    }
+    if (existing.status !== 'active') {
+      throw new ApiError("This policy is off. You don't need to confirm.", HttpStatus.Conflict, {
+        reason: 'not_active',
+        body: { reason: 'not_active', message: "This policy is off. You don't need to confirm." },
+      })
+    }
+    const currentVersion = existing.readConfirmationVersion ?? existing.version
+    if (!Number.isInteger(expectedVersion) || expectedVersion < 1) {
+      throw new ApiError('Policy version must be at least 1.', 422)
+    }
+    if (expectedVersion !== currentVersion) {
+      throw new ApiError(
+        'This policy changed while you were reading it. Read the latest version, then confirm.',
+        HttpStatus.Conflict,
+        {
+          reason: 'version_changed',
+          body: {
+            reason: 'version_changed',
+            currentVersion,
+            message: 'This policy changed while you were reading it. Read the latest version, then confirm.',
+          },
+        },
+      )
+    }
+    const all = readMockConfirmations()
+    const found = all.find(
+      (row) => row.workspaceId === workspaceId && row.policyId === id && row.userId === access.user!.id && row.policyVersion === currentVersion,
+    )
+    if (found) {
+      return { policyId: id, workspaceId, policyVersion: currentVersion, confirmedAt: found.confirmedAt, alreadyConfirmed: true }
+    }
+    const confirmedAt = new Date().toISOString()
+    writeMockConfirmations([...all, { workspaceId, policyId: id, userId: access.user.id, policyVersion: currentVersion, confirmedAt }])
+    return { policyId: id, workspaceId, policyVersion: currentVersion, confirmedAt, alreadyConfirmed: false }
+  },
+  async bulkChange(workspaceId: string, input: PolicyBulkRequest): Promise<PolicyBulkResult[]> {
+    countMockCall('policy-bulk')
+    validateBulkInput(input)
+    try {
+      window.sessionStorage.setItem('mock-last:policy-bulk', JSON.stringify({ workspaceId, ...input }))
+    } catch { /* test inspection is optional */ }
+    await simulateMockLoading('policy-bulk')
+    const forcedFail = readSessionString('mock-fail:policy-bulk')
+    const applyBeforeFail = Boolean(readSessionString('mock-bulk-apply-before-fail'))
+    if (forcedFail === '403') throw new ApiError(POLICY_BULK_FORBIDDEN_MESSAGE, 403)
+    if (forcedFail === '422') throw new ApiError('Some policies could not be checked.', 422)
+    if (forcedFail && !applyBeforeFail) {
+      if (forcedFail === 'offline') throw new ApiError('Could not reach Zentra. Check your connection and try again.', 0)
+      throw new ApiError('The server is not responding. Try again in a moment.', 500)
+    }
+
+    const access = getMockWorkspaceAccess(workspaceId)
+    if (!access.user || (access.role !== 'owner' && access.role !== 'security_admin')) {
+      throw new ApiError(POLICY_BULK_FORBIDDEN_MESSAGE, 403)
+    }
+
+    const overrides = readMockBulkOverrides()
+    const target = input.action === 'activate' ? 'active' : input.action === 'deactivate' ? 'inactive' : null
+    const localDate = input.localDate ?? new Date().toISOString().slice(0, 10)
+    const results: PolicyBulkResult[] = []
+    let stored = readLocalPolicies()
+    let versions = readVersions()
+    let mutated = false
+    let versionsMutated = false
+
+    for (const item of input.items) {
+      const override = overrides[item.id]
+      if (override && override !== 'changed') {
+        if (override === 'not_found') {
+          stored = stored.filter((policy) => policy.id !== item.id || policy.workspaceId !== workspaceId)
+          mutated = true
+        }
+        results.push({ id: item.id, result: override })
+        continue
+      }
+      const existing = stored.find((policy) => policy.id === item.id && policy.workspaceId === workspaceId)
+      if (!existing) {
+        results.push({ id: item.id, result: 'not_found' })
+        continue
+      }
+      if (item.updatedAt !== undefined && Date.parse(existing.updatedAt) !== Date.parse(item.updatedAt)) {
+        results.push({ id: item.id, result: 'changed_since_read' })
+        continue
+      }
+      if (target !== null) {
+        if (!approvedStatuses.includes(existing.status)) {
+          results.push({ id: item.id, result: 'not_approved' })
+          continue
+        }
+        if (existing.status === target) {
+          results.push({ id: item.id, result: 'unchanged' })
+          continue
+        }
+        const now = new Date().toISOString()
+        const updated: Policy = { ...existing, status: target, updatedAt: now }
+        stored = stored.map((policy) => (policy.id === existing.id ? updated : policy))
+        mutated = true
+        for (const type of activityEntriesFor(updated, localDate)) recordActivityRow(updated, type)
+        recordEvent(updated, target === 'active' ? 'reactivated' : 'deactivated')
+        results.push({ id: item.id, result: 'changed' })
+      } else {
+        stored = stored.filter((policy) => policy.id !== existing.id || policy.workspaceId !== workspaceId)
+        versions = versions.filter((version) => version.policyId !== existing.id || version.workspaceId !== workspaceId)
+        mutated = true
+        versionsMutated = true
+        recordActivityRow(existing, 'removed')
+        results.push({ id: item.id, result: 'changed' })
+      }
+    }
+
+    if (mutated) writeLocalPolicies(stored)
+    if (versionsMutated) writeVersions(versions)
+    if (forcedFail) {
+      if (forcedFail === 'offline') throw new ApiError('Could not reach Zentra. Check your connection and try again.', 0)
+      throw new ApiError('The server is not responding. Try again in a moment.', 500)
+    }
+    return results
+  },
 }
 
 async function fetchMockVersions(id: string, workspaceId: string): Promise<PolicyVersion[]> {
@@ -339,6 +487,19 @@ function maybeFailStatusMock() {
   if (failure === '404') throw new ApiError('This policy was deleted.', 404)
   if (failure === '409') throw new ApiError('Only approved policies can be turned on or off.', 409)
   throw new Error('The server is not responding. Try again in a moment.')
+}
+
+function readSessionString(key: string): string | null {
+  try { return window.sessionStorage.getItem(key) } catch { return null }
+}
+
+function readMockBulkOverrides(): Partial<Record<string, PolicyBulkResult['result']>> {
+  const raw = readSessionString('mock-bulk-results')
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Partial<Record<string, PolicyBulkResult['result']>>) : {}
+  } catch { return {} }
 }
 
 function readSessionNumber(key: string): number | null {
@@ -525,7 +686,62 @@ function normalizePolicy(value: Partial<Policy>): Policy {
     ownerId: value.ownerId ?? demoUser.id, createdBy: value.createdBy ?? demoUser.name, createdByName: value.createdByName, createdByRole: value.createdByRole, createdByAvatarUrl: value.createdByAvatarUrl ?? null,
     createdAt: value.createdAt ?? now, updatedAt: value.updatedAt ?? now,
     version: value.version ?? 1, submittedBy: value.submittedBy ?? null, submittedAt: value.submittedAt ?? null,
+    readConfirmationRequired: Boolean(value.readConfirmationRequired),
+    readConfirmationVersion: typeof value.readConfirmationVersion === 'number' && value.readConfirmationVersion >= 1
+      ? value.readConfirmationVersion
+      : (value.version ?? 1),
   }
+}
+
+function attachMockReadState(policy: Policy, myConfirmations: MockReadConfirmation[]): Policy {
+  const required = Boolean(policy.readConfirmationRequired)
+  const currentVersion = policy.readConfirmationVersion ?? policy.version
+  const latest = myConfirmations
+    .filter((row) => row.policyId === policy.id)
+    .sort((a, b) => b.policyVersion - a.policyVersion)[0] ?? null
+  const confirmedVersion = latest ? latest.policyVersion : null
+  const confirmedAt = latest ? latest.confirmedAt : null
+  const confirmed = confirmedVersion === currentVersion
+  return {
+    ...policy,
+    readConfirmationRequired: required,
+    readConfirmationVersion: currentVersion,
+    readConfirmedVersion: confirmedVersion,
+    readConfirmedAt: confirmedAt,
+    needsReadConfirmation: required && policy.status === 'active' && !confirmed,
+  }
+}
+
+function readMockConfirmations(): MockReadConfirmation[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(readConfirmationsStorageKey) ?? '[]')
+    return Array.isArray(parsed) ? parsed as MockReadConfirmation[] : []
+  } catch { return [] }
+}
+
+function writeMockConfirmations(rows: MockReadConfirmation[]) {
+  try { window.localStorage.setItem(readConfirmationsStorageKey, JSON.stringify(rows)) }
+  catch { throw new Error('Your browser could not save your confirmation.') }
+}
+
+function maybeFailReadConfirmMock() {
+  let failure: string | null
+  try { failure = window.sessionStorage.getItem('mock-fail:policy-read-confirm') } catch { return }
+  if (!failure) return
+  if (failure === 'offline') throw new ApiError('Couldn’t save this. Check your connection, then try again.', 0)
+  if (failure === 'not_active') {
+    throw new ApiError("This policy is off. You don't need to confirm.", HttpStatus.Conflict, {
+      reason: 'not_active',
+      body: { reason: 'not_active', message: "This policy is off. You don't need to confirm." },
+    })
+  }
+  if (failure === 'not_required') {
+    throw new ApiError('This policy does not ask people to confirm reading it.', HttpStatus.Conflict, {
+      reason: 'not_required',
+      body: { reason: 'not_required', message: 'This policy does not ask people to confirm reading it.' },
+    })
+  }
+  throw new ApiError('Couldn’t save this. Check your connection, then try again.', 500)
 }
 
 function writeLocalPolicies(policies: Policy[]) {

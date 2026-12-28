@@ -12,7 +12,6 @@ import { useAuth } from '@/stores/auth-store'
 import type { useWorkspaces } from '@/libs/workspaces/hooks'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { BrandLogo } from '@/components/brand-logo'
-import { WorkspaceInviteList } from '@/components/workspace-invite-list'
 import { WorkspaceNameCounter } from '@/components/workspace-name-counter'
 import { BRAND } from '@/constants/brand'
 import { JOIN_CODE_HINT, JOIN_CODE_PLACEHOLDER, WORKSPACE_NAME_HINT, WORKSPACE_NAME_PLACEHOLDER } from '@/constants/workspace-form'
@@ -85,7 +84,6 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
           <Button size="page" className="primary-action workspace-setup-submit" type="submit" disabled={isMutating || (mode === 'create' ? !workspaceName.trim() : !joinCode.trim())}>{isMutating ? (mode === 'create' ? 'Creating workspace…' : 'Joining…') : mode === 'create' ? 'Create workspace' : 'Join workspace'}<ArrowRight aria-hidden="true" /></Button>
         </form>
       </CardContent></Card> : <>
-        <WorkspaceInviteList className="workspace-setup-invites" />
         <div className="workspace-setup-options">
           <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'create'} onClick={() => setMode('create')}><span><strong>Create a workspace</strong><small>Start a new shared space and become its admin.</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
           <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'join'} onClick={() => setMode('join')}><span><strong>Join with a code</strong><small>Use a code shared by an existing workspace admin.</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>

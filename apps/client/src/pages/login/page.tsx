@@ -3,18 +3,19 @@ import { flushSync } from 'react-dom'
 import { useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Navigate, useLocation, useNavigate, Link } from 'react-router'
-import { ArrowRight, Check, Fingerprint, LockKeyhole } from 'lucide-react'
+import { Navigate, useLocation, useNavigate, useSearchParams, Link } from 'react-router'
+import { ArrowRight, Fingerprint, LockKeyhole } from 'lucide-react'
+import { AuthSplitLayout } from '@/components/auth/auth-split-layout'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
-import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
 import { isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
 import { signInRateLimitMessage } from '@/libs/auth/rate-limit'
+import { isSafeRelativeRedirect } from '@/libs/workspaces/email-invites'
 import { usePublicMaintenance } from '@/libs/platform/hooks'
 import { MaintenancePage } from '@/components/maintenance/maintenance-page'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
@@ -37,7 +38,8 @@ export function LoginPage() {
   const isProd = useRuntimeModeStore((state) => state.isProd)
   const navigate = useNavigate()
   const location = useLocation()
-  const [isCreating, setIsCreating] = useState(false)
+  const [searchParams] = useSearchParams()
+  const [isCreating, setIsCreating] = useState(() => searchParams.get('mode') === 'create')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const form = useForm<Values>({ resolver: zodResolver(isCreating ? signUpSchema : signInSchema), defaultValues: { name: '', email: '', password: '' } })
@@ -46,8 +48,9 @@ export function LoginPage() {
   const maintenance = usePublicMaintenance({ poll: false })
   const maintenanceActive = useMaintenanceStore((state) => state.active)
   if (maintenanceActive) return <MaintenancePage />
-  if (user) return <Navigate to="/" replace />
-  const redirectTo = (location.state as { from?: string } | null)?.from ?? '/'
+  const rawFrom = (location.state as { from?: unknown } | null)?.from
+  const redirectTo = isSafeRelativeRedirect(rawFrom) ? rawFrom : '/'
+  if (user) return <Navigate to={redirectTo} replace />
 
   async function submit(values: Values) {
     setError(''); setMessage('')
@@ -80,34 +83,7 @@ export function LoginPage() {
   }
 
   return (
-    <main className="login-page">
-      <section className="login-story">
-        <a className="wordmark" href="/" aria-label={`${BRAND.name} home`}><BrandLogo inverse /></a>
-        <div className="login-story-content">
-          <p className="login-signature">{BRAND.name} <span>·</span> policy intelligence</p>
-          <h1>
-            Clear policies.<br />
-            <span className="sr-only">Confident decisions.</span>
-            <span className="login-rolling-words" aria-hidden="true">
-              <span>
-                {['Confident decisions.', 'Better decisions.', 'Clearer teamwork.'].map((phrase, index) => (
-                  <span key={phrase} style={{ '--roll-delay': `${-index * 3}s` } as React.CSSProperties}>{phrase}</span>
-                ))}
-              </span>
-            </span>
-          </h1>
-          <p>One calm place to write, manage, and understand the policies that guide your team.</p>
-          <div className="login-points">
-            <span><Check size={14} /> Know what your policies cover</span>
-            <span><Check size={14} /> Keep ownership and dates clear</span>
-            <span><Check size={14} /> Draft a starting point in seconds</span>
-          </div>
-        </div>
-        <span className="login-story-footer">A little more clarity, every day.</span>
-      </section>
-      <section className="login-form-side">
-        <div className="login-form-wrap">
-          <BrandLogo className="login-mobile-wordmark" />
+    <AuthSplitLayout>
           <div className="login-welcome">
             <h2>{isCreating ? 'Create your account' : 'Welcome back'}</h2>
             <p>{isCreating ? 'Set up an account to keep your team’s policies together.' : 'Sign in to continue to your policy workspace.'}</p>
@@ -167,10 +143,7 @@ export function LoginPage() {
           <div className="login-switch">{isCreating ? 'Already have an account?' : `New to ${BRAND.name}?`} <button type="button" onClick={switchMode}>{isCreating ? 'Sign in' : 'Create an account'}</button></div>
           {!isProd && <><div className="login-divider"><span>OR</span></div><Button variant="outline" className="demo-button" onClick={() => void continueAsDemo()}><Fingerprint size={15} /> Continue as demo user</Button><p className="demo-hint"><LockKeyhole size={12} /> Mock sign-in stays on this device. Any valid email works.</p></>}
           {isProd && <p className="demo-hint"><LockKeyhole size={12} /> Authentication is securely handled by {BRAND.name}.</p>}
-        </div>
-        <span className="login-legal">By continuing, you agree to use generated policy drafts as a starting point for review.</span>
-      </section>
-    </main>
+    </AuthSplitLayout>
   )
 }
 

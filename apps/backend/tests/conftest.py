@@ -15,6 +15,7 @@ from policydesk_api.core.rate_limit import (
     get_picture_change_limiter,
     get_policy_export_limiter,
     get_profile_change_limiter,
+    get_scan_again_limiter,
     get_search_concurrency_limiter,
     get_search_limiter,
     get_sign_in_limiter,
@@ -22,7 +23,7 @@ from policydesk_api.core.rate_limit import (
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import get_github_app
-from policydesk_api.services import feature_flags, maintenance
+from policydesk_api.services import feature_flags, maintenance, scan_rerun
 from policydesk_api.services.platform_setup import get_setup_limiter
 from tests.support import shards
 
@@ -83,8 +84,10 @@ def clear_caches() -> None:
         get_search_concurrency_limiter,
         get_search_limiter,
         get_policy_export_limiter,
+        get_scan_again_limiter,
     ):
         cached.cache_clear()
+    scan_rerun.reset()
     feature_flags.clear_cache()
     maintenance.clear_cache()
 

@@ -21,14 +21,14 @@ ACTIONS = frozenset(
     policy.moved_to_draft policy.turned_on policy.turned_off policy.deleted policy.exported
     policy.read_confirmation_turned_on policy.read_confirmation_turned_off
     label.created label.edited label.deleted label.merged label.policies_changed
-    member.invited member.invite_cancelled member.joined member.invite_declined member.role_changed
+    member.invited member.invite_rotated member.invite_cancelled member.joined member.invite_declined member.role_changed
     member.disabled member.enabled member.removed member.left member.ownership_transferred
     member.account_relinked member.renamed
     join_code.created join_code.revealed join_code.revoked
     api_key.created api_key.revoked
     github.app_created github.connected github.disconnected github.suspended github.unsuspended
     github.repository_linked github.repository_unlinked
-    scanner.setup_pr_opened scanner.trust_changed scanner.settings_changed
+    scanner.setup_pr_opened scanner.trust_changed scanner.settings_changed scanner.rerun_requested
     pull_request.merged pull_request.closed pull_request.reopened
     review.taken review.reassigned review.decided review.decision_edited
     risk_type.added risk_type.removed
@@ -51,7 +51,7 @@ MEMBER_ACTIONS: dict[str, tuple[str, ...] | NotAudited] = {
     "create-workspace": ("workspace.created",),
     "join-workspace": ("member.joined",),
     "list-invites": NotAudited("Reads only."),
-    "accept-invite": ("member.joined",),
+    "accept-invite": NotAudited("Retired."),
     "decline-invite": ("member.invite_declined",),
     "leave-workspace": ("member.left",),
     "list-members": NotAudited("Reads only."),
@@ -61,7 +61,7 @@ MEMBER_ACTIONS: dict[str, tuple[str, ...] | NotAudited] = {
     "reveal-join-code": ("join_code.revealed",),
     "create-join-code": ("join_code.created",),
     "revoke-join-code": ("join_code.revoked",),
-    "invite": ("member.invited",),
+    "invite": NotAudited("Retired."),
     "transfer-ownership": ("member.ownership_transferred",),
     "set-role": ("member.role_changed",),
     "set-status": ("member.disabled", "member.enabled", "member.account_relinked"),
@@ -70,6 +70,11 @@ MEMBER_ACTIONS: dict[str, tuple[str, ...] | NotAudited] = {
 
 ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     # Accounts and sessions
+    "POST /auth/email-invites/inspect": NotAudited("Reads only."),
+    "POST /auth/email-invites/accept": ("member.joined",),
+    "POST /workspaces/{workspaceId}/email-invites": ("member.invited",),
+    "POST /workspaces/{workspaceId}/email-invites/{inviteId}/rotate": ("member.invite_rotated",),
+    "DELETE /workspaces/{workspaceId}/email-invites/{inviteId}": ("member.invite_cancelled",),
     "POST /auth/sign-in": _SESSION,
     "POST /auth/sign-up": NotAudited("Creates an account, which is in no workspace yet."),
     "POST /auth/refresh": _SESSION,
@@ -81,6 +86,8 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /auth/me/email-confirmation": _PERSONAL,
     "POST /auth/me/email-confirmation/complete": _PERSONAL,
     "POST /auth/me/password": _PERSONAL,
+    "POST /auth/password-resets": _PERSONAL,
+    "POST /auth/password-resets/complete": _PERSONAL,
     "PUT /me/whats-new": _PERSONAL,
     "PUT /me/preferences": _PERSONAL,
     "POST /me/avatar": _PERSONAL,
@@ -178,6 +185,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /review-requests/{request_id}/merge": ("pull_request.merged",),
     "POST /review-requests/{request_id}/close": ("pull_request.closed",),
     "POST /review-requests/{request_id}/reopen": ("pull_request.reopened",),
+    "POST /review-requests/{request_id}/scan-again": ("scanner.rerun_requested",),
     "POST /workspaces/{workspace_id}/scan-reviews/{review_id}/take": ("review.taken",),
     "PUT /workspaces/{workspace_id}/scan-reviews/{review_id}/assignee": ("review.reassigned",),
     "PUT /workspaces/{workspace_id}/scan-reviews/{review_id}/decision": (
@@ -220,6 +228,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "DELETE /platform/email/services/{service_id}": _PLATFORM,
     "POST /platform/email/services/{service_id}/tests": _PLATFORM,
     "PUT /platform/email/active": _PLATFORM,
+    "POST /platform/password-reset-links": _PLATFORM,
 }
 
 GET_ROUTES: dict[str, tuple[str, ...] | NotAudited] = {

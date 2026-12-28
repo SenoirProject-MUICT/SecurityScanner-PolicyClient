@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react'
-import { ArrowUpRight, CopyPlus, Ellipsis, Eye, Pencil, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Check, CopyPlus, Ellipsis, Eye, Pencil, Trash2 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -14,7 +14,7 @@ import {
   getAuthorDisplayName,
   getAuthorRoleLabel,
   getPolicyExcerpt,
-  getYourTurnReason,
+  getYourTurnReasons,
 } from '@/libs/policies/library'
 
 const NO_TEXT = 'No policy text yet.'
@@ -23,6 +23,7 @@ export function PolicyEntry({
   policy,
   reviewEnabled,
   showYourTurn,
+  canReview = true,
   canEdit,
   canDelete,
   canToggle = false,
@@ -36,11 +37,17 @@ export function PolicyEntry({
   onDelete,
   onMore,
   onToggleStatus,
+  selecting = false,
+  selected = false,
+  selectionDisabled = false,
+  bulkError,
+  onToggleSelect,
   now,
 }: {
   policy: Policy
   reviewEnabled: boolean
   showYourTurn: boolean
+  canReview?: boolean
   canEdit: boolean
   canDelete: boolean
   canToggle?: boolean
@@ -55,17 +62,23 @@ export function PolicyEntry({
   onDelete: (policy: Policy) => void
   onMore: (policy: Policy) => void
   onToggleStatus?: (policy: Policy, next: PolicyToggleStatus) => void
+  selecting?: boolean
+  selected?: boolean
+  selectionDisabled?: boolean
+  bulkError?: string
+  onToggleSelect?: (policy: Policy) => void
   now: Date
 }) {
   const displayName = formatPolicyDisplayName(policy.name)
   const lifecycle = getPolicyLifecycle(policy, now)
   const excerpt = getPolicyExcerpt(policy.description)
-  const yourTurn = showYourTurn ? getYourTurnReason(policy, { reviewEnabled, now }) : null
+  const turnReasons = showYourTurn ? getYourTurnReasons(policy, { reviewEnabled, canReview, now }) : []
+  const yourTurn = turnReasons.length > 0
   const authorName = getAuthorDisplayName(policy)
   const authorRole = getAuthorRoleLabel(policy)
   const isFormer = policy.createdByRole === null
   const canManage = canEdit || canDelete || canToggle
-  const isPendingTurn = Boolean(yourTurn && policy.status === 'pending' && reviewEnabled)
+  const isPendingTurn = Boolean(yourTurn && canReview && policy.status === 'pending' && reviewEnabled)
   const visibleLabels = policy.labels.slice(0, isMobile ? 1 : 2)
   const hiddenLabels = policy.labels.slice(visibleLabels.length)
   const edited = formatEditedDate(policy.updatedAt, now)
@@ -120,6 +133,113 @@ export function PolicyEntry({
     </span>
   )
 
+  function handleSelectKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.target !== event.currentTarget) return
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault()
+      if (!selectionDisabled) onToggleSelect?.(policy)
+      return
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const container = event.currentTarget.closest('.policy-feed')
+      if (!container) return
+      const rows = [...container.querySelectorAll<HTMLElement>('[role="checkbox"]')]
+      const index = rows.indexOf(event.currentTarget)
+      const next = rows[index + (event.key === 'ArrowDown' ? 1 : -1)]
+      if (next) {
+        event.preventDefault()
+        next.focus()
+      }
+    }
+  }
+
+  const bulkReasonId = bulkError ? `bulk-err-${policy.id}` : undefined
+  // Keep "read and confirm" out of Select mode so bulk selection stays focused.
+  const selectTurnReasons = turnReasons.filter((reason) => reason.kind !== 'read')
+
+  if (selecting) {
+    return (
+      <div
+        className={`policy-entry is-selecting${selected ? ' is-picked' : ''}${lifecycle === 'draft' ? ' is-draft' : ''}${selectTurnReasons.length > 0 ? ' is-turn' : ''}${isMobile ? ' is-mobile' : ''}`}
+        data-policy-id={policy.id}
+        role="checkbox"
+        aria-checked={selected}
+        aria-disabled={selectionDisabled || undefined}
+        aria-label={displayName}
+        aria-describedby={bulkReasonId}
+        tabIndex={0}
+        onClick={() => { if (!selectionDisabled) onToggleSelect?.(policy) }}
+        onKeyDown={handleSelectKeyDown}
+      >
+        <span className={`sel-box${selected ? ' on' : ''}`} aria-hidden="true">
+          {selected && <Check />}
+        </span>
+        <div className="policy-entry-main">
+          <span className="policy-entry-title" title={displayName}>{displayName}</span>
+          {!isMobile && (
+            <p className={`policy-entry-excerpt${excerpt ? '' : ' is-empty'}`}>
+              {excerpt || NO_TEXT}
+            </p>
+          )}
+          {isMobile ? (
+            <>
+              {bulkError && <span id={bulkReasonId} className="blk-fail">{bulkError}</span>}
+              {!bulkError && selectTurnReasons.length > 0 && (
+                <div className="policy-entry-turns">
+                  {selectTurnReasons.map((reason) => (
+                    <span key={reason.kind} className={`policy-entry-turn is-${reason.kind}`}>{reason.label}</span>
+                  ))}
+                </div>
+              )}
+              <div className="policy-entry-meta policy-entry-meta--mobile">
+                <span className="policy-entry-state">
+                  <PolicyStatusWord policy={policy} now={now} pendingStatus={pendingStatus} />
+                </span>
+                {severityEl}
+                {labelsEl}
+              </div>
+              <div className="policy-entry-meta policy-entry-meta--mobile">
+                {authorEl}
+                <span className="policy-entry-sep" aria-hidden="true" />
+                <span className="policy-entry-date">{edited}</span>
+              </div>
+            </>
+          ) : (
+            <div className="policy-entry-meta">
+              {bulkError ? (
+                <>
+                  <span id={bulkReasonId} className="blk-fail">{bulkError}</span>
+                  <span className="policy-entry-sep" aria-hidden="true" />
+                </>
+              ) : selectTurnReasons.map((reason) => (
+                <span key={reason.kind} className="policy-entry-turn-wrap">
+                  <span className={`policy-entry-turn is-${reason.kind}`}>{reason.label}</span>
+                  <span className="policy-entry-sep" aria-hidden="true" />
+                </span>
+              ))}
+              {severityEl}
+              {labelsEl && (
+                <>
+                  <span className="policy-entry-sep" aria-hidden="true" />
+                  {labelsEl}
+                </>
+              )}
+              <span className="policy-entry-sep" aria-hidden="true" />
+              {authorEl}
+              <span className="policy-entry-sep" aria-hidden="true" />
+              <span className="policy-entry-date">{edited}</span>
+            </div>
+          )}
+        </div>
+        {!isMobile && (
+          <div className="policy-entry-status">
+            <PolicyStatusWord policy={policy} now={now} pendingStatus={pendingStatus} />
+          </div>
+        )}
+      </div>
+    )
+  }
+
   const body = (
     <article
       className={`policy-entry${lifecycle === 'draft' ? ' is-draft' : ''}${yourTurn ? ' is-turn' : ''}${isMobile ? ' is-mobile' : ''}`}
@@ -139,7 +259,13 @@ export function PolicyEntry({
         )}
         {isMobile ? (
           <>
-            {yourTurn && <span className="policy-entry-turn">{yourTurn}</span>}
+            {yourTurn && (
+              <div className="policy-entry-turns">
+                {turnReasons.map((reason) => (
+                  <span key={reason.kind} className={`policy-entry-turn is-${reason.kind}`}>{reason.label}</span>
+                ))}
+              </div>
+            )}
             <div className="policy-entry-meta policy-entry-meta--mobile">
               <span className="policy-entry-state">
                 <PolicyStatusWord policy={policy} now={now} pendingStatus={pendingStatus} />
@@ -155,12 +281,12 @@ export function PolicyEntry({
           </>
         ) : (
           <div className="policy-entry-meta">
-            {yourTurn && (
-              <>
-                <span className="policy-entry-turn">{yourTurn}</span>
+            {turnReasons.map((reason) => (
+              <span key={reason.kind} className="policy-entry-turn-wrap">
+                <span className={`policy-entry-turn is-${reason.kind}`}>{reason.label}</span>
                 <span className="policy-entry-sep" aria-hidden="true" />
-              </>
-            )}
+              </span>
+            ))}
             {severityEl}
             {labelsEl && (
               <>

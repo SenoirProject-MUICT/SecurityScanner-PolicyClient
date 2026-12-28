@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Building2, Mail, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -14,8 +14,6 @@ import { displayWorkspaceName, type WorkspaceOption } from '@/libs/workspaces'
 import { workspaceQueryKeys } from '@/libs/workspaces/query-keys'
 import { ShellFooter } from '@/components/shell/shell-footer'
 import { BrandLogo } from '@/components/brand-logo'
-import { WorkspaceInviteList } from '@/components/workspace-invite-list'
-import { useWorkspaceInvites } from '@/libs/workspaces/hooks'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { WorkspaceNameCounter } from '@/components/workspace-name-counter'
 import { BRAND } from '@/constants/brand'
@@ -42,7 +40,6 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
   const [params, setParams] = useSearchParams()
   const githubReturnFailed = parseGithubCallback(params)?.kind === 'error'
   const isPhone = useIsMobile()
-  const { invites } = useWorkspaceInvites()
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
   const reduceMotion = useReducedMotion()
@@ -98,7 +95,6 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
       {search}
       <nav className="wsl-nav" aria-label="Sections">
         <a href="#wsl-workspaces" className="is-active" aria-current="page"><Building2 aria-hidden="true" />Workspaces<span>{workspaces.length}</span></a>
-        {invites.length > 0 && <a href="#wsl-invitations"><Mail aria-hidden="true" />Invitations<span>{invites.length}</span></a>}
       </nav>
       <ShellFooter layout="expanded" />
     </aside>}
@@ -133,7 +129,6 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
       {accessNotice && <Alert variant="destructive"><AlertDescription>{accessNotice}</AlertDescription></Alert>}
 
       {isPhone && search}
-      <div id="wsl-invitations"><WorkspaceInviteList className="workspace-manager-invites" /></div>
 
       <WorkspaceList workspaces={workspaces} query={query} onClearQuery={() => setQuery('')} isLoading={isLoading} onOpen={enterWorkspace} leaveWorkspace={leaveWorkspace} onCreate={startCreate} onJoin={() => setJoinOpen(true)} onOpenSettings={(workspaceId, section) => { enterWorkspace(workspaceId); navigate(withWorkspaceId(`/workspace-management?section=${section}`, workspaceId)) }} />
     </motion.section>}
