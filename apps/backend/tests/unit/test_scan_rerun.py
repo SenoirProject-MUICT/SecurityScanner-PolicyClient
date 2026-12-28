@@ -18,6 +18,7 @@ from policydesk_api.core.errors import CodedError
 from policydesk_api.core.rate_limit import get_scan_again_limiter
 from policydesk_api.integrations.github import GitHubApp
 from policydesk_api.services import scan_rerun
+from policydesk_api.services.scanner_setup_files import render_workflow
 from tests.support.keys import app_key
 
 HEAD = "c" * 40
@@ -253,6 +254,14 @@ def set_pull(world, **changes):
     world.github.pull |= changes
 
 
+GATE = render_workflow(scanner_sha="a" * 40, mode="pr", default_branch="main", app_id=42)
+
+
+def gate(world, text=GATE, event="pull_request"):
+    world.github.files = {HEAD: text, "refs/heads/main": text}
+    set_run(world, event=event)
+
+
 def retarget(world):
     world.github.events = [{"event": "base_ref_changed", "created_at": ago(hours=1)}]
 
@@ -266,7 +275,6 @@ REFUSALS = {
     "closed_on_github": ("pr_closed", lambda w: set_pull(w, state="closed")),
     "newer_commit": ("head_changed", lambda w: set_pull(w, head={"sha": "d" * 40})),
     "old_fork": ("fork", lambda w: set_scan(w, advisory_reason="fork")),
-    "old_workflow": ("workflow_changed", lambda w: set_scan(w, advisory_reason="workflow_changed")),
     "old_base": ("base_changed", lambda w: set_scan(w, advisory_reason="base_changed")),
     "live_fork": ("fork", lambda w: set_pull(w, head={"sha": HEAD, "repo": {"id": 46}})),
     "live_workflow": (
@@ -274,6 +282,12 @@ REFUSALS = {
         lambda w: w.github.files.update({"refs/heads/main": "on: push\njobs: {}\n"}),
     ),
     "retargeted": ("base_changed", retarget),
+    # Lasting causes an import records as "workflow_changed" with equal files on both branches.
+    "edited_gate": (
+        "workflow_changed",
+        lambda w: gate(w, GATE.replace("APP_ID:", "OTHER: 1\n          APP_ID:")),
+    ),
+    "gate_other_event": ("workflow_changed", lambda w: gate(w, event="pull_request_review")),
     "too_old": ("run_too_old", lambda w: set_run(w, created_at=ago(days=30, minutes=1))),
     "too_many_runs": ("run_limit", lambda w: set_run(w, run_attempt=51)),
     "running": ("already_running", lambda w: set_run(w, status="queued")),
@@ -498,3 +512,16 @@ def test_someone_removed_while_the_press_is_checked_starts_nothing(world, monkey
 
     assert caught.value.status_code == 403
     assert world.github.reruns == 0 and world.admin.entries == []
+
+
+@pytest.mark.parametrize("reason", ["workflow_changed", "workflow_only_on_branch"])
+def test_a_workflow_since_merged_to_the_default_branch_can_be_scanned_again(world, reason):
+    set_scan(world, advisory_reason=reason)
+
+    assert world.press()["attempt"] == 2
+
+
+def test_the_generated_two_job_workflow_can_be_scanned_again(world):
+    gate(world)
+
+    assert world.press()["attempt"] == 2

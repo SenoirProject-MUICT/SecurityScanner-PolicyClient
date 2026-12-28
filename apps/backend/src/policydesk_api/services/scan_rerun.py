@@ -38,12 +38,17 @@ from policydesk_api.repositories import repository_integrations as integrations
 from policydesk_api.repositories import scan_history as history
 from policydesk_api.schemas.scan import advisory_text
 from policydesk_api.services.audit_operations import github_operation
-from policydesk_api.services.scan_import import authority_for, base_changed_since
+from policydesk_api.services.scan_import import (
+    authority_for,
+    base_changed_since,
+    gate_workflow,
+)
 from policydesk_api.services.scan_review_delivery import (
     permission_missing,
     rerun_refusal,
     still_connected,
 )
+from policydesk_api.services.scanner_setup_files import gate_app_id
 
 logger = logging.getLogger("policydesk.api.scan_rerun")
 
@@ -70,8 +75,6 @@ _REFUSED = {
     "base_changed": "Can\u2019t scan again. The target branch changed. Push a commit.",
     "workflow_off": "The scanner workflow is off on GitHub. Turn it on, then try again.",
 }
-# The reasons a result cannot count, which a new run of the same commit would not change.
-_NEVER_COUNTS = ("fork", "workflow_changed", "workflow_only_on_branch")
 TRY_AGAIN = "Another scan request is still going. Try again in a moment."
 NO_ANSWER = "GitHub didn\u2019t answer. The scan may have started, so check again in a minute."
 
@@ -215,8 +218,10 @@ def _start(user: AuthenticatedUser, request: dict) -> dict:
         raise _refuse("no_scan")
     if scan["status"] == "pending":
         raise _refuse("already_running")
+    # A fork stays a fork and a changed target stays changed. The workflow reasons of an earlier
+    # import may be out of date, so ``_check`` compares the workflows as they are now.
     reason = scan["advisory_reason"]
-    if reason in _NEVER_COUNTS:
+    if reason == "fork":
         raise _refuse(reason, advisory_text(reason, scan["workflow_path"]))
     if reason == "base_changed":
         raise _refuse("base_changed")
@@ -314,19 +319,24 @@ def _check(reader: GitHubReviews, repo: dict, number: int, scan: dict) -> None:
     default_branch = reader.default_branch(provider_id)
     base = (pull.get("base") or {}).get("ref")
 
-    def blob(ref: str) -> str | None:
-        found = reader.workflow(path, ref)
+    def blob(found: dict | None) -> str | None:
         return found.get("sha") if isinstance(found, dict) else None
 
-    target = blob(f"refs/heads/{base}") if base and base != default_branch else None
+    at_head = reader.workflow(path, head)
+    target = None
+    if base and base != default_branch:
+        target = blob(reader.workflow(path, f"refs/heads/{base}"))
     reason = authority_for(
         True,
         ((pull.get("head") or {}).get("repo") or {}).get("id"),
         provider_id,
-        blob(head),
-        blob(f"refs/heads/{default_branch}"),
+        blob(at_head),
+        blob(reader.workflow(path, f"refs/heads/{default_branch}")),
         target,
     )
+    gate = None if reason else gate_workflow(at_head)
+    if gate and (gate_app_id(gate) is None or run.get("event") != "pull_request"):
+        reason = "workflow_changed"
     if reason:
         raise _refuse(reason, advisory_text(reason, path))
 
