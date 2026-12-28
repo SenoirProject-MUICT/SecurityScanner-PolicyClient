@@ -179,19 +179,21 @@ export function OverviewPage() {
 
   const datesUpdating = datesFetching && datesIsPlaceholder
 
-  // Keep the sidebar's "Use an example" working on the dashboard without cascading effects.
+  // Open the starter picker when the sidebar's "Use an example" links here, then strip ?examples=1 from the URL.
   const wantsExamples = searchParams.get('examples') === '1'
   const dashboardShown = !policiesLoading && !policiesError && (policies.length > 0 || activity.length > 0)
-  const effectivePickerOpen = canCreate && (pickerOpen || (wantsExamples && dashboardShown))
-
-  function clearExamplesParam() {
-    if (!wantsExamples) return
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current)
-      next.delete('examples')
-      return next
-    }, { replace: true })
-  }
+  useEffect(() => {
+    if (!wantsExamples || !dashboardShown) return
+    const timer = window.setTimeout(() => {
+      if (canCreate) setPickerOpen(true)
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current)
+        next.delete('examples')
+        return next
+      }, { replace: true })
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [wantsExamples, dashboardShown, canCreate, setSearchParams])
 
   const [clock, setClock] = useState(() => dayjs())
   useEffect(() => {
@@ -723,15 +725,11 @@ export function OverviewPage() {
       </div>
 
       <StarterPolicyPicker
-        open={effectivePickerOpen}
-        onOpenChange={(open) => {
-          setPickerOpen(open)
-          if (!open) clearExamplesParam()
-        }}
+        open={canCreate && pickerOpen}
+        onOpenChange={setPickerOpen}
         onSelect={(next) => {
           setStarter(next)
           setPickerOpen(false)
-          clearExamplesParam()
           setEditorOpen(true)
         }}
       />

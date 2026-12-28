@@ -198,7 +198,7 @@ async function recordSetupHeadings(page: Page) {
 const setupHeadings = (page: Page) => page.evaluate(() => (window as { setupHeadings?: string[] }).setupHeadings!)
 const shown = (page: Page) => page.evaluate(() => (window as { shown?: Shown }).shown!)
 const forget = (page: Page) => page.evaluate(() => { (window as { shown?: Shown }).shown = {} })
-const recentlyUpdated = (page: Page) => page.getByRole('heading', { name: /^Needs you/ })
+const recentlyUpdated = (page: Page) => page.getByRole('heading', { name: /^(Needs you|Good to know)/ })
 
 async function switchWorkspace(page: Page, name: string) {
   await page.getByRole('link', { name: 'Overview' }).first().click()
