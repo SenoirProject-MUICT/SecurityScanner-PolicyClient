@@ -46,12 +46,13 @@ import { ConnectIllustration } from '@/components/illustrations/connect-illustra
 import { WaitingIllustration } from '@/components/illustrations/waiting-illustration'
 import { ColumnChart } from '@/components/charts/column-chart'
 import { ChartLegend } from '@/components/charts/chart-legend'
+import { ChartTableToggle } from '@/components/charts/chart-table'
 import { BarRows, type BarRow } from '@/components/charts/bar-rows'
 import { SplitBar, SplitRows, type SplitRow } from '@/components/charts/split-bar'
 import { scanColumns, scanSeries } from '@/components/charts/scan-buckets'
 import { formatCount } from '@/components/charts/format'
 import type { PolicyStarter } from '@/constants/policy-starters'
-import { dayStart, formatRangeWords, shortDay } from '@/libs/dates'
+import { dayStart, formatRangeWords, shortDay, writeChartRange } from '@/libs/dates'
 import { useDateRangeParams } from '@/libs/dates/use-date-range-params'
 import {
   useOverviewDates,
@@ -68,7 +69,7 @@ import { getPolicyLifecycle, type PolicyDraftInput } from '@/libs/policies'
 import { displayWorkspaceName } from '@/libs/workspaces'
 import { useWorkspaceNavigate, withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
-import { canConnectGitHub, canCreatePolicy, canSetUpScanner } from '@/libs/workspaces/permissions'
+import { canConnectGitHub, canCreatePolicy, canRead, canSetUpScanner } from '@/libs/workspaces/permissions'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { useAuth } from '@/stores/auth-store'
 import {
@@ -358,6 +359,11 @@ export function OverviewPage() {
   const showConnectGithub = Boolean(nowData) && !hasGithub && datesConfirmedEmpty
   const hasNoScansYet = hasGithub && !hasAnyScannerSetUp && datesConfirmedEmpty
 
+  // Any active member can open Scan trends; only a non-member role has no access.
+  const trendsHref = canRead(role)
+    ? withWorkspaceId(`/scan-trends?${writeChartRange(selection).toString()}`, workspaceId)
+    : undefined
+
   const visibleNeeds = showAllNeeds ? needRows : needRows.slice(0, MAX_NEEDS_VISIBLE)
   const hiddenNeedsCount = Math.max(0, needRows.length - MAX_NEEDS_VISIBLE)
   const needsHeading = isReviewer ? 'Good to know' : 'Needs you'
@@ -462,6 +468,7 @@ export function OverviewPage() {
             workspaceName={workspaceName}
             now={localNow}
             onShowLast30Days={showLast30Days}
+            trendsHref={trendsHref}
             error={datesError ? { message: 'Could not refresh scans.', onRetry: () => void refetchDates() } : undefined}
           />
         ) : null}
@@ -841,6 +848,7 @@ function ScansContent({
   workspaceName,
   now,
   onShowLast30Days,
+  trendsHref,
   error,
 }: {
   data: NonNullable<ReturnType<typeof useOverviewDates>['data']>
@@ -848,9 +856,11 @@ function ScansContent({
   workspaceName: string
   now: Date
   onShowLast30Days: () => void
+  trendsHref?: string
   error?: { message: string; onRetry: () => void }
 }) {
   const { range, scans } = data
+  const [showTable, setShowTable] = useState(false)
   const startedDate = dayStart(range.workspace_started_date)
   const startedLabel = startedDate ? shortDay(startedDate, now) : range.workspace_started_date
 
@@ -902,7 +912,12 @@ function ScansContent({
 
   const footerNotes = (
     <p className="ov-lks">
-      {/* Placeholder: link to Scan trends goes here once built */}
+      {trendsHref && (
+        <Link className="ov-link" to={trendsHref}>Scan trends</Link>
+      )}
+      {!isFew && (
+        <ChartTableToggle open={showTable} onToggle={() => setShowTable((open) => !open)} />
+      )}
       {isFew && (
         <span className="ov-meta-note">
           <ChartColumn aria-hidden="true" />
@@ -972,6 +987,9 @@ function ScansContent({
       series={series}
       columns={scanColumns(range.unit, scans.buckets, now)}
       error={error}
+      table={showTable}
+      onTableChange={setShowTable}
+      hideToggle
       footer={footerNotes}
     />
   )

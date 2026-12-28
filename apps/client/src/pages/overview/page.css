@@ -266,6 +266,24 @@
   margin-top: 2px;
 }
 
+.ov-scans .ov-lks .chart-toggle {
+  min-height: 28px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  color: var(--text-muted);
+  border-radius: 6px;
+}
+
+.ov-scans .ov-lks .chart-toggle:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.ov-scans .ov-lks .chart-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+
 .ov-more {
   margin-top: 8px;
   padding: 0;
@@ -718,6 +736,10 @@
 
   .ov-more,
   .ov-link {
+    min-height: 44px;
+  }
+
+  .ov-scans .ov-lks .chart-toggle {
     min-height: 44px;
   }
 
