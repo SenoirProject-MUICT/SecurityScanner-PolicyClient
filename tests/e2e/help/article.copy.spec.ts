@@ -67,7 +67,7 @@ test('a browser that refuses to copy gets the text selected instead', async ({ p
 
   await body.getByRole('button', { name: 'Copy .github/workflows/skillscan.yml' }).click()
 
-  await expect(body.getByRole('status').filter({ hasText: 'Your browser blocked copying' })).toBeVisible()
+  await expect(body.getByRole('status').filter({ hasText: 'The code is selected.' })).toBeVisible()
   expect(await selection(page)).toContain('name: skillscan')
   expect(await selection(page)).toContain('  pull_request:')
 })

@@ -105,7 +105,7 @@ test.describe('Help site: open to everyone', () => {
       })
       await page.goto('/help/api')
       await page.getByRole('button', { name: 'Copy the Shell code' }).first().click()
-      await expect(page.getByRole('status').filter({ hasText: 'Your browser blocked copying. The text is selected' })).toBeVisible()
+      await expect(page.getByRole('status').filter({ hasText: 'The code is selected.' })).toBeVisible()
     })
   })
 })

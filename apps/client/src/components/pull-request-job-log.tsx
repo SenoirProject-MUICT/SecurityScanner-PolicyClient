@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { CopyButton } from '@/components/ui/copy-button'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -28,7 +29,7 @@ export function PullRequestJobLog({ request, job, workflow }: { request: ReviewR
 }
 
 function JobLogBody({ request, job }: { request: ReviewRequest; job: CheckJob }) {
-  const [copyStatus, setCopyStatus] = useState('')
+  const logText = useRef<HTMLPreElement>(null)
   const log = useQuery({
     queryKey: ['job-log', request.workspaceId, request.id, request.headSha, job.id],
     queryFn: ({ signal }) => readJobLog(request, job.id, signal),
@@ -39,16 +40,6 @@ function JobLogBody({ request, job }: { request: ReviewRequest; job: CheckJob })
   })
   const url = githubUrl(job.html_url)
   const forbidden = log.error instanceof ApiError && [401, 403].includes(log.error.status)
-
-  async function copyLog() {
-    if (log.data == null) return
-    try {
-      await navigator.clipboard.writeText(log.data)
-      setCopyStatus('Log copied.')
-    } catch {
-      setCopyStatus('Could not copy the log.')
-    }
-  }
 
   if (log.isPending) return <LoadingStatus label="Loading job log" className="space-y-3 px-4 pb-6">
     {[0, 1, 2, 3].map((line) => <Skeleton key={line} className="h-3 w-4/5" />)}
@@ -61,12 +52,11 @@ function JobLogBody({ request, job }: { request: ReviewRequest; job: CheckJob })
 
   return <>
     <div className="flex flex-wrap items-center gap-3 px-4">
-      {log.data && <Button variant="outline" size="sm" onClick={() => void copyLog()}>Copy log</Button>}
+      {log.data && <CopyButton variant="outline" size="sm" content={log.data} selectTarget={logText} selectionLabel="log" copiedLabel="Log copied.">Copy log</CopyButton>}
       {url && <a className="text-primary hover:underline" href={url} target="_blank" rel="noreferrer">Open full log on GitHub</a>}
-      <span role="status" className="text-muted-foreground">{copyStatus}</span>
     </div>
     {log.data
-      ? <pre tabIndex={0} aria-label="Job log text" className="mx-4 mb-4 min-h-0 overflow-auto rounded-md border p-3 font-mono text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">{log.data}</pre>
+      ? <pre ref={logText} tabIndex={0} aria-label="Job log text" className="mx-4 mb-4 min-h-0 overflow-auto rounded-md border p-3 font-mono text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">{log.data}</pre>
       : <StateView kind="empty" size="section" headingLevel={3} title="This job has an empty log" />}
   </>
 }

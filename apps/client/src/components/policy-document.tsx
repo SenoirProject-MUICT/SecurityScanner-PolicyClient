@@ -1,6 +1,7 @@
+import { CopyButton } from '@/components/ui/copy-button'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ChevronDown, ChevronUp, CircleCheck, Copy } from 'lucide-react'
+import { ChevronDown, ChevronUp, CircleCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -254,11 +255,13 @@ function AuthorByline({
 export function PolicyPlainText({
   text,
   className = 'policy-text-body',
+  textRef,
 }: {
   text: string
   className?: string
+  textRef?: React.Ref<HTMLParagraphElement>
 }) {
-  return <p className={className}>{text}</p>
+  return <p ref={textRef} className={className}>{text}</p>
 }
 
 function ExpandableText({ text, initialExpanded }: { text: string; initialExpanded: boolean }) {
@@ -268,19 +271,12 @@ function ExpandableText({ text, initialExpanded }: { text: string; initialExpand
   const remainingChars = Math.max(0, text.length - FOLD_CHAR_THRESHOLD)
   const remainingMinutes = estimateReadingMinutes(remainingChars)
 
-  async function copyText() {
-    try {
-      await navigator.clipboard.writeText(text)
-      toast.success('Policy text copied')
-    } catch {
-      toast.error('Couldn’t copy. Select the text and copy it yourself.')
-    }
-  }
+  const textNode = useRef<HTMLParagraphElement>(null)
 
   return (
     <div className="policy-docu-text-wrap">
       <div className={folded ? 'policy-text-fold' : undefined}>
-        <PolicyPlainText text={text} />
+        <PolicyPlainText text={text} textRef={textNode} />
       </div>
       <div className="policy-fold-acts">
         {canFold && (
@@ -311,10 +307,10 @@ function ExpandableText({ text, initialExpanded }: { text: string; initialExpand
             )}
           </>
         )}
-        <Button type="button" variant="ghost" size="sm" className="policy-copy-text" onClick={() => void copyText()}>
-          <Copy data-icon="inline-start" aria-hidden="true" />
-          Copy text
-        </Button>
+        <CopyButton variant="ghost" size="sm" className="policy-copy-text" content={text} selectTarget={textNode}
+          selectionLabel="policy text" onSelect={() => setExpanded(true)} onCopyChange={(copied) => {
+            if (copied) toast.success('Policy text copied')
+          }}>Copy text</CopyButton>
       </div>
     </div>
   )

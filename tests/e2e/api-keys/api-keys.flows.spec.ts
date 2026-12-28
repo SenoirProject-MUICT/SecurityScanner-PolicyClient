@@ -158,7 +158,7 @@ test.describe('Workspace API keys', () => {
 
     const reveal = page.getByRole('dialog', { name: 'Copy your new key' })
     await reveal.getByRole('button', { name: 'Copy' }).click()
-    await expect(reveal.getByText('Your browser blocked copying. The key is selected: press ⌘C or Ctrl+C.')).toBeVisible()
+    await expect(reveal.getByText('The key is selected. Press Ctrl+C, or ⌘C on a Mac.')).toBeVisible()
     await expect(reveal.getByRole('button', { name: 'Copied' })).toHaveCount(0)
   })
 

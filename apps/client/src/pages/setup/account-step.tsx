@@ -1,3 +1,5 @@
+import { ConnectionNotice } from '@/components/connection-notice'
+import { setupNoAnswer } from '@/libs/setup/install'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -57,7 +59,7 @@ export function AccountStep({ code, hasAccounts, onBack, onClaimed, onCodeChange
       if (status === 404) return onGone()
       if (status === 401) { setDifferentAccount(true); setTab('signin'); setLine({ tone: 'danger', text: 'Your session ended. Sign in again.' }); return }
       if (status === 429) { setPausedUntil(deadlineIn((cause as ApiError).retryAfterSeconds ?? FALLBACK_PAUSE_SECONDS)); return }
-      setLine({ tone: 'danger', text: "Couldn't reach the server. Check that pnpm start is still running, then try again." })
+      setLine({ tone: 'danger', text: setupNoAnswer })
     }
   }
 
@@ -119,6 +121,7 @@ export function AccountStep({ code, hasAccounts, onBack, onClaimed, onCodeChange
       <h1 ref={heading} tabIndex={-1}>Choose the owner account</h1>
       <p>This account becomes the platform owner of this install.</p>
     </header>
+    <ConnectionNotice before="owner" />
     {isLoading ? <p className="setup-hint" role="status">Checking your session…</p> : signedIn && user ? <div className="setup-stack">
       <div className="setup-acct"><span className="setup-avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span><span><strong>{user.name}</strong><span>{user.email}</span></span></div>
       {line && <Message {...line} />}

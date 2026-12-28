@@ -23,6 +23,7 @@ import type {
   PlatformMeInfo,
   PlatformOwnerInfo,
   PlatformRateLimits,
+  PlatformServer,
   PlatformService,
   PlatformUpdateInfo,
   PublicMaintenance,
@@ -34,6 +35,8 @@ import type {
 } from './types'
 
 export const getPlatformMe = () => apiRequest<PlatformMeInfo>(ApiRoute.platform.me)
+
+export const getPlatformServer = () => apiRequest<PlatformServer>(ApiRoute.platform.server)
 
 export const getPlatformUpdate = () => apiRequest<PlatformUpdateInfo>(ApiRoute.platform.update)
 

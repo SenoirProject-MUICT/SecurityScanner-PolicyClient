@@ -27,6 +27,6 @@ export function HelpAddress({ method, url }: { method: string; url: string }) {
   return <div className="addr">
     <span className="verb">{method}</span>
     <code ref={address}>{url.split(/(?<=\/)/).map((part, index) => <Fragment key={index}>{part}<wbr /></Fragment>)}</code>
-    <HelpCopy content={url} label="the address" selects={address} />
+    <HelpCopy content={url} label="the address" selects={address} selectionLabel="address" />
   </div>
 }

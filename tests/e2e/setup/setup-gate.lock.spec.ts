@@ -17,10 +17,17 @@ test.describe('setup gate: while setup is open the wizard is the only thing', ()
     })
   }
 
-  test('"I don\'t have a code" explains there is no way around @regression', async ({ page }) => {
+  test('setup code help explains who can finish setup @regression', async ({ page }) => {
+    const companyServer = process.env.E2E_COMPANY_SERVER === undefined || process.env.E2E_COMPANY_SERVER === 'true'
     await openSetup(page)
     await page.getByRole('button', { name: "I don't have a code" }).click()
-    await expect(page.getByText('Only someone with access to the server can finish setup, so there is no way around this screen.')).toBeVisible()
+    if (companyServer) {
+      await expect(page.getByText('Only someone with access to the server can finish setup.', { exact: true })).toBeVisible()
+      await expect(page.getByText('sudo zentra setup-code', { exact: true })).toBeVisible()
+    } else {
+      await expect(page.getByText('Only someone with access to the server can finish setup, so there is no way around this screen.', { exact: true })).toBeVisible()
+      await expect(page.getByText('Codes expire after 24 hours. Restarting pnpm start prints a new one.', { exact: true })).toBeVisible()
+    }
   })
 
   test('setup done: the app opens as before @smoke', async ({ page }) => {

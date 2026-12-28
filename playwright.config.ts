@@ -54,7 +54,7 @@ export default defineConfig<Options>({
     cwd: 'apps/client',
     url: mockUrl,
     // The help site is built from the test pages, so its specs do not depend on what docs/help says.
-    env: { VITE_DATA_MODE: 'mock', VITE_MOCK_DELAY_MS: '50', HELP_TEST_PAGES_DIR: 'tests/e2e/help/fixtures', POLICYDESK_APP_VERSION: installed },
+    env: { VITE_DATA_MODE: 'mock', VITE_COMPANY_SERVER: process.env.E2E_COMPANY_SERVER ?? 'true', VITE_MOCK_DELAY_MS: '50', HELP_TEST_PAGES_DIR: 'tests/e2e/help/fixtures', POLICYDESK_APP_VERSION: installed },
     timeout: 180_000,
     // Another checkout's server on this port would silently test the wrong code.
     reuseExistingServer: false,

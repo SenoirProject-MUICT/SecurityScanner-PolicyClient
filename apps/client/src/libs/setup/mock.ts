@@ -1,3 +1,4 @@
+import { setupWrongCode } from './install'
 import { ApiError } from '@/libs/api/client'
 import { simulateMockLoading } from '@/libs/mock-delay'
 import type { GithubSetupStatus, PlatformMe, SetupService, SetupState } from './types'
@@ -15,7 +16,6 @@ import type { GithubSetupStatus, PlatformMe, SetupService, SetupState } from './
  */
 const SETUP = 'zentra.mock.setup'
 const VALID = 'ABCDEFGHJKMNPQRS'
-const WRONG = 'That setup code is wrong or has expired. Check the terminal running "pnpm start".'
 const RATE_LIMIT_SECONDS = 75
 
 const read = (key: string) => { try { return window.localStorage.getItem(key) } catch { return null } }
@@ -34,7 +34,7 @@ function check(code: string) {
   const value = plain(code)
   if (value === 'RATERATERATERATE') throw new ApiError('Too many wrong setup codes. Try again in a few minutes.', 429, { retryAfterSeconds: RATE_LIMIT_SECONDS })
   if (value === 'TAKETAKETAKETAKE') { write(SETUP, 'done'); throw notFound() }
-  if (value !== VALID && value !== 'SWAPSWAPSWAPSWAP' && value !== 'RACERACERACERACE') throw new ApiError(WRONG, 400)
+  if (value !== VALID && value !== 'SWAPSWAPSWAPSWAP' && value !== 'RACERACERACERACE') throw new ApiError(setupWrongCode, 400)
   return value
 }
 
@@ -55,7 +55,7 @@ export const mockSetupService: SetupService = {
     const userId = currentUserId()
     if (!userId) throw new ApiError('Not signed in.', 401)
     const value = check(code)
-    if (value === 'SWAPSWAPSWAPSWAP') throw new ApiError(WRONG, 400)
+    if (value === 'SWAPSWAPSWAPSWAP') throw new ApiError(setupWrongCode, 400)
     if (value === 'RACERACERACERACE') { write(SETUP, 'done'); throw notFound() }
     write(SETUP, 'done')
     write(`${SETUP}.owner`, userId)

@@ -12,6 +12,7 @@ export { ApiRoute, HttpMethod, HttpStatus } from './routes'
 const OWNER_ONLY_QUERY_KEYS = [
   ['platform', 'update'],
   ['platform', 'github'],
+  ['platform', 'server'],
   ['platform', 'email'],
   ['platform', 'limits'],
   ['platform', 'flags'],

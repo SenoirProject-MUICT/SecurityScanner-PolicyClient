@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { ArrowUpCircle, TriangleAlert, LoaderCircle } from 'lucide-react'
+import { ArrowUpCircle, TriangleAlert, LoaderCircle, LockOpen } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Button } from '@/components/ui/button'
+import { isUnencryptedPage, UNENCRYPTED_OWNER_TEXT } from '@/libs/platform/connection'
+import { usePlatformRole } from '@/libs/platform/hooks'
+import { useAuth } from '@/stores/auth-store'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Charter } from '@/components/shell/charter'
 import { focusProfile, setupRailLabel, updateRowLabel } from '@/components/shell/card-labels'
@@ -54,6 +58,7 @@ export function SidebarCards({ layout, onCloseDrawer }: { layout: FooterLayout; 
   const body = setup.visible ? <WithSetup {...common} /> : <Cards {...common} setup={null} setupActions={null} />
   return <>
     {body}
+    {isUnencryptedPage() && <OwnerConnectionCard layout={layout} onCloseDrawer={onCloseDrawer} />}
     <div className="sr-only" role="status">{note?.text}</div>
   </>
 }
@@ -181,4 +186,50 @@ function RailMarker({ label, alert = false, card, children }: { label: string; a
     </Tooltip>
     <PopoverContent side="right" align="end" sideOffset={10} className="shell-card-popover">{card}</PopoverContent>
   </Popover>
+}
+
+function OwnerConnectionCard({ layout, onCloseDrawer }: { layout: FooterLayout; onCloseDrawer?: () => void }) {
+  const { user } = useAuth()
+  const { isPlatformOwner } = usePlatformRole()
+  if (!isPlatformOwner || !user) return null
+  const storageKey = `zentra.not-encrypted.${JSON.stringify([user.id, window.location.origin])}`
+  return <UnencryptedCard key={storageKey} storageKey={storageKey} layout={layout} onCloseDrawer={onCloseDrawer} />
+}
+
+function UnencryptedCard({ storageKey, layout, onCloseDrawer }: { storageKey: string; layout: FooterLayout; onCloseDrawer?: () => void }) {
+  const openSettings = useOpenSettings()
+  const [state, setState] = useState<'card' | 'note' | 'hidden'>(() => {
+    try { return localStorage.getItem(storageKey) === '1' ? 'hidden' : 'card' }
+    catch { return 'card' }
+  })
+  if (state === 'hidden') return null
+
+  function showSettings() {
+    onCloseDrawer?.()
+    openSettings('admin-server')
+  }
+
+  function dismiss() {
+    try { localStorage.setItem(storageKey, '1') } catch { /* The card can still close for this visit. */ }
+    setState('note')
+  }
+
+  if (state === 'note') return <div className="shell-cards group-data-[collapsible=icon]:hidden">
+    <div className="shell-card-row is-note">
+      <span role="status">Kept in Settings, Server</span>
+      <button type="button" className="shell-card-link" onClick={showSettings}>Open</button>
+    </div>
+  </div>
+
+  const card = <aside className="shell-card" aria-label="Not encrypted">
+    <h4 className="flex items-center gap-1.5 text-[var(--warning-text)]"><LockOpen aria-hidden="true" className="size-4 shrink-0" />Not encrypted</h4>
+    <p>{UNENCRYPTED_OWNER_TEXT}</p>
+    <div className="shell-card-actions is-split">
+      <Button type="button" variant="outline" size="sm" onClick={showSettings}>Show me how</Button>
+      <button type="button" className="shell-card-link" onClick={dismiss}>Got it</button>
+    </div>
+  </aside>
+  return layout === 'rail'
+    ? <div className="shell-cards is-rail"><RailMarker label="Not encrypted. Open" alert card={card}><LockOpen aria-hidden="true" /></RailMarker></div>
+    : <div className="shell-cards" data-layout={layout}>{card}</div>
 }
