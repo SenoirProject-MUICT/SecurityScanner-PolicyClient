@@ -1,6 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { eventCopy, policyReadNotificationCopy } from './copy.ts'
+import { eventCopy, policyReadNotificationCopy, ruleOrder } from './copy.ts'
+
+test('the workspace rule rows follow the approved design order', () => {
+  assert.deepEqual([...ruleOrder], [
+    'workspace.scan_blocked',
+    'workspace.policy_waiting_approval',
+    'workspace.policy_changed',
+    'workspace.policy_ending_soon',
+    'workspace.github_sync_failed',
+    'workspace.member_joined',
+    'workspace.member_left',
+    'workspace.member_role_changed',
+    'workspace.invitation_answered',
+    'workspace.github_connection_lost',
+  ])
+  for (const type of ruleOrder) assert.ok(eventCopy[type]?.label, `missing copy for ${type}`)
+})
 
 test('policy read notification copy matches the approved plan word for word', () => {
   assert.equal(
