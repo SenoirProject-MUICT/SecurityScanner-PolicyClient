@@ -181,7 +181,7 @@ test.describe('Surfaces that move by other means', () => {
       const opacities: number[] = []
       Object.assign(window, { paletteOpacities: opacities })
       const sample = () => {
-        const palette = document.querySelector('.policy-search-dialog')
+        const palette = document.querySelector('.workspace-search-dialog')
         if (palette) opacities.push(Number(getComputedStyle(palette).opacity))
         requestAnimationFrame(sample)
       }
@@ -189,11 +189,11 @@ test.describe('Surfaces that move by other means', () => {
     })
     const partlyShown = () => page.evaluate(() => (window as unknown as { paletteOpacities: number[] }).paletteOpacities.splice(0).filter((value) => value > 0.02 && value < 0.98).length)
 
-    await page.getByRole('button', { name: 'Search policies' }).click()
-    await expect(page.locator('.policy-search-dialog')).toHaveCSS('opacity', '1')
+    await page.getByRole('button', { name: 'Search Zentra' }).click()
+    await expect(page.locator('.workspace-search-dialog')).toHaveCSS('opacity', '1')
     expect(await partlyShown()).toBeGreaterThan(0)
     await page.keyboard.press('Escape')
-    await expect(page.locator('.policy-search-dialog')).toHaveCount(0)
+    await expect(page.locator('.workspace-search-dialog')).toHaveCount(0)
     expect(await partlyShown()).toBeGreaterThan(0)
   })
 })

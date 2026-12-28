@@ -278,7 +278,7 @@ test.describe('policies library and search', () => {
   test('closing command search with Cmd/Ctrl+K clears the query @regression', async ({ page }) => {
     await openMockWorkspace(page)
     await page.keyboard.press('Control+k')
-    const input = page.getByPlaceholder('Search policies and labels…')
+    const input = page.getByPlaceholder('Search Zentra')
     await expect(input).toBeVisible()
     await input.fill('security')
     await expect(input).toHaveValue('security')

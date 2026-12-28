@@ -18,7 +18,7 @@ export function SidebarTools({ onSearch, onSearchIntent, onCreatePolicy }: Sideb
 
   return <div className="shell-tools">
     <Tooltip disabled={!rail}>
-      <TooltipTrigger render={<button type="button" className="shell-search" aria-label="Search policies" onClick={() => onSearch(isMobile)} onPointerEnter={onSearchIntent} onFocus={onSearchIntent} />}>
+      <TooltipTrigger render={<button type="button" className="shell-search" aria-label="Search Zentra" onClick={() => onSearch(isMobile)} onPointerEnter={onSearchIntent} onFocus={onSearchIntent} />}>
         <Search aria-hidden="true" strokeWidth={1.75} />
         <span className="shell-search-label">Search</span>
         {!isMobile && <kbd className="shell-kbd">{shortcut}</kbd>}

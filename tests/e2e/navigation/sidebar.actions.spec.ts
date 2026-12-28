@@ -7,7 +7,7 @@ test.skip(({ mode }) => mode !== 'mock', 'The sidebar does not depend on the API
 test.describe('Sidebar actions', () => {
   test('opens policy search from the sidebar and returns focus @smoke @a11y', async ({ page }) => {
     await openMockWorkspace(page)
-    const search = page.getByRole('button', { name: 'Search policies' })
+    const search = page.getByRole('button', { name: 'Search Zentra' })
     await expect(search).toHaveCount(1)
     await search.click()
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -29,14 +29,14 @@ test.describe('Sidebar actions', () => {
 
   test('keeps search in the top bar and the drawer on a phone @mobile @regression', async ({ page }) => {
     await openMockWorkspace(page)
-    await expect(page.getByRole('button', { name: 'Search policies' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Search Zentra' })).toBeVisible()
     await sidebarToggle(page).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Search policies' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Search Zentra' }).click()
     await expect(page.getByRole('combobox')).toBeFocused()
     await expect(page.getByRole('dialog')).toHaveCount(1)
     // The drawer button that opened search is gone, so focus lands on the top bar's one.
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Search policies' })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Search Zentra' })).toBeFocused()
   })
 })
