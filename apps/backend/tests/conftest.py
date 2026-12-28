@@ -23,7 +23,7 @@ from policydesk_api.core.rate_limit import (
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import get_github_app
-from policydesk_api.services import feature_flags, maintenance, scan_rerun
+from policydesk_api.services import email_services, feature_flags, maintenance, scan_rerun
 from policydesk_api.services.platform_setup import get_setup_limiter
 from tests.support import shards
 
@@ -90,6 +90,7 @@ def clear_caches() -> None:
     scan_rerun.reset()
     feature_flags.clear_cache()
     maintenance.clear_cache()
+    email_services.clear_cache()
 
 
 @pytest.fixture(autouse=True)

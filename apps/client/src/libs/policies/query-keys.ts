@@ -17,4 +17,5 @@ export const policyMutationKeys = {
   publish: (workspaceId: string) => ['policies', 'publish', workspaceId] as const,
   submit: (workspaceId: string) => ['policies', 'submit', workspaceId] as const,
   review: (workspaceId: string) => ['policies', 'review', workspaceId] as const,
+  confirmRead: (workspaceId: string) => ['policies', 'confirm-read', workspaceId] as const,
 }

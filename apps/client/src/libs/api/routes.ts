@@ -62,6 +62,8 @@ export const ApiRoute = {
     history: (id: string) => `/policies/${encodeURIComponent(id)}/history`,
     versions: (id: string) => `/policies/${encodeURIComponent(id)}/versions`,
     version: (id: string, version: number) => `/policies/${encodeURIComponent(id)}/versions/${version}`,
+    readConfirmation: (id: string) => `/policies/${encodeURIComponent(id)}/read-confirmation`,
+    confirmRead: (id: string) => `/policies/${encodeURIComponent(id)}/read-confirmation/confirm`,
   },
   labels: {
     collection: '/labels',

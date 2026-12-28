@@ -173,3 +173,9 @@ export function bulkUnknownOutcomeMessage(
   }
   return `${lead} We loaded the list again. Check it first.`
 }
+
+export function withBulkRefreshFailed(message: string): string {
+  const trimmed = message.trim()
+  const sep = trimmed.endsWith('.') ? ' ' : '. '
+  return `${trimmed}${sep}Couldn’t refresh the list.`
+}

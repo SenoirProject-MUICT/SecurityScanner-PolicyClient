@@ -8,7 +8,7 @@ import {
   POLICY_EXPORT_INCOMPLETE_MESSAGE,
   verifyExportComplete,
 } from './export'
-import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyRepository, PolicyToggleStatus, PolicyVersion } from './types'
+import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyReadConfirmResult, PolicyRepository, PolicyToggleStatus, PolicyVersion } from './types'
 
 export const apiPolicyRepository: PolicyRepository = {
   list(workspaceId) {
@@ -73,6 +73,12 @@ export const apiPolicyRepository: PolicyRepository = {
       fallback,
     )
     return { blob, filename, count, missing }
+  },
+  confirmRead(id, workspaceId, expectedVersion) {
+    return apiRequest<PolicyReadConfirmResult>(
+      `${ApiRoute.policies.confirmRead(id)}?${queryString({ workspace_id: workspaceId })}`,
+      { method: HttpMethod.Post, data: { expectedVersion } },
+    )
   },
   bulkChange(workspaceId: string, input: PolicyBulkRequest): Promise<PolicyBulkResult[]> {
     validateBulkInput(input)

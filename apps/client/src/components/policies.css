@@ -222,6 +222,8 @@
 .policy-entry-meta--mobile { margin-top: 2px; font-size: 12px; }
 .policy-entry-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--border-control); flex: 0 0 auto; }
 .policy-entry-turn { color: var(--warning-text); font-weight: 600; }
+.policy-entry-turn-wrap { display: inline-flex; align-items: center; gap: 8px; }
+.policy-entry-turns { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .policy-entry-state { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); }
 .policy-entry-state strong { font-weight: 500; color: var(--text-secondary); }
 .policy-entry-labels { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }

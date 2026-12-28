@@ -6,7 +6,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { rememberWorkspaceEmpty } from './empty-workspace'
 import { policyMutationKeys, policyQueryKeys } from './query-keys'
 import { toDateKey } from './status'
-import { approvePolicy, bulkChangePolicies, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyBulkRequest, type PolicyDraftInput, type PolicyToggleStatus } from './index'
+import { approvePolicy, bulkChangePolicies, confirmPolicyRead, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyBulkRequest, type PolicyDraftInput, type PolicyToggleStatus } from './index'
 
 /** The acting user's calendar date, so the server's history matches the badge they see. */
 const localToday = () => toDateKey(new Date())
@@ -188,6 +188,32 @@ export function usePolicies() {
     },
   })
 
+  const confirmReadMutation = useMutation({
+    mutationKey: policyMutationKeys.confirmRead(workspaceId),
+    mutationFn: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => {
+      if (!workspaceId) throw new Error('Choose a workspace before confirming.')
+      return confirmPolicyRead(id, workspaceId, expectedVersion)
+    },
+    onSuccess: (result) => {
+      // Update only after the server responds; never optimistically show confirmation.
+      queryClient.setQueryData<Policy[]>(policyQueryKeys.list(workspaceId), (current) =>
+        current
+          ? current.map((item) =>
+              item.id === result.policyId
+                ? {
+                    ...item,
+                    readConfirmedVersion: result.policyVersion,
+                    readConfirmedAt: result.confirmedAt,
+                    needsReadConfirmation: false,
+                  }
+                : item,
+            )
+          : current,
+      )
+      void queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) })
+    },
+  })
+
   return {
     policies: policiesQuery.data ?? [],
     activity: activityQuery.data ?? [],
@@ -206,6 +232,8 @@ export function usePolicies() {
     approve: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'approve', note, expectedVersion }),
     reject: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'reject', note, expectedVersion }),
     publish: publishMutation.mutateAsync,
+    confirmRead: (id: string, expectedVersion: number) => confirmReadMutation.mutateAsync({ id, expectedVersion }),
+    isConfirmingRead: confirmReadMutation.isPending,
     bulkChange: bulkMutation.mutateAsync,
     isBulkUpdating: bulkMutation.isPending,
     refetchPolicies: policiesQuery.refetch,

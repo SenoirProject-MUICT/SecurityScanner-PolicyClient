@@ -2,8 +2,14 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
+from policydesk_api.schemas.overview import (
+    OverviewRangeInfo,
+    OverviewScans,
+    SeverityTotals,
+    VerdictCounts,
+)
 from policydesk_api.schemas.scan_reviews import Decision, Severity
 
 DisconnectedReason = Literal["account_disconnected", "repository_removed"]
@@ -91,7 +97,7 @@ class PullRequestScan(ScanRun):
         default=False, description="An earlier scan of this same commit was blocked."
     )
     requested_by_name: str | None = Field(
-        default=None, description="Who asked for this attempt with \"Scan again\"."
+        default=None, description='Who asked for this attempt with "Scan again".'
     )
 
 
@@ -169,3 +175,88 @@ class ScanFinding(BaseModel):
 class ScanFile(BaseModel):
     path: str
     sha256: str
+
+
+class SeverityBucket(BaseModel):
+    start: str
+    end: str
+    hour: int | None = None
+    total: int = 0
+    counts: SeverityTotals = Field(default_factory=SeverityTotals)
+
+
+class PreviousSeverityTotals(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    from_date: str = Field(alias="from", serialization_alias="from")
+    to: str
+    total: int
+    counts: SeverityTotals
+
+
+class ScanTrendsSeverity(BaseModel):
+    total: int
+    counts: SeverityTotals
+    buckets: list[SeverityBucket] = Field(default_factory=list)
+    previous: PreviousSeverityTotals | None = None
+
+
+class RiskTypeTrendItem(BaseModel):
+    key: str
+    count: int
+    finding_count: int
+    previous_count: int | None = None
+    previous_finding_count: int | None = None
+
+
+class RiskTypeBucket(BaseModel):
+    start: str
+    end: str
+    hour: int | None = None
+    counts: dict[str, int] = Field(default_factory=dict)
+
+
+class ScanTrendsRiskTypes(BaseModel):
+    items: list[RiskTypeTrendItem] = Field(default_factory=list)
+    buckets: list[RiskTypeBucket] = Field(default_factory=list)
+
+
+class RepositoryTrendItem(BaseModel):
+    repository_id: UUID
+    repository_name: str
+    disconnected: bool
+    total: int
+    counts: VerdictCounts
+
+
+class ReviewOutcomeCounts(BaseModel):
+    safe: int = 0
+    open: int = 0
+    risky: int = 0
+
+
+class ReviewTrendBucket(BaseModel):
+    start: str
+    end: str
+    hour: int | None = None
+    total: int = 0
+    counts: ReviewOutcomeCounts = Field(default_factory=ReviewOutcomeCounts)
+
+
+class ScanTrendsReviews(BaseModel):
+    total: int
+    counts: ReviewOutcomeCounts
+    median_wait_seconds: int | None = None
+    buckets: list[ReviewTrendBucket] = Field(default_factory=list)
+
+
+class ScanTrends(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    range: OverviewRangeInfo
+    repository_ids: list[UUID] = Field(default_factory=list)
+    results: OverviewScans
+    severity: ScanTrendsSeverity
+    risk_types: ScanTrendsRiskTypes
+    repositories: list[RepositoryTrendItem] = Field(default_factory=list)
+    reviews: ScanTrendsReviews | None = None

@@ -22,6 +22,7 @@ import { ApiError } from '@/libs/api/client'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useLabels } from '@/libs/labels/hooks'
 import { POLICY_SEVERITIES } from '@/libs/policies'
+import { needsPolicyReadConfirmation } from '@/libs/policies/read-confirmation'
 import {
   bulkDoneMessage,
   bulkFailureRowText,
@@ -29,6 +30,7 @@ import {
   bulkPartialNotice,
   POLICY_BULK_FORBIDDEN_MESSAGE,
   summarizeBulkResults,
+  withBulkRefreshFailed,
   type PolicyBulkAction,
   type PolicyBulkRequest,
   type PolicyBulkResult,
@@ -148,7 +150,12 @@ export function PoliciesSection({
 
   const query = searchParams.get('q') ?? ''
   const rawTab = searchParams.get('tab')
-  const tab: PolicyLibraryTab = canReview && rawTab === 'turn' ? 'turn' : 'all'
+  const hasPoliciesToRead = useMemo(
+    () => policies.some(needsPolicyReadConfirmation),
+    [policies],
+  )
+  const showYourTurnTab = canReview || hasPoliciesToRead || rawTab === 'turn'
+  const tab: PolicyLibraryTab = showYourTurnTab && rawTab === 'turn' ? 'turn' : 'all'
   const statusParam = searchParams.get('status')
   const selectedStatus =
     statusParam &&
@@ -167,10 +174,10 @@ export function PoliciesSection({
 
   const yourTurnCount = useMemo(
     () =>
-      canReview
-        ? policies.filter((policy) => isYourTurn(policy, { reviewEnabled: reviewOn, now })).length
+      showYourTurnTab
+        ? policies.filter((policy) => isYourTurn(policy, { reviewEnabled: reviewOn, canReview, now })).length
         : 0,
-    [canReview, now, policies, reviewOn],
+    [canReview, now, policies, reviewOn, showYourTurnTab],
   )
 
   const facets = useMemo(
@@ -194,15 +201,16 @@ export function PoliciesSection({
         severities: selectedSeverities,
         sort,
         reviewEnabled: reviewOn,
+        canReview,
         now,
       }),
-    [now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
+    [canReview, now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
   )
 
   // Keep rows in place after a toggle until the user reloads, sorts, or filters.
   const viewKey = useMemo(
-    () => viewKeyFromParams(searchParams, canReview),
-    [canReview, searchParams],
+    () => viewKeyFromParams(searchParams, showYourTurnTab),
+    [searchParams, showYourTurnTab],
   )
   const pinnedIds = pinned?.viewKey === viewKey ? pinned.ids : null
 
@@ -388,7 +396,7 @@ export function PoliciesSection({
 
       if (summary.failed.length === 0) {
         const message = bulkDoneMessage(action, summary.changedCount, summary.notFoundCount)
-        const fullMessage = refreshFailed ? `${message}. Couldn’t refresh the list.` : message
+        const fullMessage = refreshFailed ? withBulkRefreshFailed(message) : message
         if (summary.changedCount > 0) toast.success(fullMessage)
         else toast(fullMessage)
         exitSelectMode({ restoreFocus: true })
@@ -405,7 +413,7 @@ export function PoliciesSection({
       setBulkErrorsById(nextErrors)
       setBulkNotice({
         kind: 'error',
-        message: refreshFailed ? `${partialMessage} Couldn’t refresh the list.` : partialMessage,
+        message: refreshFailed ? withBulkRefreshFailed(partialMessage) : partialMessage,
       })
       requestAnimationFrame(() => {
         const firstFailed = feedRef.current?.querySelector<HTMLElement>('[role="checkbox"][aria-checked="true"]')
@@ -511,7 +519,7 @@ export function PoliciesSection({
   function updateParams(mutate: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(searchParams)
     mutate(next)
-    if (viewKeyFromParams(next, canReview) !== viewKey) setPinned(null)
+    if (viewKeyFromParams(next, showYourTurnTab) !== viewKey) setPinned(null)
     setVisibleCount(INITIAL_FEED_COUNT)
     setSearchParams(next, { replace: true })
   }
@@ -745,7 +753,7 @@ export function PoliciesSection({
             >
               All policies
             </button>
-            {canReview && (
+            {showYourTurnTab && (
               <button
                 type="button"
                 className={`library-lens-tab is-turn${tab === 'turn' ? ' is-active' : ''}`}
@@ -943,7 +951,8 @@ export function PoliciesSection({
               key={policy.id}
               policy={policy}
               reviewEnabled={reviewOn}
-              showYourTurn={canReview}
+              showYourTurn={showYourTurnTab}
+              canReview={canReview}
               canEdit={canEdit}
               canDelete={canDelete}
               canToggle={canToggle}
@@ -996,7 +1005,11 @@ export function PoliciesSection({
           kind="done"
           size="page"
           title="You’re all caught up"
-          description="Nothing is waiting for your approval, and nothing ends in the next 14 days."
+          description={
+            canReview
+              ? 'Nothing is waiting for your approval, nothing needs to be read, and nothing ends in the next 14 days.'
+              : 'There is nothing you need to read.'
+          }
           action={{ label: 'See all policies', onClick: () => updateTab('all') }}
         />
       ) : canCreate ? (
