@@ -388,6 +388,33 @@ test.describe('policy read confirmation for the Owner', () => {
     const sheet = page.getByRole('dialog', { name: 'Who has read this' })
     await expect(sheet.getByRole('button', { name: 'Remind 3 people' })).toBeVisible()
   })
+
+  test('activating an inactive policy while the initial report is still loading cancels the stale read and shows the Remind footer @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('owner', 'Access reviews every quarter', 'publish')
+    const page = await team.as('owner')
+    await setMockPolicy(page, id, {
+      description: 'Check access every quarter.',
+      version: 3,
+      status: 'inactive',
+      readConfirmationRequired: true,
+      readConfirmationVersion: 3,
+    })
+
+    // Hold the initial report GET (captured with status=inactive) open while we turn the policy on.
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:policy-read-list', '1500'))
+    await openPolicy(page, team, id)
+
+    const statusSwitch = page.getByRole('switch', { name: 'Applies to AI checks' })
+    await expect(statusSwitch).not.toBeChecked()
+    await statusSwitch.click()
+    await expect(statusSwitch).toBeChecked()
+
+    await expect(page.getByText('0 of 3 people')).toBeVisible()
+    await page.getByRole('button', { name: 'See who has not' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Who has read this' })
+    await expect(sheet.getByRole('button', { name: 'Remind 3 people' })).toBeVisible()
+  })
 })
 
 test.describe('policy read confirmation for the Owner on phone and accessibility', () => {

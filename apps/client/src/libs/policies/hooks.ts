@@ -12,6 +12,19 @@ import { approvePolicy, bulkChangePolicies, confirmPolicyRead, createPolicy, del
 /** The acting user's calendar date, so the server's history matches the badge they see. */
 const localToday = () => toDateKey(new Date())
 
+/** Cancel any in-flight report GET before invalidating so a stale initial fetch cannot overwrite newer state. */
+async function refreshReadConfirmationsReport(
+  queryClient: ReturnType<typeof useQueryClient>,
+  workspaceId: string,
+  policyId?: string,
+) {
+  const queryKey = policyId
+    ? policyQueryKeys.readConfirmations(workspaceId, policyId)
+    : policyQueryKeys.allReadConfirmations(workspaceId)
+  await queryClient.cancelQueries({ queryKey })
+  await queryClient.invalidateQueries({ queryKey })
+}
+
 export function usePolicies() {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -40,8 +53,8 @@ export function usePolicies() {
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.activity(workspaceId) }),
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.allHistory(workspaceId) }),
   ])
-  const refreshReadConfirmations = () =>
-    queryClient.invalidateQueries({ queryKey: policyQueryKeys.allReadConfirmations(workspaceId) })
+  const refreshReadConfirmations = (policyId?: string) =>
+    refreshReadConfirmationsReport(queryClient, workspaceId, policyId)
 
   // A refused change usually means an admin switched policy review or someone else edited this policy.
   const refreshSettings = () => queryClient.invalidateQueries({ queryKey: workspaceSettingsQueryKeys.detail(workspaceId) })
@@ -216,7 +229,7 @@ export function usePolicies() {
       )
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }),
-        queryClient.invalidateQueries({ queryKey: policyQueryKeys.readConfirmations(workspaceId, result.policyId) }),
+        refreshReadConfirmations(result.policyId),
       ])
     },
   })
@@ -246,12 +259,9 @@ export function usePolicies() {
             )
           : current,
       )
-      const reportKey = policyQueryKeys.readConfirmations(workspaceId, result.policyId)
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }),
-        queryClient
-          .cancelQueries({ queryKey: reportKey })
-          .then(() => queryClient.invalidateQueries({ queryKey: reportKey })),
+        refreshReadConfirmations(result.policyId),
         refreshActivity(),
       ])
     },
@@ -357,7 +367,7 @@ export function usePolicyReadConfirmations(policyId: string | undefined, enabled
       return remindPolicyReadConfirmations(targetId, workspaceId)
     },
     onSettled: (_data, _error, targetId) => {
-      void queryClient.invalidateQueries({ queryKey: policyQueryKeys.readConfirmations(workspaceId, targetId) })
+      void refreshReadConfirmationsReport(queryClient, workspaceId, targetId)
     },
   })
 
