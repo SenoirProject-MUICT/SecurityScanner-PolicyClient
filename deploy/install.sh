@@ -7,6 +7,18 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export DOCKER_HOST=unix:///var/run/docker.sock
 unset DOCKER_CONTEXT
 fail() { echo "Zentra: $1" >&2; exit 1; }
+case " $* " in *' --help '*)
+  cat <<'HELP'
+sudo sh install.sh [options]
+
+  --address NAME           domain or IP address people will type
+  --https auto|own|off     auto for a domain, own or off for an IP address
+  --yes                    ask no questions
+  --accept-no-encryption   needed with --yes to turn encryption off
+  --accept-other-address   use a domain that points to another address, for example on a cloud server
+HELP
+  exit 0 ;;
+esac
 [ "$(id -u)" = 0 ] || fail 'Run sudo sh install.sh.'
 [ -r /etc/os-release ] || fail 'Use Ubuntu 24.04 or 26.04, or Debian 12 or 13.'
 # shellcheck disable=SC1091
@@ -44,7 +56,7 @@ docker image inspect "$tools" >/dev/null 2>&1 || docker pull "$tools" >/dev/null
   fail 'Check the connection to ghcr.io and try again.'
 tty=
 if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
-exec docker run --rm -i $tty --log-driver none --network host \
+exec docker run --rm --init -i $tty --log-driver none --network host \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /etc/zentra:/etc/zentra -v /var/lib/zentra:/var/lib/zentra \
   -v /opt/zentra/releases:/opt/zentra/releases -v /usr/local/bin:/host-bin \

@@ -11,24 +11,26 @@ const labels = {
   http: 'Not encrypted',
 }
 
-export async function questions({ args, ip, addresses, ask, print, lookup = resolve4 }) {
+// previous: the answers of an install that did not finish. They are the defaults.
+export async function questions({ args, ip, addresses, ask, print, lookup = resolve4, previous }) {
   const string = { type: 'string' }
   const boolean = { type: 'boolean' }
   const { values } = parseArgs({ args, options: {
-    address: string, https: string, yes: boolean, 'accept-no-encryption': boolean,
+    address: string, https: string, yes: boolean, 'accept-no-encryption': boolean, 'accept-other-address': boolean,
   } })
   const automatic = values.yes
-  let input = values.address ?? (automatic ? ip : undefined)
+  if (previous && automatic && values.address === undefined && values.https === undefined) return previous
+  let input = values.address ?? (automatic ? previous?.address ?? ip : undefined)
   async function selectHost() {
     while (true) {
       if (input === undefined) {
         print(`Step 1 of 2: Web address
 
   Type the address people will use, for example  zentra.company.com
-  No domain yet? Press Enter to use this server's IP address: ${ip}
+  ${previous ? `Press Enter to keep ${previous.address}` : `No domain yet? Press Enter to use this server's IP address: ${ip}`}
   You can add a domain later.`)
         if (!isPublicIp(ip)) print('  On a cloud server, type its public address instead.')
-        input = (await ask('  Address: ')) || ip
+        input = (await ask('  Address: ')) || (previous?.address ?? ip)
       }
       let parsed
       try { parsed = parseAddress(input) } catch (error) {
@@ -39,7 +41,7 @@ export async function questions({ args, ip, addresses, ask, print, lookup = reso
       }
       const { host, isIp } = parsed
       if (isIp) {
-        if (addresses.includes(host) || automatic ||
+        if (addresses.includes(host) || automatic || previous?.address === host ||
           yes(await ask(`This server doesn't have the address ${host}. On a cloud server that can be right. Use it anyway? [y/N] `))) return parsed
         input = undefined
         continue
@@ -52,11 +54,18 @@ export async function questions({ args, ip, addresses, ask, print, lookup = reso
       let records
       try { records = await lookup(host) } catch { records = [] }
       if (records.length && records.every(record => addresses.includes(record))) return parsed
-      const reason = records.length ? `${host} points to ${records.join(', ')}, not to this server (${ip}).`
+      // Behind NAT (most cloud servers) the public address is not on the server itself.
+      const found = records.length > 0
+      if (found && (values['accept-other-address'] ||
+        (automatic && previous?.address === host && previous.connection === 'auto'))) return parsed
+      const reason = found
+        ? `${host} points to ${records.join(', ')}. This server has the address ${ip}. On a cloud server that can be right.`
         : `Zentra could not find ${host}. Check its DNS settings.`
-      if (automatic) stop(reason)
+      if (automatic) stop(found ? reason + ' Check the DNS record, or add --accept-other-address to use it anyway.' : reason)
       print(reason)
-      const action = await ask('1) Check again  2) Other address  3) Use the IP address for now: ')
+      const action = await ask('1) Check again  2) Other address  3) Use the IP address for now' +
+        (found ? '  4) Use this domain anyway' : '') + ': ')
+      if (action === '4' && found) return parsed
       if (action === '2') input = undefined
       if (action === '3') input = ip
     }
@@ -68,12 +77,13 @@ export async function questions({ args, ip, addresses, ask, print, lookup = reso
     stop('Use --https auto for a domain or --https own for an IP address.')
   }
   let connection = isIp ? 'own' : 'auto'
+  const keptHttp = previous?.connection === 'http' && previous.address === address
   if (isIp && isPublicIp(address)) {
     const notice = `${address} is a public internet address, so Zentra uses encryption here.`
     if (requested === 'off') stop(notice)
     print(notice)
   } else if (isIp) {
-    let choice = requested === 'off' ? '2' : requested || automatic ? '1' : undefined
+    let choice = requested ? (requested === 'off' ? '2' : '1') : automatic ? (keptHttp ? '2' : '1') : undefined
     while (true) {
       if (!choice) {
         print(`Step 2 of 2: Connection
@@ -85,7 +95,8 @@ export async function questions({ args, ip, addresses, ask, print, lookup = reso
   2) Not encrypted
      For testing, or a network you fully trust. Others on the network can
      read passwords and everything else.`)
-        choice = (await ask('  Choose 1 or 2 [1]: ')) || '1'
+        const usual = previous?.connection === 'http' ? '2' : '1'
+        choice = (await ask(`  Choose 1 or 2 [${usual}]: `)) || usual
       }
       if (choice === '1') break
       if (choice === '2') {
@@ -95,8 +106,9 @@ export async function questions({ args, ip, addresses, ask, print, lookup = reso
    - Copy buttons don't work. You can still select text and copy it.
    - GitHub can't send changes. Zentra checks for them every hour.
    - Email can't be connected.`)
-        if (automatic && !values['accept-no-encryption']) stop('Add --accept-no-encryption to use HTTP.')
-        if (values['accept-no-encryption'] || await ask('  Type  yes  to continue without encryption, or press Enter to go back: ') === 'yes') {
+        const accepted = values['accept-no-encryption'] || (automatic && keptHttp)
+        if (automatic && !accepted) stop('Add --accept-no-encryption to use HTTP.')
+        if (accepted || await ask('  Type  yes  to continue without encryption, or press Enter to go back: ') === 'yes') {
           connection = 'http'
           break
         }

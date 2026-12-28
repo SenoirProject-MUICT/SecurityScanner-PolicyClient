@@ -46,6 +46,30 @@ delete_server() {
   if docker volume inspect zentra_db >/dev/null 2>&1; then exit 1; fi
 }
 browser install.questions.spec.ts
+# Ctrl+C on a real terminal, once the given command succeeds. The installer must end, and soon.
+interrupt() {
+  local status=0 ready=$1
+  shift
+  : >"$tmp/interrupted"
+  { for _ in {1..300}; do if eval "$ready" >/dev/null 2>&1; then break; fi; sleep 1; done; printf '\003'; sleep 20; } |
+    timeout --foreground 360 script -qefc "sudo sh '$INSTALL_SCRIPT' $*" /dev/null >"$tmp/interrupted" || status=$?
+  if [[ $status == 0 || $status == 124 ]]; then
+    echo "Ctrl+C did not stop the installer (status $status)"
+    sed -E 's/[A-Z2-9]{4}(-[A-Z2-9]{4}){3}/[code]/g' "$tmp/interrupted" | tail -n 8
+    return 1
+  fi
+  for _ in {1..15}; do
+    [[ -n $(docker ps -q --filter ancestor=zentra-tools:test) ]] || break
+    sleep 1
+  done
+  [[ -z $(docker ps -q --filter ancestor=zentra-tools:test) ]]
+  sudo flock -n /var/lib/zentra/server.lock true
+}
+# While it asks, and then while it starts the server. The next run continues.
+# shellcheck disable=SC2016
+interrupt 'grep -q "Address:" "$tmp/interrupted"'
+# shellcheck disable=SC2016
+interrupt '[[ -n $(docker ps -q --filter name=zentra-db-1) ]]' --yes --address "$INSTALL_IP"
 install_server own
 fingerprint=$(openssl s_client -connect "$INSTALL_IP:443" -noservername </dev/null 2>/dev/null |
   openssl x509 -noout -fingerprint -sha256 | cut -d= -f2)
@@ -55,6 +79,9 @@ browser install.by-ip.spec.ts
 sudo rm /opt/zentra/releases/1.4.0/router/Caddyfile
 { sudo sh "$INSTALL_SCRIPT" --yes; } >"$tmp/output"
 browser install.again.spec.ts
+# shellcheck disable=SC2024
+if sudo sh "$INSTALL_SCRIPT" --yes --address 10.255.255.1 >"$tmp/output" 2>&1; then exit 1; fi
+grep -q 'Nothing was changed.' "$tmp/output"
 sudo zentra uninstall
 sudo test -s /etc/zentra/secrets.env
 docker volume inspect zentra_db >/dev/null

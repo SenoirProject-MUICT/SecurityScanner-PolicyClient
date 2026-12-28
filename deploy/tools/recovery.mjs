@@ -14,6 +14,15 @@ export function recovery(state, version, data, keys) {
   return 'new'
 }
 
+export function changesAddress(args) {
+  return args.some(arg => /^--(address|https|accept-no-encryption|accept-other-address)(=|$)/.test(arg))
+}
+
+export function failureText(error, mode) {
+  if (error.code !== 'compose-failed' || mode !== 'install') return error.message
+  return error.message + '\nThen run the same command again. What is already done is kept.'
+}
+
 export function ownsCommand(text) {
   return text.startsWith('#!/bin/sh\n# Zentra server command\n')
 }

@@ -10,7 +10,7 @@ import { fail, version } from './release.mjs'
 import { cleanEnv, verifyRelease } from './verify.mjs'
 import { runCompose } from './compose.mjs'
 import { questions } from './questions.mjs'
-import { ownsCommand, recovery, writeAsset } from './recovery.mjs'
+import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
 
 const [number, tools, mode, ...args] = process.argv.slice(2)
 const etc = '/etc/zentra'
@@ -140,6 +140,9 @@ async function main() {
     stop('Move the other command at /usr/local/bin/zentra and try again.')
   }
   const state = readState(etc)
+  if (mode === 'install' && state?.installed && changesAddress(args.slice(1))) {
+    stop('Zentra is already installed. Its address is changed with a later command. Nothing was changed.')
+  }
   const owned = volumes()
   const task = recovery(state, number, owned.length > 0, complete(readSecrets(etc)))
   let settings = readSettings(etc)
@@ -154,9 +157,11 @@ async function main() {
   const repair = task === 'repair'
   print('Zentra ' + number + (repair ? ' is already installed.' : ''))
   prepareFolders({ etc, update })
-  if (!settings) {
+  // Until an install has finished, its address and connection can still be corrected.
+  if (!settings || !state?.installed) {
     const addresses = Object.values(os.networkInterfaces()).flat().map(item => item.address)
-    const choice = await questions({ args, ip, addresses, ask, print })
+    const previous = settings ? { address: new URL(settings.SITE_URL).hostname, connection: settings.ZENTRA_CONNECTION } : undefined
+    const choice = await questions({ args, ip, addresses, ask, print, previous })
     if (!choice) return
     writeSettings(etc, choice)
     settings = readSettings(etc)
@@ -184,7 +189,7 @@ try {
   await withLock('/var/lib/zentra/server.lock', main)
 } catch (error) {
   const safe = ['install', 'question', 'busy', 'compose-failed']
-  console.error(safe.includes(error.code) ? error.message :
+  console.error(safe.includes(error.code) ? failureText(error, mode) :
     error.code === 'signature' || error.code === 'changed-file' ? 'Zentra could not verify the release. Download it again.' :
       'Check the Zentra files, network and free disk space, then try again.')
   process.exitCode = 1
