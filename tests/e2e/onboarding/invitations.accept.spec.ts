@@ -36,7 +36,7 @@ test.describe('accepting an invitation', () => {
         pathWhenListed = new URL(page.url()).pathname
         await new Promise((resolve) => setTimeout(resolve, 800))
       }
-      await route.continue()
+      await route.fallback()
     })
     accepting = true
     await section.getByRole('button', { name: `Accept invitation to ${session.invite.workspaceName}` }).click()
@@ -57,7 +57,7 @@ test.describe('accepting an invitation', () => {
     if (mode === 'stack') {
       await page.route('**/workspace-members', async (route) => {
         if (route.request().postDataJSON()?.action === 'accept-invite') acceptRequests++
-        await route.continue()
+        await route.fallback()
       })
     }
     await accept.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); button.click() })
@@ -85,7 +85,7 @@ test.describe('accepting an invitation', () => {
         await route.fulfill({ status: 500, json: { detail: 'Invitations are unavailable.' } })
         return
       }
-      await route.continue()
+      await route.fallback()
     })
     await page.reload()
     const section = page.getByRole('region', { name: 'Pending invitations' })

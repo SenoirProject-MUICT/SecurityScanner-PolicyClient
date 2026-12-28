@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { uniqueId, type Mode } from './fixtures'
 import { mockKeys } from './mock-team'
+import { api } from './stack'
 import { apiSignUp, apiWorkspaceAction, signIn } from './stack-team'
 
 export const invitePassword = 'verify-password-123'
@@ -112,25 +113,38 @@ export async function openInvites(page: Page, mode: Mode, options: InviteOptions
     ownWorkspaceId = (await apiWorkspaceAction(invitee.token, { action: 'create-workspace', name: `${person.name} home` })).workspace.workspaceId
   }
   const workspaceId: string = (await apiWorkspaceAction(admin.token, { action: 'create-workspace', name: workspaceName })).workspace.workspaceId
-  await apiWorkspaceAction(admin.token, { action: 'invite', workspaceId, email: person.email })
-  const { invites } = await apiWorkspaceAction(invitee.token, { action: 'list-invites' })
-  const seeded = invites.find((item: { workspaceId: string }) => item.workspaceId === workspaceId)
-  if (!seeded) throw new Error('The invitation was not created for the invitee.')
-  const invite: SeededInvite = { inviteId: seeded.inviteId, workspaceId, workspaceName: seeded.workspaceName, invitedBy: seeded.invitedBy || adminName, invitedAt: seeded.invitedAt }
+  // Fixture for the legacy inbox UI only. The real inbox is empty after the link cutover.
+  // invitations.full-path exercises the actual stack with no intercepted requests.
+  const path = `/workspaces/${workspaceId}/email-invites`
+  const issued = await api('POST', path, admin.token, { email: person.email, delivery: 'copy' })
+  if (issued.status !== 201) throw new Error(`Invite failed: ${issued.status}`)
+  const token = new URLSearchParams(new URL(issued.body.inviteUrl).hash.slice(1)).get('token')
+  const invite: SeededInvite = { inviteId: issued.body.invite.id, workspaceId, workspaceName, invitedBy: adminName, invitedAt: issued.body.invite.createdAt }
+  let state: 'pending' | 'accepted' | 'cancelled' = 'pending'
+  async function cancelInvite() {
+    const result = await api('DELETE', `${path}/${invite.inviteId}`, admin.token)
+    if (result.status !== 204) throw new Error(`Cancel failed: ${result.status}`)
+    state = 'cancelled'
+  }
+  async function acceptElsewhere() {
+    const result = await api('POST', '/auth/email-invites/accept', invitee.token, { token })
+    if (result.status !== 200) throw new Error(`Accept failed: ${result.status}`)
+    state = 'accepted'
+  }
+  await page.route('**/workspace-members', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const body = route.request().postDataJSON()
+    if (body.action === 'list-invites') return route.fulfill({ json: { invites: state === 'pending' ? [invite] : [] } })
+    if (body.inviteId !== invite.inviteId) return route.fallback()
+    if (state === 'accepted') return route.fulfill({ status: 409, json: { detail: 'You already belong to this workspace.' } })
+    if (state === 'cancelled') return route.fulfill({ status: 404, json: { detail: 'This invitation is no longer available. Ask for a new one.' } })
+    if (body.action === 'accept-invite') await acceptElsewhere()
+    else if (body.action === 'decline-invite') await cancelInvite()
+    else return route.fallback()
+    return route.fulfill({ json: { success: true, workspaceId } })
+  })
 
   await signIn(page, invitee.session)
   await page.goto(options.ownWorkspace ? `/${ownWorkspaceId}` : '/')
-  return {
-    person,
-    invite,
-    ownWorkspaceId,
-    async cancelInvite() {
-      const { members } = await apiWorkspaceAction(admin.token, { action: 'list-members', workspaceId })
-      const row = members.find((member: { email: string; status: string }) => member.email.toLowerCase() === person.email.toLowerCase() && member.status === 'invited')
-      if (row) await apiWorkspaceAction(admin.token, { action: 'remove', workspaceId, memberId: row.id })
-    },
-    async acceptElsewhere() {
-      await apiWorkspaceAction(invitee.token, { action: 'accept-invite', inviteId: invite.inviteId })
-    },
-  }
+  return { person, invite, ownWorkspaceId, cancelInvite, acceptElsewhere }
 }

@@ -56,7 +56,14 @@ def compose(
     link: str | None = None,
 ) -> EmailMessage:
     """``token`` names the queued job, so that every attempt carries the same Message-ID."""
-    if purpose == "email_confirmation" and link:
+    if purpose == "invite" and link:
+        subject = "Join a workspace in Zentra"
+        paragraphs = (
+            "Use this private link to join as a Reviewer. It expires in seven days.",
+            link,
+            "If you did not expect this invitation, ignore this email.",
+        )
+    elif purpose == "email_confirmation" and link:
         subject = "Confirm your email address for Zentra"
         paragraphs = (
             "Open this link and confirm your email address within 30 minutes.",

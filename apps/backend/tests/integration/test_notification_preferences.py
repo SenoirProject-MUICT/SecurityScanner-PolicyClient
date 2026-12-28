@@ -1,5 +1,3 @@
-import pytest
-
 from policydesk_api.services import notifications
 
 PREFERENCES = "/me/notifications/preferences"
@@ -74,23 +72,18 @@ def test_rules_authorization_isolation_and_delivery_ceiling(person, db):
     assert notifications.notify_workspace(workspace, CONNECTION_LOST) == 0
 
 
-@pytest.mark.parametrize("action", ["revoke", "accept", "decline"])
-def test_invitation_notifications(person, db, action):
+def test_private_link_has_no_address_keyed_notification(person, db):
     owner, invitee = person("Owner"), person("Invitee")
     workspace = owner.new_workspace("Acme")
-    invited = owner.members("invite", workspace, email=invitee.email)
-    assert invited.is_success, invited.text
-    invite_id = invited.json()["member"]["id"]
-    personal = db.select("notifications", user_id=invitee.id, type="workspace.invitation_received")
-    assert len(personal) == 1
-    if action == "revoke":
-        assert owner.members("remove", workspace, memberId=invite_id).is_success
-        assert not db.select("notifications", user_id=invitee.id, workspace_id=workspace)
-    else:
-        reply = invitee.members(f"{action}-invite", inviteId=invite_id)
-        assert reply.is_success, reply.text
-        rows = db.select("notifications", user_id=owner.id, workspace_id=workspace)
-        assert [row["type"] for row in rows] == ["workspace.invitation_answered"]
+    response = owner.post(
+        f"/workspaces/{workspace}/email-invites", json={"email": invitee.email, "delivery": "copy"}
+    )
+    assert response.status_code == 201
+    assert not db.select("notifications", user_id=invitee.id, type="workspace.invitation_received")
+    proof = {"token": response.json()["inviteUrl"].split("#token=")[1]}
+    assert invitee.post("/auth/email-invites/accept", json=proof).is_success
+    rows = db.select("notifications", user_id=owner.id, workspace_id=workspace)
+    assert [row["type"] for row in rows] == ["workspace.invitation_answered"]
 
 
 def test_member_producers_use_saved_roles_and_avoid_personal_duplicates(person, db):
