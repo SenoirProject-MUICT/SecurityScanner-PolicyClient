@@ -38,7 +38,8 @@
 .trends-notes span, .trends-footer { display: flex; align-items: center; gap: 4px; }
 .trends-notes svg, .trends-footer svg, .trends-applied svg { width: 14px; height: 14px; flex: none; }
 .trends-notes b { color: var(--text-secondary); font-weight: 600; }
-.trends-footer { border-top: 1px solid var(--border-subtle); padding-top: 16px; }
+.trends-footer { flex-wrap: nowrap; align-items: flex-start; gap: 6px; border-top: 1px solid var(--border-subtle); padding-top: 16px; }
+.trends-footer svg { margin-top: 2px; }
 .trends-applied { flex-wrap: wrap; margin-bottom: 12px; }
 .trends-chart .trends-applied { margin: 0; }
 .trends-applied button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-subtle); font-size: var(--type-sm); overflow-wrap: anywhere; }
