@@ -1,3 +1,5 @@
+import { formatLongDayMonthYear } from '@/libs/format'
+
 export type Highlight = { title: string; text: string }
 export type ReleaseSummary = { lede: string; highlights: Highlight[]; fixes: string[] }
 
@@ -33,10 +35,9 @@ export function fallbackNotes(markdown: string, lines = 12) {
   return markdown.replace(/\r\n?/g, '\n').split('\n').slice(0, lines).join('\n')
 }
 
-const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 export function formatReleaseDate(iso: string | null) {
   const date = iso ? new Date(iso) : null
-  return date && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : ''
+  return date && !Number.isNaN(date.getTime()) ? formatLongDayMonthYear(date) : ''
 }
 
 export const releaseTitle = (release: { name: string; version: string }) => release.name || `Zentra ${release.version}`

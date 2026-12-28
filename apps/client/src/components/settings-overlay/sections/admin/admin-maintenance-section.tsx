@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { SettingsSection } from '@/components/settings/settings-section'
 import { ApiError, HttpStatus } from '@/libs/api/client'
+import { formatTime } from '@/libs/format'
 import { usePlatformMaintenance, useSetPlatformMaintenance } from '@/libs/platform/hooks'
 import { useUpdateStore } from '@/stores/update-store'
 import { SectionHeader } from '../../section-header'
@@ -39,7 +40,7 @@ function formatStartedSince(iso: string | null): string {
   if (!iso) return 'On. Only you can use Zentra.'
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return 'On. Only you can use Zentra.'
-  const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(date)
+  const time = formatTime(date)
   const mins = Math.max(0, Math.round((Date.now() - date.getTime()) / 60_000))
   const dur = mins < 1 ? 'just now' : mins === 1 ? '1 minute' : mins < 60 ? `${mins} minutes` : `${Math.floor(mins / 60)}h ${mins % 60}m`
   return `On since ${time} (${dur}). Only you can use Zentra.`
@@ -49,7 +50,7 @@ function formatBackAround(iso: string | null): string | null {
   if (!iso) return null
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return null
-  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(date)
+  return formatTime(date)
 }
 
 export default function AdminMaintenanceSection() {

@@ -1,7 +1,8 @@
 import dayjs from 'dayjs'
+import { formatMonthDay, formatMonthDayYear } from '../format/index.ts'
 import type { DisconnectedRepository } from './types'
 
-export const onDate = (timestamp: string) => dayjs(timestamp).format('MMM D, YYYY')
+export const onDate = (timestamp: string) => formatMonthDayYear(timestamp)
 
 type Gone = Pick<DisconnectedRepository, 'account_login' | 'disconnected_reason'>
 
@@ -27,7 +28,7 @@ export function goneBecause(repository: Gone, connections: Connected[] | null) {
 export function gapSentence({ startedAt, endedAt }: { startedAt: string; endedAt: string }) {
   const from = dayjs(startedAt)
   const span = from.isSame(endedAt, 'day') ? `for a time on ${onDate(endedAt)}`
-    : `from ${from.format(from.isSame(endedAt, 'year') ? 'MMM D' : 'MMM D, YYYY')} to ${onDate(endedAt)}`
+    : `from ${from.isSame(endedAt, 'year') ? formatMonthDay(startedAt) : onDate(startedAt)} to ${onDate(endedAt)}`
   return `This repository wasn’t connected ${span}. Scans from that time may be missing.`
 }
 

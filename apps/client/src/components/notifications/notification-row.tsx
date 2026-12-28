@@ -1,7 +1,8 @@
 import { Link } from 'react-router'
 import { MoreHorizontal } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { fullTime, relativeTime, resolveLink, sourceLabel } from '@/libs/notifications/format'
+import { formatMediumDateTime, relativeTimeShort } from '@/libs/format'
+import { resolveLink, sourceLabel } from '@/libs/notifications/format'
 import type { AppNotification } from '@/libs/notifications/types'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 
@@ -27,7 +28,7 @@ export function NotificationRow({ item, density, now, workspaceId, selectable, s
   const text = <span className="ntf-text">
     <span className="ntf-title" title={item.title}>{unread && <span className="sr-only">Unread: </span>}{item.title}</span>
     {density === 'page' && item.body && <span className="ntf-body">{item.body}</span>}
-    <span className="ntf-meta">{sourceLabel(item)} · <time dateTime={item.createdAt} title={fullTime(item.createdAt)}>{relativeTime(item.createdAt, now)}</time></span>
+    <span className="ntf-meta">{sourceLabel(item)} · <time dateTime={item.createdAt} title={formatMediumDateTime(item.createdAt)}>{relativeTimeShort(item.createdAt, now)}</time></span>
   </span>
   const dot = <span className="ntf-dot" aria-hidden="true" />
 

@@ -3,10 +3,10 @@ import { CalendarDays, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { formatMonthDayYear } from '@/libs/format'
 import { formatTime, parseTime, type ReturnTimeDraft } from './maintenance-return-time-value'
 import './maintenance-return-time.css'
 
-const dateLabel = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 // Digits and at most one colon while typing ("0930", "09:30", "9:"); letters never reach the field.
 const timeDraft = /^[0-9]*:?[0-9]*$/
 
@@ -22,7 +22,7 @@ export function MaintenanceReturnTime({
 }) {
   const [open, setOpen] = useState(false)
   const timeId = useId()
-  const chosenDate = value.day ? dateLabel.format(value.day) : 'Choose date'
+  const chosenDate = value.day ? formatMonthDayYear(value.day) : 'Choose date'
 
   return (
     <div className="adm-field-stack">

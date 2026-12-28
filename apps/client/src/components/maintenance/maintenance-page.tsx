@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { BRAND } from '@/constants/brand'
+import { formatTime } from '@/libs/format'
 import { platformService } from '@/libs/platform'
 import { usePlatformMaintenance, usePlatformRole } from '@/libs/platform/hooks'
 import { useAuth } from '@/stores/auth-store'
@@ -14,7 +15,7 @@ function formatBackAt(iso: string | null): string | null {
   if (!iso) return null
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return null
-  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(date)
+  return formatTime(date)
 }
 
 export function MaintenancePage({ standalone = false }: { standalone?: boolean }) {

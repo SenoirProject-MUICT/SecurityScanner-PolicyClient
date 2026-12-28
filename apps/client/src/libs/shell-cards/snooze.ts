@@ -1,3 +1,5 @@
+import { formatDayMonth, formatWeekdayLong } from '../format/index.ts'
+
 /**
  * Hiding rules for the two sidebar cards. Pure functions over plain values, so the storage and
  * the clock stay with the caller. Everything lives in this browser; there is no server side.
@@ -82,6 +84,6 @@ export function nextFinishedSessions(count: number, countedThisSession: boolean)
 export function untilLabel(until: number, now: number) {
   const date = new Date(until)
   return until - now < 7 * DAY_MS
-    ? date.toLocaleDateString('en-GB', { weekday: 'long' })
-    : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+    ? formatWeekdayLong(date)
+    : formatDayMonth(date)
 }
