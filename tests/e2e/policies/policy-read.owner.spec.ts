@@ -1,4 +1,4 @@
-import { openPolicy } from '../support/app'
+import { openPolicies, openPolicy, policyCard } from '../support/app'
 import { expect, test } from '../support/fixtures'
 import { mockKeys } from '../support/mock-team'
 import { setMockPolicy } from '../support/policy-detail'
@@ -565,6 +565,133 @@ test.describe('policy read confirmation for the Owner', () => {
     await expect(page.getByText('0 of 3 people')).toBeVisible()
     await page.getByRole('button', { name: 'See who has not' }).click()
     await expect(sheet.getByText('Everyone has read version 3')).toHaveCount(0)
+    await expect(sheet.getByText('Access reviews every quarter, version 4')).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Remind 3 people' })).toBeVisible()
+  })
+
+  test('when the report is newer than the policy after Remind, refreshes the policy list to version 4 with count and Remind button @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('owner', 'Access reviews every quarter', 'publish')
+    const page = await team.as('owner')
+    await setMockPolicy(page, id, {
+      description: 'Version 3 text.',
+      version: 3,
+      readConfirmationRequired: true,
+      readConfirmationVersion: 3,
+    })
+    const members = await getMockMemberIds(page, team.workspaceId)
+    await seedMockReadConfirmation(page, {
+      workspaceId: team.workspaceId,
+      policyId: id,
+      userId: members[0]!.userId,
+      policyVersion: 3,
+      confirmedAt: '2026-12-20T10:00:00Z',
+    })
+
+    await openPolicy(page, team, id)
+    await expect(page.getByText('1 of 3 people')).toBeVisible()
+    await page.getByRole('button', { name: 'See who has not' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Who has read this' })
+    await expect(sheet.getByRole('button', { name: 'Remind 2 people' })).toBeVisible()
+
+    // Another admin publishes version 4 while Remind fails; onSettled reloads the report as v4.
+    await setMockPolicy(page, id, {
+      description: 'Version 4 published elsewhere.',
+      version: 4,
+      readConfirmationVersion: 4,
+    })
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:policy-read-remind', 'offline'))
+    await sheet.getByRole('button', { name: 'Remind 2 people' }).click()
+
+    await expect(page.getByLabel('Policy text').getByText('Version 4 published elsewhere.')).toBeVisible()
+    await expect(page.getByText('0 of 3 people')).toBeVisible()
+    await expect(sheet.getByText('Access reviews every quarter, version 4')).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Remind 3 people' })).toBeVisible()
+    await expect(sheet.getByText('We couldn’t load this list')).toHaveCount(0)
+  })
+
+  test('when the report is newer than a cached policy list on open, refreshes to version 4 with count and Remind button @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('owner', 'Access reviews every quarter', 'publish')
+    const page = await team.as('owner')
+    await setMockPolicy(page, id, {
+      description: 'Version 3 text.',
+      version: 3,
+      readConfirmationRequired: true,
+      readConfirmationVersion: 3,
+    })
+    const members = await getMockMemberIds(page, team.workspaceId)
+    await seedMockReadConfirmation(page, {
+      workspaceId: team.workspaceId,
+      policyId: id,
+      userId: members[0]!.userId,
+      policyVersion: 3,
+      confirmedAt: '2026-12-20T10:00:00Z',
+    })
+
+    // Warm the 30s policy list cache with version 3.
+    await openPolicies(page, team)
+    await expect(policyCard(page, 'Access reviews every quarter')).toBeVisible()
+
+    // Someone else publishes version 4 before the owner opens the policy from the cached list.
+    await setMockPolicy(page, id, {
+      description: 'Version 4 published elsewhere.',
+      version: 4,
+      readConfirmationVersion: 4,
+    })
+    await policyCard(page, 'Access reviews every quarter').click()
+
+    await expect(page.getByLabel('Policy text').getByText('Version 4 published elsewhere.')).toBeVisible()
+    await expect(page.getByText('0 of 3 people')).toBeVisible()
+    await page.getByRole('button', { name: 'See who has not' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Who has read this' })
+    await expect(sheet.getByText('Access reviews every quarter, version 4')).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Remind 3 people' })).toBeVisible()
+    await expect(sheet.getByText('We couldn’t load this list')).toHaveCount(0)
+  })
+
+  test('Try again recovers after one failed policy reload when the report is newer than the cached policy @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('owner', 'Access reviews every quarter', 'publish')
+    const page = await team.as('owner')
+    await setMockPolicy(page, id, {
+      description: 'Version 3 text.',
+      version: 3,
+      readConfirmationRequired: true,
+      readConfirmationVersion: 3,
+    })
+    const members = await getMockMemberIds(page, team.workspaceId)
+    await seedMockReadConfirmation(page, {
+      workspaceId: team.workspaceId,
+      policyId: id,
+      userId: members[0]!.userId,
+      policyVersion: 3,
+      confirmedAt: '2026-12-20T10:00:00Z',
+    })
+
+    // Warm the 30s policy list cache with version 3.
+    await openPolicies(page, team)
+    await expect(policyCard(page, 'Access reviews every quarter')).toBeVisible()
+
+    // Publish version 4 and fail the policy list reload so the mismatch settles into error.
+    await setMockPolicy(page, id, {
+      description: 'Version 4 published elsewhere.',
+      version: 4,
+      readConfirmationVersion: 4,
+    })
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:policies', '1'))
+    await policyCard(page, 'Access reviews every quarter').click()
+
+    await page.getByRole('button', { name: 'See who has not' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Who has read this' })
+    await expect(sheet.getByText('We couldn’t load this list')).toBeVisible()
+
+    // Clear the policy reload failure and click Try again.
+    await page.evaluate(() => sessionStorage.removeItem('mock-fail:policies'))
+    await sheet.getByRole('button', { name: 'Try again' }).click()
+
+    await expect(page.getByLabel('Policy text').getByText('Version 4 published elsewhere.')).toBeVisible()
+    await expect(page.getByText('0 of 3 people')).toBeVisible()
     await expect(sheet.getByText('Access reviews every quarter, version 4')).toBeVisible()
     await expect(sheet.getByRole('button', { name: 'Remind 3 people' })).toBeVisible()
   })

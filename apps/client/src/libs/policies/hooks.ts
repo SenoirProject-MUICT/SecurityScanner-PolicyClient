@@ -371,19 +371,27 @@ export function usePolicyReadConfirmations(
     enabled: isEnabled,
   })
 
+  const reportVersion = query.data?.readConfirmationVersion
   const versionMismatch = Boolean(
     isEnabled &&
       expectedVersion !== undefined &&
-      query.data &&
-      query.data.readConfirmationVersion !== expectedVersion,
+      reportVersion !== undefined &&
+      reportVersion !== expectedVersion,
   )
-  const mismatchKey = versionMismatch ? `${scopeKey}:${expectedVersion}` : ''
+  const reportIsNewer = Boolean(
+    versionMismatch &&
+      expectedVersion !== undefined &&
+      reportVersion !== undefined &&
+      reportVersion > expectedVersion,
+  )
+  const mismatchKey = versionMismatch ? `${scopeKey}:${expectedVersion}:${reportVersion}` : ''
   const matchingReport = versionMismatch ? undefined : query.data
 
-  // Automatically cancel and refetch once whenever a policy version bump leaves a cached report stale.
+  // Automatically refresh once per mismatched version pair:
+  // older report -> cancel and refetch report; newer report -> refresh the policy list so it catches up.
   useEffect(() => {
     if (!mismatchKey) {
-      if (query.data && expectedVersion !== undefined && query.data.readConfirmationVersion === expectedVersion) {
+      if (reportVersion !== undefined && expectedVersion !== undefined && reportVersion === expectedVersion) {
         lastMismatchRefreshRef.current = ''
       }
       return
@@ -391,19 +399,31 @@ export function usePolicyReadConfirmations(
     if (!policyId || !workspaceId || lastMismatchRefreshRef.current === mismatchKey) return
     lastMismatchRefreshRef.current = mismatchKey
     let cancelled = false
-    void refreshReadConfirmationsReport(queryClient, workspaceId, policyId).finally(() => {
+    const refresh = reportIsNewer
+      ? queryClient.refetchQueries({ queryKey: policyQueryKeys.list(workspaceId), type: 'active' })
+      : refreshReadConfirmationsReport(queryClient, workspaceId, policyId)
+    void refresh.finally(() => {
       if (!cancelled) setMismatchSettledKey(mismatchKey)
     })
     return () => { cancelled = true }
-  }, [expectedVersion, mismatchKey, policyId, query.data, queryClient, workspaceId])
+  }, [expectedVersion, mismatchKey, policyId, queryClient, reportIsNewer, reportVersion, workspaceId])
 
   const refetch = async () => {
     if (mismatchKey) {
       lastMismatchRefreshRef.current = mismatchKey
       setMismatchSettledKey('')
     }
-    const result = await query.refetch()
-    if (mismatchKey && result.data && expectedVersion !== undefined && result.data.readConfirmationVersion !== expectedVersion) {
+    const listRefresh = reportIsNewer
+      ? queryClient.refetchQueries({ queryKey: policyQueryKeys.list(workspaceId), type: 'active' })
+      : Promise.resolve()
+    const [, result] = await Promise.all([listRefresh, query.refetch()])
+    const nextReportVersion = result.data?.readConfirmationVersion
+    if (
+      mismatchKey &&
+      nextReportVersion !== undefined &&
+      expectedVersion !== undefined &&
+      nextReportVersion !== expectedVersion
+    ) {
       setMismatchSettledKey(mismatchKey)
     }
     return result
