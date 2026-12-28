@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -128,4 +129,51 @@ test('Compose failures identify the action and next step without raw diagnostics
     assert.throws(() => runCompose({ ...where, action, run }), error =>
       error.code === 'compose-failed' && reason.test(error.message) && !error.message.includes('private detail'))
   }
+})
+
+test('private startup runs through the API before web and writes the registration flag', t => {
+  const where = server(t)
+  const calls = []
+  for (const action of ['private', 'mark', 'code']) runCompose({ ...where, action, run: record(calls) })
+  assert.equal(calls[0].args.at(-1), 'api')
+  assert.match(calls[1].args.at(-1), /openRegistration.*false/)
+  assert.deepEqual(calls[2].args.slice(-4), ['python', '-m', 'policydesk_api.platform_cli', 'setup-code'])
+})
+
+test('private startup reports the failed service and never prints raw output', t => {
+  const where = server(t)
+  const calls = []
+  const stderr = 'dependency failed to start: container zentra-db-1 is unhealthy\n' + readSecrets(where.etcDir).DB_PASSWORD
+  assert.throws(() => runCompose({ ...where, action: 'private', run: record(calls, { status: 1, stderr }) }),
+    error => error.message.includes('database') && !error.message.includes('socket') && !error.message.includes(stderr.split('\n')[1]))
+  assert.equal(calls[0].options.stdio[2], 'pipe')
+})
+
+test('CI diagnostics redact both streams of failed startup', t => {
+  const where = server(t)
+  const secret = readSecrets(where.etcDir).JWT_SECRET
+  const stdout = 'Starting ' + secret
+  const stderr = 'Container zentra-db-1 Error ' + secret
+  const diagnostics = channel('zentra.compose')
+  let output
+  const collect = text => { output = text }
+  diagnostics.subscribe(collect)
+  t.after(() => diagnostics.unsubscribe(collect))
+  assert.throws(() => runCompose({ ...where, action: 'private', run: record([], { status: 1, stdout, stderr }) }))
+  assert.equal(output, 'Starting [secret]\nContainer zentra-db-1 Error [secret]')
+})
+
+test('a failed start names the part in plain words and how to see its log', t => {
+  const where = server(t)
+  const message = stderr => {
+    try { runCompose({ ...where, action: 'private', run: record([], { status: 1, stderr }) }) } catch (error) {
+      return error.message
+    }
+    assert.fail('no error')
+  }
+  assert.equal(message('dependency failed to start: container zentra-auth-1 is unhealthy'),
+    'Zentra could not start the sign-in service. To see its log, run: sudo docker logs --tail 50 zentra-auth-1')
+  assert.match(message('container zentra-db-1 is unhealthy'), /start the database\..* zentra-db-1$/)
+  assert.equal(message('no space left on device'),
+    'Zentra could not start the server. To find the part that failed, run: sudo docker ps -a')
 })

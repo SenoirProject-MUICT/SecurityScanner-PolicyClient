@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from policydesk_api.services import platform_setup
+from policydesk_api.services import email_services, platform_setup
 from tests.conftest import clear_caches
 from tests.integration.conftest import APP_URL, PASSWORD
 
@@ -358,3 +358,23 @@ def test_confirmation_daily_limit(owner, db):
     limited = owner.post(path)
     assert limited.status_code == 429
     assert limited.headers["Retry-After"] == "3600"
+
+
+def test_anyone_learns_only_whether_a_reset_link_can_be_emailed(owner, db, api):
+    """The public call reads the service in use through the database's own relationship."""
+
+    def capabilities() -> dict:
+        email_services.clear_cache()
+        response = api.get("/api/v1/auth/capabilities")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    service = add(owner)
+    saved_only = capabilities()
+    assert saved_only["emailLinkState"] == "off"
+    assert activate(owner, service, pass_test(db, service, owner)).status_code == 200
+
+    assert capabilities() == saved_only | {
+        "emailLinkState": "available",
+        "passwordRecovery": "email",
+    }

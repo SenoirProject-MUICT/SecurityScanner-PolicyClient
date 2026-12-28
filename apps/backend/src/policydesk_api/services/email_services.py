@@ -10,6 +10,7 @@ import hashlib
 import ipaddress
 import json
 import logging
+from time import monotonic
 from urllib.parse import urlsplit
 
 import httpx
@@ -25,6 +26,7 @@ from policydesk_api.core.smtp_destination import (
     check_hostname,
 )
 from policydesk_api.repositories import email_services as repository
+from policydesk_api.schemas.capabilities import EmailLinkState
 from policydesk_api.schemas.email import EmailServiceChange, NewEmailService, TestEmailRequest
 
 logger = logging.getLogger("policydesk.api.email_services")
@@ -38,6 +40,9 @@ PRESETS = {
 KEY_VERSION = 1
 _KEY_CONTEXT = f"smtp-credentials:v{KEY_VERSION}:"
 _OUTBOX_CONTEXT = f"email-outbox:v{KEY_VERSION}:"
+# How long the public sign-in pages may be told an earlier email state.
+PUBLIC_STATE_SECONDS = 30
+_public_state: tuple[float, EmailLinkState] | None = None
 
 _REFUSALS = {
     "forbidden": (403, "forbidden", "Only the Platform owner can do this."),
@@ -147,21 +152,45 @@ def _render(row: dict) -> dict:
     }
 
 
+def link_state(active: dict | None) -> EmailLinkState:
+    """Whether links can be emailed, given the saved service in use."""
+    if active is None or decrypt_credentials(active) is None:
+        return "off"
+    if get_settings().app_base_url.lower().startswith("https://"):
+        return "available"
+    return "https_required"
+
+
+def public_link_state() -> EmailLinkState:
+    """`link_state` for anyone who asks, remembered briefly. Unreadable settings read as off."""
+    global _public_state
+    now = monotonic()
+    if _public_state and now < _public_state[0]:
+        return _public_state[1]
+    try:
+        state = link_state(repository.active_service_secrets())
+    except Exception as error:
+        # Only the kind: the message can quote the row. Not remembered, so the next call reads again.
+        logger.warning("The email link state could not be read: %s", type(error).__name__)
+        return "off"
+    _public_state = (now + PUBLIC_STATE_SECONDS, state)
+    return state
+
+
+def clear_cache() -> None:
+    global _public_state
+    _public_state = None
+
+
 def overview() -> dict:
     saved = _database(repository.overview)
     active_id = saved["active_service_id"]
     services = [_render(row) for row in saved["services"]]
-    if not any(item["id"] == active_id and item["hasSecret"] for item in services):
-        link_state = "off"
-    elif get_settings().app_base_url.lower().startswith("https://"):
-        link_state = "available"
-    else:
-        link_state = "https_required"
     active = next((row for row in saved["services"] if row["id"] == active_id), None)
     return {
         "activeServiceId": active_id,
         "generation": saved["generation"],
-        "emailLinkState": link_state,
+        "emailLinkState": link_state(active),
         "lastSentAt": active.get("last_sent_at") if active else None,
         "failing": _failing(active) if active else None,
         "services": services,

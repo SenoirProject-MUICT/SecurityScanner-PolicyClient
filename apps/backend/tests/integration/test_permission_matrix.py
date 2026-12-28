@@ -115,6 +115,16 @@ def _rows():
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
         ),
         (
+            "GET /workspaces/{workspace}/scans/trends",
+            (
+                "get",
+                "/workspaces/{workspace}/scans/trends",
+                None,
+                {"from": "2026-12-01", "to": "2026-12-10", "time_zone": "UTC"},
+            ),
+            {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
+        ),
+        (
             "GET /updates/history",
             ("get", "/updates/history"),
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
