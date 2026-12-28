@@ -6,7 +6,8 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { rememberWorkspaceEmpty } from './empty-workspace'
 import { policyMutationKeys, policyQueryKeys } from './query-keys'
 import { toDateKey } from './status'
-import { approvePolicy, bulkChangePolicies, confirmPolicyRead, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyBulkRequest, type PolicyDraftInput, type PolicyToggleStatus } from './index'
+import { ApiError, HttpStatus } from '@/libs/api/client'
+import { approvePolicy, bulkChangePolicies, confirmPolicyRead, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, listPolicyReadConfirmations, publishPolicy, rejectPolicy, remindPolicyReadConfirmations, setPolicyReadConfirmation, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyBulkRequest, type PolicyDraftInput, type PolicyReadRemindResult, type PolicyToggleStatus } from './index'
 
 /** The acting user's calendar date, so the server's history matches the badge they see. */
 const localToday = () => toDateKey(new Date())
@@ -39,6 +40,8 @@ export function usePolicies() {
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.activity(workspaceId) }),
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.allHistory(workspaceId) }),
   ])
+  const refreshReadConfirmations = () =>
+    queryClient.invalidateQueries({ queryKey: policyQueryKeys.allReadConfirmations(workspaceId) })
 
   // A refused change usually means an admin switched policy review or someone else edited this policy.
   const refreshSettings = () => queryClient.invalidateQueries({ queryKey: workspaceSettingsQueryKeys.detail(workspaceId) })
@@ -71,7 +74,7 @@ export function usePolicies() {
       return updatePolicy(id, { ...input, expectedVersion, workspaceId, ownerId: user.id, createdBy: user.name, localDate: localToday() })
     },
     onError: refreshOnConflict,
-    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
+    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity(), refreshReadConfirmations()]) },
   })
   const removeMutation = useMutation({
     mutationKey: policyMutationKeys.remove(workspaceId),
@@ -93,7 +96,7 @@ export function usePolicies() {
       queryClient.setQueryData<Policy[]>(policyQueryKeys.list(workspaceId), (current) =>
         current ? current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)) : current,
       )
-      void Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()])
+      void Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity(), refreshReadConfirmations()])
     },
   })
 
@@ -160,7 +163,7 @@ export function usePolicies() {
       return approvePolicy(id, workspaceId, note, expectedVersion, localToday())
     },
     onError: refreshOnConflict,
-    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
+    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity(), refreshReadConfirmations()]) },
   })
 
   const publishMutation = useMutation({
@@ -170,7 +173,7 @@ export function usePolicies() {
       return publishPolicy(id, workspaceId, localToday())
     },
     onError: refreshSettings,
-    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
+    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity(), refreshReadConfirmations()]) },
   })
   const bulkMutation = useMutation({
     mutationKey: policyMutationKeys.bulk(workspaceId),
@@ -183,6 +186,7 @@ export function usePolicies() {
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }),
         refreshActivity(),
+        refreshReadConfirmations(),
         queryClient.invalidateQueries({ queryKey: ['audit-log'] }),
       ])
     },
@@ -210,9 +214,57 @@ export function usePolicies() {
             )
           : current,
       )
-      void queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) })
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }),
+        queryClient.invalidateQueries({ queryKey: policyQueryKeys.readConfirmations(workspaceId, result.policyId) }),
+      ])
     },
   })
+
+  const [readSettingPolicyId, setReadSettingPolicyId] = useState<string | null>(null)
+  const readSettingRef = useRef<Set<string>>(new Set())
+  const readSettingMutation = useMutation({
+    mutationKey: policyMutationKeys.setReadConfirmation(workspaceId),
+    mutationFn: async ({ id, required }: { id: string; required: boolean }) => {
+      if (!workspaceId) throw new Error('Choose a workspace before changing this setting.')
+      return setPolicyReadConfirmation(id, workspaceId, required)
+    },
+    onSuccess: (result) => {
+      // Update only after the server responds; the switch never flips optimistically.
+      queryClient.setQueryData<Policy[]>(policyQueryKeys.list(workspaceId), (current) =>
+        current
+          ? current.map((item) =>
+              item.id === result.policyId
+                ? {
+                    ...item,
+                    readConfirmationRequired: result.required,
+                    readConfirmationVersion: result.readConfirmationVersion,
+                    needsReadConfirmation:
+                      result.required && item.status === 'active' && item.readConfirmedVersion !== result.readConfirmationVersion,
+                  }
+                : item,
+            )
+          : current,
+      )
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }),
+        queryClient.invalidateQueries({ queryKey: policyQueryKeys.readConfirmations(workspaceId, result.policyId) }),
+        refreshActivity(),
+      ])
+    },
+  })
+
+  async function setReadConfirmation(id: string, required: boolean) {
+    if (readSettingRef.current.has(id)) return undefined
+    readSettingRef.current.add(id)
+    setReadSettingPolicyId(id)
+    try {
+      return await readSettingMutation.mutateAsync({ id, required })
+    } finally {
+      readSettingRef.current.delete(id)
+      setReadSettingPolicyId((current) => (current === id ? null : current))
+    }
+  }
 
   return {
     policies: policiesQuery.data ?? [],
@@ -234,6 +286,9 @@ export function usePolicies() {
     publish: publishMutation.mutateAsync,
     confirmRead: (id: string, expectedVersion: number) => confirmReadMutation.mutateAsync({ id, expectedVersion }),
     isConfirmingRead: confirmReadMutation.isPending,
+    setReadConfirmation,
+    isReadSettingUpdating: readSettingPolicyId !== null,
+    readSettingPolicyId,
     bulkChange: bulkMutation.mutateAsync,
     isBulkUpdating: bulkMutation.isPending,
     refetchPolicies: policiesQuery.refetch,
@@ -253,5 +308,97 @@ export function usePolicyHistory(policyId: string | undefined) {
     isLoading: Boolean(workspaceId && policyId) && historyQuery.isPending,
     error: historyQuery.error instanceof Error ? historyQuery.error.message : '',
     refetch: historyQuery.refetch,
+  }
+}
+
+export type PolicyReadRemindOutcome =
+  | { kind: 'busy' }
+  | { kind: 'sent'; result: PolicyReadRemindResult }
+  | { kind: 'nobody' }
+  | { kind: 'cooldown'; nextRemindAt: string | null; message: string }
+  | { kind: 'error'; message: string }
+
+const REMIND_FALLBACK_ERROR = 'Couldn’t send the reminder. Try again.'
+const REMINDED_TODAY_COPY = 'Reminded today. You can remind them again tomorrow.'
+
+export function usePolicyReadConfirmations(policyId: string | undefined, enabled: boolean) {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const [nextRemindByKey, setNextRemindByKey] = useState<Record<string, string>>({})
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [isReminding, setIsReminding] = useState(false)
+  const remindingRef = useRef(false)
+  const scopeKey = workspaceId && policyId ? `${workspaceId}:${policyId}` : ''
+  const nextRemindAt = scopeKey ? (nextRemindByKey[scopeKey] ?? null) : null
+  const remindedToday = Boolean(nextRemindAt && Date.parse(nextRemindAt) > nowMs)
+
+  // Clear cooldown automatically if the sheet stays open past nextRemindAt.
+  useEffect(() => {
+    if (!nextRemindAt) return
+    const remaining = Date.parse(nextRemindAt) - Date.now()
+    if (remaining <= 0) return
+    const timer = window.setTimeout(() => setNowMs(Date.now()), Math.min(remaining + 50, 2_147_483_647))
+    return () => window.clearTimeout(timer)
+  }, [nextRemindAt])
+
+  const query = useQuery({
+    queryKey: policyQueryKeys.readConfirmations(workspaceId, policyId ?? ''),
+    queryFn: () => listPolicyReadConfirmations(policyId!, workspaceId),
+    enabled: Boolean(workspaceId && policyId && enabled),
+  })
+
+  const remindMutation = useMutation({
+    mutationKey: policyMutationKeys.remindReadConfirmations(workspaceId),
+    mutationFn: async (targetId: string) => {
+      if (!workspaceId) throw new Error('Choose a workspace before sending a reminder.')
+      return remindPolicyReadConfirmations(targetId, workspaceId)
+    },
+    onSettled: (_data, _error, targetId) => {
+      void queryClient.invalidateQueries({ queryKey: policyQueryKeys.readConfirmations(workspaceId, targetId) })
+    },
+  })
+
+  function rememberCooldown(nextRemindAtValue: string | null | undefined) {
+    if (!scopeKey || !nextRemindAtValue) return
+    setNowMs(Date.now())
+    setNextRemindByKey((current) => ({ ...current, [scopeKey]: nextRemindAtValue }))
+  }
+
+  async function remind(): Promise<PolicyReadRemindOutcome> {
+    if (!policyId || !workspaceId) return { kind: 'error', message: REMIND_FALLBACK_ERROR }
+    if (remindingRef.current) return { kind: 'busy' }
+    remindingRef.current = true
+    setIsReminding(true)
+    try {
+      const result = await remindMutation.mutateAsync(policyId)
+      if (result.nextRemindAt) rememberCooldown(result.nextRemindAt)
+      if (result.remindedCount === 0 && result.pendingCount === 0) {
+        return { kind: 'nobody' }
+      }
+      return { kind: 'sent', result }
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === HttpStatus.Conflict && cause.reason === 'cooldown') {
+        const nextValue = typeof cause.body?.nextRemindAt === 'string' ? cause.body.nextRemindAt : null
+        rememberCooldown(nextValue ?? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString())
+        return { kind: 'cooldown', nextRemindAt: nextValue, message: REMINDED_TODAY_COPY }
+      }
+      return { kind: 'error', message: REMIND_FALLBACK_ERROR }
+    } finally {
+      remindingRef.current = false
+      setIsReminding(false)
+    }
+  }
+
+  return {
+    report: query.data,
+    isLoading: Boolean(workspaceId && policyId && enabled) && (query.isPending || (query.isFetching && !query.data)),
+    isFetching: query.isFetching,
+    isError: query.isError,
+    error: query.error instanceof Error ? query.error.message : '',
+    refetch: query.refetch,
+    remind,
+    isReminding,
+    nextRemindAt,
+    remindedToday,
   }
 }

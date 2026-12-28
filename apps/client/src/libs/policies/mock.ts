@@ -1,4 +1,4 @@
-import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyReadConfirmResult, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
+import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyReadConfirmationSettingResult, PolicyReadConfirmationsReport, PolicyReadConfirmResult, PolicyReaderEntry, PolicyReadRemindResult, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
 import { POLICY_BULK_FORBIDDEN_MESSAGE, validateBulkInput } from './bulk'
 import {
   buildExportBody,
@@ -16,7 +16,7 @@ import { addMockHistory, labelChangeNote, readMockHistory } from './mock-history
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { mockLibraryLabelNames } from '@/libs/labels/mock'
 import { simulateMockLoading } from '@/libs/mock-delay'
-import { getMockWorkspaceAccess, getMockWorkspaceId } from '@/libs/workspaces/mock'
+import { getMockWorkspaceAccess, getMockWorkspaceId, mockWorkspaceMemberService } from '@/libs/workspaces/mock'
 
 const conflictMessage = 'This policy changed while you were working on it. Refresh to see the latest version.'
 
@@ -24,6 +24,9 @@ const storageKey = 'policy-desk.policies.v2'
 const activityStorageKey = 'policy-desk.activity.v1'
 const versionsStorageKey = 'policy-desk.policy-versions.v1'
 const readConfirmationsStorageKey = 'policy-desk.policy-read-confirmations.v1'
+const readRemindersStorageKey = 'policy-desk.policy-read-reminders.v1'
+const READ_REMIND_COOLDOWN_MS = 24 * 60 * 60 * 1000
+const REMINDED_TODAY_MESSAGE = 'Reminded today. You can remind them again tomorrow.'
 type MockReadConfirmation = { workspaceId: string; policyId: string; userId: string; policyVersion: number; confirmedAt: string }
 const demoUser = { id: 'mock-demo-user', name: 'Alex Morgan' }
 const approvedStatuses: PolicyStatus[] = ['active', 'inactive']
@@ -346,6 +349,154 @@ export const mockPolicyRepository: PolicyRepository = {
     const confirmedAt = new Date().toISOString()
     writeMockConfirmations([...all, { workspaceId, policyId: id, userId: access.user.id, policyVersion: currentVersion, confirmedAt }])
     return { policyId: id, workspaceId, policyVersion: currentVersion, confirmedAt, alreadyConfirmed: false }
+  },
+  async setReadConfirmation(id: string, workspaceId: string, required: boolean): Promise<PolicyReadConfirmationSettingResult> {
+    countMockCall('policy-read-setting')
+    if (window.sessionStorage.getItem('mock-delay:policy-read-setting')) {
+      await simulateMockLoading('policy-read-setting')
+    }
+    maybeFailReadSettingMock()
+    const access = getMockWorkspaceAccess(workspaceId)
+    if (!access.user || (access.role !== 'owner' && access.role !== 'security_admin')) {
+      throw new ApiError('Only a security admin or the owner can change read confirmation settings.', HttpStatus.Forbidden)
+    }
+    const stored = readLocalPolicies()
+    const existing = stored.find((item) => item.id === id && item.workspaceId === workspaceId)
+    if (!existing) {
+      throw new ApiError('This policy could not be found. Refresh the page and try again.', HttpStatus.NotFound)
+    }
+    const currentVersion = existing.readConfirmationVersion ?? existing.version
+    if (Boolean(existing.readConfirmationRequired) === required) {
+      return { policyId: id, workspaceId, required, readConfirmationVersion: currentVersion }
+    }
+    // Mirrors enforce_policy_version_bump(): toggling this setting does not bump version or updatedAt.
+    const updated: Policy = { ...existing, readConfirmationRequired: required }
+    writeLocalPolicies(stored.map((item) => (item.id === id && item.workspaceId === workspaceId ? updated : item)))
+    return { policyId: id, workspaceId, required, readConfirmationVersion: currentVersion }
+  },
+  async listReadConfirmations(id: string, workspaceId: string): Promise<PolicyReadConfirmationsReport> {
+    countMockCall('policy-read-list')
+    if (window.sessionStorage.getItem('mock-delay:policy-read-list')) {
+      await simulateMockLoading('policy-read-list')
+    }
+    if (readSessionString('mock-fail:policy-read-list')) {
+      throw new ApiError('We couldn’t load this list. Check your connection, then try again.', 500)
+    }
+    const access = getMockWorkspaceAccess(workspaceId)
+    if (!access.user || (access.role !== 'owner' && access.role !== 'security_admin')) {
+      throw new ApiError('Only a security admin or the owner can see who has confirmed reading this policy.', HttpStatus.Forbidden)
+    }
+    const existing = readLocalPolicies().find((item) => item.id === id && item.workspaceId === workspaceId)
+    if (!existing) {
+      throw new ApiError('This policy could not be found. Refresh the page and try again.', HttpStatus.NotFound)
+    }
+    const currentVersion = existing.readConfirmationVersion ?? existing.version
+    const { members } = await mockWorkspaceMemberService.listMembers(workspaceId)
+    const activeMembers = members.filter((member): member is typeof member & { userId: string } => member.status === 'active' && Boolean(member.userId))
+    const confirmations = readMockConfirmations().filter((row) => row.workspaceId === workspaceId && row.policyId === id)
+    const latestByUser = new Map<string, MockReadConfirmation>()
+    for (const row of confirmations) {
+      const prev = latestByUser.get(row.userId)
+      if (!prev || row.policyVersion > prev.policyVersion) latestByUser.set(row.userId, row)
+    }
+    const confirmed: PolicyReaderEntry[] = []
+    const pending: PolicyReaderEntry[] = []
+    for (const member of activeMembers) {
+      const latest = latestByUser.get(member.userId)
+      const entry: PolicyReaderEntry = {
+        userId: member.userId,
+        displayName: member.name || 'Unknown member',
+        role: member.role || 'reviewer',
+        avatarUrl: member.avatarUrl ?? null,
+        confirmedVersion: latest ? latest.policyVersion : null,
+        confirmedAt: latest ? latest.confirmedAt : null,
+      }
+      if (entry.confirmedVersion === currentVersion) confirmed.push(entry)
+      else pending.push(entry)
+    }
+    confirmed.sort((a, b) => (b.confirmedAt ?? '').localeCompare(a.confirmedAt ?? '') || a.displayName.localeCompare(b.displayName) || a.userId.localeCompare(b.userId))
+    pending.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.userId.localeCompare(b.userId))
+    return {
+      policyId: existing.id,
+      workspaceId: existing.workspaceId,
+      required: Boolean(existing.readConfirmationRequired),
+      status: existing.status,
+      readConfirmationVersion: currentVersion,
+      confirmedCount: confirmed.length,
+      totalCount: confirmed.length + pending.length,
+      confirmed,
+      pending,
+    }
+  },
+  async remindReadConfirmations(id: string, workspaceId: string): Promise<PolicyReadRemindResult> {
+    countMockCall('policy-read-remind')
+    if (window.sessionStorage.getItem('mock-delay:policy-read-remind')) {
+      await simulateMockLoading('policy-read-remind')
+    }
+    const forcedFail = readSessionString('mock-fail:policy-read-remind')
+    if (forcedFail === 'cooldown') {
+      const nextRemindAt = new Date(Date.now() + READ_REMIND_COOLDOWN_MS).toISOString()
+      throw new ApiError(REMINDED_TODAY_MESSAGE, HttpStatus.Conflict, {
+        reason: 'cooldown',
+        body: { reason: 'cooldown', nextRemindAt, message: REMINDED_TODAY_MESSAGE },
+      })
+    }
+    if (forcedFail) {
+      throw new ApiError('Couldn’t send the reminder. Try again.', forcedFail === 'offline' ? 0 : 503)
+    }
+    const access = getMockWorkspaceAccess(workspaceId)
+    if (!access.user || (access.role !== 'owner' && access.role !== 'security_admin')) {
+      throw new ApiError('Only a security admin or the owner can remind people to read this policy.', HttpStatus.Forbidden)
+    }
+    const existing = readLocalPolicies().find((item) => item.id === id && item.workspaceId === workspaceId)
+    if (!existing) {
+      throw new ApiError('This policy could not be found. Refresh the page and try again.', HttpStatus.NotFound)
+    }
+    if (!existing.readConfirmationRequired) {
+      throw new ApiError('This policy does not ask people to confirm reading it.', HttpStatus.Conflict, { reason: 'not_required' })
+    }
+    if (existing.status !== 'active') {
+      throw new ApiError("This policy is off. You don't need to confirm.", HttpStatus.Conflict, { reason: 'not_active' })
+    }
+    const reminders = readMockReminders()
+    const key = `${workspaceId}:${id}`
+    const existingNext = reminders[key]
+    if (existingNext && Date.parse(existingNext) > Date.now()) {
+      throw new ApiError(REMINDED_TODAY_MESSAGE, HttpStatus.Conflict, {
+        reason: 'cooldown',
+        body: { reason: 'cooldown', nextRemindAt: existingNext, message: REMINDED_TODAY_MESSAGE },
+      })
+    }
+    const currentVersion = existing.readConfirmationVersion ?? existing.version
+    const { members } = await mockWorkspaceMemberService.listMembers(workspaceId)
+    const activeMembers = members.filter((member): member is typeof member & { userId: string } => member.status === 'active' && Boolean(member.userId))
+    const confirmedIds = new Set(
+      readMockConfirmations()
+        .filter((row) => row.workspaceId === workspaceId && row.policyId === id && row.policyVersion === currentVersion)
+        .map((row) => row.userId),
+    )
+    const pendingCount = activeMembers.filter((member) => !confirmedIds.has(member.userId)).length
+    if (pendingCount === 0) {
+      return {
+        policyId: id,
+        workspaceId,
+        readConfirmationVersion: currentVersion,
+        remindedCount: 0,
+        pendingCount: 0,
+        nextRemindAt: existingNext && Date.parse(existingNext) > Date.now() ? existingNext : null,
+      }
+    }
+    const nextRemindAt = new Date(Date.now() + READ_REMIND_COOLDOWN_MS).toISOString()
+    reminders[key] = nextRemindAt
+    writeMockReminders(reminders)
+    return {
+      policyId: id,
+      workspaceId,
+      readConfirmationVersion: currentVersion,
+      remindedCount: pendingCount,
+      pendingCount,
+      nextRemindAt,
+    }
   },
   async bulkChange(workspaceId: string, input: PolicyBulkRequest): Promise<PolicyBulkResult[]> {
     countMockCall('policy-bulk')
@@ -742,6 +893,25 @@ function maybeFailReadConfirmMock() {
     })
   }
   throw new ApiError('Couldn’t save this. Check your connection, then try again.', 500)
+}
+
+function maybeFailReadSettingMock() {
+  const failure = readSessionString('mock-fail:policy-read-setting')
+  if (!failure) return
+  if (failure === 'offline') throw new ApiError('Couldn’t save this. Check your connection, then try again.', 0)
+  throw new ApiError('Couldn’t save this. Check your connection, then try again.', 500)
+}
+
+function readMockReminders(): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(readRemindersStorageKey) ?? '{}')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, string> : {}
+  } catch { return {} }
+}
+
+function writeMockReminders(map: Record<string, string>) {
+  try { window.localStorage.setItem(readRemindersStorageKey, JSON.stringify(map)) }
+  catch { /* ignore storage errors in mock mode */ }
 }
 
 function writeLocalPolicies(policies: Policy[]) {
