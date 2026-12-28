@@ -4,8 +4,6 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 
-const harnessDir = path.join(__dirname, 'harness')
-const configPath = path.join(harnessDir, 'vite.config.mjs')
 const buildLockDir = path.join(os.tmpdir(), 'zentra-date-range-build.lock')
 
 const mimeTypes: Record<string, string> = {
@@ -52,10 +50,11 @@ export type HarnessServer = {
 }
 
 /**
- * Builds the isolated date-range test harness into a temp directory and serves it over HTTP.
+ * Builds an isolated test harness (the date-range one unless another folder is given) into a temp directory and serves it over HTTP.
  * Keeps the product build and router free of any hidden page.
  */
-export async function startHarnessServer(): Promise<HarnessServer> {
+export async function startHarnessServer(harnessDir = path.join(__dirname, 'harness')): Promise<HarnessServer> {
+  const configPath = path.join(harnessDir, 'vite.config.mjs')
   const repoRoot = path.resolve(__dirname, '../../..')
   const viteBin = path.join(repoRoot, 'apps/client/node_modules/vite/bin/vite.js')
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'zentra-date-range-'))
