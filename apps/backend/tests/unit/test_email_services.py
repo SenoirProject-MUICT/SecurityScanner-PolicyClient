@@ -538,7 +538,14 @@ def test_turning_on_and_off_is_one_checked_call(client, database):
     [
         ("https://zentra.example.com", False, "off"),
         ("https://zentra.example.com", True, "available"),
+        ("https://zentra.example.com/", True, "available"),
         ("http://203.0.113.5", True, "https_required"),
+        ("https://zentra.example.com/app", True, "off"),
+        ("https://zentra.example.com?next=/x", True, "off"),
+        ("https://zentra.example.com#section", True, "off"),
+        ("https://user@zentra.example.com", True, "off"),
+        ("https://zentra.example.com\\evil", True, "off"),
+        ("https://zentra.example.com ", True, "off"),
     ],
 )
 def test_email_links_wait_for_a_service_and_https(

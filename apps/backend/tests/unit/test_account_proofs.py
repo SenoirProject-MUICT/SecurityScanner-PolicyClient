@@ -31,3 +31,27 @@ def test_confirmation_delivery(monkeypatch):
     monkeypatch.setattr(proofs.get_settings(), "app_base_url", "https://other.example")
     with pytest.raises(ValueError):
         proofs.confirmation_link(payload)
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "http://app.example",
+        "https://app.example/subpath",
+        "https://app.example?a=1",
+        "https://app.example#frag",
+        "https://user@app.example",
+        "https://app.example\\evil",
+        "https://app.example ",
+    ],
+)
+def test_origin_matches_link_state_rules(monkeypatch, bad_url):
+    from policydesk_api.services import account_proofs as proofs
+    from policydesk_api.services import email_services
+
+    monkeypatch.setattr(proofs.get_settings(), "app_base_url", bad_url)
+    monkeypatch.setattr(email_services, "decrypt_credentials", lambda _: {"ok": True})
+
+    with pytest.raises(ValueError):
+        proofs._origin()
+    assert email_services.link_state({"id": "svc"}) != "available"

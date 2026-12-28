@@ -6,14 +6,13 @@ import hashlib
 import hmac
 import logging
 import secrets
-from urllib.parse import urlsplit
 
 import httpx
 from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
-from policydesk_api.core.config import get_settings
+from policydesk_api.core.config import get_settings, parse_app_origin
 from policydesk_api.core.errors import CodedError
 from policydesk_api.repositories import email_services as repository
 from policydesk_api.services import device_sessions as sessions
@@ -40,18 +39,7 @@ def digest_of(token: str) -> str:
 
 def _origin(schemes: tuple[str, ...] = ("https",)) -> str:
     """The configured app address, never one a request names."""
-    url = urlsplit(get_settings().app_base_url)
-    if (
-        url.scheme not in schemes
-        or not url.hostname
-        or url.username is not None
-        or url.path not in ("", "/")
-        or url.query
-        or url.fragment
-        or "\\" in url.netloc
-    ):
-        raise ValueError("Invalid app address.")
-    return f"{url.scheme}://{url.netloc}"
+    return parse_app_origin(get_settings().app_base_url, schemes=schemes)
 
 
 def _token(purpose: str, payload: dict) -> str:
