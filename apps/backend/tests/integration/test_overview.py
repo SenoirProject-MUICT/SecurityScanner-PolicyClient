@@ -30,7 +30,8 @@ def _setup_workspace(person, github, db, *, repo_name="skills-repo"):
         owner.members("set-role", workspace, memberId=sec_row, role="security_admin").status_code
         == 200
     )
-    assert owner.members("invite", workspace, email=invitee.email).status_code == 200
+    invites = f"/workspaces/{workspace}/email-invites"
+    assert owner.post(invites, json={"email": invitee.email, "delivery": "copy"}).status_code == 201
 
     installation = github.install(repo_name, owned=True)
     github.open_pull(installation, repo_name, 10, title="First PR")
