@@ -36,8 +36,8 @@ export function CopySelectionDialog({ value, title, label, onClose }: { value: s
       <DialogDescription className="sr-only">Select the {label} to copy it.</DialogDescription>
       <div className={isMobile ? 'grid gap-2' : 'flex min-w-0 items-start gap-2'}>
         <textarea ref={field} aria-label={label} value={value ?? ''} readOnly spellCheck={false}
-          className="min-w-0 flex-1 resize-y rounded-lg border border-[var(--border-control)] bg-[var(--surface-input)] px-3 py-2 font-mono text-[13px] [overflow-wrap:anywhere]"
-          rows={2} onFocus={select}
+          className="field-sizing-content max-h-[min(40dvh,16rem)] min-h-[38px] min-w-0 flex-1 resize-y rounded-lg border border-[var(--border-control)] bg-[var(--surface-input)] px-3 py-2 font-mono text-[13px] outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring/50"
+          rows={3} onFocus={select}
           onSelect={(event) => {
             const input = event.currentTarget
             setSelected(input.selectionStart === 0 && input.selectionEnd === input.value.length)

@@ -31,14 +31,17 @@ test.describe('a link that is not displayed', () => {
     test(`opens the help link in a small window and selects it @regression${phone ? ' @mobile' : ''}`, async ({ page }) => {
       if (phone) await page.setViewportSize({ width: 390, height: 844 })
       await serveCompanyAddress(page, companyHttp)
-      await page.goto('/help/api')
+      await page.goto(`/help/api?source=${'installation-details-'.repeat(5)}`)
       await page.getByRole('link', { name: 'Select text', exact: true }).first().click()
 
       const dialog = page.getByRole('dialog', { name: 'Link to this section' })
       const field = dialog.getByRole('textbox', { name: 'link' })
-      await expect(field).toHaveValue(/http:\/\/zentra\.test\/help\/api#.+/)
+      const link = page.url()
+      expect(new URL(link).hash).toMatch(/^#.+/)
+      await expect(field).toHaveValue(link)
       await expect.poll(() => field.evaluate((target: HTMLTextAreaElement) =>
-        target.value.slice(target.selectionStart, target.selectionEnd))).toMatch(/^http:\/\/zentra\.test\/help\/api#.+/)
+        target.value.slice(target.selectionStart, target.selectionEnd))).toBe(link)
+      await expect.poll(() => field.evaluate((target) => target.scrollHeight <= target.clientHeight)).toBe(true)
       await expect(dialog.getByRole('status')).toContainText(phone
         ? 'The link is selected. Touch and hold it, then tap Copy.'
         : 'The link is selected. Press Ctrl+C, or ⌘C on a Mac.')
