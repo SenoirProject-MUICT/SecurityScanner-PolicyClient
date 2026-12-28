@@ -116,17 +116,22 @@ function policyStatusTone(lifecycle: ReturnType<typeof getPolicyLifecycle>): Sea
 }
 
 /**
- * Reads only data already present in the browser cache (no extra API requests) plus
+ * Uses already-loaded query data when supplied (or falls back to the browser cache) plus
  * static pages, permission-filtered settings, and help entries.
  */
 export function buildLocalSearchCandidates(
   queryClient: QueryClient,
   workspaceId: string,
   permissions: SearchPermissionContext,
+  data?: {
+    policies?: Policy[]
+    connections?: RepositoryConnection[]
+    members?: WorkspaceMember[]
+  },
 ): LocalSearchCandidate[] {
   const candidates: LocalSearchCandidate[] = []
 
-  const policies = queryClient.getQueryData<Policy[]>(policyQueryKeys.list(workspaceId)) ?? []
+  const policies = data?.policies ?? queryClient.getQueryData<Policy[]>(policyQueryKeys.list(workspaceId)) ?? []
   const now = new Date()
   for (const policy of policies) {
     const lifecycle = getPolicyLifecycle(policy, now)
@@ -146,7 +151,7 @@ export function buildLocalSearchCandidates(
     })
   }
 
-  const connections = queryClient.getQueryData<RepositoryConnection[]>(repositoryQueryKeys.connections(workspaceId)) ?? []
+  const connections = data?.connections ?? queryClient.getQueryData<RepositoryConnection[]>(repositoryQueryKeys.connections(workspaceId)) ?? []
   for (const connection of connections) {
     for (const repo of connection.repositories) {
       if (!repo.isLinked) continue
@@ -174,8 +179,8 @@ export function buildLocalSearchCandidates(
   }
 
   if (canOpenSearchItem({ group: 'members', requiredPermission: 'manageMembers' }, permissions)) {
-    const memberPayload = queryClient.getQueryData<{ members: WorkspaceMember[] }>(workspaceQueryKeys.members(workspaceId))
-    for (const member of memberPayload?.members ?? []) {
+    const members = data?.members ?? queryClient.getQueryData<{ members: WorkspaceMember[] }>(workspaceQueryKeys.members(workspaceId))?.members ?? []
+    for (const member of members) {
       if (member.status !== 'active') continue
       const roleLabel = roleLabels[member.role]
       candidates.push({

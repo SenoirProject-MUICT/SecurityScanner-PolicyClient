@@ -155,7 +155,7 @@ test.describe('Search everything', () => {
     const { workspaceId } = await openMockWorkspace(page)
     await seedSearchData(page, { workspaceId })
 
-    await page.evaluate(() => sessionStorage.setItem('mock-delay:workspace-search', '600'))
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:workspace-search', '1200'))
     await page.keyboard.press('ControlOrMeta+k')
     const dialog = page.getByRole('dialog', { name: 'Search Zentra' })
     const input = dialog.getByRole('combobox', { name: 'Search Zentra' })
@@ -164,7 +164,7 @@ test.describe('Search everything', () => {
     // Local policy results appear while server search is still running.
     await expect(dialog.getByRole('option', { name: /Refund wording for late parcels/ })).toBeVisible()
     await expect(dialog.locator('.workspace-search-skeletons')).toBeVisible()
-    await expect(dialog.getByRole('option', { name: /Shorten the refund greeting/ })).toBeVisible({ timeout: 3000 })
+    await expect(dialog.getByRole('option', { name: /Shorten the refund greeting/ })).toBeVisible({ timeout: 5000 })
 
     // Simulate server failure; browser results stay and Try again recovers.
     await page.evaluate(() => {
@@ -312,6 +312,104 @@ test.describe('Search everything', () => {
         }
       }, workspaceId)
     }).toEqual({ keys: [workspaceId], ids: ['pol-1'] })
+  })
+
+  test('finds policies and repositories on a fresh load from another page as a reviewer @regression', async ({ page }) => {
+    const reviewer = await openMockWorkspace(page, { role: 'reviewer', path: '/repositories' })
+    await seedSearchData(page, { workspaceId: reviewer.workspaceId, role: 'reviewer' })
+    await page.goto(`/${reviewer.workspaceId}/repositories`)
+    await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+k')
+    const dialog = page.getByRole('dialog', { name: 'Search Zentra' })
+    const input = dialog.getByRole('combobox', { name: 'Search Zentra' })
+    await input.fill('Refund wording')
+    await expect(dialog.getByRole('option', { name: /Refund wording for late parcels/ })).toBeVisible()
+
+    // Reload directly on /policies and find a repository without visiting /repositories.
+    await page.goto(`/${reviewer.workspaceId}/policies`)
+    await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+k')
+    await input.fill('refunds-agent')
+    await expect(dialog.getByRole('option', { name: /refunds-agent/ }).first()).toBeVisible()
+  })
+
+  test('finds members on a fresh load from another page and holds back empty state on local error @regression', async ({ page }) => {
+    const owner = await openMockWorkspace(page, { role: 'owner', path: '/policies' })
+    await seedSearchData(page, { workspaceId: owner.workspaceId, role: 'owner' })
+    await page.goto(`/${owner.workspaceId}/policies`)
+    await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+k')
+    const dialog = page.getByRole('dialog', { name: 'Search Zentra' })
+    const input = dialog.getByRole('combobox', { name: 'Search Zentra' })
+    await input.fill('Priya Refund')
+    await expect(dialog.getByRole('option', { name: /Priya Refund/ })).toBeVisible()
+
+    // Failed local query holds back "Nothing matches" and offers Try again.
+    await page.goto(`/${owner.workspaceId}/repositories`)
+    await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:policies', '1'))
+    await page.keyboard.press('ControlOrMeta+k')
+    await input.fill('zzzz-not-anywhere')
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: /Nothing matches/ })).toHaveCount(0)
+    await page.evaluate(() => sessionStorage.removeItem('mock-fail:policies'))
+    await dialog.getByRole('button', { name: 'Try again' }).click()
+    await expect(dialog.getByRole('heading', { name: /Nothing matches “zzzz-not-anywhere”/ })).toBeVisible()
+  })
+
+  test('keeps existing URL parameters when opening a settings result @regression', async ({ page }) => {
+    const { workspaceId } = await openMockWorkspace(page, { path: '/workspace-management?section=members' })
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/workspace-management\\?section=members$`))
+
+    await page.keyboard.press('ControlOrMeta+k')
+    const dialog = page.getByRole('dialog', { name: 'Search Zentra' })
+    await dialog.getByRole('combobox', { name: 'Search Zentra' }).fill('Appearance')
+    await dialog.getByRole('option', { name: /Appearance/ }).first().click()
+
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/workspace-management\\?section=members&settings=appearance$`))
+  })
+
+  test('ignores Enter during IME composition and caps counted results to what can be shown @regression', async ({ page }) => {
+    const { workspaceId } = await openMockWorkspace(page)
+    await page.evaluate((wsId) => {
+      const ts = new Date().toISOString()
+      const policies = Array.from({ length: 11 }, (_, idx) => ({
+        id: `pol-alpha-${idx + 1}`,
+        workspaceId: wsId,
+        name: `Alpha rule ${String(idx + 1).padStart(2, '0')}`,
+        description: '',
+        labels: [],
+        severity: 'low',
+        status: 'active',
+        effectiveFrom: null,
+        effectiveUntil: null,
+        ownerId: 'mock-e2e-admin',
+        createdBy: 'Alex Admin',
+        createdAt: ts,
+        updatedAt: ts,
+        version: 1,
+        submittedBy: null,
+        submittedAt: null,
+      }))
+      localStorage.setItem('policy-desk.policies.v2', JSON.stringify(policies))
+    }, workspaceId)
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
+
+    await page.keyboard.press('ControlOrMeta+k')
+    const dialog = page.getByRole('dialog', { name: 'Search Zentra' })
+    const input = dialog.getByRole('combobox', { name: 'Search Zentra' })
+    await input.fill('Alpha')
+    await expect(dialog.getByRole('option', { name: /Alpha rule 01/ })).toBeVisible()
+
+    // Footer count and Show more match the 9-per-group cap (never 11).
+    await expect(dialog.locator('.workspace-search-count')).toHaveText('9 results')
+    await expect(dialog.getByRole('option', { name: 'Show 6 more' })).toBeVisible()
+
+    // Enter while composing in an IME must NOT open the active result.
+    await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+    await expect(dialog).toBeVisible()
+    await expect(page).not.toHaveURL(/\/policies\/pol-alpha-/)
   })
 
   test('opens full screen on a 390px phone with Cancel button and passes accessibility @mobile @a11y', async ({ page }) => {

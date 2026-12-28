@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowDown,
@@ -32,6 +32,12 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { useFeature } from '@/libs/features/hooks'
 import { useOwnershipOffer, usePlatformRole } from '@/libs/platform/hooks'
+import { listPolicies } from '@/libs/policies'
+import { policyQueryKeys } from '@/libs/policies/query-keys'
+import { listRepositoryConnections } from '@/libs/repositories'
+import { repositoryQueryKeys } from '@/libs/repositories/query-keys'
+import { listWorkspaceMembers } from '@/libs/workspaces'
+import { workspaceQueryKeys } from '@/libs/workspaces/query-keys'
 import {
   GROUP_EXPANDED_LIMIT,
   GROUP_PREVIEW_LIMIT,
@@ -59,7 +65,7 @@ import {
 } from '@/libs/search'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
-import { canReviewScans } from '@/libs/workspaces/permissions'
+import { canManageMembers, canReviewScans } from '@/libs/workspaces/permissions'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
@@ -170,12 +176,35 @@ export function WorkspaceSearchDialog({
   const [serverState, setServerState] = useState<ServerState>(EMPTY_SERVER)
   const [retryState, setRetryState] = useState<{ key: string; count: number }>({ key: '', count: 0 })
   const [recentVersion, setRecentVersion] = useState(0)
-  const [cacheVersion, setCacheVersion] = useState(0)
 
   const duration = shouldReduceMotion ? 0.12 : 0.22
   const transition = { duration, ease: [0.23, 1, 0.32, 1] as const }
   const isMac = isMacPlatform()
   const canSeeReviews = canReviewScans(role)
+  const canSeeMembers = canManageMembers(role)
+
+  // Load allowed lists with the app's existing queries while the dialog is open.
+  const policiesQuery = useQuery({
+    queryKey: policyQueryKeys.list(workspaceId),
+    queryFn: () => listPolicies(workspaceId),
+    enabled: open && Boolean(workspaceId),
+    staleTime: 30_000,
+    retry: false,
+  })
+  const repositoriesQuery = useQuery({
+    queryKey: repositoryQueryKeys.connections(workspaceId),
+    queryFn: () => listRepositoryConnections(workspaceId),
+    enabled: open && Boolean(workspaceId),
+    staleTime: 30_000,
+    retry: false,
+  })
+  const membersQuery = useQuery({
+    queryKey: workspaceQueryKeys.members(workspaceId),
+    queryFn: () => listWorkspaceMembers(workspaceId),
+    enabled: open && Boolean(workspaceId) && canSeeMembers,
+    staleTime: 30_000,
+    retry: false,
+  })
 
   const permissions = useMemo<SearchPermissionContext>(() => ({
     role,
@@ -204,19 +233,6 @@ export function WorkspaceSearchDialog({
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus())
     return () => window.cancelAnimationFrame(frame)
   }, [open])
-
-  // Refresh browser-cached candidates when existing background queries for this workspace finish.
-  useEffect(() => {
-    if (!open || !workspaceId) return
-    return queryClient.getQueryCache().subscribe((event) => {
-      if (event.type !== 'updated' || event.action.type !== 'success') return
-      const [key, wsId] = event.query.queryKey
-      if (wsId !== workspaceId) return
-      if (key === 'policies' || key === 'repository-connections' || key === 'workspace-members') {
-        setCacheVersion((version) => version + 1)
-      }
-    })
-  }, [open, queryClient, workspaceId])
 
   const trimmedQuery = normalizeServerQuery(query)
   const wantsServer = open && Boolean(workspaceId) && shouldQueryServer(trimmedQuery)
@@ -282,12 +298,15 @@ export function WorkspaceSearchDialog({
     }
   }, [wantsServer, requestKey, serverState])
 
-  // Build local candidates from browser cache only (zero extra network requests).
+  // Build local candidates from the loaded existing queries plus static pages/settings/help.
   const localCandidates = useMemo(() => {
     if (!open || !workspaceId) return []
-    return buildLocalSearchCandidates(queryClient, workspaceId, permissions)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, queryClient, workspaceId, permissions, cacheVersion])
+    return buildLocalSearchCandidates(queryClient, workspaceId, permissions, {
+      policies: policiesQuery.data,
+      connections: repositoriesQuery.data,
+      members: canSeeMembers ? membersQuery.data?.members : undefined,
+    })
+  }, [open, queryClient, workspaceId, permissions, policiesQuery.data, repositoriesQuery.data, canSeeMembers, membersQuery.data])
 
   const recentItems = useMemo(() => {
     if (!open || !user?.id || !workspaceId) return []
@@ -334,8 +353,16 @@ export function WorkspaceSearchDialog({
   const activeOptionId = activeRow ? `${listboxId}-opt-${safeActiveIndex}` : undefined
 
   const totalResultCount = useMemo(
-    () => groupedResults.reduce((sum, group) => sum + group.items.length, 0),
+    () => groupedResults.reduce((sum, group) => sum + Math.min(group.items.length, GROUP_EXPANDED_LIMIT), 0),
     [groupedResults],
+  )
+
+  const hasMoreResults = useMemo(
+    () => groupedResults.some((group) => {
+      const limit = expandedGroups.has(group.group) ? GROUP_EXPANDED_LIMIT : GROUP_PREVIEW_LIMIT
+      return Math.min(group.items.length, GROUP_EXPANDED_LIMIT) > limit
+    }),
+    [groupedResults, expandedGroups],
   )
 
   useEffect(() => {
@@ -356,7 +383,13 @@ export function WorkspaceSearchDialog({
 
   function resolveDestination(to: string): string | null {
     if (!isSafeInternalPath(to)) return null
-    if (to.startsWith('?')) return `${location.pathname}${to}`
+    if (to.startsWith('?')) {
+      const merged = new URLSearchParams(location.search)
+      const incoming = new URLSearchParams(to.slice(1))
+      for (const [key, value] of incoming.entries()) merged.set(key, value)
+      const queryText = merged.toString()
+      return `${location.pathname}${queryText ? `?${queryText}` : ''}${location.hash}`
+    }
     if (to.startsWith('/help')) return to
     return withWorkspaceId(to, workspaceId)
   }
@@ -403,6 +436,13 @@ export function WorkspaceSearchDialog({
     inputRef.current?.focus()
   }
 
+  function retryFailedLocalQueries() {
+    if (policiesQuery.isError) void policiesQuery.refetch()
+    if (repositoriesQuery.isError) void repositoriesQuery.refetch()
+    if (canSeeMembers && membersQuery.isError) void membersQuery.refetch()
+    inputRef.current?.focus()
+  }
+
   function retryServerSearch() {
     if (!requestKey) return
     setServerState(EMPTY_SERVER)
@@ -438,28 +478,57 @@ export function WorkspaceSearchDialog({
       return
     }
     if (event.key === 'Enter' && activeRow) {
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
       event.preventDefault()
       if (activeRow.kind === 'more') expandGroup(activeRow.group)
       else openItem(activeRow.item, event.metaKey || event.ctrlKey)
     }
   }
 
+  const localLoading = open && Boolean(workspaceId) && (
+    policiesQuery.isPending
+    || repositoriesQuery.isPending
+    || (canSeeMembers && membersQuery.isPending)
+  )
+  const failedLocalNames = [
+    ...(policiesQuery.isError ? ['policies'] : []),
+    ...(repositoriesQuery.isError ? ['repositories'] : []),
+    ...(canSeeMembers && membersQuery.isError ? ['members'] : []),
+  ]
+  const localFailed = failedLocalNames.length > 0
+  const localErrorMessage = failedLocalNames.length === 1
+    ? `${failedLocalNames[0][0].toUpperCase()}${failedLocalNames[0].slice(1)} could not be searched.`
+    : failedLocalNames.length === 2
+      ? `${failedLocalNames[0][0].toUpperCase()}${failedLocalNames[0].slice(1)} and ${failedLocalNames[1]} could not be searched.`
+      : failedLocalNames.length > 2
+        ? `${failedLocalNames[0][0].toUpperCase()}${failedLocalNames[0].slice(1)}, ${failedLocalNames[1]} and ${failedLocalNames[2]} could not be searched.`
+        : ''
+  const isStillSearching = currentServer.status === 'loading' || localLoading
+  const loadingHeading = localLoading
+    ? 'More results'
+    : canSeeReviews
+      ? 'Pull requests and security reviews'
+      : 'Pull requests'
+
   const hasListbox = (!trimmedQuery && recentItems.length > 0) || (Boolean(trimmedQuery) && groupedResults.length > 0)
 
   const showNoResults = Boolean(trimmedQuery)
     && groupedResults.length === 0
-    && currentServer.status !== 'loading'
+    && !isStillSearching
     && currentServer.status !== 'error'
+    && !localFailed
 
+  const countLabel = `${totalResultCount} ${totalResultCount === 1 ? 'result' : 'results'}`
+  const moreHint = hasMoreResults ? '. Show more available.' : ''
   const liveAnnouncement = !trimmedQuery
     ? recentItems.length > 0
       ? `${recentItems.length} recent ${recentItems.length === 1 ? 'item' : 'items'}`
       : ''
     : showNoResults
       ? `Nothing matches “${trimmedQuery}”`
-      : currentServer.status === 'loading'
-        ? `${totalResultCount} ${totalResultCount === 1 ? 'result' : 'results'}. Searching ${canSeeReviews ? 'pull requests and reviews' : 'pull requests'}.`
-        : `${totalResultCount} ${totalResultCount === 1 ? 'result' : 'results'}`
+      : isStillSearching
+        ? `${countLabel}. Searching ${loadingHeading.toLowerCase()}.`
+        : `${countLabel}${moreHint}`
 
   const rowIndexByKey = useMemo(() => {
     const map = new Map<string, number>()
@@ -654,10 +723,10 @@ export function WorkspaceSearchDialog({
                     </div>
                   )}
 
-                  {currentServer.status === 'loading' && (
+                  {isStillSearching && (
                     <div className="workspace-search-server-status">
                       <div className="workspace-search-heading">
-                        {canSeeReviews ? 'Pull requests and security reviews' : 'Pull requests'}
+                        {loadingHeading}
                       </div>
                       <div role="status" className="workspace-search-skeletons">
                         <span className="workspace-search-skeleton" style={{ width: '62%', height: 16 }} />
@@ -667,6 +736,15 @@ export function WorkspaceSearchDialog({
                         <span className="sr-only">Searching</span>
                       </div>
                     </div>
+                  )}
+
+                  {localFailed && (
+                    <p className="workspace-search-error" role="alert">
+                      <span>{localErrorMessage}</span>{' '}
+                      <button type="button" className="workspace-search-link workspace-search-retry" onClick={retryFailedLocalQueries}>
+                        Try again
+                      </button>
+                    </p>
                   )}
 
                   {currentServer.status === 'error' && (
