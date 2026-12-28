@@ -1,6 +1,7 @@
 import type { StatusKind } from '../../components/status-label.tsx'
 import { compareNames, formatCount } from '../../libs/format/index.ts'
 import type { OverviewNeeds } from '../../libs/overview/types.ts'
+import { canActOnPullRequests } from '../../libs/workspaces/permissions.ts'
 
 /**
  * Pure helpers for the Overview page ("A. What needs you first").
@@ -208,10 +209,9 @@ export function buildNeedRows(
       tone: 'bad',
       title: `${formatCount(count)} scan ${count === 1 ? 'error' : 'errors'}`,
       detailParts: parts,
-      // "Scan again" button is not built yet; open the pull request instead.
-      actionLabel: 'Open',
+      actionLabel: first && canActOnPullRequests(role) ? 'Scan again' : 'Open',
       href: first
-        ? `${base}/repositories/${encodeURIComponent(first.repository_id)}/${encodeURIComponent(first.merge_request_id)}`
+        ? `${base}/repositories/${encodeURIComponent(first.repository_id)}/${encodeURIComponent(first.merge_request_id)}?tab=pipeline`
         : `${base}/repositories`,
     })
   }
