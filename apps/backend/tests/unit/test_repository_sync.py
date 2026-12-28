@@ -497,3 +497,42 @@ def test_repositories_are_only_marked_busy_while_still_connected(monkeypatch):
     repository_sync.sync_connection({"id": "connection", "workspace_id": "workspace"})
 
     assert mark.call_args.kwargs == {"connection_id": "connection"}
+
+
+def test_store_pull_request_rechecks_current_blocked_scan(monkeypatch):
+    app = Mock()
+    app.list_pull_request_files.return_value = []
+    app.installation_token.return_value = "tok"
+    pr = Mock(
+        number=42,
+        title="PR",
+        body="",
+        html_url="https://github.com/o/r/pull/42",
+        state="open",
+        is_draft=False,
+        author_login="a",
+        author_avatar_url=None,
+        source_branch="f",
+        target_branch="main",
+        head_sha="a" * 40,
+        base_sha="b" * 40,
+        created_at="2026-12-28T00:00:00Z",
+        updated_at="2026-12-28T00:00:00Z",
+        closed_at=None,
+        merged_at=None,
+    )
+    recheck = Mock(return_value=True)
+    monkeypatch.setattr(repository_sync, "get_checks_state", lambda *_: "failure")
+    monkeypatch.setattr(repository_sync.repository, "upsert_request_row", lambda *_: {"id": "mr-1"})
+    monkeypatch.setattr(repository_sync.repository, "replace_request_file_rows", Mock())
+    monkeypatch.setattr(repository_sync.notifications, "notify_current_blocked_scan", recheck)
+
+    repository_sync._store_pull_request(
+        object(),
+        app,
+        {"id": "conn", "installation_id": 1, "workspace_id": "ws"},
+        connected_row("repo", workspace_id="ws", owner="org", name="repo"),
+        pr,
+    )
+
+    recheck.assert_called_once_with("repo", 42)

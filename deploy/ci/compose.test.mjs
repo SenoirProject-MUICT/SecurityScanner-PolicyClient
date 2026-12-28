@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parse } from 'yaml'
+import { pinnedImages } from './images.mjs'
 
 const read = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
 const load = path => parse(read(path), { merge: true })
@@ -143,10 +144,12 @@ test('official base images come from Docker Hub, where CI can sign in', () => {
 })
 
 // jobs runs the API image without building it, so "pull what cannot be built" would ask a registry for it.
-test('the stack check pulls exactly the copied images, by name', () => {
-  const named = read('deploy/ci/stack.sh').match(/^retry_pull compose pull --quiet (.+)$/m)?.[1].split(' ')
+test('the stack check pulls exactly the copied images, by their pinned reference', () => {
+  const stack = read('deploy/ci/stack.sh')
+  assert.match(stack, /for ref in "\$\{images\[@\]\}"; do\n\s*retry_pull docker pull --quiet "\$ref"/)
+  assert.doesNotMatch(stack, /docker compose .* pull /, 'no service pulls by name')
   const copied = services.filter(([, service]) => !service.image.startsWith('${ZENTRA_')).map(([name]) => name)
-  assert.deepEqual(named?.toSorted(), copied.toSorted())
+  assert.deepEqual(pinnedImages(read('deploy/compose.yml')).map((image) => image.service).toSorted(), copied.toSorted())
 })
 
 // API and Storage start before web and would otherwise be handed its fixed address.

@@ -1,4 +1,4 @@
-import { simulateMockLoading } from '@/libs/mock-delay'
+import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { countMockUnapprovedPolicies, returnMockPoliciesToDraft } from '@/libs/policies/mock'
 import { getMockWorkspaceAccess, getMockWorkspaceBanner, setMockPolicyReview } from '@/libs/workspaces/mock'
 import type { WorkspaceSettingsRepository } from './types'
@@ -6,6 +6,7 @@ import type { WorkspaceSettingsRepository } from './types'
 export const mockWorkspaceSettingsRepository: WorkspaceSettingsRepository = {
   async get(workspaceId) {
     await simulateMockLoading()
+    failMockRequest('workspace-settings')
     const access = getMockWorkspaceAccess(workspaceId)
     return { policyReviewEnabled: access.policyReviewEnabled, canManage: access.role === 'owner', ...countMockUnapprovedPolicies(workspaceId), ...getMockWorkspaceBanner(workspaceId) }
   },

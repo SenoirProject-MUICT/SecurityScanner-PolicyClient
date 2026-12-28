@@ -23,6 +23,14 @@ cleanup() {
 trap cleanup EXIT
 INSTALL_IP=$(ip -4 route get 1.1.1.1 | awk '/src/ {for(i=1;i<NF;i++) if ($i=="src") print $(i+1)}')
 export INSTALL_IP INSTALL_SCRIPT="$tmp/install.sh"
+# The pinned images come from the cache and keep their local tag but no registry digest. A pull
+# during the install steps would add a digest to RepoDigests, so the pairs must stay the same.
+pinned_images() {
+  local ref
+  while read -r ref; do
+    echo "$ref $(docker image inspect --format '{{.RepoDigests}}' "${ref%%@*}")"
+  done < <(node deploy/ci/images.mjs list)
+}
 node deploy/ci/install-release.mjs "$tmp"
 docker build -q -t zentra-tools:test -f - "$tmp" <<'DOCKER'
 FROM zentra-tools:ci
@@ -45,6 +53,7 @@ delete_server() {
   printf '%s\n' "$1" | sudo zentra uninstall --delete-data
   if docker volume inspect zentra_db >/dev/null 2>&1; then exit 1; fi
 }
+pinned_before=$(pinned_images)
 browser install.questions.spec.ts
 # Ctrl+C on a real terminal, once the given command succeeds. The installer must end, and soon.
 interrupt() {
@@ -91,3 +100,6 @@ delete_server "https://$INSTALL_IP"
 install_server off --accept-no-encryption
 browser install.http.spec.ts
 delete_server "http://$INSTALL_IP"
+pinned_after=$(pinned_images)
+printf '%s\n' "$pinned_after"
+[[ $pinned_after == "$pinned_before" ]] || { echo 'The installer pulled a pinned image'; exit 1; }

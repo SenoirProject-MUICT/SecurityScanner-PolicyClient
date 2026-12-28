@@ -59,10 +59,9 @@ test('phone app inputs use 16px text in the editor, filters, label picker and as
 
     await page.goto(`/${team.workspaceId}`)
     await expect(page.getByRole('heading', { name: /Good/ })).toBeVisible()
-    const period = page.getByRole('radiogroup', { name: 'Period' })
-    const option = period.getByRole('radio', { name: '7 days' })
-    await expect(option).toBeVisible()
+    const dateControl = page.locator('.date-control-trigger')
+    await expect(dateControl).toBeVisible()
     // The shell's workspace transition scales briefly; measure at rest.
-    await expect.poll(async () => (await option.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await expect.poll(async () => (await dateControl.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   }
 })

@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { folder, release } from '../tools/fixtures.mjs'
+import { pinnedImages } from './images.mjs'
 import { testFile } from './test-release.mjs'
 
 const ip = '10.1.0.4'
@@ -13,8 +14,11 @@ test('the test release moves only the published ports to the runner address', ()
   for (const name of Object.keys(release().files)) {
     const before = source(name)
     const after = testFile(name, before, ip)
-    const withoutImages = before.replace(/\$\{ZENTRA_\w+_IMAGE:-(zentra-\w+:dev)\}/g, '$1')
-    if (name !== 'compose.ports.yml') assert.equal(after, withoutImages, name)
+    let expected = before.replace(/\$\{ZENTRA_\w+_IMAGE:-(zentra-\w+:dev)\}/g, '$1')
+    if (name === 'compose.yml') {
+      for (const image of pinnedImages(before)) expected = expected.replaceAll(image.ref, image.image)
+    }
+    if (name !== 'compose.ports.yml') assert.equal(after, expected, name)
   }
   // The sign-in service must still listen inside its own container.
   assert.match(testFile('compose.yml', source('compose.yml'), ip), /GOTRUE_API_HOST: 0\.0\.0\.0\n/)
@@ -22,6 +26,14 @@ test('the test release moves only the published ports to the runner address', ()
   assert.ok(ports.includes(':-10.1.0.4}:80:8080'))
   assert.ok(ports.includes(':-10.1.0.4}:443:8443'))
   assert.ok(!ports.includes('0.0.0.0'))
+})
+
+test('the test release starts the pinned images by the local tag the cache keeps', () => {
+  const compose = testFile('compose.yml', source('compose.yml'), ip)
+  for (const image of pinnedImages(source('compose.yml'))) {
+    assert.ok(compose.includes(`    image: ${image.image}\n`), image.service)
+  }
+  assert.doesNotMatch(compose, /@sha256:/, 'no digest reference for the installed server set')
 })
 
 test('container logs shown in CI hold no secret and no setup code', t => {

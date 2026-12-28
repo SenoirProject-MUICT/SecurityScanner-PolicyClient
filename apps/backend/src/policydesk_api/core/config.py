@@ -199,6 +199,23 @@ class Settings(BaseSettings):
         return value.replace("\\n", "\n").strip()
 
 
+def parse_app_origin(url: str, schemes: tuple[str, ...] = ("https",)) -> str:
+    """Validate and return scheme://netloc for a configured app address."""
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme not in schemes
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+        or "\\" in parsed.netloc
+        or any(c.isspace() for c in parsed.netloc)
+    ):
+        raise ValueError("Invalid app address.")
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()

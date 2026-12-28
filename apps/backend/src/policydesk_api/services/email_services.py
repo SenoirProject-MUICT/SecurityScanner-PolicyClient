@@ -19,7 +19,7 @@ from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
-from policydesk_api.core.config import get_settings
+from policydesk_api.core.config import get_settings, parse_app_origin
 from policydesk_api.core.smtp_destination import (
     SUBMISSION_PORTS,
     DestinationNotAllowed,
@@ -156,9 +156,11 @@ def link_state(active: dict | None) -> EmailLinkState:
     """Whether links can be emailed, given the saved service in use."""
     if active is None or decrypt_credentials(active) is None:
         return "off"
-    if get_settings().app_base_url.lower().startswith("https://"):
-        return "available"
-    return "https_required"
+    try:
+        origin = parse_app_origin(get_settings().app_base_url, schemes=("http", "https"))
+    except ValueError:
+        return "off"
+    return "available" if origin.startswith("https://") else "https_required"
 
 
 def public_link_state() -> EmailLinkState:

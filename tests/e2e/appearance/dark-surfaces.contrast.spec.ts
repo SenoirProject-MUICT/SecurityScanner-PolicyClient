@@ -96,7 +96,7 @@ async function expectNoViolations(page: Page, selector: string) {
 
 async function openNewPolicy(page: Page, theme: 'light' | 'dark') {
   await openApp(page, '', { theme })
-  await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(Needs you|Good to know)/ })).toBeVisible()
   await page.getByRole('button', { name: /^(New policy|Create)/ }).first().click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()

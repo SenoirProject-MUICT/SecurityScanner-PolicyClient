@@ -21,6 +21,7 @@ from policydesk_api.api.v1.routes.platform import router as platform_router
 from policydesk_api.api.v1.routes.platform_email import router as platform_email_router
 from policydesk_api.api.v1.routes.policies import router as policies_router
 from policydesk_api.api.v1.routes.pull_request_checks import router as pull_request_checks_router
+from policydesk_api.api.v1.routes.registration import router as registration_router
 from policydesk_api.api.v1.routes.repository_connections import (
     router as repository_connections_router,
 )
@@ -50,6 +51,7 @@ from policydesk_api.api.v1.routes.workspaces import router as workspaces_router
 api_router = APIRouter()
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
+api_router.include_router(registration_router)
 api_router.include_router(password_resets_router)
 api_router.include_router(policies_router)
 api_router.include_router(external_policies_router)

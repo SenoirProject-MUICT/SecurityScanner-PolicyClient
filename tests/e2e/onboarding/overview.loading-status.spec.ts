@@ -27,7 +27,7 @@ test('the Overview announces loading exactly once @a11y @regression', async ({ p
   })
 
   await openApp(page, '', { theme: 'light' })
-  await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(Needs you|Good to know)/ })).toBeVisible()
 
   const record = await page.evaluate(() => (window as { loadingRecord?: LoadingRecord }).loadingRecord!)
   expect(record.max, `loading statuses seen at once: ${record.labels.join(' | ')}`).toBe(1)
