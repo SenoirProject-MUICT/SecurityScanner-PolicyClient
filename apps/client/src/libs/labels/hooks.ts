@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { compareNames } from '../format/index.ts'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { labelMutationKeys, labelQueryKeys } from './query-keys'
@@ -84,8 +85,8 @@ export function useLabels() {
     onSettled: refreshAll,
   })
 
-  const labelRecords = [...(labelsQuery.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
-  const labels = [...new Set([...labelRecords.map((label) => label.name), ...(policiesQuery.data ?? []).flatMap((policy) => policy.labels)])].sort((a, b) => a.localeCompare(b))
+  const labelRecords = [...(labelsQuery.data ?? [])].sort((a, b) => compareNames(a.name, b.name))
+  const labels = [...new Set([...labelRecords.map((label) => label.name), ...(policiesQuery.data ?? []).flatMap((policy) => policy.labels)])].sort(compareNames)
   /** Refetches the library and the policies and returns every label name that exists now. */
   async function refetchNames() {
     // Both, or a policy list loaded before a rename would still carry the old name.

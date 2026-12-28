@@ -1,3 +1,4 @@
+import { compareNames } from '../format/index.ts'
 import type { RepositoryAttentionSummary } from './attention'
 import type { ConnectedRepository } from './types'
 
@@ -87,7 +88,7 @@ export function collectLanguages(repositories: ConnectedRepository[]): string[] 
     const trimmed = repository.language?.trim()
     if (trimmed) unique.add(trimmed)
   }
-  return [...unique].sort((a, b) => a.localeCompare(b))
+  return [...unique].sort(compareNames)
 }
 
 export function hasActiveRepositoryFilters(filters: RepositoryFilters): boolean {
@@ -149,20 +150,20 @@ export function filterAndSortRepositories(
       case 'needs-attention': {
         const aFailing = details.get(a.id)?.failing ?? 0
         const bFailing = details.get(b.id)?.failing ?? 0
-        return bFailing - aFailing || b.openRequestCount - a.openRequestCount || a.name.localeCompare(b.name)
+        return bFailing - aFailing || b.openRequestCount - a.openRequestCount || compareNames(a.name, b.name)
       }
       case 'last-activity': {
         const aTime = timestampValue(activityTimestamp(a, details.get(a.id), isOldById(a)))
         const bTime = timestampValue(activityTimestamp(b, details.get(b.id), isOldById(b)))
-        return bTime - aTime || a.name.localeCompare(b.name)
+        return bTime - aTime || compareNames(a.name, b.name)
       }
       case 'stars':
-        return (b.starsCount ?? 0) - (a.starsCount ?? 0) || a.name.localeCompare(b.name)
+        return (b.starsCount ?? 0) - (a.starsCount ?? 0) || compareNames(a.name, b.name)
       case 'name':
-        return a.name.localeCompare(b.name)
+        return compareNames(a.name, b.name)
       case 'open-prs':
       default:
-        return b.openRequestCount - a.openRequestCount || a.name.localeCompare(b.name)
+        return b.openRequestCount - a.openRequestCount || compareNames(a.name, b.name)
     }
   })
 }

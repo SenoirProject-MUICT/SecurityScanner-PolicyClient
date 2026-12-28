@@ -1,4 +1,5 @@
 import { roleLabels } from '@/libs/workspaces/permissions'
+import { compareNames, compareText, formatDayMonthAutoYear, formatDayMonthYear, formatMonthDayAutoYear } from '../format/index.ts'
 import { daysInRange } from './effective-dates'
 import { needsPolicyReadConfirmation } from './read-confirmation'
 import { policySeverity } from './severity'
@@ -140,23 +141,21 @@ function parseDateKey(key: string): Date | null {
 export function formatShortDateKey(key: string, now = new Date()): string {
   const date = parseDateKey(key)
   if (!date) return key
-  const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
-  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year }).format(date)
+  return formatMonthDayAutoYear(date, now)
 }
 
 /** Day-first short date for status spots (e.g. "1 Jan" or "1 Jan 2027"). */
 export function formatDayMonthKey(key: string, now = new Date()): string {
   const date = parseDateKey(key)
   if (!date) return key
-  const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year }).format(date)
+  return formatDayMonthAutoYear(date, now)
 }
 
 /** Day-first full date for messages (e.g. "1 Jan 2027"). */
 export function formatFullDateKey(key: string): string {
   const date = parseDateKey(key)
   if (!date) return key
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
+  return formatDayMonthYear(date)
 }
 
 export function formatLifecycleDetail(policy: Policy, lifecycle: PolicyLifecycle, now = new Date()): string | null {
@@ -176,8 +175,7 @@ export function formatEditedDate(value: string, now = new Date()): string {
   if (diffDays === 0) return 'edited today'
   if (diffDays === 1) return 'edited yesterday'
   if (diffDays > 1 && diffDays < 7) return `edited ${diffDays} days ago`
-  const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
-  return `edited ${new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year }).format(date)}`
+  return `edited ${formatMonthDayAutoYear(date, now)}`
 }
 
 export interface AuthorFacet {
@@ -233,7 +231,7 @@ export function computeFacetCounts(policies: Policy[], workspaceLabels: string[]
     }
   }
 
-  const authors = Array.from(authorMap.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+  const authors = Array.from(authorMap.values()).sort((a, b) => b.count - a.count || compareNames(a.name, b.name))
   return { total: policies.length, states, labels, severities, authors }
 }
 
@@ -288,20 +286,20 @@ export function filterAndSortPolicies(
   return filtered.sort((a, b) => {
     switch (options.sort) {
       case 'updated-asc':
-        return Date.parse(a.updatedAt) - Date.parse(b.updatedAt) || a.name.localeCompare(b.name)
+        return Date.parse(a.updatedAt) - Date.parse(b.updatedAt) || compareNames(a.name, b.name)
       case 'name-asc':
-        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+        return compareNames(a.name, b.name)
       case 'ending-soon': {
         const aEnd = a.effectiveUntil ?? '9999-12-31'
         const bEnd = b.effectiveUntil ?? '9999-12-31'
-        if (aEnd !== bEnd) return aEnd.localeCompare(bEnd)
+        if (aEnd !== bEnd) return compareText(aEnd, bEnd)
         return Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
       }
       case 'severity-desc':
         return severityRank[policySeverity(b)] - severityRank[policySeverity(a)] || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
       case 'updated-desc':
       default:
-        return Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.name.localeCompare(b.name)
+        return Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || compareNames(a.name, b.name)
     }
   })
 }

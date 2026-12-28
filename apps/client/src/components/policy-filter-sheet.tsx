@@ -8,6 +8,7 @@ import { NamedLabelDot } from '@/components/label-dot'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { SeverityWord } from '@/components/scan-reviews/severity'
+import { compareNames } from '@/libs/format'
 import { POLICY_SEVERITIES, type PolicySeverity } from '@/libs/policies'
 import { POLICY_STATE_OPTIONS, type PolicyFacetCounts, type PolicyLifecycle } from '@/libs/policies/library'
 
@@ -59,7 +60,7 @@ export function PolicyFilterSheet({
 
   const allLabels = useMemo(() => {
     const names = Object.keys(facets.labels)
-    return names.sort((a, b) => (facets.labels[b] ?? 0) - (facets.labels[a] ?? 0) || a.localeCompare(b))
+    return names.sort((a, b) => (facets.labels[b] ?? 0) - (facets.labels[a] ?? 0) || compareNames(a, b))
   }, [facets.labels])
 
   const filteredLabels = useMemo(() => {

@@ -4,6 +4,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsSection } from '@/components/settings/settings-section'
+import { formatMonthDayAutoYear } from '@/libs/format'
 import { useDevices, useForgetDevices, useSignOutDevice, useSignOutOtherDevices } from '@/libs/auth/devices'
 import type { Device } from '@/libs/auth/types'
 import '@/components/settings/settings-button.css'
@@ -115,7 +116,7 @@ function DeviceRow({ device, signingOutHere, onSignOutHere, headingRef, forget }
     <Icon className="devices-icon" aria-hidden="true" />
     <div className="devices-text">
       <p className="devices-name"><span>{device.deviceLabel}</span>{device.isCurrent && <span className="devices-here">This device</span>}</p>
-      <p className="devices-meta">{activity(device)} · Signed in <time dateTime={device.createdAt}>{day(device.createdAt)}</time></p>
+      <p className="devices-meta">{activity(device)} · Signed in <time dateTime={device.createdAt}>{formatMonthDayAutoYear(device.createdAt)}</time></p>
       {isError && <p role="alert" className="devices-error">Couldn’t sign it out. Check your connection and try again.</p>}
     </div>
     <Button
@@ -170,11 +171,5 @@ function activity({ isCurrent, lastActiveAt }: Device) {
   if (minutes < 60) return `Last active ${minutes} minutes ago`
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return `Last active ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
-  return `Last active ${day(lastActiveAt)}`
-}
-
-/** "Dec 2", with the year when it is not this one. */
-function day(value: string) {
-  const date = new Date(value)
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }).format(date)
+  return `Last active ${formatMonthDayAutoYear(lastActiveAt)}`
 }
