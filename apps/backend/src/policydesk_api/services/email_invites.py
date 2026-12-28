@@ -149,6 +149,7 @@ def issue(
 
 def accept(user, token: str) -> dict:
     result = call("accept", user, digest=proof_digest(token), name=user.name)
+    invite = result.pop("inviteId")
     if result.pop("joined"):
         workspace = result["workspaceId"]
         policy_reading.request_reads_for_member(workspace, user.id)
@@ -157,6 +158,6 @@ def accept(user, token: str) -> dict:
             "workspace.invitation_answered",
             actor_id=user.id,
             data={"name": user.name, "answer": "accepted"},
-            dedupe_key=f"invite-answered:{workspace}:{user.id}",
+            dedupe_key=f"invite-answered:{workspace}:{user.id}:{invite}",
         )
     return result

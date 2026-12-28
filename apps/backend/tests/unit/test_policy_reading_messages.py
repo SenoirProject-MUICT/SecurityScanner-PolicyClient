@@ -678,7 +678,12 @@ class TestPolicyAndMemberHooks:
         monkeypatch.setattr(
             email_invites,
             "call",
-            lambda *args, **kwargs: {"workspaceId": WS_ID, "joined": True, "success": True},
+            lambda *args, **kwargs: {
+                "workspaceId": WS_ID,
+                "inviteId": "invite-1",
+                "joined": True,
+                "success": True,
+            },
         )
         email_invites.accept(_user(REV_1, "Ben"), "a" * 43)
         asked.assert_called_once_with(WS_ID, REV_1)
