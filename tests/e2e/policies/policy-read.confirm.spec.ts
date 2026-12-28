@@ -252,6 +252,15 @@ test.describe('policy read confirmation for the reader', () => {
     const readEntry = bothPage.getByRole('link', { name: 'Read me policy' })
     await expect(readEntry).toContainText('Your turn: read and confirm')
     await expect(readEntry).toContainText('Your turn: ends')
+
+    // In Select mode, "Your turn: read and confirm" stays out of the way.
+    await bothPage.getByRole('button', { name: 'Select' }).click()
+    const selectCheckbox = bothPage.getByRole('checkbox', { name: 'Read me policy' })
+    await expect(selectCheckbox).toBeVisible()
+    await expect(selectCheckbox).not.toContainText('Your turn: read and confirm')
+    await selectCheckbox.click()
+    await expect(selectCheckbox).toHaveAttribute('aria-checked', 'true')
+    await bothPage.getByRole('button', { name: 'Cancel' }).click()
   })
 
   test('request and reminder notifications show approved copy and open the policy @regression', async ({ team }) => {
