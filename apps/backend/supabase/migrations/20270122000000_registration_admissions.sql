@@ -46,7 +46,8 @@ alter table public.email_outbox add constraint email_outbox_purpose_check
 alter table zentra_admission.reservations
   add column credential_digest text,
   add column proof_digest text,
-  add column display_name text;
+  add column display_name text,
+  add column mail_generation integer;
 
 create or replace function public.purge_auth_admissions() returns void
 language plpgsql security definer set search_path = ''
@@ -241,6 +242,13 @@ begin
     end if;
   end if;
 
+  -- A join without a mailed link was allowed because email was off. If the mail settings have
+  -- changed since, it is asked for again. Before the code, so the answer says nothing about it.
+  if v_purpose = 'join' and v_proof is null and (p_input->>'mailGeneration')::integer
+      is distinct from (select generation from public.email_settings where singleton) then
+    return '{"error":"email_proof_required"}';
+  end if;
+
   if v_purpose = 'open' then
     if not public.registration_open() then
       return '{"error":"registration_closed"}';
@@ -276,7 +284,8 @@ begin
       (p_input->>'userId')::uuid, v_email, (p_input->>'key')::uuid, v_purpose);
     update zentra_admission.reservations
       set credential_digest = v_credential, proof_digest = v_proof,
-          display_name = p_input->>'name'
+          display_name = p_input->>'name',
+          mail_generation = (p_input->>'mailGeneration')::integer
       where idempotency_key = (p_input->>'key')::uuid;
   end if;
   return '{}';
@@ -327,8 +336,12 @@ begin
       end if;
     end if;
     -- The same order as registration_email: mail settings first, then join codes.
-    if admission.proof_digest is not null then
+    if admission.proof_digest is not null or admission.purpose = 'join' then
       select generation into v_generation from public.email_settings where singleton for share;
+    end if;
+    if admission.purpose = 'join' and admission.proof_digest is null
+        and v_generation is distinct from admission.mail_generation then
+      raise exception 'Admission required' using errcode = '42501';
     end if;
     if admission.purpose = 'join' then
       perform pg_advisory_xact_lock(hashtextextended('zentra.join_codes', 0));

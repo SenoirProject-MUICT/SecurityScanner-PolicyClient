@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from policydesk_api.api.v1.routes import auth
+from policydesk_api.core.errors import CodedError
 from policydesk_api.core.rate_limit import get_sign_in_limiter
 from policydesk_api.main import app
 from policydesk_api.repositories import email_services as email_repository
@@ -43,6 +44,8 @@ class Backend:
         self.queued = []
         self.link_state = "off"
         self.settings_error = None
+        self.done_error = None
+        self.reads_of_mail = []
         self.refusal = None  # what the database answers before an account is created
         self.admin_error = None
         self.sign_in_error = None
@@ -74,13 +77,22 @@ class Backend:
             if name == "join_workspace":
                 return self.refusal or {"workspaceId": "w1"}
             if params["p_action"] == "done":
+                if self.done_error:
+                    raise self.done_error
                 return {"done": self.created, **self.joined}
             return self.refusal or {}
 
         def saved_service():
             if self.settings_error:
                 raise self.settings_error
+            self.reads_of_mail.append("state")
             return {}
+
+        def saved_settings():
+            self.reads_of_mail.append("generation")
+            return {"generation": 3}
+
+        monkeypatch.setattr(email_repository, "overview", saved_settings)
 
         monkeypatch.setattr(email_repository, "active_service_secrets", saved_service)
         monkeypatch.setattr(email_services, "link_state", lambda active: self.link_state)
@@ -433,3 +445,65 @@ def test_the_limit_per_caller_address_names_itself(backend, path, body, allowed)
 
     assert refusal(response) == (429, "rate_limited")
     assert int(response.headers["Retry-After"]) > 0
+
+
+def test_a_join_without_a_link_is_tied_to_the_mail_settings_it_was_judged_under(backend):
+    """The generation is read first: mail turned on in between then shows as a change."""
+    assert post("/auth/sign-up", JOIN).status_code == 201
+
+    assert backend.calls[0][1]["p_input"]["mailGeneration"] == 3
+    assert backend.reads_of_mail == ["generation", "state"]
+
+
+def test_mail_turned_on_before_the_insert_asks_for_the_link(backend, monkeypatch):
+    backend.created = False
+    backend.admin_error = auth.AuthRejection(500, "Database error", "unexpected_failure", None)
+    asked = []
+    original = admission._call
+
+    def call(name, params):
+        if params.get("p_action") == "check":
+            asked.append(params)
+            return {"error": "email_proof_required"}
+        return original(name, params)
+
+    monkeypatch.setattr(admission, "_call", call)
+
+    response = post("/auth/sign-up", JOIN)
+
+    assert refusal(response) == (403, "email_proof_required")
+    assert asked
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [CodedError(503, "temporarily_unavailable", "x"), KeyError("done"), None],
+    ids=["refused", "unexpected", "says-not-done"],
+)
+def test_once_auth_has_made_the_account_a_failed_lookup_says_sign_in(backend, failure):
+    backend.done_error = failure
+    backend.created = failure is not None
+
+    response = post("/auth/sign-up", INVITE)
+
+    assert refusal(response) == (503, "auth_session_unavailable")
+
+
+def test_a_failing_welcome_does_not_stop_the_sign_in(backend, monkeypatch):
+    def broken(*args):
+        raise RuntimeError("secret")
+
+    monkeypatch.setattr(registration, "welcome", broken)
+
+    response = post("/auth/sign-up", INVITE)
+
+    assert response.status_code == 201, response.text
+
+
+def test_an_unexpected_sign_in_failure_says_sign_in(backend):
+    backend.sign_in_error = ValueError("secret")
+
+    response = post("/auth/sign-up", INVITE)
+
+    assert refusal(response) == (503, "auth_session_unavailable")
+    assert "secret" not in response.text

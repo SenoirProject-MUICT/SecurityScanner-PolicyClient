@@ -64,12 +64,11 @@ async def _admitted_sign_up(payload: RegisterInput, request: Request) -> dict:
         raise CodedError(422, "password_rejected", "Use at least 8 characters for the password.")
     peer = _peer(request, "register", 30)
     # Asked before the code is looked at, so this answer says nothing about the code.
-    if (
-        how.kind == "joinCode"
-        and not proof
-        and await run_in_threadpool(registration.email_link_state) == "available"
-    ):
-        raise registration.refusal("email_proof_required")
+    mail_generation = None
+    if how.kind == "joinCode" and not proof:
+        state, mail_generation = await run_in_threadpool(registration.mail_settings)
+        if state == "available":
+            raise registration.refusal("email_proof_required")
 
     credential = None
     if how.kind == "invite":
@@ -90,6 +89,7 @@ async def _admitted_sign_up(payload: RegisterInput, request: Request) -> dict:
         "peer": registration.proof_digest(peer),
         "userId": user_id,
         "key": key,
+        "mailGeneration": mail_generation,
     }
     await run_in_threadpool(registration.admit, "reserve", **asked)
     refused: Exception | None = None
@@ -109,15 +109,29 @@ async def _admitted_sign_up(payload: RegisterInput, request: Request) -> dict:
         refused = error
 
     # The reservation says whether the account exists, even when Auth's answer was lost.
-    outcome = await run_in_threadpool(registration.admit, "done", key=key)
+    try:
+        outcome = await run_in_threadpool(registration.admit, "done", key=key)
+    except Exception as error:
+        if refused is None:
+            raise _sign_in_instead() from error
+        raise
     if not outcome["done"]:
+        if refused is None:
+            raise _sign_in_instead()
         raise await run_in_threadpool(_why, refused, asked)
+
+    # From here the account exists and its link is used: every failure says to sign in.
     workspace = outcome.get("workspaceId")
     logger.info("Account created user_id=%s mode=%s", user_id, asked["purpose"])
     if workspace and how.kind != "open":
-        await run_in_threadpool(
-            registration.welcome, workspace, user_id, name, outcome.get("inviteId")
-        )
+        try:
+            await run_in_threadpool(
+                registration.welcome, workspace, user_id, name, outcome.get("inviteId")
+            )
+        except Exception as error:
+            logger.warning(
+                "Welcome skipped user_id=%s error_type=%s", user_id, type(error).__name__
+            )
 
     try:
         data = await auth._auth_request(
@@ -126,11 +140,15 @@ async def _admitted_sign_up(payload: RegisterInput, request: Request) -> dict:
             json={"email": email, "password": payload.password},
         )
         session = await auth._session_with_avatar(data, request)
-    except (HTTPException, httpx.HTTPError) as error:
-        raise CodedError(
-            503, "auth_session_unavailable", "Your account is ready. Sign in to continue."
-        ) from error
+    except Exception as error:
+        raise _sign_in_instead() from error
     return session | {"workspaceId": workspace, "emailVerified": bool(proof)}
+
+
+def _sign_in_instead() -> CodedError:
+    return CodedError(
+        503, "auth_session_unavailable", "Your account is ready. Sign in to continue."
+    )
 
 
 def _why(error: Exception | None, asked: dict) -> Exception:
@@ -152,7 +170,7 @@ def _why(error: Exception | None, asked: dict) -> Exception:
 @router.post("/registration-email", status_code=202, response_model=Accepted)
 def request_link(body: LinkRequest, request: Request, tasks: BackgroundTasks) -> dict:
     peer = _peer(request, "registration-email", 10)
-    if registration.email_link_state() != "available":
+    if registration.mail_settings()[0] != "available":
         raise CodedError(409, "email_unavailable", "This Zentra cannot send email links.")
     tasks.add_task(
         registration.send_link,

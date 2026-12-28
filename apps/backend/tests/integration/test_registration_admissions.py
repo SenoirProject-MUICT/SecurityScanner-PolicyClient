@@ -195,6 +195,7 @@ def reserve(db, kind, email, user_id, credential, **extra) -> dict:
         "peer": "test",
         "userId": user_id,
         "key": str(uuid.uuid4()),
+        "mailGeneration": int(sql("select generation from public.email_settings where singleton;")),
     } | extra
     response = db.rpc("account_admission", {"p_action": "reserve", "p_input": values})
     assert response.is_success, response.text
@@ -334,6 +335,26 @@ def test_a_link_from_earlier_mail_settings_no_longer_works(api, team, db, stack,
     assert inspect.status_code == 404
     response = with_code(api, email, code, emailProofToken=token)
     assert response.json()["code"] == "registration_link_unavailable"
+
+
+def test_mail_switched_before_the_insert_stops_a_join_without_a_link(api, team, db, stack, closed):
+    code = team.admin.join_code(team.workspace)["code"]
+    email, user_id = address(), str(uuid.uuid4())
+    assert reserve(db, "join", email, user_id, registration.join_code_hash(code)) == {}
+
+    sql("update public.email_settings set generation = generation + 1 where singleton;")
+
+    assert not admin_create(stack, email, user_id).is_success
+    assert accounts(email) == 0
+    stale = reserve(
+        db,
+        "join",
+        address(),
+        str(uuid.uuid4()),
+        registration.join_code_hash(code),
+        mailGeneration=0,
+    )
+    assert stale == {"error": "email_proof_required"}
 
 
 def use_up(code: str, times: int = 50) -> None:

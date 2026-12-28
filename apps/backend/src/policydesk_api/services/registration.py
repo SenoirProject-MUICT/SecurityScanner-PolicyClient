@@ -54,18 +54,22 @@ def join_code_hash(code: str) -> str:
     return _digest(normalized) if re.fullmatch(r"PD[A-F0-9]{24}", normalized) else ""
 
 
-def email_link_state() -> str:
-    """ "available", "off" or "https_required", by the rule the sign-in pages use, but read live.
+def mail_settings() -> tuple[str, int]:
+    """The link state ("available", "off" or "https_required") and the settings generation it
+    belongs to, both read live. The state follows the rule the sign-in pages use.
 
     Their copy is cached and calls a failed read "off", which here would drop the mailed link."""
     try:
-        return email_services.link_state(email_repository.active_service_secrets())
+        # The generation first: mail switched in between then shows as a change at the insert.
+        generation = email_repository.overview()["generation"]
+        state = email_services.link_state(email_repository.active_service_secrets())
     except Exception as error:
         # Only the type: the message can quote the saved row.
-        logger.warning("The email link state could not be read: %s", type(error).__name__)
+        logger.warning("The email settings could not be read: %s", type(error).__name__)
         raise CodedError(
             503, "temporarily_unavailable", "Zentra cannot create accounts right now. Try again."
         ) from error
+    return state, generation
 
 
 def admit(action: str, **values) -> dict:
