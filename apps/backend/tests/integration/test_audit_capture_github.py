@@ -33,6 +33,7 @@ from tests.support.keys import app_key
 
 # The events each table's capture triggers must fire on.
 CAPTURED = {
+    "announcements": {"insert", "update", "delete"},
     "api_keys": {"insert", "update", "delete"},
     "github_app_credentials": {"insert", "update"},
     "policies": {"insert", "update", "delete"},

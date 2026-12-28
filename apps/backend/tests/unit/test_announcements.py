@@ -1,0 +1,504 @@
+"""Unit tests for KAN-122 (B3) announcements: validation, rights, rules, bell text, OpenAPI."""
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.errors import CodedError
+from policydesk_api.main import app
+from policydesk_api.schemas.announcements import (
+    AnnouncementAcknowledgeInput,
+    AnnouncementCreateInput,
+    AnnouncementUpdateInput,
+)
+from policydesk_api.services import announcements as service
+from policydesk_api.services import notifications
+from policydesk_api.services.notification_catalogue import CATALOGUE
+
+WS_A = str(uuid4())
+WS_B = str(uuid4())
+ANN_ID = str(uuid4())
+OWNER_ID = str(uuid4())
+ADMIN_ID = str(uuid4())
+REVIEWER_ID = str(uuid4())
+OUTSIDER_ID = str(uuid4())
+REMOVED_ID = str(uuid4())
+PLATFORM_OWNER_ID = str(uuid4())
+
+NOW = datetime(2027, 1, 10, 12, 0, tzinfo=UTC)
+
+
+def _user(user_id: str, name: str = "Member") -> AuthenticatedUser:
+    return AuthenticatedUser(
+        id=user_id,
+        email=f"{user_id}@example.com",
+        name=name,
+        access_token="token",
+        supabase=object(),
+    )
+
+
+def _row(**overrides) -> dict:
+    base = {
+        "id": ANN_ID,
+        "workspace_id": WS_A,
+        "level": "normal",
+        "headline": "Planned maintenance",
+        "details": "Zentra will be paused briefly.",
+        "link_url": "https://example.com/status",
+        "starts_at": (NOW - timedelta(hours=1)).isoformat(),
+        "ends_at": (NOW + timedelta(days=3)).isoformat(),
+        "ended_at": None,
+        "version": 1,
+        "created_by": OWNER_ID,
+        "created_by_name": "Alex Morgan",
+        "created_at": (NOW - timedelta(hours=1)).isoformat(),
+        "updated_at": (NOW - timedelta(hours=1)).isoformat(),
+    }
+    base.update(overrides)
+    return base
+
+
+# --- input validation ---
+
+
+def test_create_accepts_valid_normal_and_important_announcements():
+    normal = AnnouncementCreateInput(
+        level="normal",
+        headline="  Office network upgrade  ",
+        details="Line 1\r\nLine 2\tinfo",
+        linkUrl="https://status.example.com/upgrade?id=1",
+        startsAt=NOW,
+        endsAt=NOW + timedelta(days=30),
+    )
+    assert normal.headline == "Office network upgrade"
+    assert normal.details == "Line 1\nLine 2\tinfo"
+    assert normal.link_url == "https://status.example.com/upgrade?id=1"
+
+    important = AnnouncementCreateInput(
+        level="important",
+        headline="Security check tomorrow",
+        details="",
+        linkUrl="   ",
+        startsAt=NOW,
+        endsAt=NOW + timedelta(days=14),
+    )
+    assert important.link_url is None
+
+
+@pytest.mark.parametrize("headline", ["", "   ", "a" * 91, "line1\nline2", "bad\x00text", "bad\rtext"])
+def test_headline_validation_rejects_bad_values(headline: str):
+    with pytest.raises(ValidationError):
+        AnnouncementCreateInput(
+            level="normal",
+            headline=headline,
+            endsAt=NOW + timedelta(days=1),
+        )
+
+
+@pytest.mark.parametrize("details", ["a" * 1001, "bad\x00text", "bad\x07bell", "bad\x7fdel"])
+def test_details_validation_rejects_bad_values(details: str):
+    with pytest.raises(ValidationError):
+        AnnouncementCreateInput(
+            level="normal",
+            headline="Valid headline",
+            details=details,
+            endsAt=NOW + timedelta(days=1),
+        )
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "http://example.com",
+        "HTTPS://example.com",
+        "javascript:alert(1)",
+        "data:text/html,hi",
+        "ftp://example.com/file",
+        "//evil.example.com",
+        "https://",
+        "https:///path",
+        "https://user@example.com",
+        "https://user:pass@example.com",
+        "https://@example.com",
+        "https://example.com:notaport",
+        "https://example.com/has space",
+        "https://example.com\\backslash",
+        "https://example.com/" + "a" * 2048,
+    ],
+)
+def test_link_validation_rejects_non_https_and_credentials(link: str):
+    with pytest.raises(ValidationError):
+        AnnouncementCreateInput(
+            level="normal",
+            headline="Valid headline",
+            linkUrl=link,
+            endsAt=NOW + timedelta(days=1),
+        )
+
+
+def test_date_rules_require_timezone_order_and_important_14_day_cap():
+    # Missing end date
+    with pytest.raises(ValidationError):
+        AnnouncementCreateInput(level="normal", headline="No end")  # type: ignore[call-arg]
+
+    # Naive timestamp rejected
+    with pytest.raises(ValidationError):
+        AnnouncementCreateInput(
+            level="normal",
+            headline="Naive end",
+            endsAt=datetime(2027, 1, 12, 12, 0),
+        )
+
+    # End before or equal to start rejected
+    with pytest.raises(ValidationError):
+        AnnouncementCreateInput(
+            level="normal",
+            headline="Inverted",
+            startsAt=NOW,
+            endsAt=NOW,
+        )
+
+    # Important > 14 days rejected
+    with pytest.raises(ValidationError):
+        AnnouncementCreateInput(
+            level="important",
+            headline="Too long",
+            startsAt=NOW,
+            endsAt=NOW + timedelta(days=14, seconds=1),
+        )
+
+
+def test_update_and_acknowledge_inputs_are_strict():
+    upd = AnnouncementUpdateInput(linkUrl=None, requireReconfirm=True)
+    assert "link_url" in upd.model_fields_set
+    assert upd.link_url is None
+    assert upd.require_reconfirm is True
+
+    with pytest.raises(ValidationError):
+        AnnouncementUpdateInput(requireReconfirm="yes")  # type: ignore[arg-type]
+
+    with pytest.raises(ValidationError):
+        AnnouncementUpdateInput(extraField="nope")  # type: ignore[call-arg]
+
+    with pytest.raises(ValidationError):
+        AnnouncementAcknowledgeInput(version=0)
+
+    with pytest.raises(ValidationError):
+        AnnouncementAcknowledgeInput(version="1")  # type: ignore[arg-type]
+
+
+def test_plain_text_preserves_mentions_and_html_literally():
+    created = AnnouncementCreateInput(
+        level="normal",
+        headline="@everyone <script>alert(1)</script>",
+        details="Ask @here about <b>this</b>.",
+        startsAt=NOW,
+        endsAt=NOW + timedelta(days=2),
+    )
+    assert created.headline == "@everyone <script>alert(1)</script>"
+    assert created.details == "Ask @here about <b>this</b>."
+
+
+# --- rights matrix ---
+
+
+@pytest.fixture
+def fake_memberships(monkeypatch):
+    members = {
+        (WS_A, OWNER_ID): {"role": "owner", "status": "active", "display_name": "Alex"},
+        (WS_A, ADMIN_ID): {"role": "security_admin", "status": "active", "display_name": "Sam"},
+        (WS_A, REVIEWER_ID): {"role": "reviewer", "status": "active", "display_name": "Priya"},
+        (WS_A, REMOVED_ID): {"role": "owner", "status": "disabled", "display_name": "Old Owner"},
+        (WS_B, OUTSIDER_ID): {"role": "owner", "status": "active", "display_name": "Other"},
+    }
+    monkeypatch.setattr(
+        "policydesk_api.core.permissions.get_membership_row",
+        lambda _client, ws_id, user_id: members.get((ws_id, user_id)),
+    )
+    monkeypatch.setattr(
+        service.platform_setup,
+        "is_platform_owner",
+        lambda user_id: user_id == PLATFORM_OWNER_ID,
+    )
+    return members
+
+
+@pytest.mark.parametrize(
+    ("user_id", "allowed"),
+    [
+        (OWNER_ID, True),
+        (ADMIN_ID, True),
+        (REVIEWER_ID, True),
+        (OUTSIDER_ID, False),
+        (REMOVED_ID, False),
+        (PLATFORM_OWNER_ID, False),
+    ],
+)
+def test_workspace_reader_rights(fake_memberships, user_id: str, allowed: bool):
+    user = _user(user_id)
+    if allowed:
+        service.require_workspace_announcement_reader(user, WS_A)
+    else:
+        with pytest.raises(HTTPException) as exc:
+            service.require_workspace_announcement_reader(user, WS_A)
+        assert exc.value.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("user_id", "allowed"),
+    [
+        (OWNER_ID, True),
+        (ADMIN_ID, False),
+        (REVIEWER_ID, False),
+        (OUTSIDER_ID, False),
+        (REMOVED_ID, False),
+        (PLATFORM_OWNER_ID, False),
+    ],
+)
+def test_workspace_writer_and_confirmations_rights(fake_memberships, user_id: str, allowed: bool):
+    user = _user(user_id)
+    if allowed:
+        service.require_workspace_announcement_writer(user, WS_A)
+        service.require_workspace_announcement_confirmations_viewer(user, WS_A)
+    else:
+        with pytest.raises(HTTPException) as exc_w:
+            service.require_workspace_announcement_writer(user, WS_A)
+        assert exc_w.value.status_code == 403
+        with pytest.raises(HTTPException) as exc_c:
+            service.require_workspace_announcement_confirmations_viewer(user, WS_A)
+        assert exc_c.value.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("user_id", "allowed"),
+    [
+        (PLATFORM_OWNER_ID, True),
+        (OWNER_ID, False),
+        (ADMIN_ID, False),
+        (REVIEWER_ID, False),
+        (OUTSIDER_ID, False),
+        (REMOVED_ID, False),
+    ],
+)
+def test_platform_manager_rights(fake_memberships, user_id: str, allowed: bool):
+    user = _user(user_id)
+    if allowed:
+        service.require_platform_announcement_manager(user)
+    else:
+        with pytest.raises(HTTPException) as exc:
+            service.require_platform_announcement_manager(user)
+        assert exc.value.status_code == 403
+
+
+def test_signed_out_caller_is_rejected_on_every_announcement_route():
+    client = TestClient(app)
+    prefix = "/api/v1"
+    requests = [
+        ("GET", f"{prefix}/workspaces/{WS_A}/announcements"),
+        ("POST", f"{prefix}/workspaces/{WS_A}/announcements"),
+        ("GET", f"{prefix}/workspaces/{WS_A}/announcements/{ANN_ID}"),
+        ("PATCH", f"{prefix}/workspaces/{WS_A}/announcements/{ANN_ID}"),
+        ("POST", f"{prefix}/workspaces/{WS_A}/announcements/{ANN_ID}/end"),
+        ("DELETE", f"{prefix}/workspaces/{WS_A}/announcements/{ANN_ID}"),
+        ("GET", f"{prefix}/workspaces/{WS_A}/announcements/{ANN_ID}/confirmations"),
+        ("GET", f"{prefix}/platform/announcements"),
+        ("POST", f"{prefix}/platform/announcements"),
+        ("PATCH", f"{prefix}/platform/announcements/{ANN_ID}"),
+        ("POST", f"{prefix}/platform/announcements/{ANN_ID}/end"),
+        ("DELETE", f"{prefix}/platform/announcements/{ANN_ID}"),
+        ("GET", f"{prefix}/platform/announcements/{ANN_ID}/confirmations"),
+        ("GET", f"{prefix}/me/announcements"),
+        ("GET", f"{prefix}/me/announcements/{ANN_ID}"),
+        ("POST", f"{prefix}/me/announcements/{ANN_ID}/acknowledge"),
+    ]
+    for method, url in requests:
+        response = client.request(method, url, json={})
+        assert response.status_code == 401, f"{method} {url} -> {response.status_code}"
+
+
+# --- state, receipts, and privacy ---
+
+
+def test_clock_state_and_receipt_matching():
+    scheduled = _row(
+        starts_at=(NOW + timedelta(hours=2)).isoformat(),
+        ends_at=(NOW + timedelta(days=2)).isoformat(),
+    )
+    active = _row()
+    ended_by_clock = _row(ends_at=(NOW - timedelta(seconds=1)).isoformat())
+    ended_manually = _row(ended_at=(NOW - timedelta(minutes=5)).isoformat())
+
+    assert service.announcement_state(scheduled, NOW) == "scheduled"
+    assert service.announcement_state(active, NOW) == "active"
+    assert service.announcement_state(ended_by_clock, NOW) == "ended"
+    assert service.announcement_state(ended_manually, NOW) == "ended"
+
+    old_receipt = {
+        "announcement_id": ANN_ID,
+        "announcement_version": 1,
+        "action": "confirmed",
+        "acknowledged_at": NOW.isoformat(),
+    }
+    presented_v2 = service.present_announcement(_row(version=2), old_receipt, NOW)
+    assert presented_v2["needsAcknowledgement"] is True
+    assert presented_v2["acknowledgedVersion"] is None
+
+    presented_v1 = service.present_announcement(_row(version=1), old_receipt, NOW)
+    assert presented_v1["needsAcknowledgement"] is False
+    assert presented_v1["acknowledgedVersion"] == 1
+
+
+def test_acknowledge_maps_outcomes_cleanly(monkeypatch):
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    user = _user(REVIEWER_ID)
+
+    monkeypatch.setattr(
+        service.repo,
+        "acknowledge_announcement",
+        lambda *_args: {
+            "result": "already_recorded",
+            "version": 2,
+            "action": "confirmed",
+            "acknowledged_at": NOW.isoformat(),
+        },
+    )
+    res = service.acknowledge(user, ANN_ID, 2)
+    assert res["alreadyAcknowledged"] is True
+    assert res["version"] == 2
+
+    monkeypatch.setattr(
+        service.repo,
+        "acknowledge_announcement",
+        lambda *_args: {"result": "version_conflict", "current_version": 3},
+    )
+    with pytest.raises(CodedError) as exc:
+        service.acknowledge(user, ANN_ID, 2)
+    assert exc.value.status_code == 409
+    assert exc.value.code == "announcement_version_conflict"
+
+    monkeypatch.setattr(
+        service.repo,
+        "acknowledge_announcement",
+        lambda *_args: {"result": "not_active"},
+    )
+    with pytest.raises(CodedError) as exc_na:
+        service.acknowledge(user, ANN_ID, 2)
+    assert exc_na.value.status_code == 409
+    assert exc_na.value.code == "announcement_not_active"
+
+
+def test_platform_confirmations_returns_only_numbers(fake_memberships, monkeypatch):
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        service.repo,
+        "get_platform_announcement",
+        lambda _client, _id: _row(workspace_id=None, level="important", version=2),
+    )
+    monkeypatch.setattr(service.repo, "count_announcement_confirmations", lambda *_args: 7)
+    monkeypatch.setattr(service.repo, "count_announcement_recipients", lambda *_args: 15)
+
+    result = service.get_platform_confirmations(_user(PLATFORM_OWNER_ID), ANN_ID)
+    assert set(result.keys()) == {
+        "announcementId",
+        "version",
+        "level",
+        "confirmedCount",
+        "totalUsers",
+    }
+    assert result["confirmedCount"] == 7
+    assert result["totalUsers"] == 15
+
+
+# --- bell notifications ---
+
+
+def test_bell_catalogue_entries_stay_outside_workspace_rules():
+    assert "workspace.announcement" in CATALOGUE
+    assert "app.announcement" in CATALOGUE
+    assert CATALOGUE["workspace.announcement"].personal is True
+    assert "workspace.announcement" not in notifications.WORKSPACE_RULE_TYPES
+    assert "app.announcement" not in notifications.WORKSPACE_RULE_TYPES
+
+
+def test_bell_title_and_body_are_truncated_to_db_limits():
+    title = service.format_bell_title(
+        scope="platform",
+        level="important",
+        actor_name="A" * 80,
+        headline="B" * 90,
+    )
+    body = service.format_bell_body("C" * 1000)
+    assert 1 <= len(title) <= 140
+    assert body is not None and len(body) <= 280
+    assert service.format_bell_body("   ") is None
+
+
+def test_openapi_documents_announcement_routes():
+    paths = app.openapi()["paths"]
+    for path in (
+        "/api/v1/workspaces/{workspace_id}/announcements",
+        "/api/v1/workspaces/{workspace_id}/announcements/{announcement_id}",
+        "/api/v1/workspaces/{workspace_id}/announcements/{announcement_id}/end",
+        "/api/v1/workspaces/{workspace_id}/announcements/{announcement_id}/confirmations",
+        "/api/v1/platform/announcements",
+        "/api/v1/platform/announcements/{announcement_id}",
+        "/api/v1/platform/announcements/{announcement_id}/end",
+        "/api/v1/platform/announcements/{announcement_id}/confirmations",
+        "/api/v1/me/announcements",
+        "/api/v1/me/announcements/{announcement_id}",
+        "/api/v1/me/announcements/{announcement_id}/acknowledge",
+    ):
+        assert path in paths, f"missing OpenAPI path: {path}"
+
+
+def test_edit_rejects_ended_announcement(fake_memberships, monkeypatch):
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        service.repo,
+        "get_workspace_announcement",
+        lambda _client, _ws, _id: _row(ended_at=NOW.isoformat()),
+    )
+    with pytest.raises(CodedError) as exc:
+        service.update_workspace_announcement(
+            _user(OWNER_ID), WS_A, ANN_ID, AnnouncementUpdateInput(headline="New")
+        )
+    assert exc.value.status_code == 409
+    assert exc.value.code == "announcement_ended"
+
+
+def test_create_uses_profile_display_name_not_email_prefix(fake_memberships, monkeypatch):
+    captured: dict = {}
+    monkeypatch.setattr(service, "get_admin_client", lambda: SimpleNamespace())
+    monkeypatch.setattr(service.repo, "get_profile_display_name", lambda _admin, _uid: None)
+    monkeypatch.setattr(
+        service.repo,
+        "insert_announcement",
+        lambda _admin, values: (captured.update(values) or {**_row(), **values, "id": ANN_ID}),
+    )
+    monkeypatch.setattr(service, "_notify_announcement", lambda *_args, **_kwargs: 0)
+
+    user = AuthenticatedUser(
+        id=OWNER_ID,
+        email="secret-person@company.example",
+        name="secret-person",
+        access_token="token",
+        supabase=object(),
+    )
+    service.create_workspace_announcement(
+        user,
+        WS_A,
+        AnnouncementCreateInput(
+            level="normal",
+            headline="Hello team",
+            endsAt=datetime.now(UTC) + timedelta(days=3),
+        ),
+    )
+    assert "secret-person" not in captured["created_by_name"]
+    assert captured["created_by_name"] == "Workspace owner"

@@ -1,0 +1,346 @@
+"""Integration tests for KAN-122 (B3) announcements against a throwaway Supabase database."""
+
+# Imported fixtures are used as arguments, which reads as a redefinition.
+# ruff: noqa: F811
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+
+from tests.integration.test_audit_log import entries as workspace_audit_entries
+from tests.integration.test_audit_log import sql
+from tests.integration.test_github_app_setup import make_platform_owner  # noqa: F401
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _iso(dt: datetime) -> str:
+    return dt.astimezone(UTC).isoformat()
+
+
+def _create_ws(actor, workspace: str, **overrides):
+    body = {
+        "level": "normal",
+        "headline": "Planned upgrade",
+        "details": "Short maintenance window on Saturday.",
+        "endsAt": _iso(_now() + timedelta(days=5)),
+        **overrides,
+    }
+    return actor.post(f"/workspaces/{workspace}/announcements", json=body)
+
+
+def _create_platform(actor, **overrides):
+    body = {
+        "level": "normal",
+        "headline": "Server update",
+        "details": "Zentra updates tonight.",
+        "endsAt": _iso(_now() + timedelta(days=5)),
+        **overrides,
+    }
+    return actor.post("/platform/announcements", json=body)
+
+
+def _promote(team, target, role: str):
+    membership = team.admin.membership_in(team.workspace, target)
+    resp = team.admin.members("set-role", team.workspace, memberId=membership["id"], role=role)
+    assert resp.status_code == 200, resp.text
+
+
+def _platform_audit(area: str = "announcements") -> list[dict]:
+    import json
+
+    return json.loads(
+        sql(
+            "select coalesce(json_agg(json_build_object("
+            "'action', action, 'area', area, 'after', after) order by id), '[]') "
+            f"from public.platform_audit_log where area = '{area}';"
+        )
+    )
+
+
+def test_workspace_lifecycle_audit_without_text_and_bell_notifications(team, db):
+    secret_headline = "SECRET-HEADLINE-991"
+    secret_details = "SECRET-DETAILS-992"
+    secret_link = "https://intranet.example.com/secret-path-993"
+
+    created_resp = _create_ws(
+        team.admin,
+        team.workspace,
+        level="important",
+        headline=secret_headline,
+        details=secret_details,
+        linkUrl=secret_link,
+    )
+    assert created_resp.status_code == 201, created_resp.text
+    ann = created_resp.json()
+    ann_id = ann["id"]
+    assert ann["level"] == "important"
+    assert ann["version"] == 1
+    assert ann["state"] == "active"
+
+    # Bell notification delivered to active members
+    notes = db.select("notifications", workspace_id=team.workspace, type="workspace.announcement")
+    recipient_ids = {row["user_id"] for row in notes}
+    assert team.member.id in recipient_ids
+
+    # Member acknowledges version 1
+    ack1 = team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1})
+    assert ack1.status_code == 200, ack1.text
+    assert ack1.json()["alreadyAcknowledged"] is False
+    first_at = ack1.json()["acknowledgedAt"]
+
+    # Confirming twice is harmless
+    ack2 = team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1})
+    assert ack2.status_code == 200, ack2.text
+    assert ack2.json()["alreadyAcknowledged"] is True
+    assert ack2.json()["acknowledgedAt"] == first_at
+
+    # Owner sees names and times
+    report = team.admin.get(f"/workspaces/{team.workspace}/announcements/{ann_id}/confirmations")
+    assert report.status_code == 200, report.text
+    body = report.json()
+    assert body["confirmedCount"] == 1
+    assert body["confirmed"][0]["userId"] == team.member.id
+    assert body["confirmed"][0]["displayName"]
+    assert body["confirmed"][0]["acknowledgedAt"]
+
+    # Edit WITHOUT reconfirm keeps confirmation
+    edit1 = team.admin.patch(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}",
+        json={"headline": "Updated headline", "requireReconfirm": False},
+    )
+    assert edit1.status_code == 200, edit1.text
+    assert edit1.json()["version"] == 1
+    report_after_edit1 = team.admin.get(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}/confirmations"
+    ).json()
+    assert report_after_edit1["confirmedCount"] == 1
+
+    # Edit WITH reconfirm bumps version; old confirmation no longer counts
+    edit2 = team.admin.patch(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}",
+        json={"details": "New important detail", "requireReconfirm": True},
+    )
+    assert edit2.status_code == 200, edit2.text
+    assert edit2.json()["version"] == 2
+
+    stale_ack = team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1})
+    assert stale_ack.status_code == 409, stale_ack.text
+    assert stale_ack.json()["code"] == "announcement_version_conflict"
+
+    report_after_v2 = team.admin.get(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}/confirmations"
+    ).json()
+    assert report_after_v2["confirmedCount"] == 0
+
+    # End now keeps history + bell, idempotent on second call
+    end1 = team.admin.post(f"/workspaces/{team.workspace}/announcements/{ann_id}/end")
+    assert end1.status_code == 200, end1.text
+    assert end1.json()["state"] == "ended"
+    end2 = team.admin.post(f"/workspaces/{team.workspace}/announcements/{ann_id}/end")
+    assert end2.status_code == 200, end2.text
+
+    listed = team.member.get(f"/workspaces/{team.workspace}/announcements").json()["items"]
+    assert any(item["id"] == ann_id and item["state"] == "ended" for item in listed)
+
+    # Not in /me/announcements once ended, and cannot be acknowledged
+    current = team.member.get("/me/announcements", workspace=team.workspace).json()["items"]
+    assert all(item["id"] != ann_id for item in current)
+    ended_ack = team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 2})
+    assert ended_ack.status_code == 409
+
+    # Still readable by direct lookup (e.g. from the bell)
+    direct = team.member.get(f"/me/announcements/{ann_id}")
+    assert direct.status_code == 200
+    assert direct.json()["state"] == "ended"
+
+    # Delete removes row, receipts, and bell notifications
+    deleted = team.admin.delete(f"/workspaces/{team.workspace}/announcements/{ann_id}")
+    assert deleted.status_code == 204
+    assert db.select("announcements", id=ann_id) == []
+    assert db.select("announcement_receipts", announcement_id=ann_id) == []
+    assert (
+        db.select("notifications", workspace_id=team.workspace, type="workspace.announcement") == []
+    )
+
+    # Audit log holds all 4 actions with ZERO announcement text
+    audit = [
+        e for e in workspace_audit_entries(team.workspace) if e["action"].startswith("announcement.")
+    ]
+    assert [e["action"] for e in audit] == [
+        "announcement.created",
+        "announcement.edited",
+        "announcement.edited",
+        "announcement.ended",
+        "announcement.deleted",
+    ]
+    serialized = str(audit)
+    for forbidden in (secret_headline, secret_details, secret_link, "Updated headline", "New important detail"):
+        assert forbidden not in serialized
+    assert all(e["target_label"] == "" for e in audit)
+
+
+def test_only_one_important_at_a_time_per_scope_including_concurrency(team, make_platform_owner):
+    owner = make_platform_owner("Platform")
+    start = _now() + timedelta(minutes=1)
+    end = start + timedelta(days=2)
+
+    # Two concurrent Important requests in the same workspace: exactly one wins
+    def send(_i):
+        return _create_ws(
+            team.admin,
+            team.workspace,
+            level="important",
+            headline=f"Important {_i}",
+            startsAt=_iso(start),
+            endsAt=_iso(end),
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = sorted(r.status_code for r in pool.map(send, range(2)))
+    assert statuses == [201, 409]
+
+    # Platform owner can still create an Important announcement for the EXACT same window
+    plat = _create_platform(
+        owner,
+        level="important",
+        headline="Platform important",
+        startsAt=_iso(start),
+        endsAt=_iso(end),
+    )
+    assert plat.status_code == 201, plat.text
+
+    # Workspace can also have multiple Normal announcements at the same time
+    n1 = _create_ws(team.admin, team.workspace, level="normal", startsAt=_iso(start), endsAt=_iso(end))
+    n2 = _create_ws(team.admin, team.workspace, level="normal", startsAt=_iso(start), endsAt=_iso(end))
+    assert n1.status_code == 201 and n2.status_code == 201
+
+
+def test_platform_owner_sees_only_numbers_and_cannot_access_workspace(
+    team, person, make_platform_owner
+):
+    plat_owner = make_platform_owner("Platform")
+    outsider = person("Outsider")
+    outsider_ws = outsider.new_workspace("Other")
+
+    # Workspace owner cannot manage platform announcements
+    assert _create_platform(team.admin).status_code == 403
+    assert team.admin.get("/platform/announcements").status_code == 403
+
+    # Platform owner cannot access workspace announcements if not a member
+    assert team.admin.get(f"/workspaces/{outsider_ws}/announcements").status_code == 403
+    assert plat_owner.get(f"/workspaces/{team.workspace}/announcements").status_code == 403
+    assert _create_ws(plat_owner, team.workspace).status_code == 403
+
+    secret = "PLAT-SECRET-777"
+    created = _create_platform(plat_owner, level="important", headline=secret, details="Only meta")
+    assert created.status_code == 201, created.text
+    ann_id = created.json()["id"]
+
+    # Members across workspaces see it
+    assert any(a["id"] == ann_id for a in team.member.get("/me/announcements").json()["items"])
+    assert any(a["id"] == ann_id for a in outsider.get("/me/announcements").json()["items"])
+
+    # Member confirms
+    assert team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code == 200
+
+    # Platform owner sees ONLY numbers
+    report = plat_owner.get(f"/platform/announcements/{ann_id}/confirmations")
+    assert report.status_code == 200, report.text
+    data = report.json()
+    assert set(data.keys()) == {
+        "announcementId",
+        "version",
+        "level",
+        "confirmedCount",
+        "totalUsers",
+    }
+    assert data["confirmedCount"] == 1
+    assert data["totalUsers"] >= 2
+
+    # Delete & verify platform audit log holds no text
+    assert plat_owner.delete(f"/platform/announcements/{ann_id}").status_code == 204
+    audit = _platform_audit()
+    assert any(e["action"] == "announcement.created" for e in audit)
+    assert any(e["action"] == "announcement.deleted" for e in audit)
+    assert secret not in str(audit)
+
+
+def test_role_isolation_removed_member_and_direct_db_rights(team, person, anon, db):
+    sec_admin = person("SecAdmin")
+    code = team.admin.join_code(team.workspace)["code"]
+    assert sec_admin.join(code).status_code == 200
+    _promote(team, sec_admin, "security_admin")
+
+    outsider = person("Outsider")
+    outsider.new_workspace("Elsewhere")
+
+    created = _create_ws(team.admin, team.workspace, level="important")
+    assert created.status_code == 201
+    ann_id = created.json()["id"]
+
+    # Security admin and reviewer cannot write, edit, end, delete, or view confirmations
+    for actor in (sec_admin, team.member):
+        assert _create_ws(actor, team.workspace).status_code == 403
+        assert actor.patch(f"/workspaces/{team.workspace}/announcements/{ann_id}", json={"headline": "No"}).status_code == 403
+        assert actor.post(f"/workspaces/{team.workspace}/announcements/{ann_id}/end").status_code == 403
+        assert actor.delete(f"/workspaces/{team.workspace}/announcements/{ann_id}").status_code == 403
+        assert actor.get(f"/workspaces/{team.workspace}/announcements/{ann_id}/confirmations").status_code == 403
+
+    # Outsider cannot read or acknowledge workspace announcement
+    assert outsider.get(f"/workspaces/{team.workspace}/announcements").status_code == 403
+    assert outsider.get("/me/announcements", workspace=team.workspace).status_code == 403
+    assert outsider.get(f"/me/announcements/{ann_id}").status_code == 404
+    assert outsider.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code == 404
+    assert outsider.rest.select("announcements", workspace_id=team.workspace) == []
+
+    # Member acknowledges, then check receipt RLS (only own row)
+    assert team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code == 200
+    assert len(team.member.rest.select("announcement_receipts", announcement_id=ann_id)) == 1
+    assert sec_admin.rest.select("announcement_receipts", announcement_id=ann_id) == []
+
+    # Removed/disabled member loses all access immediately
+    membership = team.admin.membership_in(team.workspace, team.member)
+    assert team.admin.members("set-status", team.workspace, memberId=membership["id"], status="disabled").status_code == 200
+    assert team.member.get(f"/workspaces/{team.workspace}/announcements").status_code == 403
+    assert team.member.get(f"/me/announcements/{ann_id}").status_code == 404
+    assert team.member.rest.select("announcements", workspace_id=team.workspace) == []
+    assert team.member.rest.select("announcement_receipts", announcement_id=ann_id) == []
+
+    # Direct writes are refused for anon and authenticated
+    assert anon.http.get("announcements").status_code in (401, 403)
+    assert sec_admin.rest.insert("announcements", {"workspace_id": team.workspace, "level": "normal", "headline": "Bypass", "starts_at": _iso(_now()), "ends_at": _iso(_now() + timedelta(days=1)), "created_by_name": "X"}).status_code == 403
+    assert sec_admin.rest.update("announcements", {"headline": "Bypass"}, id=ann_id).status_code == 403
+    assert sec_admin.rest.delete("announcements", id=ann_id).status_code == 403
+    assert sec_admin.rest.insert("announcement_receipts", {"announcement_id": ann_id, "announcement_version": 1, "user_id": sec_admin.id, "action": "confirmed"}).status_code == 403
+    assert sec_admin.rest.rpc("acknowledge_announcement", {"p_announcement_id": ann_id, "p_user_id": sec_admin.id, "p_expected_version": 1}).status_code == 403
+    assert sec_admin.rest.rpc("count_announcement_recipients", {"p_workspace_id": team.workspace}).status_code == 403
+    assert sec_admin.rest.rpc("list_platform_announcement_recipient_ids", {}).status_code == 403
+    assert sec_admin.rest.rpc("delete_announcement_notifications", {"p_announcement_id": ann_id}).status_code == 403
+
+    # DB constraints refuse http:// and credentials and >14d Important
+    assert db.insert("announcements", {"workspace_id": team.workspace, "level": "normal", "headline": "Bad link", "link_url": "http://example.com", "starts_at": _iso(_now()), "ends_at": _iso(_now() + timedelta(days=1)), "created_by_name": "X"}).status_code == 400
+    assert db.insert("announcements", {"workspace_id": team.workspace, "level": "normal", "headline": "Bad creds", "link_url": "https://user:pass@example.com", "starts_at": _iso(_now()), "ends_at": _iso(_now() + timedelta(days=1)), "created_by_name": "X"}).status_code == 400
+    assert db.insert("announcements", {"workspace_id": team.workspace, "level": "important", "headline": "Too long", "starts_at": _iso(_now()), "ends_at": _iso(_now() + timedelta(days=15)), "created_by_name": "X"}).status_code == 400
+
+
+def test_scheduled_announcement_follows_the_clock(team):
+    future_start = _now() + timedelta(days=2)
+    future_end = future_start + timedelta(days=3)
+    created = _create_ws(
+        team.admin,
+        team.workspace,
+        level="normal",
+        headline="Future notice",
+        startsAt=_iso(future_start),
+        endsAt=_iso(future_end),
+    )
+    assert created.status_code == 201
+    ann_id = created.json()["id"]
+    assert created.json()["state"] == "scheduled"
+
+    # Not in current list yet, and cannot be acknowledged yet
+    current = team.member.get("/me/announcements", workspace=team.workspace).json()["items"]
+    assert all(item["id"] != ann_id for item in current)
+    assert team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code == 409
