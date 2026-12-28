@@ -3,14 +3,13 @@
 import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import { release } from '../tools/fixtures.mjs'
+import { testFile } from './test-release.mjs'
 
 const dir = process.argv[2]
 const fixture = release()
 const hash = data => createHash('sha256').update(data).digest('hex')
 for (const name of Object.keys(fixture.files)) {
-  const data = fs.readFileSync('deploy/' + name, 'utf8')
-    .replace(/\$\{ZENTRA_\w+_IMAGE:-(zentra-\w+:dev)\}/g, '$1')
-    .replaceAll('0.0.0.0', process.env.INSTALL_IP)
+  const data = testFile(name, fs.readFileSync('deploy/' + name, 'utf8'), process.env.INSTALL_IP)
   fs.writeFileSync(dir + '/' + name.split('/').at(-1), data)
   fixture.files[name] = hash(data)
 }

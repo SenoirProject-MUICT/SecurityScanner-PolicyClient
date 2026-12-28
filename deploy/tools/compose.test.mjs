@@ -162,3 +162,18 @@ test('CI diagnostics redact both streams of failed startup', t => {
   assert.throws(() => runCompose({ ...where, action: 'private', run: record([], { status: 1, stdout, stderr }) }))
   assert.equal(output, 'Starting [secret]\nContainer zentra-db-1 Error [secret]')
 })
+
+test('a failed start names the part in plain words and how to see its log', t => {
+  const where = server(t)
+  const message = stderr => {
+    try { runCompose({ ...where, action: 'private', run: record([], { status: 1, stderr }) }) } catch (error) {
+      return error.message
+    }
+    assert.fail('no error')
+  }
+  assert.equal(message('dependency failed to start: container zentra-auth-1 is unhealthy'),
+    'Zentra could not start the sign-in service. To see its log, run: sudo docker logs --tail 50 zentra-auth-1')
+  assert.match(message('container zentra-db-1 is unhealthy'), /start the database\..* zentra-db-1$/)
+  assert.equal(message('no space left on device'),
+    'Zentra could not start the server. To find the part that failed, run: sudo docker ps -a')
+})

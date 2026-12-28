@@ -19,7 +19,12 @@ const actions = {
   status: ['ps', '--all'],
   logs: ['logs', '--no-color', '--tail', '100'],
 }
-const services = ['db', 'auth', 'storage', 'rest', 'router', 'migrate', 'api', 'jobs', 'web']
+// Compose service names, and what the person installing calls them.
+const names = {
+  db: 'database', auth: 'sign-in service', storage: 'file service', rest: 'data service',
+  router: 'internal router', migrate: 'database update', api: 'app server', jobs: 'background jobs', web: 'web server',
+}
+const services = Object.keys(names)
 
 const hints = {
   check: 'Check the server settings and release files.',
@@ -30,8 +35,9 @@ const hints = {
 function composeFailure(action, { error, status, signal, stderr }) {
   if (action === 'private') {
     const service = /zentra-([a-z]+)-[0-9]+ (?:is unhealthy|exited|Error|failed)/i.exec(stderr)?.[1]
-    const name = service === 'db' ? 'database' : services.includes(service) ? service : 'server'
-    fail('compose-failed', `Zentra could not start the ${name}. Check the container logs and free disk space.`)
+    fail('compose-failed', services.includes(service)
+      ? `Zentra could not start the ${names[service]}. To see its log, run: sudo docker logs --tail 50 zentra-${service}-1`
+      : 'Zentra could not start the server. To find the part that failed, run: sudo docker ps -a')
   }
   if (error?.code === 'ENOENT') fail('compose-failed', 'Docker was not found in the tools image.')
   if (error?.code === 'ENOBUFS') fail('compose-failed', 'Compose output exceeded the 8 MiB limit. Select one service.')

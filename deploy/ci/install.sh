@@ -4,7 +4,23 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_OS:-} == Linux ]] || exit 1
 umask 077
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+# shellcheck source=deploy/ci/redact.sh
+source deploy/ci/redact.sh
+# On failure, show what the server parts said. Nothing is printed unless it can be redacted.
+cleanup() {
+  local status=$? name
+  # Only root can read the file; the copy belongs to the runner.
+  # shellcheck disable=SC2024
+  if [[ $status != 0 ]] && sudo cat /etc/zentra/secrets.env >"$tmp/secrets" 2>/dev/null; then
+    docker ps -a --filter label=com.docker.compose.project=zentra --format '{{.Names}}  {{.Status}}' || true
+    for name in $(docker ps -a --filter label=com.docker.compose.project=zentra --format '{{.Names}}'); do
+      echo "== $name"
+      docker logs --tail 20 "$name" 2>&1 | redact_server_secrets "$tmp/secrets" || true
+    done
+  fi
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
 INSTALL_IP=$(ip -4 route get 1.1.1.1 | awk '/src/ {for(i=1;i<NF;i++) if ($i=="src") print $(i+1)}')
 export INSTALL_IP INSTALL_SCRIPT="$tmp/install.sh"
 node deploy/ci/install-release.mjs "$tmp"
