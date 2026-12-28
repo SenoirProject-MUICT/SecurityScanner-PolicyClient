@@ -378,7 +378,7 @@ function InviteResultView({
           />
         )}
 
-        <InviteLinkField url={inviteUrl} plainHttp={plainHttp} />
+        <InviteLinkField key={inviteUrl} url={inviteUrl} />
 
         {retryError && <p className="invite-result-error" role="alert">{retryError}</p>}
 

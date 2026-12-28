@@ -132,7 +132,7 @@ test.describe('Administration: Email service settings', () => {
     await expect(dialog.getByRole('button', { name: 'Edit details' })).toHaveCount(0)
     const emailTip = dialog.getByRole('button', { name: 'Email: Can’t use' })
     await emailTip.click()
-    await expect(page.getByRole('tooltip')).toContainText('Email needs HTTPS')
+    await expect(page.getByRole('tooltip')).toContainText('Email needs encryption')
 
     // Over plain HTTP, turning off and deleting a non-active service still work.
     await dialog.getByRole('button', { name: 'Delete Resend…' }).click()

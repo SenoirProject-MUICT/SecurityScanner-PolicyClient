@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { toast } from 'sonner'
+import { CopySelectionDialog, useCopyText } from '@/components/ui/copy-selection'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { ArrowLeft, Check, ChevronRight, CopyPlus, Ellipsis, Fingerprint, Link2, Pencil, Send, Trash2, Upload, WifiOff } from 'lucide-react'
@@ -47,7 +49,6 @@ export type PolicyDetailProps = {
   onReject: () => void
   onRetrySettings: () => void
   onRetryHistory: () => void
-  onCopy: (kind: 'link' | 'id') => void
   onConfirmRead?: (policyId: string, expectedVersion: number) => Promise<PolicyReadConfirmResult>
   onRefreshPolicies?: () => Promise<Policy[] | undefined>
 }
@@ -57,6 +58,13 @@ export function PolicyDetail(props: PolicyDetailProps) {
   const displayName = formatPolicyDisplayName(policy.name)
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const isPhone = useIsMobile()
+  const idText = useRef<HTMLElement>(null)
+  const idCopy = useCopyText({ target: idText, onCopyChange: (copied) => { if (copied) toast.success('Policy ID copied') } })
+  const linkCopy = useCopyText({ onCopyChange: (copied) => { if (copied) toast.success('Link copied') } })
+  function copyValue(kind: 'link' | 'id') {
+    if (kind === 'link') void linkCopy.copy(window.location.href)
+    else void idCopy.copy(policy.id)
+  }
   const disabled = offline || props.isBusy
   const hasDockAction =
     view.control.kind === 'decide' ||
@@ -84,11 +92,14 @@ export function PolicyDetail(props: PolicyDetailProps) {
     onReject: props.onReject,
     onRetrySettings: props.onRetrySettings,
     onRetryHistory: props.onRetryHistory,
-    onCopy: props.onCopy,
+    onCopyId: () => copyValue('id'),
+    policyIdCopy: { target: idText, selectMode: idCopy.selectMode, selected: idCopy.selected },
   }
 
   return (
     <div className={`policy-page${hasDockAction ? ' has-phone-dock' : ''}`}>
+      {linkCopy.dialogValue !== null && <CopySelectionDialog value={linkCopy.dialogValue} label="link" title="Link to this policy" onClose={linkCopy.closeDialog} />}
+      {idCopy.dialogValue !== null && <CopySelectionDialog value={idCopy.dialogValue} label="policy ID" title="Policy ID" onClose={idCopy.closeDialog} />}
       {offline && (
         <div className="policy-offline" role="status">
           <WifiOff aria-hidden="true" />
@@ -125,7 +136,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
               {!isPhone && 'Edit'}
             </Button>
           )}
-          <MoreMenu canDelete={canDelete} offline={offline} policy={policy} onCopy={props.onCopy} onDuplicate={props.onDuplicate} onDelete={props.onDelete} />
+          <MoreMenu canDelete={canDelete} offline={offline} policy={policy} onCopy={copyValue} showLink={linkCopy.selectMode} showId={idCopy.selectMode} onDuplicate={props.onDuplicate} onDelete={props.onDelete} />
         </div>
       </header>
 
@@ -204,7 +215,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
   )
 }
 
-function MoreMenu({ policy, canDelete, offline, onCopy, onDuplicate, onDelete }: { policy: Policy; canDelete: boolean; offline: boolean; onCopy: (kind: 'link' | 'id') => void; onDuplicate?: () => void; onDelete: () => void }) {
+function MoreMenu({ policy, canDelete, offline, onCopy, showLink, showId, onDuplicate, onDelete }: { policy: Policy; canDelete: boolean; offline: boolean; onCopy: (kind: 'link' | 'id') => void; showLink: boolean; showId: boolean; onDuplicate?: () => void; onDelete: () => void }) {
   const isPhone = useIsMobile()
   const [open, setOpen] = useState(false)
   const trigger = <Button variant="outline" size="icon-sm" className="policy-more" aria-label="More actions" title="More actions" onClick={isPhone ? () => setOpen(true) : undefined}><Ellipsis /></Button>
@@ -216,8 +227,8 @@ function MoreMenu({ policy, canDelete, offline, onCopy, onDuplicate, onDelete }:
         <SheetTitle className="policy-actions-title">More actions</SheetTitle>
         <SheetDescription className="sr-only">Actions for {policy.name}</SheetDescription>
         <div className="policy-actions-rows">
-          <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onCopy('link') }}><Link2 aria-hidden="true" />Copy link</button>
-          <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onCopy('id') }}><Fingerprint aria-hidden="true" />Copy policy ID</button>
+          <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onCopy('link') }}><Link2 aria-hidden="true" />{showLink ? 'Show link' : 'Copy link'}</button>
+          <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onCopy('id') }}><Fingerprint aria-hidden="true" />{showId ? 'Show policy ID' : 'Copy policy ID'}</button>
           {onDuplicate && <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onDuplicate() }}><CopyPlus aria-hidden="true" />Duplicate as draft</button>}
           {canDelete && <button type="button" className="policy-sheet-row is-danger" disabled={offline} onClick={() => { setOpen(false); onDelete() }}><Trash2 aria-hidden="true" />Remove policy…</button>}
         </div>
@@ -227,8 +238,8 @@ function MoreMenu({ policy, canDelete, offline, onCopy, onDuplicate, onDelete }:
   return <DropdownMenu>
     <DropdownMenuTrigger render={trigger} />
     <DropdownMenuContent align="end">
-      <DropdownMenuItem onClick={() => onCopy('link')}><Link2 aria-hidden="true" />Copy link</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onCopy('id')}><Fingerprint aria-hidden="true" />Copy policy ID</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => onCopy('link')}><Link2 aria-hidden="true" />{showLink ? 'Show link' : 'Copy link'}</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => onCopy('id')}><Fingerprint aria-hidden="true" />{showId ? 'Show policy ID' : 'Copy policy ID'}</DropdownMenuItem>
       {onDuplicate && <DropdownMenuItem onClick={onDuplicate}><CopyPlus aria-hidden="true" />Duplicate as draft</DropdownMenuItem>}
       {canDelete && <><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" disabled={offline} onClick={onDelete}><Trash2 aria-hidden="true" />Remove policy…</DropdownMenuItem></>}
     </DropdownMenuContent>

@@ -19,6 +19,7 @@ export const ApiRoute = {
   },
   platform: {
     me: '/platform/me',
+    server: '/platform/server',
     githubAppManifest: '/platform/github/app/manifest',
     github: '/platform/github',
     email: '/platform/email',

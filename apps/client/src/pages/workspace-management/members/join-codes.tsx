@@ -97,30 +97,11 @@ export function JoinCodes() {
     const current = isActive(code)
     const isNew = code.id === createdId
     const isRevealing = query.isRevealing && query.revealingCodeId === code.id
-    return <li key={code.id} className={`team-code${isNew ? ' is-new' : ''}`}>
-      <div className="team-code-line">
-        {value ? <code>{value}</code> : code.codeAvailable ? <code className="is-hidden">•••• •••• ••••</code> : <span className="team-code-note">Can’t be shown: made before code recovery</span>}
-        {isNew && <Badge variant="outline" className="team-status is-new">New</Badge>}
-        {!current && <Badge variant="outline" className="team-status is-disabled">{code.revokedAt ? 'Revoked' : 'Expired'}</Badge>}
-      </div>
-      <div className="team-code-actions">
-        <span className="team-code-note">{code.revokedAt ? `Revoked ${dateTime(code.revokedAt, false)}` : `${current ? 'Expires' : 'Expired'} ${dateTime(code.expiresAt)}`}</span>
-        <Button size="icon-sm" variant="ghost" aria-label={value ? 'Hide join code' : 'Reveal join code'} title={code.codeAvailable ? (value ? 'Hide code' : 'Reveal code') : 'This code cannot be recovered'} focusableWhenDisabled disabled={!code.codeAvailable || isRevealing} onClick={() => void toggleReveal(code)}>{value ? <EyeOff /> : <Eye />}</Button>
-        {value && <CopyButton
-          key={isNew ? 'new' : 'copy'}
-          autoFocus={isNew}
-          size={isNew ? 'sm' : 'icon-sm'}
-          variant={isNew ? 'default' : 'ghost'}
-          className={isNew ? 'primary-action' : undefined}
-          content={value}
-          aria-label={isNew ? undefined : 'Copy join code'}
-          title="Copy join code"
-          onCopyChange={(copied) => { if (copied) toast.success('Join code copied') }}
-          onCopyError={() => toast.error('Could not copy the join code')}
-        >{isNew ? 'Copy code' : undefined}</CopyButton>}
-        {current && <Button size="sm" variant="outline" className="workspace-danger-button" disabled={revoking} onClick={(event) => { revokeFocusRef.current = event.currentTarget; setRevokeTarget(code) }}>Revoke</Button>}
-      </div>
-    </li>
+    return <JoinCodeRow key={code.id} code={code} value={value} current={current} isNew={isNew} isRevealing={isRevealing}
+      revoking={revoking} onToggleReveal={() => void toggleReveal(code)} onRevoke={(trigger) => {
+        revokeFocusRef.current = trigger
+        setRevokeTarget(code)
+      }} />
   }
 
   const trigger = <Button variant="outline" className="team-codes-button"><KeyRound data-icon="inline-start" /> Join codes <span className="team-codes-count">{countLabel}</span>{isMobile && <ChevronDown data-icon="inline-end" />}</Button>
@@ -183,3 +164,42 @@ function dateTime(value: string, withTime = true) {
 }
 
 function message(cause: unknown) { return cause instanceof Error ? cause.message : 'Please try again.' }
+
+function JoinCodeRow({ code, value, current, isNew, isRevealing, revoking, onToggleReveal, onRevoke }: {
+  code: WorkspaceJoinCode
+  value?: string
+  current: boolean
+  isNew: boolean
+  isRevealing: boolean
+  revoking: boolean
+  onToggleReveal: () => void
+  onRevoke: (trigger: HTMLButtonElement) => void
+}) {
+  const codeText = useRef<HTMLElement>(null)
+  return <li className={`team-code${isNew ? ' is-new' : ''}`}>
+    <div className="team-code-line">
+      {value ? <code ref={codeText} className="select-text">{value}</code> : code.codeAvailable ? <code className="is-hidden">•••• •••• ••••</code> : <span className="team-code-note">Can’t be shown: made before code recovery</span>}
+      {isNew && <Badge variant="outline" className="team-status is-new">New</Badge>}
+      {!current && <Badge variant="outline" className="team-status is-disabled">{code.revokedAt ? 'Revoked' : 'Expired'}</Badge>}
+    </div>
+    <div className="team-code-actions flex-wrap">
+      <span className="team-code-note">{code.revokedAt ? `Revoked ${dateTime(code.revokedAt, false)}` : `${current ? 'Expires' : 'Expired'} ${dateTime(code.expiresAt)}`}</span>
+      <Button size="icon-sm" variant="ghost" aria-label={value ? 'Hide join code' : 'Reveal join code'} title={code.codeAvailable ? (value ? 'Hide code' : 'Reveal code') : 'This code cannot be recovered'} focusableWhenDisabled disabled={!code.codeAvailable || isRevealing} onClick={onToggleReveal}>{value ? <EyeOff /> : <Eye />}</Button>
+      {value && <CopyButton
+        key={isNew ? 'new' : 'copy'}
+        autoFocus={isNew}
+        size={isNew ? 'sm' : 'icon-sm'}
+        variant={isNew ? 'default' : 'ghost'}
+        className={isNew ? 'primary-action' : undefined}
+        content={value}
+        aria-label={isNew ? undefined : 'Copy join code'}
+        title="Copy join code"
+        onCopyChange={(copied) => { if (copied) toast.success('Join code copied') }}
+        selectTarget={codeText}
+        selectionLabel="code"
+        hintClassName="basis-full text-xs text-muted-foreground"
+      >{isNew ? 'Copy code' : undefined}</CopyButton>}
+      {current && <Button size="sm" variant="outline" className="workspace-danger-button" disabled={revoking} onClick={(event) => onRevoke(event.currentTarget)}>Revoke</Button>}
+    </div>
+  </li>
+}

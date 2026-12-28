@@ -134,9 +134,12 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'admin-server', label: 'Server', group: 'Administration', Icon: Server,
     visibility: 'platform-owner',
-    description: 'Connection details for the server that stores Zentra’s policies and accounts.',
+    description: 'How people and tools reach this Zentra.',
     keywords: ['server', 'api', 'backend', 'health', 'endpoint'],
-    rows: [{ rowId: 'api-address', label: 'API address', keywords: ['endpoint', 'url'] }],
+    rows: [
+      { rowId: 'zentra-address', label: 'Zentra address', keywords: ['url'] },
+      { rowId: 'api-address', label: 'API address', keywords: ['endpoint', 'url'] },
+    ],
     Component: lazy(() => import('./sections/admin/admin-server-section')),
   },
   {

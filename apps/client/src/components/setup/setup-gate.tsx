@@ -12,8 +12,10 @@ const SetupUnreachable = lazy(() => import('@/pages/setup/setup-unreachable').th
  */
 export function SetupGate({ children }: { children: ReactNode }) {
   const setup = useSetupState()
+  if (setup.isError || (setup.isPending && setup.errorUpdatedAt > 0)) {
+    return <Suspense fallback={<WorkspaceLoading />}><SetupUnreachable retrying={setup.isFetching} onRetry={() => void setup.refetch()} /></Suspense>
+  }
   if (setup.isPending) return <CheckingSetup />
-  if (setup.isError) return <Suspense fallback={<WorkspaceLoading />}><SetupUnreachable onRetry={() => void setup.refetch()} /></Suspense>
   if (setup.data === 'required') {
     return <Suspense fallback={<WorkspaceLoading />}><SetupWizard onGone={() => queryClient.setQueryData(setupQueryKeys.state(), 'done')} /></Suspense>
   }

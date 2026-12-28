@@ -272,3 +272,10 @@ export interface PlatformService {
   getEmailTest(testId: string): Promise<EmailTestResult>
   setActiveEmail(input: SetActiveEmailInput): Promise<EmailSettings>
 }
+
+export type PlatformServer = {
+  installKind: 'trial' | 'server'
+  connection: 'auto' | 'files' | 'own' | 'proxy' | 'http' | null
+  appUrl: string
+  apiUrl: string
+}

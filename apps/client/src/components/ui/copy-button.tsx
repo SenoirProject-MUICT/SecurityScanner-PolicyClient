@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
-import { CheckIcon, CopyIcon } from 'lucide-react'
+import type { ComponentProps, RefObject } from 'react'
+import { CheckIcon, CopyIcon, TextSelect } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
+import { CopySelectionDialog, CopySelectionHint, useCopyText } from './copy-selection'
 
 type ButtonProps = ComponentProps<typeof Button>
 
@@ -9,47 +10,47 @@ export interface CopyButtonProps extends Omit<ButtonProps, 'onCopy' | 'onClick'>
   content: string
   delay?: number
   onCopy?: (content: string) => undefined | boolean
-  onCopyError?: (error: unknown) => void
   isCopied?: boolean
   onCopyChange?: (isCopied: boolean) => void
   onClick?: ButtonProps['onClick']
+  selectTarget?: RefObject<HTMLElement | null>
+  selectionLabel?: string
+  selectLabel?: string
+  selectionTitle?: string
+  hintClassName?: string
+  copiedLabel?: string
+  onSelect?: () => void
 }
 
-export function CopyButton({ content, delay = 3000, onClick, onCopy, onCopyError, isCopied, onCopyChange, size = 'icon', children, ...props }: CopyButtonProps) {
-  const [localIsCopied, setLocalIsCopied] = useState(false)
-  const timeoutRef = useRef<number | null>(null)
-  const copied = isCopied ?? localIsCopied
-  const Icon = copied ? CheckIcon : CopyIcon
+export function CopyButton({
+  content, delay, onClick, onCopy, isCopied, onCopyChange, size = 'icon', children,
+  selectTarget, selectionLabel = 'text', selectLabel = 'Select text', selectionTitle = selectLabel,
+  hintClassName, copiedLabel, onSelect, ...props
+}: CopyButtonProps) {
+  const control = useCopyText({ target: selectTarget, delay, onCopyChange, onSelect })
+  const copied = !control.selectMode && (isCopied ?? control.copied)
+  const Icon = control.selectMode ? TextSelect : copied ? CheckIcon : CopyIcon
 
-  useEffect(() => () => { if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current) }, [])
-
-  const setCopied = useCallback((next: boolean) => {
-    if (isCopied === undefined) setLocalIsCopied(next)
-    onCopyChange?.(next)
-  }, [isCopied, onCopyChange])
-
-  async function handleClick(event: Parameters<NonNullable<ButtonProps['onClick']>>[0]) {
+  function handleClick(event: Parameters<NonNullable<ButtonProps['onClick']>>[0]) {
     onClick?.(event)
-    if (event.defaultPrevented || copied || !content || onCopy?.(content) === false) return
-    try {
-      await navigator.clipboard.writeText(content)
-      setCopied(true)
-      if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current)
-      timeoutRef.current = window.setTimeout(() => setCopied(false), delay)
-    } catch (error) {
-      setCopied(false)
-      onCopyError?.(error)
-    }
+    if (event.defaultPrevented || (copied && !copiedLabel) || !content || onCopy?.(content) === false) return
+    void control.copy(content)
   }
 
-  return <Button data-slot="copy-button" onClick={(event) => void handleClick(event)} size={size} {...props}>
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.span key={copied ? 'check' : 'copy'} data-slot="copy-button-icon" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ duration: 0.15 }}>
-        <Icon />
-      </motion.span>
-    </AnimatePresence>
-    {children}
-  </Button>
+  return <>
+    <Button type="button" {...props} size={size} data-slot="copy-button" onClick={handleClick}
+      aria-label={control.selectMode ? selectLabel : copied && copiedLabel ? copiedLabel : props['aria-label']}
+      title={control.selectMode ? selectLabel : props.title}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span key={Icon === TextSelect ? 'select' : copied ? 'check' : 'copy'} data-slot="copy-button-icon" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ duration: 0.15 }}>
+          <Icon aria-hidden="true" />
+        </motion.span>
+      </AnimatePresence>
+      {children && (control.selectMode ? selectLabel : copied ? copiedLabel ?? children : children)}
+    </Button>
+    <CopySelectionHint label={selectionLabel} selected={control.selected} className={hintClassName} />
+    {control.dialogValue !== null && <CopySelectionDialog value={control.dialogValue} title={selectionTitle} label={selectionLabel} onClose={control.closeDialog} />}
+  </>
 }
 
 export default CopyButton

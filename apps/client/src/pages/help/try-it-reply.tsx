@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CopySelectionDialog, useCopyText } from '@/components/ui/copy-selection'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -73,13 +74,7 @@ export function TryReplyArea({ reply, blocked, curl, secondsLeft, onCancel, onRe
 }
 
 function NoAnswer({ timedOut, curl, onRetry }: { timedOut: boolean; curl: string; onRetry: () => void }) {
-  const [copied, setCopied] = useState<'no' | 'yes' | 'blocked'>('no')
-  const command = useRef<HTMLElement>(null)
-
-  // A refused copy shows the command selected, so one key press is enough.
-  useEffect(() => {
-    if (copied === 'blocked' && command.current) window.getSelection()?.selectAllChildren(command.current)
-  }, [copied])
+  const curlCopy = useCopyText({ delay: 0 })
 
   return <>
     <StateView
@@ -89,14 +84,11 @@ function NoAnswer({ timedOut, curl, onRetry }: { timedOut: boolean; curl: string
       description={`${timedOut ? 'Nothing came back in 30 seconds.' : 'The call did not get through.'} Check your connection and the server address, then try again.`}
       action={{ label: 'Try again', onClick: onRetry }}
       secondaryAction={{
-        label: copied === 'yes' ? 'Copied' : 'Copy as curl instead',
-        onClick: () => void (async () => navigator.clipboard.writeText(curl))().then(() => setCopied('yes'), () => setCopied('blocked')),
+        label: curlCopy.selectMode ? 'Select text' : curlCopy.copied ? 'Copied' : 'Copy as curl instead',
+        onClick: () => void curlCopy.copy(curl),
       }}
     />
-    {copied === 'blocked' && <div className="help-article try-code">
-      <p role="status">Your browser blocked copying. The command is selected, so press Ctrl C or ⌘ C.</p>
-      <figure className="codebox"><pre><code ref={command}>{curl}</code></pre></figure>
-    </div>}
+    {curlCopy.dialogValue !== null && <CopySelectionDialog value={curlCopy.dialogValue} label="command" title="curl command" onClose={curlCopy.closeDialog} />}
   </>
 }
 

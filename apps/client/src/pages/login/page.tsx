@@ -1,3 +1,5 @@
+import { ConnectionNotice } from '@/components/connection-notice'
+import { isUnencryptedPage } from '@/libs/platform/connection'
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useForm, useFormState } from 'react-hook-form'
@@ -88,6 +90,7 @@ export function LoginPage() {
             <h2>{isCreating ? 'Create your account' : 'Welcome back'}</h2>
             <p>{isCreating ? 'Set up an account to keep your team’s policies together.' : 'Sign in to continue to your policy workspace.'}</p>
           </div>
+          <ConnectionNotice before="sign-in" />
           {error && <div role="alert" className="login-alert">{error}</div>}
           {message && <div role="status" className="login-success">{message}</div>}
           <form className="login-form" onSubmit={form.handleSubmit(submit)} noValidate>
@@ -142,7 +145,7 @@ export function LoginPage() {
           )}
           <div className="login-switch">{isCreating ? 'Already have an account?' : `New to ${BRAND.name}?`} <button type="button" onClick={switchMode}>{isCreating ? 'Sign in' : 'Create an account'}</button></div>
           {!isProd && <><div className="login-divider"><span>OR</span></div><Button variant="outline" className="demo-button" onClick={() => void continueAsDemo()}><Fingerprint size={15} /> Continue as demo user</Button><p className="demo-hint"><LockKeyhole size={12} /> Mock sign-in stays on this device. Any valid email works.</p></>}
-          {isProd && <p className="demo-hint"><LockKeyhole size={12} /> Authentication is securely handled by {BRAND.name}.</p>}
+          {isProd && !isUnencryptedPage() && <p className="demo-hint"><LockKeyhole size={12} /> Authentication is securely handled by {BRAND.name}.</p>}
     </AuthSplitLayout>
   )
 }

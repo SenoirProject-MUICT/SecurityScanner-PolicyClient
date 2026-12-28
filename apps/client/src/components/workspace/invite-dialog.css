@@ -65,9 +65,6 @@
   font-size: 12.5px;
   text-overflow: ellipsis;
 }
-.invite-link-input.is-selected {
-  border-color: var(--focus-ring);
-}
 .invite-link-button { height: 40px; white-space: nowrap; }
 .invite-link-selected-hint { margin: 0; color: var(--text-secondary); font-size: 12.5px; line-height: 1.45; }
 

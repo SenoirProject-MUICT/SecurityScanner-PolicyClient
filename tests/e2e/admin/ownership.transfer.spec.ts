@@ -53,7 +53,7 @@ test.describe('Administration: Platform owner transfer', () => {
     const dialog = settingsDialog(page)
     await expect(dialog.getByRole('heading', { level: 2, name: 'Platform owner' })).toBeVisible()
     await expect(dialog.getByText('Mali Srisuk')).toBeVisible()
-    await expect(dialog.getByText('pnpm reset-platform-owner')).toBeVisible()
+    await expect(dialog.getByText('sudo zentra reset-owner')).toBeVisible()
 
     await dialog.getByRole('button', { name: 'Transfer ownership…' }).click()
     const transferDialog = page.getByRole('dialog', { name: 'Transfer platform ownership' })

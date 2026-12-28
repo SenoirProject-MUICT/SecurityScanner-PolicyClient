@@ -62,17 +62,7 @@ export function clearPendingInviteToken(): void {
   }
 }
 
-/** True when served over plain http on a non-loopback host (so email and clipboard copy are blocked). */
-export function isPlainHttpInviteEnvironment(): boolean {
-  if (typeof window === 'undefined') return false
-  if (window.location.protocol !== 'http:') return false
-  const clean = window.location.hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
-  if (!clean) return false
-  if (clean === 'localhost' || clean === '::1') return false
-  const parts = clean.split('.')
-  if (parts.length !== 4 || parts[0] !== '127') return true
-  return !parts.every((part) => /^[0-9]{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255)
-}
+export { isUnencryptedPage as isPlainHttpInviteEnvironment } from '../platform/connection'
 
 /** Display masked email addresses using two dots, matching the approved design. */
 export function formatMaskedEmail(maskedEmail: string): string {
