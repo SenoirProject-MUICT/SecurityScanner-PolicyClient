@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.errors import CodedError
+from policydesk_api.repositories import email_services as email_repository
 from policydesk_api.services import (
     account_proofs,
     admission,
@@ -54,10 +55,14 @@ def join_code_hash(code: str) -> str:
 
 
 def email_link_state() -> str:
-    """ "available", "off" or "https_required". A failed read raises."""
+    """ "available", "off" or "https_required", by the rule the sign-in pages use, but read live.
+
+    Their copy is cached and calls a failed read "off", which here would drop the mailed link."""
     try:
-        return email_services.overview()["emailLinkState"]
-    except email_services.EmailError as error:
+        return email_services.link_state(email_repository.active_service_secrets())
+    except Exception as error:
+        # Only the type: the message can quote the saved row.
+        logger.warning("The email link state could not be read: %s", type(error).__name__)
         raise CodedError(
             503, "temporarily_unavailable", "Zentra cannot create accounts right now. Try again."
         ) from error

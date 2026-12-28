@@ -2,12 +2,14 @@
 
 import hashlib
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from policydesk_api.api.v1.routes import auth
 from policydesk_api.core.rate_limit import get_sign_in_limiter
 from policydesk_api.main import app
+from policydesk_api.repositories import email_services as email_repository
 from policydesk_api.services import (
     account_proofs,
     admission,
@@ -40,6 +42,7 @@ class Backend:
         self.calls, self.admin, self.signed_in, self.notified, self.reads = [], [], [], [], []
         self.queued = []
         self.link_state = "off"
+        self.settings_error = None
         self.refusal = None  # what the database answers before an account is created
         self.admin_error = None
         self.sign_in_error = None
@@ -74,6 +77,13 @@ class Backend:
                 return {"done": self.created, **self.joined}
             return self.refusal or {}
 
+        def saved_service():
+            if self.settings_error:
+                raise self.settings_error
+            return {}
+
+        monkeypatch.setattr(email_repository, "active_service_secrets", saved_service)
+        monkeypatch.setattr(email_services, "link_state", lambda active: self.link_state)
         monkeypatch.setattr(auth, "_auth_request", request)
         monkeypatch.setattr(auth, "_admin_auth_request", admin_request)
         monkeypatch.setattr(auth, "_avatar_url_with_token", no_avatar)
@@ -82,7 +92,7 @@ class Backend:
         monkeypatch.setattr(
             email_services,
             "overview",
-            lambda: {"emailLinkState": self.link_state, "generation": 3},
+            lambda: {"generation": 3},
         )
         monkeypatch.setattr(email_services, "encrypt_payload", lambda payload: "sealed")
         monkeypatch.setattr(account_proofs, "_origin", lambda: "https://zentra.test")
@@ -386,3 +396,23 @@ def test_naming_open_admission_without_a_link_is_still_the_ordinary_sign_up(back
 
     assert response.status_code == 200, response.text
     assert backend.admin == [] and backend.calls == []
+
+
+def test_the_link_state_is_read_live_not_from_the_public_cache(backend, monkeypatch):
+    """The sign-in pages may be told an older state; account creation may not act on one."""
+    monkeypatch.setattr(email_services, "public_link_state", lambda: "off")
+    backend.link_state = "available"
+
+    assert refusal(post("/auth/sign-up", JOIN)) == (403, "email_proof_required")
+
+
+@pytest.mark.parametrize("path", ["/auth/sign-up", "/auth/registration-email"])
+def test_unreadable_email_settings_refuse_rather_than_read_as_off(backend, path):
+    backend.settings_error = httpx.ConnectError("secret host")
+    body = JOIN if path == "/auth/sign-up" else {"email": "a@example.com", "admission": {}}
+
+    response = post(path, body)
+
+    assert refusal(response) == (503, "temporarily_unavailable")
+    assert "secret" not in response.text
+    assert backend.calls == [] and backend.admin == []
