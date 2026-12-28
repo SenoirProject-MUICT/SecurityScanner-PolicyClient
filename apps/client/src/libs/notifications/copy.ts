@@ -8,10 +8,12 @@ export const eventCopy: Record<string, { label: string; tip: string }> = {
   'workspace.member_role_changed': { label: 'A member’s role changes', tip: 'The Owner moves someone between Security admin and Reviewer.' },
   'workspace.github_sync_failed': { label: 'GitHub sync fails', tip: 'Zentra could not read a connected repository, so its pull requests may be out of date.' },
   'workspace.github_connection_lost': { label: 'GitHub connection is lost', tip: 'The GitHub App was disconnected or lost access. Only the Owner can reconnect it, so only the Owner can receive this.' },
-  'workspace.pr_needs_attention': { label: 'A pull request needs review', tip: 'The scanner flagged something on a pull request, and a person needs to decide what is safe.' },
-  'workspace.pr_opened': { label: 'A pull request is opened', tip: 'A new pull request appears in a connected repository. This can be busy, so it is off by default.' },
-  'workspace.policy_changed': { label: 'A policy is changed', tip: 'Someone edits, publishes or deactivates a policy. This can be busy, so it is off by default.' },
+  'workspace.scan_blocked': { label: 'A scan blocks a pull request', tip: 'A trusted scan blocked a pull request. Reported once until it passes and is blocked again, at most once a day.' },
+  'workspace.policy_changed': { label: 'A policy is changed', tip: 'Someone changes an active policy. Several edits within an hour count as one. Off by default.' },
   'workspace.policy_ending_soon': { label: 'A policy is about to end', tip: 'Sent 14 days and 1 day before a policy ends. The person who wrote it always gets it, unless they turned off workspace notifications.' },
+  'workspace.policy_waiting_approval': { label: 'A policy waits for approval', tip: 'Sent to people who can approve policies, except the person who sent it in.' },
+  'workspace.policy_approved': { label: 'Your policy is approved', tip: 'Sent to the person who submitted the policy.' },
+  'workspace.policy_rejected': { label: 'Your policy is rejected', tip: 'Sent to the person who submitted the policy. The reason stays in Zentra.' },
   'workspace.policy_read_required': { label: 'A policy needs to be read', tip: 'Sent when you are asked to read a policy and confirm it, and when an owner or security admin sends a reminder.' },
 }
 
