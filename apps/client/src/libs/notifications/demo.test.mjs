@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import path from 'node:path'
 import { demoNotifications } from './demo.ts'
 
 const catalogue = readFileSync(
-  fileURLToPath(new URL('../../../../backend/src/policydesk_api/services/notification_catalogue.py', import.meta.url)),
+  path.resolve(import.meta.dirname, '../../../../backend/src/policydesk_api/services/notification_catalogue.py'),
   'utf8',
 )
 const realTypes = new Set([...catalogue.matchAll(/^\s{4}"([a-z_]+\.[a-z_]+)": NotificationType\(/gm)].map((match) => match[1]))
