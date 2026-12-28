@@ -1,5 +1,6 @@
 export const authQueryKeys = {
   current: () => ['auth', 'current'] as const,
+  capabilities: () => ['auth', 'capabilities'] as const,
   devices: (userId: string) => ['auth', 'devices', userId] as const,
 }
 

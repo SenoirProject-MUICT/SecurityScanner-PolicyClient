@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Skeleton } from '@/components/ui/skeleton'
-import { SettingsRow } from '@/components/settings/settings-row'
 import { SettingsSection } from '@/components/settings/settings-section'
+import { EmailRow } from '@/components/settings/account/email-row'
 import { NameRow } from '@/components/settings/account/name-row'
 import { PasswordRow } from '@/components/settings/account/password-row'
 import { PhotoRow } from '@/components/settings/account/photo-row'
@@ -49,9 +49,7 @@ function AccountBody({ user }: { user: AuthUser }) {
       <NameRow savedName={user.name} onDirtyChange={setNameDirty} />
     </SettingsSection>
     <SettingsSection id="account-sign-in" headingLevel="h3" title="Sign-in" description="The details you use to get into Zentra.">
-      <SettingsRow rowId="email" label="Email" help="Managed by your sign-in provider.">
-        <p className="settings-static-value">{user.email}</p>
-      </SettingsRow>
+      <EmailRow user={user} />
       <PasswordRow onDirtyChange={setPasswordDirty} onChanged={() => setDevicesNotice({ kind: 'password' })} />
     </SettingsSection>
     <DevicesSection userId={user.id} notice={devicesNotice} onNotice={setDevicesNotice} signingOutHere={signingOut} onSignOutHere={() => void handleSignOut()} />

@@ -27,6 +27,9 @@ test.describe('Account settings accessibility', () => {
     await expect(page.getByLabel('Name', { exact: true })).toBeFocused()
 
     await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: 'Send confirmation email' })).toBeFocused()
+
+    await page.keyboard.press('Tab')
     const trigger = page.getByRole('button', { name: 'Change password' })
     await expect(trigger).toBeFocused()
 
