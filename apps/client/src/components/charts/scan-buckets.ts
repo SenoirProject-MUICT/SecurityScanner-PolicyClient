@@ -18,12 +18,12 @@ export function scanSeries(previous?: Partial<VerdictCounts>): ChartSeries[] {
 const clock = (hour: number) => `${String(hour).padStart(2, '0')}:00`
 
 /** `now` decides which dates need their year. */
-export function scanColumns(unit: BucketUnit, buckets: readonly ScanBucket[], now = new Date()): ChartColumn[] {
+export function scanColumns(unit: BucketUnit, buckets: readonly (Pick<ScanBucket, 'start' | 'end' | 'hour'> & { counts: Record<string, number> })[], now = new Date()): ChartColumn[] {
   return buckets.map((bucket) => {
     const values = bucket.counts
     if (unit === 'hour') {
       const hour = bucket.hour ?? 0
-      return { key: bucket.start, tick: clock(hour), label: `${clock(hour)} to ${clock(hour + 1)}`, tableLabel: clock(hour), values }
+      return { key: `${bucket.start}:${hour}`, tick: clock(hour), label: `${clock(hour)} to ${clock(hour + 1)}`, tableLabel: clock(hour), values }
     }
     const start = dayStart(bucket.start)
     if (unit === 'month') {

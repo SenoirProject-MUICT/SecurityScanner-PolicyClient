@@ -141,3 +141,15 @@ a.chart-row-name:hover { text-decoration: underline; text-underline-offset: 3px;
   .chart-split-rows li.has-status { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 0; }
   .chart-split-rows li.has-status .chart-track { grid-column: 1 / -1; }
 }
+
+.chart-row-select {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: inherit;
+  gap: inherit;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+.chart-row-select:hover, .chart-row-select[aria-pressed="true"] { background: var(--surface-hover); }
