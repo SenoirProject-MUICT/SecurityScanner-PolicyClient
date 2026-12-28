@@ -104,9 +104,7 @@ def _latest_receipts_by_announcement(receipts: list[dict]) -> dict[str, dict]:
         if not ann_id:
             continue
         prev = latest.get(ann_id)
-        if prev is None or int(receipt["announcement_version"]) > int(
-            prev["announcement_version"]
-        ):
+        if prev is None or int(receipt["announcement_version"]) > int(prev["announcement_version"]):
             latest[ann_id] = receipt
     return latest
 
@@ -583,9 +581,7 @@ def list_platform_announcements(
     }
 
 
-def create_platform_announcement(
-    user: AuthenticatedUser, payload: AnnouncementCreateInput
-) -> dict:
+def create_platform_announcement(user: AuthenticatedUser, payload: AnnouncementCreateInput) -> dict:
     require_platform_announcement_manager(user)
     admin = get_admin_client()
     values = _build_create_values(admin, user, payload, workspace_id=None)

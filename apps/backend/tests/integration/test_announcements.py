@@ -1,14 +1,15 @@
 """Integration tests for KAN-122 (B3) announcements against a throwaway Supabase database."""
 
-# Imported fixtures are used as arguments, which reads as a redefinition.
-# ruff: noqa: F811
-
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from tests.integration.test_audit_log import entries as workspace_audit_entries
 from tests.integration.test_audit_log import sql
-from tests.integration.test_github_app_setup import make_platform_owner  # noqa: F401
+from tests.integration.test_github_app_setup import make_platform_owner
+
+pytestmark = [pytest.mark.platform_row, pytest.mark.xdist_group("github-app-row")]
 
 
 def _now() -> datetime:
@@ -145,7 +146,9 @@ def test_workspace_lifecycle_audit_without_text_and_bell_notifications(team, db)
     assert any(item["id"] == ann_id and item["state"] == "ended" for item in listed)
 
     # Not in /me/announcements once ended, and cannot be acknowledged
-    current = team.member.get("/me/announcements", workspace=team.workspace).json()["items"]
+    current = team.member.get("/me/announcements", params={"workspaceId": team.workspace}).json()[
+        "items"
+    ]
     assert all(item["id"] != ann_id for item in current)
     ended_ack = team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 2})
     assert ended_ack.status_code == 409
@@ -166,7 +169,9 @@ def test_workspace_lifecycle_audit_without_text_and_bell_notifications(team, db)
 
     # Audit log holds all 4 actions with ZERO announcement text
     audit = [
-        e for e in workspace_audit_entries(team.workspace) if e["action"].startswith("announcement.")
+        e
+        for e in workspace_audit_entries(team.workspace)
+        if e["action"].startswith("announcement.")
     ]
     assert [e["action"] for e in audit] == [
         "announcement.created",
@@ -176,13 +181,20 @@ def test_workspace_lifecycle_audit_without_text_and_bell_notifications(team, db)
         "announcement.deleted",
     ]
     serialized = str(audit)
-    for forbidden in (secret_headline, secret_details, secret_link, "Updated headline", "New important detail"):
+    for forbidden in (
+        secret_headline,
+        secret_details,
+        secret_link,
+        "Updated headline",
+        "New important detail",
+    ):
         assert forbidden not in serialized
     assert all(e["target_label"] == "" for e in audit)
 
 
-def test_only_one_important_at_a_time_per_scope_including_concurrency(team, make_platform_owner):
-    owner = make_platform_owner("Platform")
+def test_only_one_important_at_a_time_per_scope_including_concurrency(team, person):
+    owner = person("Platform")
+    make_platform_owner(owner)
     start = _now() + timedelta(minutes=1)
     end = start + timedelta(days=2)
 
@@ -212,15 +224,18 @@ def test_only_one_important_at_a_time_per_scope_including_concurrency(team, make
     assert plat.status_code == 201, plat.text
 
     # Workspace can also have multiple Normal announcements at the same time
-    n1 = _create_ws(team.admin, team.workspace, level="normal", startsAt=_iso(start), endsAt=_iso(end))
-    n2 = _create_ws(team.admin, team.workspace, level="normal", startsAt=_iso(start), endsAt=_iso(end))
+    n1 = _create_ws(
+        team.admin, team.workspace, level="normal", startsAt=_iso(start), endsAt=_iso(end)
+    )
+    n2 = _create_ws(
+        team.admin, team.workspace, level="normal", startsAt=_iso(start), endsAt=_iso(end)
+    )
     assert n1.status_code == 201 and n2.status_code == 201
 
 
-def test_platform_owner_sees_only_numbers_and_cannot_access_workspace(
-    team, person, make_platform_owner
-):
-    plat_owner = make_platform_owner("Platform")
+def test_platform_owner_sees_only_numbers_and_cannot_access_workspace(team, person):
+    plat_owner = person("Platform")
+    make_platform_owner(plat_owner)
     outsider = person("Outsider")
     outsider_ws = outsider.new_workspace("Other")
 
@@ -243,7 +258,10 @@ def test_platform_owner_sees_only_numbers_and_cannot_access_workspace(
     assert any(a["id"] == ann_id for a in outsider.get("/me/announcements").json()["items"])
 
     # Member confirms
-    assert team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code == 200
+    assert (
+        team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code
+        == 200
+    )
 
     # Platform owner sees ONLY numbers
     report = plat_owner.get(f"/platform/announcements/{ann_id}/confirmations")
@@ -283,26 +301,54 @@ def test_role_isolation_removed_member_and_direct_db_rights(team, person, anon, 
     # Security admin and reviewer cannot write, edit, end, delete, or view confirmations
     for actor in (sec_admin, team.member):
         assert _create_ws(actor, team.workspace).status_code == 403
-        assert actor.patch(f"/workspaces/{team.workspace}/announcements/{ann_id}", json={"headline": "No"}).status_code == 403
-        assert actor.post(f"/workspaces/{team.workspace}/announcements/{ann_id}/end").status_code == 403
-        assert actor.delete(f"/workspaces/{team.workspace}/announcements/{ann_id}").status_code == 403
-        assert actor.get(f"/workspaces/{team.workspace}/announcements/{ann_id}/confirmations").status_code == 403
+        assert (
+            actor.patch(
+                f"/workspaces/{team.workspace}/announcements/{ann_id}", json={"headline": "No"}
+            ).status_code
+            == 403
+        )
+        assert (
+            actor.post(f"/workspaces/{team.workspace}/announcements/{ann_id}/end").status_code
+            == 403
+        )
+        assert (
+            actor.delete(f"/workspaces/{team.workspace}/announcements/{ann_id}").status_code == 403
+        )
+        assert (
+            actor.get(
+                f"/workspaces/{team.workspace}/announcements/{ann_id}/confirmations"
+            ).status_code
+            == 403
+        )
 
     # Outsider cannot read or acknowledge workspace announcement
     assert outsider.get(f"/workspaces/{team.workspace}/announcements").status_code == 403
-    assert outsider.get("/me/announcements", workspace=team.workspace).status_code == 403
+    assert (
+        outsider.get("/me/announcements", params={"workspaceId": team.workspace}).status_code == 403
+    )
     assert outsider.get(f"/me/announcements/{ann_id}").status_code == 404
-    assert outsider.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code == 404
+    assert (
+        outsider.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code
+        == 404
+    )
     assert outsider.rest.select("announcements", workspace_id=team.workspace) == []
 
     # Member acknowledges, then check receipt RLS (only own row)
-    assert team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code == 200
+    assert (
+        team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code
+        == 200
+    )
     assert len(team.member.rest.select("announcement_receipts", announcement_id=ann_id)) == 1
     assert sec_admin.rest.select("announcement_receipts", announcement_id=ann_id) == []
 
     # Removed/disabled member loses all access immediately
     membership = team.admin.membership_in(team.workspace, team.member)
-    assert team.admin.members("set-status", team.workspace, memberId=membership["id"], status="disabled").status_code == 200
+    assert (
+        team.admin.members(
+            "set-status", team.workspace, memberId=membership["id"], status="disabled"
+        ).status_code
+        == 200
+    )
     assert team.member.get(f"/workspaces/{team.workspace}/announcements").status_code == 403
     assert team.member.get(f"/me/announcements/{ann_id}").status_code == 404
     assert team.member.rest.select("announcements", workspace_id=team.workspace) == []
@@ -310,19 +356,102 @@ def test_role_isolation_removed_member_and_direct_db_rights(team, person, anon, 
 
     # Direct writes are refused for anon and authenticated
     assert anon.http.get("announcements").status_code in (401, 403)
-    assert sec_admin.rest.insert("announcements", {"workspace_id": team.workspace, "level": "normal", "headline": "Bypass", "starts_at": _iso(_now()), "ends_at": _iso(_now() + timedelta(days=1)), "created_by_name": "X"}).status_code == 403
-    assert sec_admin.rest.update("announcements", {"headline": "Bypass"}, id=ann_id).status_code == 403
+    assert (
+        sec_admin.rest.insert(
+            "announcements",
+            {
+                "workspace_id": team.workspace,
+                "level": "normal",
+                "headline": "Bypass",
+                "starts_at": _iso(_now()),
+                "ends_at": _iso(_now() + timedelta(days=1)),
+                "created_by_name": "X",
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        sec_admin.rest.update("announcements", {"headline": "Bypass"}, id=ann_id).status_code == 403
+    )
     assert sec_admin.rest.delete("announcements", id=ann_id).status_code == 403
-    assert sec_admin.rest.insert("announcement_receipts", {"announcement_id": ann_id, "announcement_version": 1, "user_id": sec_admin.id, "action": "confirmed"}).status_code == 403
-    assert sec_admin.rest.rpc("acknowledge_announcement", {"p_announcement_id": ann_id, "p_user_id": sec_admin.id, "p_expected_version": 1}).status_code == 403
-    assert sec_admin.rest.rpc("count_announcement_recipients", {"p_workspace_id": team.workspace}).status_code == 403
+    assert (
+        sec_admin.rest.insert(
+            "announcement_receipts",
+            {
+                "announcement_id": ann_id,
+                "announcement_version": 1,
+                "user_id": sec_admin.id,
+                "action": "confirmed",
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        sec_admin.rest.rpc(
+            "acknowledge_announcement",
+            {"p_announcement_id": ann_id, "p_user_id": sec_admin.id, "p_expected_version": 1},
+        ).status_code
+        == 403
+    )
+    assert (
+        sec_admin.rest.rpc(
+            "count_announcement_recipients", {"p_workspace_id": team.workspace}
+        ).status_code
+        == 403
+    )
     assert sec_admin.rest.rpc("list_platform_announcement_recipient_ids", {}).status_code == 403
-    assert sec_admin.rest.rpc("delete_announcement_notifications", {"p_announcement_id": ann_id}).status_code == 403
+    assert (
+        sec_admin.rest.rpc(
+            "delete_announcement_notifications", {"p_announcement_id": ann_id}
+        ).status_code
+        == 403
+    )
 
     # DB constraints refuse http:// and credentials and >14d Important
-    assert db.insert("announcements", {"workspace_id": team.workspace, "level": "normal", "headline": "Bad link", "link_url": "http://example.com", "starts_at": _iso(_now()), "ends_at": _iso(_now() + timedelta(days=1)), "created_by_name": "X"}).status_code == 400
-    assert db.insert("announcements", {"workspace_id": team.workspace, "level": "normal", "headline": "Bad creds", "link_url": "https://user:pass@example.com", "starts_at": _iso(_now()), "ends_at": _iso(_now() + timedelta(days=1)), "created_by_name": "X"}).status_code == 400
-    assert db.insert("announcements", {"workspace_id": team.workspace, "level": "important", "headline": "Too long", "starts_at": _iso(_now()), "ends_at": _iso(_now() + timedelta(days=15)), "created_by_name": "X"}).status_code == 400
+    assert (
+        db.insert(
+            "announcements",
+            {
+                "workspace_id": team.workspace,
+                "level": "normal",
+                "headline": "Bad link",
+                "link_url": "http://example.com",
+                "starts_at": _iso(_now()),
+                "ends_at": _iso(_now() + timedelta(days=1)),
+                "created_by_name": "X",
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        db.insert(
+            "announcements",
+            {
+                "workspace_id": team.workspace,
+                "level": "normal",
+                "headline": "Bad creds",
+                "link_url": "https://user:pass@example.com",
+                "starts_at": _iso(_now()),
+                "ends_at": _iso(_now() + timedelta(days=1)),
+                "created_by_name": "X",
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        db.insert(
+            "announcements",
+            {
+                "workspace_id": team.workspace,
+                "level": "important",
+                "headline": "Too long",
+                "starts_at": _iso(_now()),
+                "ends_at": _iso(_now() + timedelta(days=15)),
+                "created_by_name": "X",
+            },
+        ).status_code
+        == 400
+    )
 
 
 def test_scheduled_announcement_follows_the_clock(team):
@@ -341,6 +470,11 @@ def test_scheduled_announcement_follows_the_clock(team):
     assert created.json()["state"] == "scheduled"
 
     # Not in current list yet, and cannot be acknowledged yet
-    current = team.member.get("/me/announcements", workspace=team.workspace).json()["items"]
+    current = team.member.get("/me/announcements", params={"workspaceId": team.workspace}).json()[
+        "items"
+    ]
     assert all(item["id"] != ann_id for item in current)
-    assert team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code == 409
+    assert (
+        team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code
+        == 409
+    )

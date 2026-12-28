@@ -183,7 +183,8 @@ begin
 end;
 $$;
 
-revoke all on function public.enforce_announcement_rules() from public, anon, authenticated;
+revoke all on function public.enforce_announcement_rules()
+  from public, anon, authenticated, service_role;
 
 create trigger enforce_announcement_rules
   before insert or update on public.announcements
@@ -358,7 +359,8 @@ begin
 end;
 $$;
 
-revoke all on function public.audit_announcement() from public, anon, authenticated;
+revoke all on function public.audit_announcement()
+  from public, anon, authenticated, service_role;
 
 create trigger audit_announcements
   after insert or update or delete on public.announcements

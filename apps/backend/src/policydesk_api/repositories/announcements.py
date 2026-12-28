@@ -163,9 +163,7 @@ def update_announcement(
 
 
 def delete_announcement(admin: Any, announcement_id: str, *, workspace_id: str | None) -> bool:
-    query = (
-        admin.table("announcements").delete(count=CountMethod.exact).eq("id", announcement_id)
-    )
+    query = admin.table("announcements").delete(count=CountMethod.exact).eq("id", announcement_id)
     query = (
         query.is_("workspace_id", "null")
         if workspace_id is None
@@ -272,11 +270,7 @@ def list_profile_names(admin: Any, user_ids: list[str]) -> dict[str, str]:
 def get_profile_display_name(admin: Any, user_id: str) -> str | None:
     try:
         response = (
-            admin.table("profiles")
-            .select("display_name")
-            .eq("id", user_id)
-            .limit(1)
-            .execute()
+            admin.table("profiles").select("display_name").eq("id", user_id).limit(1).execute()
         )
         rows = response.data or []
         raw = rows[0].get("display_name") if rows else None

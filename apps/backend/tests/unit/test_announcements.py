@@ -92,7 +92,9 @@ def test_create_accepts_valid_normal_and_important_announcements():
     assert important.link_url is None
 
 
-@pytest.mark.parametrize("headline", ["", "   ", "a" * 91, "line1\nline2", "bad\x00text", "bad\rtext"])
+@pytest.mark.parametrize(
+    "headline", ["", "   ", "a" * 91, "line1\nline2", "bad\x00text", "bad\rtext"]
+)
 def test_headline_validation_rejects_bad_values(headline: str):
     with pytest.raises(ValidationError):
         AnnouncementCreateInput(
@@ -480,7 +482,7 @@ def test_create_uses_profile_display_name_not_email_prefix(fake_memberships, mon
     monkeypatch.setattr(
         service.repo,
         "insert_announcement",
-        lambda _admin, values: (captured.update(values) or {**_row(), **values, "id": ANN_ID}),
+        lambda _admin, values: captured.update(values) or {**_row(), **values, "id": ANN_ID},
     )
     monkeypatch.setattr(service, "_notify_announcement", lambda *_args, **_kwargs: 0)
 
