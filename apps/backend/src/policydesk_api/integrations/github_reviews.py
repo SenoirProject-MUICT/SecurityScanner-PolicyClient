@@ -5,7 +5,14 @@ from urllib.parse import quote
 
 import httpx
 
-from policydesk_api.integrations.github import GitHubApp, GitHubError, _error_message
+from policydesk_api.integrations.github import (
+    GitHubApp,
+    GitHubError,
+    GitHubRateLimited,
+    GitHubRefused,
+    GitHubResultUnknown,
+    _error_message,
+)
 from policydesk_api.integrations.github_scans import GitHubScans
 
 
@@ -50,6 +57,34 @@ class GitHubReviews(GitHubScans):
         except httpx.TransportError:
             raise GitHubError("GitHub could not be reached. Try again in a few minutes.") from None
         return response.status_code, "" if response.is_success else _error_message(response)
+
+    def workflow_state(self, workflow_id: int) -> str | None:
+        return self._json(f"/actions/workflows/{int(workflow_id)}").get("state")
+
+    def rerun_run(self, run_id: int) -> None:
+        """Run the whole workflow run again. Sent once: a repeat would cost a second scan.
+
+        GitHubRefused and GitHubRateLimited mean nothing started. GitHubResultUnknown means it may have.
+        """
+        url = f"{self.app.api_url}{self.path}/actions/runs/{int(run_id)}/rerun"
+        unknown = "GitHub did not answer."
+        try:
+            response = self.app.http.post(url, headers=self.app._headers(self.token))
+        except httpx.TransportError:
+            raise GitHubResultUnknown(unknown) from None
+        status = response.status_code
+        if status == 201:
+            return
+        if not 400 <= status < 500:
+            raise GitHubResultUnknown(unknown)
+        message = _error_message(response)
+        if (
+            status == 429
+            or response.headers.get("x-ratelimit-remaining") == "0"
+            or "rate limit" in message.lower()
+        ):
+            raise GitHubRateLimited("GitHub's rate limit was reached. Try again in a few minutes.")
+        raise GitHubRefused(status, message)
 
 
 def review_client(app: GitHubApp, token: str, owner: str, repository: str) -> GitHubReviews:

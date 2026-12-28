@@ -3,12 +3,13 @@ from uuid import uuid4
 
 import pytest
 
+from policydesk_api.schemas.scan import ScanRun
 from policydesk_api.services import scan_history
 
 
 def _row(attempt, started, opened, reason="base_changed"):
     return {
-        **{name: None for name in scan_history.ScanRun.model_fields},
+        **{name: None for name in ScanRun.model_fields},
         "id": str(uuid4()),
         "repository_id": str(uuid4()),
         "provider_run_id": 10,
@@ -74,6 +75,7 @@ def _user(rows):
 def _history(rows, number=None, limit=25):
     with (
         patch.object(scan_history, "require_reviewer_or_above"),
+        patch.object(scan_history, "get_admin_client"),
         patch.object(
             scan_history.integrations,
             "get_review_request_row",

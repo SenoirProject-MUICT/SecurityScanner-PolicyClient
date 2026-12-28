@@ -203,6 +203,17 @@ def get_search_limiter() -> BoundedRateLimiter:
     return BoundedRateLimiter(settings.search_window_seconds, settings.rate_limit_max_tracked_keys)
 
 
+SCAN_AGAIN_WINDOW_SECONDS = 3600
+
+
+@lru_cache
+def get_scan_again_limiter() -> BoundedRateLimiter:
+    """Scans asked for again per workspace and hour: each one costs money (`services.scan_rerun`)."""
+    return BoundedRateLimiter(
+        SCAN_AGAIN_WINDOW_SECONDS, get_settings().rate_limit_max_tracked_keys
+    )
+
+
 class InFlightLimiter:
     """Bounds how many calls a key may have running at once in this process.
 
