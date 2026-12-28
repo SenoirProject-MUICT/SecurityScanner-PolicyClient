@@ -368,3 +368,150 @@ def test_removed_obsolete_rules_are_gone_from_api_and_surviving_rules_remain(per
     assert by_type["workspace.scan_blocked"]["roles"] == ["owner", "security_admin"]
     assert by_type["workspace.policy_waiting_approval"]["enabled"] is True
     assert by_type["workspace.policy_waiting_approval"]["roles"] == ["owner", "security_admin"]
+
+
+def test_blocked_scan_alerts_after_stale_pr_head_catches_up(db, scanner_workspace):
+    owner, _, admin, _, workspace, _, repo, _ = scanner_workspace
+    connection = db.select("repositories", id=repo)[0]["connection_id"]
+    assert db.update("repositories", {"is_linked": True}, id=repo).is_success
+
+    old_head = "1" * 40
+    new_head = "2" * 40
+    mr = db.insert(
+        "merge_requests",
+        {
+            "workspace_id": workspace,
+            "repository_id": repo,
+            "provider": "github",
+            "provider_request_id": 501,
+            "number": 51,
+            "title": "Behind head",
+            "html_url": "https://github.com/org/repo/pull/51",
+            "state": "open",
+            "author_login": "dev",
+            "source_branch": "feat",
+            "target_branch": "main",
+            "head_sha": old_head,
+            "base_sha": "0" * 40,
+        },
+    )
+    assert mr.is_success, mr.text
+    mr_id = mr.json()[0]["id"]
+
+    # Blocked scan for new_head arrives while PR mirror is still on old_head -> not current yet.
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=510,
+        pr=51,
+        head=new_head,
+        verdict="block",
+        completed_at=_now(minutes=-2),
+    )
+    assert not notifications.notify_scan_blocked(repo, 510, 1)
+    assert not db.select("notifications", workspace_id=workspace, type="workspace.scan_blocked")
+
+    # PR head catches up -> trigger marks run current, notify_current_blocked_scan sends once.
+    assert db.update("merge_requests", {"head_sha": new_head}, id=mr_id).is_success
+    assert notifications.notify_current_blocked_scan(repo, 51) is True
+    alerts = db.select("notifications", workspace_id=workspace, type="workspace.scan_blocked")
+    assert {row["user_id"] for row in alerts} == {owner.id, admin.id}
+
+    # Same update again -> no second alert.
+    assert notifications.notify_current_blocked_scan(repo, 51) is False
+    alerts_after = db.select("notifications", workspace_id=workspace, type="workspace.scan_blocked")
+    assert len(alerts_after) == len(alerts)
+
+    # Blocked scan older than 24h behind old head -> head catches up -> no alert.
+    old_mr = db.insert(
+        "merge_requests",
+        {
+            "workspace_id": workspace,
+            "repository_id": repo,
+            "provider": "github",
+            "provider_request_id": 502,
+            "number": 52,
+            "title": "Old blocked PR",
+            "html_url": "https://github.com/org/repo/pull/52",
+            "state": "open",
+            "author_login": "dev",
+            "source_branch": "old",
+            "target_branch": "main",
+            "head_sha": "3" * 40,
+            "base_sha": "0" * 40,
+        },
+    )
+    assert old_mr.is_success, old_mr.text
+    old_mr_id = old_mr.json()[0]["id"]
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=520,
+        pr=52,
+        head="4" * 40,
+        verdict="block",
+        completed_at=_now(hours=-25),
+    )
+    assert db.update("merge_requests", {"head_sha": "4" * 40}, id=old_mr_id).is_success
+    assert notifications.notify_current_blocked_scan(repo, 52) is False
+    assert not db.select(
+        "notification_events",
+        workspace_id=workspace,
+        type="workspace.scan_blocked",
+        subject_id=f"{repo}:52",
+    )
+
+
+def test_unassigned_scan_review_does_not_record_assignment_event(db, scanner_workspace):
+    owner, _, admin, _, workspace, _, repo, _ = scanner_workspace
+    connection = db.select("repositories", id=repo)[0]["connection_id"]
+    assert db.update("repositories", {"is_linked": True}, id=repo).is_success
+    # Turn off self-approval and link both owner & admin as the PR author so nobody can be assigned.
+    assert db.insert(
+        "scan_review_settings",
+        {"workspace_id": workspace, "allow_self_approval": False},
+    ).is_success
+    for gh_id, member in enumerate((owner, admin), start=8001):
+        assert db.insert(
+            "github_user_links",
+            {
+                "user_id": member.id,
+                "github_user_id": gh_id,
+                "github_login": "dev",
+                "access_token": "x",
+            },
+        ).is_success
+    assert db.insert(
+        "scan_pull_authors",
+        {
+            "repository_id": repo,
+            "pr_number": 99,
+            "author_id": 8001,
+            "user_ids": [owner.id, admin.id],
+        },
+    ).is_success
+
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=990,
+        pr=99,
+        verdict="review",
+        completed_at=_now(minutes=-1),
+    )
+
+    reviews = db.select("scan_reviews", workspace_id=workspace, pr_number=99)
+    assert len(reviews) == 1
+    assert reviews[0]["assignee_id"] is None
+    assert not db.select(
+        "notification_events",
+        workspace_id=workspace,
+        type="workspace.scan_review_assigned",
+        subject_id=reviews[0]["id"],
+    )

@@ -395,6 +395,7 @@ def _store_pull_request(
     repository.replace_request_file_rows(
         admin, row["id"], repository_row["workspace_id"], [file_values(file) for file in files]
     )
+    notifications.notify_current_blocked_scan(repository_row["id"], pr.number)
 
 
 def _set_sync_status(

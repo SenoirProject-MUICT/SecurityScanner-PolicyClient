@@ -460,3 +460,56 @@ def test_scan_blocked_notifier_links_to_pr_or_scan_and_excludes_private_fields(m
     assert notifications.notify_scan_blocked(repo_id, 42, 1) is False
     assert sent == []
     assert hasattr(scan_import, "notifications")
+
+
+def test_notify_current_blocked_scan_never_raises_and_calls_scan_blocked(monkeypatch):
+    repo_id = str(uuid4())
+    called = []
+
+    class FakeQuery:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def table(self, name):
+            assert name == "scan_runs"
+            return self
+
+        def select(self, columns):
+            return self
+
+        def eq(self, field, value):
+            return self
+
+        def order(self, field, desc=False):
+            return self
+
+        def limit(self, n):
+            return self
+
+        def execute(self):
+            return type("Resp", (), {"data": self._rows})()
+
+    monkeypatch.setattr(
+        notifications,
+        "get_admin_client",
+        lambda: FakeQuery([{"provider_run_id": 77, "run_attempt": 3}]),
+    )
+    monkeypatch.setattr(
+        notifications,
+        "notify_scan_blocked",
+        lambda r_id, run_id, attempt: called.append((r_id, run_id, attempt)) or True,
+    )
+    assert notifications.notify_current_blocked_scan(repo_id, 9) is True
+    assert called == [(repo_id, 77, 3)]
+
+    called.clear()
+    monkeypatch.setattr(notifications, "get_admin_client", lambda: FakeQuery([]))
+    assert notifications.notify_current_blocked_scan(repo_id, 9) is False
+    assert called == []
+
+    monkeypatch.setattr(
+        notifications,
+        "get_admin_client",
+        lambda: (_ for _ in ()).throw(RuntimeError("boom")),
+    )
+    assert notifications.notify_current_blocked_scan(repo_id, 9) is False

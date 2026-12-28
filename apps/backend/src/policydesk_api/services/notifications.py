@@ -295,6 +295,44 @@ def notify_scan_blocked(repository_id: str, provider_run_id: int, run_attempt: i
         return False
 
 
+def notify_current_blocked_scan(repository_id: str, pr_number: int) -> bool:
+    """Recheck a pull request's current trusted blocked scan after its PR head catches up.
+    Never raises so a notification failure never breaks repository sync."""
+    try:
+        rows = (
+            get_admin_client()
+            .table("scan_runs")
+            .select("provider_run_id,run_attempt")
+            .eq("repository_id", str(UUID(repository_id)))
+            .eq("pr_number", pr_number)
+            .eq("status", "completed")
+            .eq("authority", "trusted")
+            .eq("is_current_trusted", True)
+            .eq("verdict", "block")
+            .order("completed_at", desc=True)
+            .order("provider_run_id", desc=True)
+            .order("run_attempt", desc=True)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        if not rows:
+            return False
+        run = rows[0]
+        return notify_scan_blocked(
+            repository_id, int(run["provider_run_id"]), int(run["run_attempt"])
+        )
+    except Exception as error:
+        logger.error(
+            "Current blocked scan lookup failed repository_id=%s pr_number=%s error_type=%s",
+            repository_id,
+            pr_number,
+            type(error).__name__,
+        )
+        return False
+
+
 def notify(
     user_id: str,
     type: str,

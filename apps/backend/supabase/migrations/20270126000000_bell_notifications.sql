@@ -363,7 +363,7 @@ begin
     end if;
   end if;
 
-  if v_emit_event then
+  if p_review.assignee_id is not null and v_emit_event then
     insert into public.notification_events (
       workspace_id, category, type, subject_type, subject_id, actor_id, link, data, dedupe_key
     )
