@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiRequest, queryString } from '@/libs/api/client'
 import type { components, paths } from '@/libs/api/scanner.generated'
 import { listWorkspaceMembers } from '@/libs/workspaces'
@@ -56,7 +56,6 @@ export type ScanAgainFollow = Pick<ScanAgainResult, 'runId' | 'attempt' | 'url'>
   at: number
   startedBy?: string
   message?: string
-  announced?: boolean
 }
 
 export function scanRunUrl(request: ReviewRequest, runId: number) {
@@ -81,16 +80,21 @@ export type ScanAgainMessage = {
   text: string
   url?: string
   linkText?: string
-  retryAt?: number
   stop?: boolean
   inline?: string
   follow?: boolean
 }
 
-export function scanAgainFailure(error: unknown, request: ReviewRequest, scan: ScanRun, advisoryText: (code: string) => string): ScanAgainMessage {
+type ScanAgainCooldown = ScanAgainMessage & {
+  retryAt: number
+  scope: 'workspace' | 'installation' | 'user' | 'request'
+}
+
+export function scanAgainFailure(error: unknown, request: ReviewRequest, scan: ScanRun, advisoryText: (code: string) => string): ScanAgainMessage | ScanAgainCooldown {
   if (!(error instanceof ApiError) || error.status === 0 || (error.status >= 500 && error.code !== 'github_unavailable')) {
     return { text: SCAN_AGAIN_NO_ANSWER, stop: true, follow: true }
   }
+  if (error.status === 401) return { text: 'Your session expired. Try again.' }
   if (error.status === 403) return { text: SCAN_AGAIN_FORBIDDEN, stop: true, inline: SCAN_AGAIN_FORBIDDEN }
   if (error.status === 404) return { text: 'Pull request not found.', stop: true, inline: '' }
 
@@ -116,13 +120,15 @@ export function scanAgainFailure(error: unknown, request: ReviewRequest, scan: S
     case 'permission_missing':
       return { text: visibleText(error.message), url: error.url, linkText: 'Open GitHub settings' }
     case 'too_many_scans':
-      return { text: `20 scans in the last hour. ${wait}`, retryAt: retryAt ?? Date.now() + 60_000 }
+      return { text: `20 scans in the last hour. ${wait}`, scope: 'workspace', retryAt: retryAt ?? Date.now() + 60_000 }
     case 'github_busy':
-      return { text: `GitHub is busy. ${wait}`, retryAt: retryAt ?? Date.now() + 60_000 }
+      return { text: `GitHub is busy. ${wait}`, scope: 'installation', retryAt: retryAt ?? Date.now() + 60_000 }
     case 'github_unavailable':
-      return { text: 'GitHub didn’t answer. Try again in a minute.', retryAt: Date.now() + 60_000 }
+      return { text: 'GitHub didn’t answer. Try again in a minute.', scope: 'request', retryAt: Date.now() + 60_000 }
     case 'try_again':
-      return { text: 'Another scan request is still going. Try again in a moment.', retryAt }
+      return retryAt
+        ? { text: 'Another scan request is still going. Try again in a moment.', scope: 'user', retryAt }
+        : { text: 'Another scan request is still going. Try again in a moment.' }
     case 'github_refused':
       return { text: 'GitHub did not start the scan. Check the workflow on GitHub, then try again.', url: scanRunUrl(request, scan.provider_run_id), linkText: 'View on GitHub' }
     case 'run_too_old':
@@ -149,16 +155,56 @@ export function scanAgainFailure(error: unknown, request: ReviewRequest, scan: S
   }
 }
 
+const scanAgainCooldownKey = ['scan-again-cooldowns']
+type ScanAgainCooldowns = ReadonlyMap<string, ScanAgainCooldown>
+
+export function useScanAgainCooldown(request: ReviewRequest, connectionId: string | undefined) {
+  const client = useQueryClient()
+  // The query cache is cleared when the authenticated user changes.
+  const keys: Record<ScanAgainCooldown['scope'], string> = {
+    workspace: `workspace:${request.workspaceId}`,
+    installation: `installation:${connectionId ?? request.repositoryId}`,
+    user: 'current-user',
+    request: `request:${request.id}`,
+  }
+  const { data } = useQuery<ScanAgainCooldowns>({
+    queryKey: scanAgainCooldownKey, queryFn: skipToken, gcTime: Infinity,
+  })
+
+  function latest(cooldowns: ScanAgainCooldowns | undefined) {
+    let result: ScanAgainCooldown | undefined
+    for (const key of Object.values(keys)) {
+      const cooldown = cooldowns?.get(key)
+      if (cooldown && (!result || cooldown.retryAt > result.retryAt)) result = cooldown
+    }
+    return result
+  }
+
+  return {
+    cooldown: latest(data),
+    isWaiting: () => (latest(client.getQueryData<ScanAgainCooldowns>(scanAgainCooldownKey))?.retryAt ?? 0) > Date.now(),
+    record: (message: ScanAgainCooldown) => {
+      client.setQueryData<ScanAgainCooldowns>(scanAgainCooldownKey, (previous) => {
+        const now = Date.now()
+        const next = new Map([...(previous ?? [])].filter(([, value]) => value.retryAt > now))
+        const key = keys[message.scope]
+        if ((next.get(key)?.retryAt ?? 0) < message.retryAt) next.set(key, message)
+        return next
+      })
+    },
+  }
+}
+
 export function useScanAgainFollow(request: ReviewRequest | undefined, headSha = request?.headSha) {
   const client = useQueryClient()
   const workspaceId = request?.workspaceId
   const requestId = request?.id
   const { data } = useQuery<ScanAgainFollow | null>({
     queryKey: ['scan-again-follow', workspaceId, requestId, headSha],
-    enabled: false,
+    queryFn: skipToken,
     initialData: null,
   })
-  const follow = useCallback((next: ScanAgainFollow) => {
+  const follow = useCallback((next: ScanAgainFollow | null) => {
     client.setQueryData(['scan-again-follow', workspaceId, requestId, headSha], next)
   }, [client, workspaceId, requestId, headSha])
   return { data, follow }

@@ -14,7 +14,7 @@ import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   SCAN_AGAIN_BASE_CHANGED, SCAN_AGAIN_FORBIDDEN, SCAN_AGAIN_RUN_LIMIT, SCAN_AGAIN_TOO_OLD,
-  scanAfter, scanAgain, scanAgainFailure, scanRunUrl, useScanAgainFollow, useScanFindings, useScanReviewPeople,
+  scanAfter, scanAgain, scanAgainFailure, scanRunUrl, useScanAgainCooldown, useScanAgainFollow, useScanFindings, useScanReviewPeople,
   useScanReviews, verdictLabels, visibleText, type CheckJob, type ScanAgainMessage, type ScanFinding, type ScanRun, type usePullRequestScans,
 } from '@/libs/repositories/scanner'
 import type { ReviewRequest } from '@/libs/repositories/types'
@@ -61,13 +61,14 @@ function useDeadline(deadline: number | undefined) {
   return deadline !== undefined && elapsed !== deadline
 }
 
-export function PullRequestScanner({ request, scans, current, defaultBranch, canReview, connected, scannerJobs, isScanning }: {
+export function PullRequestScanner({ request, scans, current, defaultBranch, canReview, connected, connectionId, scannerJobs, isScanning }: {
   request: ReviewRequest
   scans: ReturnType<typeof usePullRequestScans>
   current: ScanRun | undefined
   defaultBranch: string
   canReview: boolean
   connected: boolean
+  connectionId?: string
   scannerJobs?: ReadonlyMap<string, CheckJob>
   isScanning: boolean
 }) {
@@ -75,6 +76,8 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   const advisory = runs.filter((run) => run.authority === 'advisory' && run.head_sha === request.headSha)
   const client = useQueryClient()
   const { data: follow, follow: track } = useScanAgainFollow(request)
+  const { cooldown, isWaiting, record } = useScanAgainCooldown(request, connectionId)
+  const waitingToRetry = useDeadline(cooldown?.retryAt)
   const [target, setTarget] = useState<ScanRun>()
   const [failure, setFailure] = useState<{ id: string; message: ScanAgainMessage }>()
   const [pending, setPending] = useState(false)
@@ -86,28 +89,26 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
       || (run.provider_run_id === latest.provider_run_id && run.run_attempt > latest.run_attempt) ? run : latest, undefined)
   const candidate = newest?.head_sha === request.headSha ? newest : undefined
   const observed = follow ? scanAfter(runs, request.headSha, follow) : undefined
-  const tracking = follow && observed?.status !== 'completed' ? follow : undefined
+  const sameAttempt = observed?.provider_run_id === follow?.runId && observed?.run_attempt === follow?.attempt
+  const tracking = follow && (!observed || (sameAttempt && observed.status === 'scanning')) ? follow : undefined
   const waitingToCheck = useDeadline(tracking?.message ? tracking.at + 60_000 : undefined)
-  const activeFailure = failure && (target ?? candidate)?.id === failure.id ? failure.message : undefined
-  const waitingToRetry = useDeadline(activeFailure?.retryAt)
-  const activeRerun = tracking?.startedBy ? tracking
-    : candidate?.status === 'scanning' && (candidate.requested_by_name || tracking)
-      ? {
-          runId: candidate.provider_run_id, attempt: candidate.run_attempt,
-          url: scanRunUrl(request, candidate.provider_run_id), startedBy: candidate.requested_by_name,
-          at: Date.parse(candidate.started_at ?? candidate.created_at),
-        }
-      : undefined
+  const activeFailure = waitingToRetry ? cooldown : failure && (target ?? candidate)?.id === failure.id ? failure.message : undefined
+  const activeRerun = candidate?.status === 'scanning' && (candidate.requested_by_name || tracking)
+    ? {
+        runId: candidate.provider_run_id, attempt: candidate.run_attempt,
+        url: scanRunUrl(request, candidate.provider_run_id), startedBy: candidate.requested_by_name ?? tracking?.startedBy,
+        at: Date.parse(candidate.started_at ?? candidate.created_at),
+      }
+    : tracking?.startedBy ? tracking : undefined
   const earlier = activeRerun ? runs.find((run) => run.provider_run_id === activeRerun.runId
     && run.run_attempt < activeRerun.attempt && run.status === 'completed') : undefined
   const history = runs.filter((run) => run !== current && run !== earlier && !advisory.includes(run))
-  const completed = follow && observed?.status === 'completed' ? observed : undefined
 
   useEffect(() => {
-    if (!completed?.verdict || !follow || follow.announced) return
-    track({ ...follow, announced: true })
-    toast(`Scan finished: ${verdictLabels[completed.verdict]}`)
-  }, [completed, follow, track])
+    if (!follow || !observed || tracking) return
+    track(null)
+    if (sameAttempt && observed.verdict) toast(`Scan finished: ${verdictLabels[observed.verdict]}`, { id: `scan-finished:${observed.id}` })
+  }, [follow, observed, sameAttempt, track, tracking])
 
   function refreshScan() {
     void scans.refetch()
@@ -128,7 +129,7 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
     && !isScanning && !activeRerun && !waitingToCheck && staticNotice(candidate) === undefined
 
   async function submit() {
-    if (!target || target.id !== candidate?.id || !canStart || submitting.current || waitingToRetry) return
+    if (!target || target.id !== candidate?.id || !canStart || submitting.current || isWaiting()) return
     submitting.current = true
     setPending(true)
     setFailure(undefined)
@@ -140,7 +141,8 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
     } catch (error) {
       const message = scanAgainFailure(error, request, target, (code) =>
         advisoryReason({ ...target, advisory_reason: code as ScanRun['advisory_reason'] }, defaultBranch))
-      setFailure({ id: target.id, message })
+      if ('retryAt' in message) record(message)
+      else setFailure({ id: target.id, message })
       if (message.follow) {
         track({ runId: target.provider_run_id, attempt: target.run_attempt + 1,
           url: scanRunUrl(request, target.provider_run_id), at: Date.now(), message: message.text })

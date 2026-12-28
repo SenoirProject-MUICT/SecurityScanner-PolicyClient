@@ -8,6 +8,9 @@ export function mockScenario(name: string) {
   try { return window.sessionStorage.getItem(`mock-scenario:${name}`) } catch { return null }
 }
 
+type MockAttempt = ScanAgainResult & { at: number }
+type MockRerun = MockAttempt & { earlierAttempts?: MockAttempt[] }
+
 const mockRerunKey = (request: ReviewRequest) => `mock-scan-rerun:${request.workspaceId}:${request.id}:${request.headSha}`
 const mockRunUrl = (request: ReviewRequest, runId: number) => `https://github.com/${request.repositoryFullName}/actions/runs/${runId}`
 const mockRerunRefusals: Record<string, [number, string, number?]> = {
@@ -33,6 +36,7 @@ const mockRerunRefusals: Record<string, [number, string, number?]> = {
   github_busy: [429, 'GitHub is busy. Try again in a minute.', 60],
   github_unavailable: [502, 'GitHub didn’t answer. Try again in a minute.'],
   github_refused: [409, 'GitHub did not start the scan.'],
+  session_expired: [401, 'Sign in to continue.'],
   forbidden: [403, 'Only a security admin or the owner can scan again.'],
   not_found: [404, 'Pull request not found.'],
 }
@@ -49,7 +53,7 @@ export function mockScanAgain(request: ReviewRequest, scan: ScanRun): ScanAgainR
     })
   }
   const saved = window.sessionStorage.getItem(mockRerunKey(request))
-  const previous: (ScanAgainResult & { at: number }) | null = saved ? JSON.parse(saved) : null
+  const previous: MockRerun | null = saved ? JSON.parse(saved) : null
   if (previous && previous.attempt > scan.run_attempt) {
     throw new ApiError(`${previous.startedBy} already started this scan.`, 409, { code: 'already_started' })
   }
@@ -57,7 +61,8 @@ export function mockScanAgain(request: ReviewRequest, scan: ScanRun): ScanAgainR
     headSha: scan.head_sha, runId: scan.provider_run_id, attempt: scan.run_attempt + 1,
     url: mockRunUrl(request, scan.provider_run_id), startedBy: 'Alex Morgan',
   }
-  window.sessionStorage.setItem(mockRerunKey(request), JSON.stringify({ ...result, at: Date.now() }))
+  const earlierAttempts = previous ? [{ ...previous, earlierAttempts: undefined }, ...(previous.earlierAttempts ?? [])] : []
+  window.sessionStorage.setItem(mockRerunKey(request), JSON.stringify({ ...result, at: Date.now(), earlierAttempts }))
   if (scenario === 'no_answer_started') throw new ApiError(mockRerunRefusals.no_answer[1], 504, { code: 'no_answer' })
   return result
 }
@@ -92,13 +97,15 @@ export function mockScans(request: ReviewRequest): ScanRun[] {
     }
     const saved = window.sessionStorage.getItem(mockRerunKey(request))
     if (!saved) return [original]
-    const rerun: ScanAgainResult & { at: number } = JSON.parse(saved)
+    const rerun: MockRerun = JSON.parse(saved)
     const done = Date.now() - rerun.at >= 4_000
-    return [{
-      ...original, id: 'mock-rerun-scan', run_attempt: rerun.attempt, status: done ? 'completed' : 'scanning',
-      verdict: done ? 'allow' : null, reasons: [], is_current_trusted: true,
-      blocked_before: mode === 'scan-blocked', requested_by_name: rerun.startedBy,
-    }, { ...original, is_current_trusted: false }]
+    return [rerun, ...(rerun.earlierAttempts ?? [])].map((attempt, index): ScanRun => ({
+      ...original, id: `mock-rerun-scan-${attempt.attempt}`, run_attempt: attempt.attempt,
+      status: index === 0 && !done ? 'scanning' : 'completed',
+      verdict: index === 0 && !done ? null : 'allow', reasons: [], is_current_trusted: index === 0,
+      blocked_before: mode === 'scan-blocked', requested_by_name: attempt.startedBy,
+      started_at: new Date(attempt.at).toISOString(),
+    })).concat({ ...original, is_current_trusted: false })
   }
   const advisoryReason = mockScenario('scans') === 'opened-later' ? 'opened_after_scan' : 'fork'
   return [{ ...trusted, id: 'mock-advisory-scan', provider_run_id: 49, check_run_id: 149,

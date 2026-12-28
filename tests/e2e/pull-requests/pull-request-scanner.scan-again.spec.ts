@@ -70,6 +70,70 @@ test.describe('Scan again', () => {
     })
   }
 
+  test('shows the requester and earlier result for a later attempt @regression', async ({ page, team }) => {
+    await page.clock.install()
+    await team.as('admin')
+    await connectMock(page, team.workspaceId)
+    const scan = await openScan(page)
+    await scan.getByRole('button', { name: 'Scan again' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Scan again?' })
+    await dialog.getByRole('button', { name: 'Scan again' }).click()
+    await expect(scan.getByText(/Attempt 2 · Alex Morgan/)).toBeVisible()
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100))
+    await page.clock.fastForward(28_000)
+    await page.evaluate(() => {
+      const key = Object.keys(sessionStorage).find((item) => item.startsWith('mock-scan-rerun:'))!
+      const previous = JSON.parse(sessionStorage.getItem(key)!)
+      sessionStorage.setItem(key, JSON.stringify({
+        ...previous, attempt: 3, startedBy: 'Priya Shah', at: Date.now(), earlierAttempts: [previous],
+      }))
+    })
+    await page.clock.runFor(3_500)
+    const running = scan.getByRole('status').filter({ has: page.getByRole('link', { name: 'Follow on GitHub' }) })
+    await expect(running).toContainText('Priya Shah', { timeout: 5_000 })
+    await expect(running).not.toContainText('Alex Morgan')
+    const earlier = scan.getByRole('article').filter({ has: page.getByRole('heading', { name: /Earlier result/ }) })
+    await expect(earlier).toContainText('Attempt 2 · Alex Morgan')
+  })
+
+  test('keeps Retry-After when returning to Pipeline @regression', async ({ page, team }) => {
+    await page.clock.install()
+    await team.as('admin')
+    await connectMock(page, team.workspaceId)
+    const scan = await openScan(page, 'too_many_scans')
+    await scan.getByRole('button', { name: 'Scan again' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Scan again?' })
+    await dialog.getByRole('button', { name: 'Scan again' }).click()
+    const message = '20 scans in the last hour. Try again in 12 minutes.'
+    await expect(dialog.getByRole('alert')).toContainText(message)
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await openPullTab(page, 'Changes')
+    await openPullTab(page, 'Pipeline')
+    await scan.getByRole('button', { name: 'Scan again' }).click()
+    await expect(dialog.getByRole('alert')).toContainText(message, { timeout: 5_000 })
+    await expect(dialog.getByRole('button', { name: 'Try again' })).toBeDisabled()
+    await setMockStorage(page, { 'mock-scenario:scan-again': '' })
+    await page.clock.fastForward(720_000)
+    await expect(dialog.getByRole('button', { name: 'Scan again' })).toBeEnabled()
+    await dialog.getByRole('button', { name: 'Scan again' }).click()
+    await expect(scan.getByRole('link', { name: 'Follow on GitHub' })).toBeVisible()
+  })
+
+  test('allows an explicit retry after a session rejection @regression', async ({ page, team }) => {
+    await team.as('admin')
+    await connectMock(page, team.workspaceId)
+    const scan = await openScan(page, 'session_expired')
+    await scan.getByRole('button', { name: 'Scan again' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Scan again?' })
+    await dialog.getByRole('button', { name: 'Scan again' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('Your session expired. Try again.', { timeout: 5_000 })
+    await expect(dialog.getByText(uncertain, { exact: true })).toBeHidden()
+    await setMockStorage(page, { 'mock-scenario:scan-again': '' })
+    await expect(dialog.getByRole('button', { name: 'Try again' })).toBeEnabled()
+    await dialog.getByRole('button', { name: 'Try again' }).click()
+    await expect(scan.getByRole('link', { name: 'Follow on GitHub' })).toBeVisible()
+  })
+
   test('finds the scan when GitHub started it without answering @regression', async ({ page, team }) => {
     await team.as('admin')
     await connectMock(page, team.workspaceId)

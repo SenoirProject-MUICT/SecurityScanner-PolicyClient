@@ -144,7 +144,7 @@ export function ReviewDetailPage() {
         {activeTab === 'pipeline' && <Pipeline
           request={{ ...request, headSha: headSha ?? request.headSha, state: live.status?.state ?? request.state }}
           scans={scans} currentScan={currentScan} defaultBranch={defaultBranch} canViewLogs={canRead(role)}
-          canReview={canActOnPullRequests(role)} connected={connected} status={live.status} statusLoading={live.isLoading}
+          canReview={canActOnPullRequests(role)} connected={connected} connectionId={connection?.id} status={live.status} statusLoading={live.isLoading}
         />}
       </TabsContent>
       <TabsContent value="changes">
@@ -163,7 +163,7 @@ export function ReviewDetailPage() {
   </>
 }
 
-function Pipeline({ request, scans, currentScan, defaultBranch, canViewLogs, canReview, connected, status, statusLoading }: {
+function Pipeline({ request, scans, currentScan, defaultBranch, canViewLogs, canReview, connected, connectionId, status, statusLoading }: {
   request: ReviewRequest
   scans: ReturnType<typeof usePullRequestScans>
   currentScan: ScanRun | undefined
@@ -171,6 +171,7 @@ function Pipeline({ request, scans, currentScan, defaultBranch, canViewLogs, can
   canViewLogs: boolean
   canReview: boolean
   connected: boolean
+  connectionId?: string
   status: PullRequestStatus | null
   statusLoading: boolean
 }) {
@@ -184,7 +185,7 @@ function Pipeline({ request, scans, currentScan, defaultBranch, canViewLogs, can
 
   return <>
     <PullRequestScanner request={request} scans={scans} current={currentScan} defaultBranch={defaultBranch}
-      canReview={canReview} connected={connected} scannerJobs={canViewLogs ? scannerJobs : undefined} isScanning={isScanning} />
+      canReview={canReview} connected={connected} connectionId={connectionId} scannerJobs={canViewLogs ? scannerJobs : undefined} isScanning={isScanning} />
     <PullRequestWorkflows request={request} status={status} statusLoading={statusLoading} canViewLogs={canViewLogs} checks={checks} />
   </>
 }
