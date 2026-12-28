@@ -257,6 +257,12 @@ def get_search_concurrency_limiter() -> InFlightLimiter:
 
 
 @lru_cache
+def get_scan_again_in_flight() -> InFlightLimiter:
+    """"Scan again" presses going at once per person (see `services.scan_rerun`)."""
+    return InFlightLimiter()
+
+
+@lru_cache
 def get_overview_limiter() -> BoundedRateLimiter:
     """Overview reads per person and workspace (see `services.overview`)."""
     settings = get_settings()

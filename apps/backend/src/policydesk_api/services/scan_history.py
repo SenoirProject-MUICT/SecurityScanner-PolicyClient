@@ -4,6 +4,7 @@ Every active member reads scans and findings. Reviews, and counts of them, are o
 admins and owners.
 """
 
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -88,7 +89,7 @@ def pull_request_scans(
             {
                 **_run_row(row, started),
                 "blocked_before": row["head_sha"] in blocked
-                and blocked[row["head_sha"]] < (row["provider_run_id"], row["run_attempt"]),
+                and blocked[row["head_sha"]] < _age(row),
                 "requested_by_name": asked.get((row["provider_run_id"], row["run_attempt"])),
             }
         )
@@ -109,15 +110,29 @@ def _who_asked(workspace_id: str, request_id: str, rows: list[dict]) -> dict[tup
 
 def _first_blocks(
     user: AuthenticatedUser, repository_id: str, rows: list[dict]
-) -> dict[str, tuple[int, int]]:
+) -> dict[str, tuple]:
     """Each listed commit's first blocked attempt, which may be on another page."""
     heads = sorted({row["head_sha"] for row in rows})
     blocked = repository.list_blocked_attempts(user.supabase, repository_id, heads)
-    first: dict[str, tuple[int, int]] = {}
+    first: dict[str, tuple] = {}
     for row in blocked:
-        attempt = (row["provider_run_id"], row["run_attempt"])
-        first[row["head_sha"]] = min(attempt, first.get(row["head_sha"], attempt))
+        age = _age(row)
+        first[row["head_sha"]] = min(age, first.get(row["head_sha"], age))
     return first
+
+
+def _age(row: dict) -> tuple[datetime, int, int]:
+    """Orders attempts as ``update_scan_current`` does: by when they finished, then run and attempt.
+
+    One still scanning is newer than every finished one.
+    """
+    if row.get("status") == "pending":
+        finished = datetime.max.replace(tzinfo=UTC)
+    elif row["completed_at"]:
+        finished = datetime.fromisoformat(row["completed_at"])
+    else:
+        finished = datetime.min.replace(tzinfo=UTC)
+    return finished, row["provider_run_id"], row["run_attempt"]
 
 
 def scan_counts(

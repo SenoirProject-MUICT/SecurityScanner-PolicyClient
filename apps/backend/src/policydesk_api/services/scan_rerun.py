@@ -11,6 +11,8 @@ The counts live in this process, like the other limits (see ``core.rate_limit``)
 import logging
 import math
 import threading
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from time import monotonic
@@ -20,7 +22,7 @@ from fastapi import HTTPException
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.errors import CodedError
 from policydesk_api.core.permissions import require_security_admin_or_owner
-from policydesk_api.core.rate_limit import get_scan_again_limiter
+from policydesk_api.core.rate_limit import get_scan_again_in_flight, get_scan_again_limiter
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.core.validation import is_valid_uuid
 from policydesk_api.integrations.github import (
@@ -50,6 +52,8 @@ PER_HOUR = 20
 PRESS_SECONDS = 60
 # How long a second press waits to learn what the first one came to.
 FIRST_PRESS_WAIT_SECONDS = 30
+# A press may wait on another one, and a waiting press holds a server thread.
+PRESSES_AT_ONCE = 2  # per person
 # GitHub's limits: 30 days from the first run, and 50 re-runs after it.
 MAX_RUN_AGE = timedelta(days=30)
 MAX_ATTEMPT = 51
@@ -68,6 +72,7 @@ _REFUSED = {
 }
 # The reasons a result cannot count, which a new run of the same commit would not change.
 _NEVER_COUNTS = ("fork", "workflow_changed", "workflow_only_on_branch")
+TRY_AGAIN = "Another scan request is still going. Try again in a moment."
 NO_ANSWER = "GitHub didn\u2019t answer. The scan may have started, so check again in a minute."
 
 
@@ -98,10 +103,12 @@ def _take_turn(key: tuple[str, str], name: str) -> None:
     with _changed:
         first = _presses.get(key)
         if first and first.at is None:
-            _changed.wait_for(
+            settled = _changed.wait_for(
                 lambda: (held := _presses.get(key)) is None or held.at is not None,
                 FIRST_PRESS_WAIT_SECONDS,
             )
+            if not settled:
+                raise _refuse("try_again", TRY_AGAIN)
         now = monotonic()
         for stale in [
             other
@@ -125,6 +132,19 @@ def _end_turn(key: tuple[str, str], asked: str | None) -> None:
         else:
             _presses.pop(key, None)
         _changed.notify_all()
+
+
+@contextmanager
+def _one_of_few(user_id: str) -> Generator[None]:
+    going = get_scan_again_in_flight().acquire(user_id, PRESSES_AT_ONCE, TRY_AGAIN)
+    try:
+        going.__enter__()
+    except HTTPException as full:
+        raise CodedError(429, "try_again", TRY_AGAIN, retry_after=1) from full
+    try:
+        yield
+    finally:
+        going.__exit__(None, None, None)
 
 
 def _count_one(workspace_id: str) -> float | None:
@@ -153,29 +173,32 @@ def scan_again(user: AuthenticatedUser, workspace_id: str, request_id: str) -> d
     )
     if not request:
         raise HTTPException(status_code=404, detail="Pull request not found.")
+    # Postgres accepts other spellings of an id. Every limit and record uses the stored ones.
     name = user.name.strip() or "Someone"
-    key = (workspace_id, request["id"])
-    _take_turn(key, name)
-    asked = None
-    try:
-        counted = _count_one(workspace_id)
+    workspace_id, request_id = request["workspace_id"], request["id"]
+    key = (workspace_id, request_id)
+    with _one_of_few(user.id):
+        _take_turn(key, name)
+        asked = None
         try:
-            started = _start(workspace_id, request)
-            asked = "started"
-        except CodedError as error:
-            asked = "unknown" if error.code == "no_answer" else None
-            raise
+            counted = _count_one(workspace_id)
+            try:
+                started = _start(user, request)
+                asked = "started"
+            except CodedError as error:
+                asked = "unknown" if error.code == "no_answer" else None
+                raise
+            finally:
+                if not asked:
+                    get_scan_again_limiter().release(workspace_id, counted)
         finally:
-            if not asked:
-                get_scan_again_limiter().release(workspace_id, counted)
-    finally:
-        _end_turn(key, asked)
-    logger.info("Scan asked for again by user_id=%s request_id=%s", user.id, request["id"])
+            _end_turn(key, asked)
+    logger.info("Scan asked for again by user_id=%s request_id=%s", user.id, request_id)
     return {"startedBy": name, **started}
 
 
-def _start(workspace_id: str, request: dict) -> dict:
-    admin = get_admin_client()
+def _start(user: AuthenticatedUser, request: dict) -> dict:
+    admin, workspace_id = get_admin_client(), request["workspace_id"]
     repo = integrations.get_repository_row(admin, request["repository_id"], workspace_id)
     connection = (
         integrations.get_connection_row(admin, repo["connection_id"], workspace_id)
@@ -218,6 +241,8 @@ def _start(workspace_id: str, request: dict) -> dict:
             502, "github_unavailable", "GitHub didn\u2019t answer. Try again in a minute."
         ) from error
 
+    # The person may have been removed or demoted while GitHub was being read.
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, FORBIDDEN)
     run_id, attempt = scan["provider_run_id"], scan["run_attempt"]
     attempt = max(attempt, scan["live_attempt"]) + 1
     try:

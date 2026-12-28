@@ -217,6 +217,17 @@ def test_a_github_refusal_is_recorded_as_failed(scanned):
     assert [row["outcome"] for row in entries(scanned)] == ["started", "failed"]
 
 
+def test_an_upper_case_id_shares_the_same_limits(scanned):
+    owner, workspace = scanned["owner"], scanned["workspace"]
+    assert scanned["press"](owner).status_code == 202
+
+    path = f"/review-requests/{scanned['request'].upper()}/scan-again"
+    again = owner.post(path, workspace.upper())
+
+    assert (again.status_code, again.json().get("code")) == (409, "already_started"), again.text
+    assert scanned["github"].reruns == 1
+
+
 def test_an_old_run_is_refused(scanned):
     scanned["github"].created_at = ago(days=31)
 
@@ -228,7 +239,7 @@ def test_an_old_run_is_refused(scanned):
 
 def test_presses_at_the_same_moment_start_one_scan(scanned):
     answers = []
-    people = [scanned["owner"], scanned["admin"]] * 3
+    people = [scanned["owner"], scanned["admin"]] * 2
     threads = [
         threading.Thread(target=lambda who=who: answers.append(scanned["press"](who)))
         for who in people
@@ -238,5 +249,5 @@ def test_presses_at_the_same_moment_start_one_scan(scanned):
     for thread in threads:
         thread.join(30)
 
-    assert sorted(answer.status_code for answer in answers) == [202, 409, 409, 409, 409, 409]
+    assert sorted(answer.status_code for answer in answers) == [202, 409, 409, 409]
     assert scanned["github"].reruns == 1

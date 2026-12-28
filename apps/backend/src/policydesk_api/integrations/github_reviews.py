@@ -70,7 +70,7 @@ class GitHubReviews(GitHubScans):
         unknown = "GitHub did not answer."
         try:
             response = self.app.http.post(url, headers=self.app._headers(self.token))
-        except httpx.TransportError:
+        except httpx.RequestError:  # also a reply that arrived but cannot be read
             raise GitHubResultUnknown(unknown) from None
         status = response.status_code
         if status == 201:

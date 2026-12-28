@@ -4,12 +4,14 @@ import base64
 import json
 import re
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import HTTPException
 
 from policydesk_api.core.config import Settings
 from policydesk_api.core.errors import CodedError
@@ -128,6 +130,14 @@ class Admin:
         return SimpleNamespace(execute=lambda: None)
 
 
+def wait_until(true) -> None:
+    for _ in range(500):
+        if true():
+            return
+        time.sleep(0.01)
+    raise AssertionError("never happened")
+
+
 class World:
     def __init__(self, monkeypatch) -> None:
         self.github = FakeGitHub()
@@ -164,8 +174,15 @@ class World:
         monkeypatch.setattr(scan_rerun, "get_admin_client", lambda: self.admin)
         monkeypatch.setattr(scan_rerun, "require_security_admin_or_owner", lambda *_: None)
         store = scan_rerun.integrations
+        # Like Postgres: any spelling of a UUID finds the row, which holds one of them.
         monkeypatch.setattr(
-            store, "get_review_request_row", lambda _, request_id, __: {**self.pr, "id": request_id}
+            store,
+            "get_review_request_row",
+            lambda _, request_id, workspace: {
+                **self.pr,
+                "id": request_id.lower(),
+                "workspace_id": workspace.lower(),
+            },
         )
         monkeypatch.setattr(store, "get_repository_row", lambda *_: self.repo)
         monkeypatch.setattr(store, "get_connection_row", lambda *_: self.connection)
@@ -189,6 +206,7 @@ class World:
 def world(monkeypatch):
     scan_rerun.reset()
     get_scan_again_limiter.cache_clear()
+    scan_rerun.get_scan_again_in_flight().clear()
     yield World(monkeypatch)
     scan_rerun.reset()
     get_scan_again_limiter.cache_clear()
@@ -318,7 +336,12 @@ def test_a_refusal_from_github_is_named_and_recorded_as_failed(world, status, me
 
 
 @pytest.mark.parametrize(
-    "answer", [httpx.ReadTimeout("slow"), httpx.Response(500), httpx.Response(200, json={})]
+    "answer", [
+        httpx.ReadTimeout("slow"),
+        httpx.DecodingError("unreadable"),
+        httpx.Response(500),
+        httpx.Response(200, json={}),
+    ]
 )
 def test_no_clear_answer_is_never_reported_as_not_started(world, answer):
     world.github.rerun = answer
@@ -391,7 +414,7 @@ def test_parallel_presses_cannot_pass_the_hourly_limit(world):
 
     def press():
         try:
-            world.press(request=str(uuid4()))
+            world.press(name=str(uuid4()), request=str(uuid4()))
         except CodedError as error:
             refused.append(error.code)
 
@@ -412,3 +435,66 @@ def test_a_press_that_started_nothing_does_not_use_up_the_hour(world):
     world.github.workflow_state = "active"
 
     assert world.press()["attempt"] == 2
+
+
+def test_another_spelling_of_an_id_is_the_same_pull_request_and_workspace(world):
+    lower = "abcdefab-1111-1111-1111-111111111111"
+    world.press(request=lower)
+
+    assert world.refused(request=lower.upper()).code == "already_started"
+    for _ in range(19):
+        world.press(request=str(uuid4()))
+    assert world.refused(workspace="WS", request=str(uuid4())).code == "too_many_scans"
+    assert {entry["p_workspace_id"] for entry in world.admin.entries} == {"ws"}
+
+
+def test_one_person_cannot_pile_up_waiting_presses(world):
+    entered, release = threading.Event(), threading.Event()
+    world.github.before_rerun = lambda: (entered.set(), release.wait(5))
+    threads = [threading.Thread(target=world.press)]
+    threads[0].start()
+    assert entered.wait(5)
+    waiting = threading.Thread(target=lambda: pytest.raises(CodedError, world.press))
+    waiting.start()
+    threads.append(waiting)
+    wait_until(lambda: scan_rerun.get_scan_again_in_flight()._active.get("Alex") == 2)
+
+    refused = world.refused()
+
+    release.set()
+    for thread in threads:
+        thread.join(5)
+    assert (refused.code, refused.status_code) == ("try_again", 429)
+
+
+def test_a_press_that_stops_waiting_does_not_say_the_scan_started(world, monkeypatch):
+    monkeypatch.setattr(scan_rerun, "FIRST_PRESS_WAIT_SECONDS", 0.05)
+    entered, release = threading.Event(), threading.Event()
+    world.github.before_rerun = lambda: (entered.set(), release.wait(5))
+    first = threading.Thread(target=world.press)
+    first.start()
+    assert entered.wait(5)
+
+    refused = world.refused(name="Priya")
+
+    release.set()
+    first.join(5)
+    assert (refused.code, refused.status_code) == ("try_again", 409)
+    assert "already" not in refused.detail
+
+
+def test_someone_removed_while_the_press_is_checked_starts_nothing(world, monkeypatch):
+    calls = []
+
+    def role(*_):
+        calls.append(1)
+        if len(calls) > 1:
+            raise HTTPException(status_code=403, detail="Removed.")
+
+    monkeypatch.setattr(scan_rerun, "require_security_admin_or_owner", role)
+
+    with pytest.raises(HTTPException) as caught:
+        world.press()
+
+    assert caught.value.status_code == 403
+    assert world.github.reruns == 0 and world.admin.entries == []

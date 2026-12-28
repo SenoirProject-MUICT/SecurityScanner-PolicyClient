@@ -150,7 +150,7 @@ def list_blocked_attempts(client: Any, repository_id: str, head_shas: list[str])
     """Every blocked scan of these commits, on whichever pull request."""
     return fetch_all_rows(
         lambda: client.table("scan_runs")
-        .select("head_sha,provider_run_id,run_attempt")
+        .select("head_sha,provider_run_id,run_attempt,status,completed_at")
         .eq("repository_id", repository_id)
         .eq("verdict", "block")
         .in_("head_sha", head_shas)
