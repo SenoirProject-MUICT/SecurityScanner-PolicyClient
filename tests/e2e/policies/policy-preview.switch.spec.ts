@@ -1,6 +1,7 @@
 import { openPolicies } from '../support/app'
 import { expect, test } from '../support/fixtures'
 import { mockKeys } from '../support/mock-team'
+import { policyListAnswers, waitForPolicyListAnswer } from '../support/policy-detail'
 
 const rowOf = (page: Parameters<typeof openPolicies>[0], name: string) =>
   page.getByRole('link', { name, exact: true })
@@ -92,11 +93,10 @@ test.describe('policy preview switch', () => {
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
 
     // A failing background refresh must not replace the switch error message.
-    const callsBefore = await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))
+    const answersBefore = await policyListAnswers(page)
     await page.evaluate(() => sessionStorage.setItem('mock-fail:policies', '1'))
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))).toBeGreaterThan(callsBefore)
-    await page.waitForTimeout(400)
+    await waitForPolicyListAnswer(page, answersBefore)
     await expect(dialog).toContainText('Still on. Couldn’t save the change.')
     await expect(dialog).not.toContainText('Couldn’t check for changes. This text may be old.')
   })
@@ -107,15 +107,14 @@ test.describe('policy preview switch', () => {
     const page = await team.as('admin')
     await openPolicies(page, team)
 
-    const callsBefore = await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))
     await rowOf(page, 'Raced preview policy').focus()
+    const answersBeforeOpen = await policyListAnswers(page)
     await page.keyboard.press('Space')
     const dialog = page.getByRole('dialog', { name: 'Preview' })
     const sw = dialog.getByRole('switch', { name: 'On or off: Raced preview policy' })
     await expect(sw).toHaveAttribute('aria-checked', 'true')
-    // Wait for the sheet's initial open-time check to start and finish before simulating the other admin's switch.
-    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))).toBeGreaterThan(callsBefore)
-    await page.waitForTimeout(150)
+    // Wait for the sheet's initial open-time check to answer before simulating the other admin's switch.
+    await waitForPolicyListAnswer(page, answersBeforeOpen)
 
     await page.evaluate(([policiesKey, historyKey, policyId, wsId]) => {
       const later = new Date(Date.now() + 60_000).toISOString()
