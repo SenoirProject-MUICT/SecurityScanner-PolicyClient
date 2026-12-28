@@ -30,9 +30,9 @@ from policydesk_api.core.rate_limit import get_announcement_write_limiter
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import announcements as repo
 from policydesk_api.schemas.announcements import (
-    _HIDDEN_FORMAT_RE,
     AnnouncementCreateInput,
     AnnouncementUpdateInput,
+    has_disallowed_hidden_chars,
     validate_window,
 )
 from policydesk_api.services import notifications, platform_setup
@@ -163,7 +163,7 @@ def present_announcement(
 
 def sanitize_workspace_author_name(raw: str | None) -> str:
     """Keep workspace announcement author names plain and distinct from server-wide wording."""
-    if not raw or _HIDDEN_FORMAT_RE.search(raw):
+    if not raw or has_disallowed_hidden_chars(raw):
         return "Workspace owner"
     head = raw.split(",", 1)[0]
     cleaned = " ".join(head.split())
@@ -184,7 +184,7 @@ def _author_display_name(admin: Any, user: AuthenticatedUser, *, scope: str) -> 
     """Use the account's explicit display name, never falling back to an email prefix."""
     fallback = "Platform owner" if scope == "platform" else "Workspace owner"
     found = repo.get_profile_display_name(admin, user.id)
-    if not found or _HIDDEN_FORMAT_RE.search(found):
+    if not found or has_disallowed_hidden_chars(found):
         return fallback
     cleaned = " ".join(found.split())
     if not cleaned:

@@ -21,12 +21,24 @@ create table public.announcements (
     char_length(headline) between 1 and 90
     and headline = btrim(headline)
     and headline !~ E'[\\x01-\\x1f\\x7f]'
-    and headline !~ E'[\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]'
+    and headline !~ E'[\\u061c\\u200b\\u200c\\u200e\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]'
+    and regexp_replace(
+      headline,
+      E'([\\u2600-\\u27bf\\u2b50-\\u2b55\\U0001f000-\\U0001faff]\\ufe0f?)\\u200d(?=[\\u2600-\\u27bf\\u2b50-\\u2b55\\U0001f000-\\U0001faff])',
+      '',
+      'g'
+    ) !~ E'\\u200d'
   ),
   details text not null default '' check (
     char_length(details) <= 1000
     and details !~ E'[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]'
-    and details !~ E'[\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]'
+    and details !~ E'[\\u061c\\u200b\\u200c\\u200e\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]'
+    and regexp_replace(
+      details,
+      E'([\\u2600-\\u27bf\\u2b50-\\u2b55\\U0001f000-\\U0001faff]\\ufe0f?)\\u200d(?=[\\u2600-\\u27bf\\u2b50-\\u2b55\\U0001f000-\\U0001faff])',
+      '',
+      'g'
+    ) !~ E'\\u200d'
   ),
   link_url text check (
     link_url is null
@@ -44,7 +56,13 @@ create table public.announcements (
   created_by uuid references auth.users(id) on delete set null,
   created_by_name text not null check (
     char_length(created_by_name) <= 120
-    and created_by_name !~ E'[\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]'
+    and created_by_name !~ E'[\\u061c\\u200b\\u200c\\u200e\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]'
+    and regexp_replace(
+      created_by_name,
+      E'([\\u2600-\\u27bf\\u2b50-\\u2b55\\U0001f000-\\U0001faff]\\ufe0f?)\\u200d(?=[\\u2600-\\u27bf\\u2b50-\\u2b55\\U0001f000-\\U0001faff])',
+      '',
+      'g'
+    ) !~ E'\\u200d'
   ),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),

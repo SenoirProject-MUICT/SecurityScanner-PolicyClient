@@ -16,6 +16,21 @@ _HEADLINE_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _DETAILS_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _WHITESPACE_RE = re.compile(r"\s")
 _HIDDEN_FORMAT_RE = re.compile(r"[\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
+_HIDDEN_FORMAT_NO_ZWJ_RE = re.compile(
+    r"[\u061c\u200b\u200c\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]"
+)
+_EMOJI_ZWJ_RE = re.compile(
+    r"([\u2600-\u27bf\u2b50-\u2b55\U0001f000-\U0001faff]\ufe0f?)\u200d"
+    r"(?=[\u2600-\u27bf\u2b50-\u2b55\U0001f000-\U0001faff])"
+)
+
+
+def has_disallowed_hidden_chars(value: str) -> bool:
+    """Reject bidi and zero-width formatting characters, allowing U+200D only between two emoji."""
+    if _HIDDEN_FORMAT_NO_ZWJ_RE.search(value):
+        return True
+    return "\u200d" in _EMOJI_ZWJ_RE.sub("", value)
+
 
 AnnouncementLevel = Literal["normal", "important"]
 AnnouncementScope = Literal["workspace", "platform"]
@@ -41,7 +56,7 @@ def _reject_surrogates(value: str) -> None:
 
 def validate_headline(value: str) -> str:
     _reject_surrogates(value)
-    if _HEADLINE_CONTROL_RE.search(value) or _HIDDEN_FORMAT_RE.search(value):
+    if _HEADLINE_CONTROL_RE.search(value) or has_disallowed_hidden_chars(value):
         raise ValueError("Headline must be a single line of plain text.")
     cleaned = value.strip()
     if not cleaned:
@@ -54,7 +69,7 @@ def validate_headline(value: str) -> str:
 def validate_details(value: str) -> str:
     _reject_surrogates(value)
     normalized = value.replace("\r\n", "\n").replace("\r", "\n")
-    if _DETAILS_CONTROL_RE.search(normalized) or _HIDDEN_FORMAT_RE.search(normalized):
+    if _DETAILS_CONTROL_RE.search(normalized) or has_disallowed_hidden_chars(normalized):
         raise ValueError("Details contain unsupported control characters.")
     cleaned = normalized.strip()
     if len(cleaned) > DETAILS_MAX:

@@ -745,8 +745,8 @@ def test_db_rejects_bidi_and_zero_width_and_accepts_thai_and_emoji(team, db):
         team.admin,
         team.workspace,
         level="normal",
-        headline="ประกาศสำคัญ 🔧",
-        details="ปิดปรับปรุงระบบวันที่ 30 ธันวาคม 🎉",
+        headline="ประกาศสำคัญ 👩‍💻🔧",
+        details="ปิดปรับปรุงระบบวันที่ 30 ธันวาคม 🏳️‍🌈🎉",
     )
     assert ok.status_code == 201, ok.text
     assert (

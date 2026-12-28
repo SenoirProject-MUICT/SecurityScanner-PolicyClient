@@ -945,6 +945,34 @@ def test_thai_and_emoji_allowed_while_bidi_and_zero_width_rejected():
     assert "🔧✅" in valid.headline
     assert "🎉" in valid.details
 
+    # Joined emoji using U+200D between two emoji are allowed in headline, details, and author name
+    for joined in ("👩‍💻", "👩🏽‍💻", "🏳️‍🌈", "👨‍👩‍👧‍👦"):
+        item = AnnouncementCreateInput(
+            level="normal",
+            headline=f"Team update {joined}",
+            details=f"Thanks {joined}",
+            startsAt=NOW,
+            endsAt=NOW + timedelta(days=2),
+        )
+        assert joined in item.headline
+        assert joined in item.details
+        assert service.sanitize_workspace_author_name(f"Alex {joined}") == f"Alex {joined}"
+
+    # Stray U+200D not joining two emoji stays rejected
+    for stray in ("a\u200db", "👩\u200da", "a\u200d💻", "\u200d💻", "👩\u200d", "👩\u200d\u200d💻"):
+        with pytest.raises(ValidationError):
+            AnnouncementCreateInput(level="normal", headline=stray, endsAt=NOW + timedelta(days=1))
+        assert service.sanitize_workspace_author_name(stray) == "Workspace owner"
+
+    # Link URLs still reject all U+200D, even between two emoji
+    with pytest.raises(ValidationError):
+        AnnouncementCreateInput(
+            level="normal",
+            headline="Valid headline",
+            linkUrl="https://example.com/👩‍💻",
+            endsAt=NOW + timedelta(days=1),
+        )
+
     bad_chars = [
         "\u061c",
         "\u200b",
