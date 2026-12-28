@@ -97,6 +97,8 @@ export type PolicyInput = PolicyFields & Pick<Policy, 'workspaceId' | 'ownerId' 
  */
 export type PolicyUpdateInput = PolicyInput & { expectedVersion: number; baseLabels?: string[] }
 export type PolicyDraftInput = PolicyFields & Pick<PolicyUpdateInput, 'baseLabels' | 'pickedLabels'>
+import type { PolicyBulkRequest, PolicyBulkResult } from './bulk'
+export type { PolicyBulkAction, PolicyBulkFailure, PolicyBulkItem, PolicyBulkRequest, PolicyBulkResult, PolicyBulkResultCode } from './bulk'
 export type PolicyExportRequest = { policyIds?: string[]; localDate?: string }
 export type PolicyExportFile = { blob: Blob; filename: string; count: number; missing: number }
 export type PolicyRepository = {
@@ -115,4 +117,5 @@ export type PolicyRepository = {
   getVersion(id: string, version: number, workspaceId: string): Promise<PolicyVersion>
   export(workspaceId: string, input: PolicyExportRequest, signal?: AbortSignal): Promise<PolicyExportFile>
   confirmRead(id: string, workspaceId: string, expectedVersion: number): Promise<PolicyReadConfirmResult>
+  bulkChange(workspaceId: string, input: PolicyBulkRequest): Promise<PolicyBulkResult[]>
 }

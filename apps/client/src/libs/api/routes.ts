@@ -44,6 +44,7 @@ export const ApiRoute = {
   policies: {
     collection: '/policies',
     activity: '/policies/activity',
+    bulk: '/policies/bulk',
     export: '/policies/export',
     item: (id: string) => `/policies/${encodeURIComponent(id)}`,
     status: (id: string) => `/policies/${encodeURIComponent(id)}/status`,

@@ -1,4 +1,5 @@
-import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyReadConfirmResult, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
+import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyReadConfirmResult, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
+import { POLICY_BULK_FORBIDDEN_MESSAGE, validateBulkInput } from './bulk'
 import {
   buildExportBody,
   exportEndMarker,
@@ -346,6 +347,89 @@ export const mockPolicyRepository: PolicyRepository = {
     writeMockConfirmations([...all, { workspaceId, policyId: id, userId: access.user.id, policyVersion: currentVersion, confirmedAt }])
     return { policyId: id, workspaceId, policyVersion: currentVersion, confirmedAt, alreadyConfirmed: false }
   },
+  async bulkChange(workspaceId: string, input: PolicyBulkRequest): Promise<PolicyBulkResult[]> {
+    countMockCall('policy-bulk')
+    validateBulkInput(input)
+    try {
+      window.sessionStorage.setItem('mock-last:policy-bulk', JSON.stringify({ workspaceId, ...input }))
+    } catch { /* test inspection is optional */ }
+    await simulateMockLoading('policy-bulk')
+    const forcedFail = readSessionString('mock-fail:policy-bulk')
+    const applyBeforeFail = Boolean(readSessionString('mock-bulk-apply-before-fail'))
+    if (forcedFail === '403') throw new ApiError(POLICY_BULK_FORBIDDEN_MESSAGE, 403)
+    if (forcedFail === '422') throw new ApiError('Some policies could not be checked.', 422)
+    if (forcedFail && !applyBeforeFail) {
+      if (forcedFail === 'offline') throw new ApiError('Could not reach Zentra. Check your connection and try again.', 0)
+      throw new ApiError('The server is not responding. Try again in a moment.', 500)
+    }
+
+    const access = getMockWorkspaceAccess(workspaceId)
+    if (!access.user || (access.role !== 'owner' && access.role !== 'security_admin')) {
+      throw new ApiError(POLICY_BULK_FORBIDDEN_MESSAGE, 403)
+    }
+
+    const overrides = readMockBulkOverrides()
+    const target = input.action === 'activate' ? 'active' : input.action === 'deactivate' ? 'inactive' : null
+    const localDate = input.localDate ?? new Date().toISOString().slice(0, 10)
+    const results: PolicyBulkResult[] = []
+    let stored = readLocalPolicies()
+    let versions = readVersions()
+    let mutated = false
+    let versionsMutated = false
+
+    for (const item of input.items) {
+      const override = overrides[item.id]
+      if (override && override !== 'changed') {
+        if (override === 'not_found') {
+          stored = stored.filter((policy) => policy.id !== item.id || policy.workspaceId !== workspaceId)
+          mutated = true
+        }
+        results.push({ id: item.id, result: override })
+        continue
+      }
+      const existing = stored.find((policy) => policy.id === item.id && policy.workspaceId === workspaceId)
+      if (!existing) {
+        results.push({ id: item.id, result: 'not_found' })
+        continue
+      }
+      if (item.updatedAt !== undefined && Date.parse(existing.updatedAt) !== Date.parse(item.updatedAt)) {
+        results.push({ id: item.id, result: 'changed_since_read' })
+        continue
+      }
+      if (target !== null) {
+        if (!approvedStatuses.includes(existing.status)) {
+          results.push({ id: item.id, result: 'not_approved' })
+          continue
+        }
+        if (existing.status === target) {
+          results.push({ id: item.id, result: 'unchanged' })
+          continue
+        }
+        const now = new Date().toISOString()
+        const updated: Policy = { ...existing, status: target, updatedAt: now }
+        stored = stored.map((policy) => (policy.id === existing.id ? updated : policy))
+        mutated = true
+        for (const type of activityEntriesFor(updated, localDate)) recordActivityRow(updated, type)
+        recordEvent(updated, target === 'active' ? 'reactivated' : 'deactivated')
+        results.push({ id: item.id, result: 'changed' })
+      } else {
+        stored = stored.filter((policy) => policy.id !== existing.id || policy.workspaceId !== workspaceId)
+        versions = versions.filter((version) => version.policyId !== existing.id || version.workspaceId !== workspaceId)
+        mutated = true
+        versionsMutated = true
+        recordActivityRow(existing, 'removed')
+        results.push({ id: item.id, result: 'changed' })
+      }
+    }
+
+    if (mutated) writeLocalPolicies(stored)
+    if (versionsMutated) writeVersions(versions)
+    if (forcedFail) {
+      if (forcedFail === 'offline') throw new ApiError('Could not reach Zentra. Check your connection and try again.', 0)
+      throw new ApiError('The server is not responding. Try again in a moment.', 500)
+    }
+    return results
+  },
 }
 
 async function fetchMockVersions(id: string, workspaceId: string): Promise<PolicyVersion[]> {
@@ -403,6 +487,19 @@ function maybeFailStatusMock() {
   if (failure === '404') throw new ApiError('This policy was deleted.', 404)
   if (failure === '409') throw new ApiError('Only approved policies can be turned on or off.', 409)
   throw new Error('The server is not responding. Try again in a moment.')
+}
+
+function readSessionString(key: string): string | null {
+  try { return window.sessionStorage.getItem(key) } catch { return null }
+}
+
+function readMockBulkOverrides(): Partial<Record<string, PolicyBulkResult['result']>> {
+  const raw = readSessionString('mock-bulk-results')
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Partial<Record<string, PolicyBulkResult['result']>>) : {}
+  } catch { return {} }
 }
 
 function readSessionNumber(key: string): number | null {
