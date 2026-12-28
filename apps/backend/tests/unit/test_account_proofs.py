@@ -37,6 +37,8 @@ def test_confirmation_delivery(monkeypatch):
     "bad_url",
     [
         "http://app.example",
+        "https://[::1",
+        "http://[::1",
         "https://app.example/subpath",
         "https://app.example?a=1",
         "https://app.example#frag",

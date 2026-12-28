@@ -156,12 +156,11 @@ def link_state(active: dict | None) -> EmailLinkState:
     """Whether links can be emailed, given the saved service in use."""
     if active is None or decrypt_credentials(active) is None:
         return "off"
-    url = get_settings().app_base_url
     try:
-        parse_app_origin(url, schemes=("https",))
-        return "available"
+        origin = parse_app_origin(get_settings().app_base_url, schemes=("http", "https"))
     except ValueError:
-        return "https_required" if urlsplit(url).scheme != "https" else "off"
+        return "off"
+    return "available" if origin.startswith("https://") else "https_required"
 
 
 def public_link_state() -> EmailLinkState:

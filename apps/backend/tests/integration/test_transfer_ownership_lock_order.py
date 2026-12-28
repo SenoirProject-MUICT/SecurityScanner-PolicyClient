@@ -1,5 +1,6 @@
 """Ownership transfer locks the workspace row first and stays service_role-only."""
 
+import os
 import select
 import subprocess
 import time
@@ -12,17 +13,20 @@ SIGNATURE = "public.transfer_workspace_ownership(uuid, uuid, uuid)"
 
 def _wait_for_line(proc: subprocess.Popen, expected: str, timeout: float = 10.0) -> None:
     deadline = time.monotonic() + timeout
-    output = ""
+    fd = proc.stdout.fileno()
+    chunks = bytearray()
     while time.monotonic() < deadline:
-        ready, _, _ = select.select([proc.stdout], [], [], 0.1)
+        remaining = max(0.0, deadline - time.monotonic())
+        ready, _, _ = select.select([fd], [], [], min(0.1, remaining))
         if ready:
-            chunk = proc.stdout.readline()
+            chunk = os.read(fd, 4096)
             if not chunk:
                 break
-            output += chunk
-            if expected in output:
+            chunks.extend(chunk)
+            if expected in chunks.decode(errors="replace"):
                 return
-    stderr = proc.stderr.read() if proc.stderr else ""
+    output = chunks.decode(errors="replace")
+    stderr = proc.stderr.read() if proc.stderr and proc.poll() is not None else ""
     raise AssertionError(f"Timed out waiting for {expected!r}; got {output!r}, stderr={stderr!r}")
 
 
@@ -61,9 +65,8 @@ def test_transfer_ownership_locks_workspace_before_memberships(person):
     transfer = None
     try:
         holder.stdin.write(
-            f"begin;\n"
-            f"select 1 from public.workspaces where id = '{workspace}' for update;\n"
-            f"select 'WORKSPACE_LOCKED';\n"
+            "begin;\n"
+            f"select 'WORKSPACE_LOCKED' from public.workspaces where id = '{workspace}' for update;\n"
         )
         holder.stdin.flush()
         _wait_for_line(holder, "WORKSPACE_LOCKED")
