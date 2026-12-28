@@ -16,6 +16,7 @@ import { ReviewEvidence } from '@/components/scan-reviews/review-evidence'
 import { ReviewForm } from '@/components/scan-reviews/review-form'
 import { SafeBlocked } from '@/components/scan-reviews/safe-blocked'
 import { ApiError } from '@/libs/api/client'
+import { compareText } from '@/libs/format'
 import { useHistoryDeletion } from '@/libs/history-deletion/hooks'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
@@ -143,7 +144,7 @@ function History({ events, nameOf }: { events: ReturnType<typeof useScanReview>[
   return <section aria-label="History" className="mt-6 border-t pt-4">
     <h2 className="mb-2 text-[length:var(--type-sm)] font-medium">History</h2>
     <ol className="space-y-1 text-[length:var(--type-sm)] text-muted-foreground">
-      {[...events].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id).map((event) => <li key={event.id}>{eventText(event, nameOf)} · {formatRelative(event.created_at)}</li>)}
+      {[...events].sort((a, b) => compareText(b.created_at, a.created_at) || b.id - a.id).map((event) => <li key={event.id}>{eventText(event, nameOf)} · {formatRelative(event.created_at)}</li>)}
     </ol>
   </section>
 }

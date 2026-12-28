@@ -287,5 +287,3 @@ function readView(): View {
 function readSort(): SortKey {
   try { return window.localStorage.getItem(SORT_STORAGE_KEY) === 'name' ? 'name' : 'recent' } catch { return 'recent' }
 }
-
-/** "2 hours ago" and "Yesterday" up to six days, then "Mar 3", then "Mar 3, 2025" for another year. */

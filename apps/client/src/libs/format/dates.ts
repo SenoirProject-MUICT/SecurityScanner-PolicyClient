@@ -20,7 +20,9 @@ function format(value: DateInput, region: 'US' | 'GB', options: Intl.DateTimeFor
     formatter = new Intl.DateTimeFormat(locale, options)
     formats.set(key, formatter)
   }
-  return formatter.format(date)
+  const formatted = formatter.format(date)
+  // ICU's en-GB short month is "Sept"; the app has always shown "Sep".
+  return region === 'GB' && options.month === 'short' ? formatted.replace(/\bSept\b/, 'Sep') : formatted
 }
 
 const US_MONTH_DAY = { month: 'short', day: 'numeric' } as const
@@ -64,13 +66,13 @@ export const formatMonthYear = (value: DateInput) => format(value, 'US', { month
 
 /** `14:05` */
 export const formatTime = (value: DateInput) =>
-  format(value, 'US', { hour: '2-digit', minute: '2-digit', hour12: false })
+  format(value, 'US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 /** `2:05 PM` */
 export const formatHourMinute = (value: DateInput) =>
   format(value, 'US', { hour: 'numeric', minute: '2-digit' })
 /** `Dec 27, 14:05` */
 export const formatShortDateTime = (value: DateInput) =>
-  format(value, 'US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+  format(value, 'US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 /** `Dec 27, 2026, 2:05 PM` */
 export const formatMonthDayYearTime = (value: DateInput) =>
   format(value, 'US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
