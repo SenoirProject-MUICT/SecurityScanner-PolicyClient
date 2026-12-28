@@ -308,7 +308,7 @@ function refreshSession(refreshToken: string) {
 async function requestRefresh(refreshToken: string) {
   try {
     const { data } = await http.post<{ session: { accessToken: string; refreshToken: string; expiresAt: number } }>(ApiRoute.auth.refresh, { refreshToken }, { timeout: REFRESH_TIME_LIMIT_MS })
-    saveApiSession(data.session)
+    saveApiSession(data.session, { isRefresh: true })
     return data.session
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === HttpStatus.Unauthorized) return null
