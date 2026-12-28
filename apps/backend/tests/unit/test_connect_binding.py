@@ -197,9 +197,7 @@ def test_the_workspaces_own_account_is_reconnected_even_when_another_is_free(git
 @pytest.mark.parametrize("route", ["list", "link"])
 def test_an_approval_from_before_the_owner_rule_has_to_start_again(github, route):
     """It proved only that the person could see the repositories, so it must not link anything now."""
-    old = connections._sign(
-        {"w": "w-1", "u": "initiator", "i": [77]}, SECRET, "github-install-choice"
-    )
+    old = connections._sign({"w": "w-1", "u": "initiator", "i": [77]}, SECRET, "github-install-choice")
 
     with pytest.raises(HTTPException) as refused:
         if route == "list":
@@ -234,9 +232,7 @@ def test_the_connecting_user_must_control_the_account(github, installation_id):
 
 
 @pytest.mark.parametrize("installation_id", ["77", None], ids=["after-install", "after-authorize"])
-def test_a_missing_members_permission_is_not_reported_as_not_being_an_owner(
-    github, installation_id
-):
+def test_a_missing_members_permission_is_not_reported_as_not_being_an_owner(github, installation_id):
     github.needs_permission = {77}
 
     _, query, connection = callback(installation_id)
@@ -428,9 +424,7 @@ def test_a_reinstalled_account_reconnects_in_a_workspace_that_holds_two(github, 
 
 def test_a_reinstalled_account_is_offered_before_the_other_one_is_refreshed(github, monkeypatch):
     """A workspace holds two. One was reinstalled while no webhook arrived, so its row has a dead ID."""
-    other = Installation(
-        id=5, account_login="other-org", account_type="Organization", suspended=False
-    )
+    other = Installation(id=5, account_login="other-org", account_type="Organization", suspended=False)
     stranger = Installation(id=88, account_login="ada", account_type="User", suspended=False)
     github.installations = [other, INSTALLATION, stranger]
     connected_to(

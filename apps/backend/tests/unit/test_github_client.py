@@ -60,12 +60,7 @@ USER_ID = 7
 
 def organization(suspended=False, permissions=None):
     return github.Installation(
-        1,
-        "octo",
-        "Organization",
-        suspended,
-        {"members": "read"} if permissions is None else permissions,
-        account_id=500,
+        1, "octo", "Organization", suspended, {"members": "read"} if permissions is None else permissions, account_id=500
     )
 
 
