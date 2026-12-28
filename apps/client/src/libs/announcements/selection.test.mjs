@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { selectAnnouncements } from './selection.ts'
+
+const item = (id, fields = {}) => ({
+  id, scope: 'workspace', level: 'important', state: 'active',
+  startsAt: '2026-12-01T00:00:00Z', endsAt: '2027-01-01T00:00:00Z',
+  needsAcknowledgement: true, ...fields,
+})
+const now = Date.parse('2026-12-29T00:00:00Z')
+
+test('keeps the platform line after reading and queues the workspace window', () => {
+  const workspace = item('workspace')
+  const platform = item('platform', { scope: 'platform', needsAcknowledgement: false })
+  const normal = item('note', { level: 'normal' })
+  assert.deepEqual(selectAnnouncements([workspace, platform, normal], now), {
+    line: platform, note: normal, next: workspace,
+  })
+})
+
+test('skips future, expired, ended and dismissed notes', () => {
+  const result = selectAnnouncements([
+    item('future', { state: 'scheduled' }),
+    item('expired', { endsAt: '2026-12-28T00:00:00Z' }),
+    item('ended', { state: 'ended' }),
+    item('seen', { level: 'normal', needsAcknowledgement: false }),
+  ], now)
+  assert.deepEqual(result, { line: undefined, note: undefined, next: undefined })
+})

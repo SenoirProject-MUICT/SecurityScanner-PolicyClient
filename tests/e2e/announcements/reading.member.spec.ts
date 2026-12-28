@@ -1,0 +1,143 @@
+import type { Page } from '@playwright/test'
+import type { Announcement } from '../../../apps/client/src/libs/announcements/types'
+import { expect, test } from '../support/fixtures'
+import { bell, panel, seedNotifications } from '../support/notifications'
+import { sectionLink, settingsPath } from '../workspace-settings/support'
+
+function item(id: string, fields: Partial<Announcement> = {}): Announcement {
+  return {
+    id, workspaceId: null, scope: 'workspace', level: 'important', state: 'active',
+    headline: id, details: 'Please read the update.', linkUrl: null, createdByName: 'Alex Morgan',
+    version: 1, needsAcknowledgement: true, endedAt: null,
+    startsAt: new Date(Date.now() - 60_000).toISOString(),
+    endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+    ...fields,
+  }
+}
+
+async function mockAnnouncements(page: Page, items: Announcement[], acknowledge?: () => number) {
+  await page.route('**/api/v1/me/announcements**', async (route) => {
+    const [, id] = new URL(route.request().url()).pathname.split('/announcements')
+    const announcement = items.find((entry) => entry.id === decodeURIComponent(id.split('/')[1] ?? ''))
+    if (route.request().method() === 'POST' && announcement) {
+      expect(route.request().postDataJSON()).toEqual({ version: announcement.version })
+      const status = acknowledge?.() ?? 200
+      if (status !== 200) {
+        await route.fulfill({ status, json: { detail: 'Please try again in a moment.' } })
+        return
+      }
+      announcement.needsAcknowledgement = false
+      await route.fulfill({ json: { version: announcement.version } })
+    } else if (announcement) {
+      await route.fulfill({ json: announcement })
+    } else {
+      await route.fulfill({ json: { items } })
+    }
+  })
+}
+
+test.beforeEach(({ mode }) => test.skip(mode !== 'mock', 'Mock announcement API'))
+
+test('platform is first, then the next window, with one persistent line and one note @regression', async ({ team }) => {
+  const page = await team.as('reviewer')
+  await mockAnnouncements(page, [
+    item('Workspace important'),
+    item('Workspace note', { level: 'normal' }),
+    item('Platform important', { scope: 'platform' }),
+    item('Platform note', { scope: 'platform', level: 'normal' }),
+  ])
+  await page.goto(`/${team.workspaceId}`)
+  const first = page.getByRole('dialog', { name: 'Platform important' })
+  await expect(first).toBeVisible()
+  await first.getByRole('button', { name: 'I have read this' }).click()
+  const second = page.getByRole('dialog', { name: 'Workspace important' })
+  await expect(second).toBeVisible()
+  await second.getByRole('button', { name: 'I have read this' }).click()
+  const line = page.getByRole('region', { name: 'Important announcement' })
+  const note = page.getByRole('region', { name: 'Workspace announcement' })
+  await expect(line).toHaveCount(1)
+  await expect(line).toContainText('Platform important')
+  await expect(line).toContainText('Confirmed')
+  await expect(note).toHaveCount(1)
+  await expect(note).toContainText('Platform note')
+  await note.getByRole('button', { name: 'Got it' }).click()
+  await expect(note).toContainText('Workspace note')
+  await line.getByRole('button', { name: 'Read', exact: true }).click()
+  await expect(first).toBeVisible()
+  await expect(first.getByRole('button', { name: 'I have read this' })).toHaveCount(0)
+})
+
+test('a failed confirmation keeps its action and focus for a keyboard retry @a11y @regression', async ({ team }) => {
+  const page = await team.as('reviewer')
+  let attempt = 0
+  await mockAnnouncements(page, [item('Read the update', { details: '<em>Plain text</em>' })], () => ++attempt === 1 ? 503 : 200)
+  await page.goto(`/${team.workspaceId}`)
+  const window = page.getByRole('dialog', { name: 'Read the update' })
+  await expect(window.getByText('<em>Plain text</em>', { exact: true })).toBeVisible()
+  const confirm = window.getByRole('button', { name: 'I have read this' })
+  await confirm.focus()
+  await confirm.press('Enter')
+  await expect(window.getByRole('alert')).toContainText('Please try again in a moment.')
+  await expect(confirm).toBeFocused()
+  await expect(confirm).toBeEnabled()
+  await confirm.press('Enter')
+  await expect(window).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Important announcement' })).toContainText('Confirmed')
+})
+
+test('the line can arrive while editing and while the discard window is open @regression', async ({ team }) => {
+  const page = await team.as('owner')
+  await page.clock.install()
+  const items: Announcement[] = []
+  await mockAnnouncements(page, items)
+  await page.goto(settingsPath(team.workspaceId))
+  await page.getByLabel('Workspace name').fill('Unsaved edit')
+  await sectionLink(page, 'Members').click()
+  const discard = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
+  await expect(discard).toBeVisible()
+  items.push(item('A later important update'))
+  await page.clock.fastForward(31_000)
+  await expect(discard).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'A later important update' })).toHaveCount(0)
+  await discard.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(page.getByLabel('Workspace name')).toHaveValue('Unsaved edit')
+  const line = page.getByRole('region', { name: 'Important announcement' })
+  await expect(line).toContainText('A later important update')
+  await expect(page.getByRole('dialog', { name: 'A later important update' })).toHaveCount(0)
+  await line.getByRole('button', { name: 'Read', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'A later important update' })).toBeVisible()
+})
+
+test('an ended bell entry opens for a member and a scheduled item stays out of the page @regression', async ({ team }) => {
+  const page = await team.as('reviewer')
+  await mockAnnouncements(page, [
+    item('ended-item', { headline: 'Past announcement', state: 'ended' }),
+    item('Scheduled announcement', { state: 'scheduled' }),
+  ])
+  await seedNotifications(page, [{
+    title: 'Past announcement', type: 'workspace.announcement',
+    data: { announcement_id: 'ended-item' }, workspace: { id: team.workspaceId, name: 'E2E workspace' },
+  }])
+  await page.goto(`/${team.workspaceId}`)
+  await expect(page.getByRole('region', { name: 'Important announcement' })).toHaveCount(0)
+  await bell(page).click()
+  await panel(page).getByRole('link', { name: /Past announcement/ }).click()
+  const opened = page.getByRole('dialog', { name: 'Past announcement' })
+  await expect(opened).toBeVisible()
+  await expect(opened.getByRole('button', { name: 'I have read this' })).toHaveCount(0)
+})
+
+test('a note and line fit the page with the sidebar closed at 390 px @mobile', async ({ team }) => {
+  const page = await team.as('reviewer')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockAnnouncements(page, [
+    item('Long headline '.repeat(6), { needsAcknowledgement: false }),
+    item('A note', { level: 'normal', details: 'longword'.repeat(100) }),
+  ])
+  await page.goto(`/${team.workspaceId}`)
+  await expect(page.getByRole('region', { name: 'Important announcement' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Workspace announcement' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toHaveAttribute('aria-expanded', 'false')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await expect(page.getByRole('main')).toBeVisible()
+})

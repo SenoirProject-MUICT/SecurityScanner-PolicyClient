@@ -22,6 +22,13 @@ export function safeLink(link: string | null): string | null {
 
 /** A path for the router, including the original destinations stored on older notifications. */
 export function resolveLink(item: AppNotification, workspaceId: string, withWorkspace: (path: string, id: string) => string): string | null {
+  if (item.type === 'workspace.announcement' || item.type === 'app.announcement') {
+    const id = item.data?.announcement_id
+    const target = item.workspace?.id ?? workspaceId
+    return target && typeof id === 'string' && /^[a-z0-9-]{1,64}$/i.test(id)
+      ? withWorkspace(`/?announcement=${id}`, target)
+      : null
+  }
   let safe = safeLink(item.link)
   if (!safe) return null
   if (safe === '/app-settings' || safe === '/app-settings?section=about') {

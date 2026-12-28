@@ -12,6 +12,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { NotificationBell } from '@/components/notifications/notification-bell'
+import { WorkspaceAnnouncements } from '@/components/announcements/workspace-announcements'
 import { MaintenanceBanner } from '@/components/maintenance/maintenance-banner'
 import { UpdateAttentionDot } from '@/components/shell/update-attention-dot'
 import { UpdateDialogs } from '@/components/update-dialogs'
@@ -57,7 +58,7 @@ function AppLayout() {
     <MaintenanceBanner />
     <NavigationProgress state={navigationState} />
     <OfferBanner />
-    <TooltipProvider>
+    <WorkspaceAnnouncements key={selectedWorkspaceId} workspaceId={selectedWorkspaceId}>{(note, loading) => <TooltipProvider>
       <SidebarProvider className="app-workspace-layout" style={{ '--sidebar-width': '15rem', '--sidebar-width-icon': '3.5rem' } as CSSProperties}>
         <AppSidebar
           workspaceId={selectedWorkspaceId}
@@ -88,15 +89,16 @@ function AppLayout() {
           <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search Zentra" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
         </header>
         <UpdateDialogs />
-        <ScrollArea className="app-panel-scroll-root" viewportClassName="app-panel-scroll" viewportProps={{ style: { overflowX: 'hidden' } }}>
+        {note}
+        {loading || <ScrollArea className="app-panel-scroll-root" viewportClassName="app-panel-scroll" viewportProps={{ style: { overflowX: 'hidden' } }}>
         <SidebarInset className="main-content"><AnimatePresence mode="wait"><motion.div key={location.pathname} className="route-page-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-4px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>{outlet}</motion.div></AnimatePresence></SidebarInset>
-        </ScrollArea>
+        </ScrollArea>}
         </div>
         </div>
         {search.dialog}
         <GithubFirstEntryPrompt />
       </SidebarProvider>
-    </TooltipProvider>
+    </TooltipProvider>}</WorkspaceAnnouncements>
   </div>
 }
 

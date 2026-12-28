@@ -1,6 +1,6 @@
-import { Blocks, Bell, ClipboardCheck, Database, Settings2, TriangleAlert, Users, type LucideIcon } from 'lucide-react'
+import { Blocks, Bell, ClipboardCheck, Database, Megaphone, Settings2, TriangleAlert, Users, type LucideIcon } from 'lucide-react'
 
-export type SectionId = 'general' | 'members' | 'policy-review' | 'integrations' | 'notifications' | 'training-data' | 'danger'
+export type SectionId = 'general' | 'members' | 'policy-review' | 'integrations' | 'notifications' | 'announcements' | 'training-data' | 'danger'
 
 export type SectionDefinition = {
   id: SectionId
@@ -18,6 +18,7 @@ export const workspaceGroup: SectionDefinition[] = [
   { id: 'policy-review', label: 'Approvals', icon: ClipboardCheck, subsections: [{ id: 'policy-approvals', label: 'Policies' }, { id: 'pull-request-approvals', label: 'Pull requests' }] },
   { id: 'integrations', label: 'Integrations', icon: Blocks },
   { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'announcements', label: 'Announcements', icon: Megaphone },
   { id: 'training-data', label: 'Training data', icon: Database },
 ]
 
@@ -31,6 +32,7 @@ export const sectionTitles: Record<SectionId, { title: string; description: stri
   'policy-review': { title: 'Approvals', description: 'Decide what needs a second person’s approval.' },
   integrations: { title: 'Integrations', description: 'Connect the tools your team uses.' },
   notifications: { title: 'Notifications', description: 'Choose how your workspace keeps you informed.' },
+  announcements: { title: 'Announcements', description: 'Tell everyone in this workspace something.' },
   'training-data': { title: 'Training data', description: 'Manage how long the workspace keeps file text collected from security reviews.' },
   danger: { title: 'Danger zone', description: 'Actions here can’t be undone.' },
 }
@@ -39,6 +41,6 @@ export const sectionTitles: Record<SectionId, { title: string; description: stri
 export function isOpenableSection(value: string | null, canAdminister: boolean): value is SectionId {
   if (!value) return false
   if (value === 'training-data') return true
-  if (value === 'danger') return canAdminister
+  if (value === 'danger' || value === 'announcements') return canAdminister
   return ['general', 'members', 'policy-review', 'integrations', 'notifications'].includes(value)
 }
