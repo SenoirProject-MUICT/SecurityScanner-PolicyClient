@@ -167,6 +167,112 @@ export function recordRecentSearch(
   writeRawState(storage, base)
 }
 
+export type PruneRecentOptions = {
+  /** Present only once the workspace list has loaded without error. */
+  allowedWorkspaceIds?: Iterable<string>
+  /** Present only for workspaces whose active role is known. */
+  rolesByWorkspace?: Record<string, SearchPermissionContext['role']>
+  /** Optional known platform/feature flags; omitted values keep items that depend on them. */
+  isPlatformOwner?: boolean
+  hasOwnershipOffer?: boolean
+  draftWithAiEnabled?: boolean
+}
+
+function shouldKeepForKnownAccess(
+  item: RecentSearchItem,
+  role: SearchPermissionContext['role'],
+  options: PruneRecentOptions,
+): boolean {
+  const roleKnown = role === 'owner' || role === 'security_admin' || role === 'reviewer'
+  const isOwner = role === 'owner'
+  const isWriter = role === 'owner' || role === 'security_admin'
+
+  if (roleKnown) {
+    if (item.group === 'reviews' && !isWriter) return false
+    if (item.group === 'members' && !isOwner) return false
+  }
+
+  switch (item.requiredPermission) {
+    case undefined:
+      return true
+    case 'reviewScans':
+    case 'accessTrainingData':
+    case 'manageApiKeys':
+    case 'readAuditLog':
+      return roleKnown ? isWriter : true
+    case 'manageMembers':
+    case 'workspaceSettings':
+      return roleKnown ? isOwner : true
+    case 'draftWithAi':
+      if (roleKnown && !isWriter) return false
+      if (typeof options.draftWithAiEnabled === 'boolean') return options.draftWithAiEnabled
+      return true
+    case 'platformOwner':
+      if (typeof options.isPlatformOwner === 'boolean') return options.isPlatformOwner
+      return true
+    case 'ownershipOffer':
+      if (typeof options.isPlatformOwner === 'boolean' && typeof options.hasOwnershipOffer === 'boolean') {
+        return options.hasOwnershipOffer && !options.isPlatformOwner
+      }
+      return true
+  }
+}
+
+/**
+ * Deletes stored recent items for lost workspaces or revoked permissions once access data has
+ * loaded without error. Omitted options mean "still loading or failed" and never delete items.
+ */
+export function pruneRecentSearches(
+  storage: StorageLike | null,
+  userId: string,
+  options: PruneRecentOptions,
+) {
+  if (!userId) return
+  const existing = readRawState(storage)
+  if (!existing) return
+  if (existing.ownerUserId !== userId) {
+    clearRecentSearches(storage)
+    return
+  }
+
+  const allowedSet = options.allowedWorkspaceIds ? new Set(options.allowedWorkspaceIds) : null
+  const nextWorkspaces: Record<string, RecentSearchItem[]> = {}
+  let changed = false
+
+  for (const [workspaceId, rawList] of Object.entries(existing.workspaces)) {
+    if (allowedSet && !allowedSet.has(workspaceId)) {
+      changed = true
+      continue
+    }
+    if (!Array.isArray(rawList)) {
+      changed = true
+      continue
+    }
+    const role = options.rolesByWorkspace?.[workspaceId]
+    const kept: RecentSearchItem[] = []
+    for (const entry of rawList) {
+      const sanitized = sanitizeRecentItem(entry)
+      if (!sanitized) {
+        changed = true
+        continue
+      }
+      if (!shouldKeepForKnownAccess(sanitized, role, options)) {
+        changed = true
+        continue
+      }
+      kept.push(sanitized)
+    }
+    if (kept.length > 0) nextWorkspaces[workspaceId] = kept
+    else changed = true
+  }
+
+  if (Object.keys(nextWorkspaces).length === 0) {
+    clearRecentSearches(storage)
+  } else if (changed) {
+    writeRawState(storage, { ...existing, workspaces: nextWorkspaces })
+  }
+}
+
 export function clearWorkspaceRecentSearches(
   storage: StorageLike | null,
   userId: string,

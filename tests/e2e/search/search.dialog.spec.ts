@@ -52,10 +52,11 @@ async function seedSearchData(page: Page, { workspaceId, userId = 'mock-e2e-admi
     }
     localStorage.setItem('policy-desk.repositories.v2', JSON.stringify(repos))
 
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000 - 60_000).toISOString()
     const reviews = {
       reviews: {
         [wsId]: [
-          { id: 'rev-214', workspace_id: wsId, repository_id: 'repo-refund', pr_number: 214, scan_run_id: 'scan-1', decision_scan_run_id: null, assignee_id: uid, suggested_severity: 'high', decision: null, risk_type_keys: [], severity: null, reason: null, risk_type_version: null, revision: 0, decided_by: null, decided_at: null, superseded_at: null, created_at: ts, pr_title: 'Let the refund skill read order history' },
+          { id: 'rev-214', workspace_id: wsId, repository_id: 'repo-refund', pr_number: 214, scan_run_id: 'scan-1', decision_scan_run_id: null, assignee_id: uid, suggested_severity: 'high', decision: null, risk_type_keys: [], severity: null, reason: null, risk_type_version: null, revision: 0, decided_by: null, decided_at: null, superseded_at: null, created_at: threeDaysAgo, pr_title: 'Let the refund skill read order history' },
         ],
       },
       events: {},
@@ -105,11 +106,24 @@ test.describe('Search everything', () => {
     await showMore.click()
     await expect(dialog.getByRole('option', { name: /Customer refunds over \$500/ })).toBeVisible()
 
-    // Pull requests, security reviews, repositories, and members all appear.
-    await expect(dialog.getByRole('option', { name: /Shorten the refund greeting/ })).toBeVisible()
+    // Pull requests, security reviews, repositories, and members all appear with status icons and waiting age.
+    const prOption = dialog.getByRole('option', { name: /Shorten the refund greeting/ })
+    await expect(prOption).toBeVisible()
+    await expect(prOption.locator('.workspace-search-status svg')).toBeVisible()
+    await expect(dialog.getByRole('option', { name: /Waiting, 3 days/ }).locator('.workspace-search-status svg')).toBeVisible()
     await expect(dialog.getByRole('option', { name: /refunds-agent/ }).first()).toBeVisible()
     await expect(dialog.getByRole('option', { name: /Priya Refund/ })).toBeVisible()
+    await expect(dialog.locator('.workspace-search-footer')).toContainText('to move')
+    await expect(dialog.locator('.workspace-search-footer')).toContainText('to open')
+    await expect(dialog.locator('.workspace-search-footer')).toContainText('to open in a new tab')
     await expect(dialog.getByText(/\d+ results?/).first()).toBeVisible()
+
+    // Policy matched in the title has no second line; matched only by label shows the label line.
+    const titleMatchedPolicy = dialog.getByRole('option', { name: /Refund wording for late parcels/ })
+    await expect(titleMatchedPolicy.locator('small')).toHaveCount(0)
+    await input.fill('money')
+    const labelMatchedPolicy = dialog.getByRole('option', { name: /Refunds paid in cash/ })
+    await expect(labelMatchedPolicy.locator('small')).toContainText('money')
   })
 
   test('moves with arrows, opens with Enter, clears then closes with Esc, and returns focus @a11y', async ({ page }) => {
@@ -267,6 +281,37 @@ test.describe('Search everything', () => {
 
     await dialog.getByRole('combobox', { name: 'Search Zentra' }).fill('maintenance')
     await expect(dialog.getByRole('option', { name: /Maintenance/ })).toHaveCount(0)
+  })
+
+  test('prunes stored Opened lately items for a lowered role or lost workspace @regression', async ({ page }) => {
+    const { workspaceId } = await openMockWorkspace(page, { role: 'reviewer' })
+    await page.evaluate((wsId) => {
+      localStorage.setItem('zentra.search.recent.v1', JSON.stringify({
+        version: 1,
+        ownerUserId: 'mock-e2e-admin',
+        workspaces: {
+          [wsId]: [
+            { id: 'rev-1', group: 'reviews', title: 'Private review', subtitle: 'repo #1', to: '/security-reviews/rev-1', icon: 'review', requiredPermission: 'reviewScans' },
+            { id: 'pol-1', group: 'policies', title: 'Allowed policy', subtitle: '', to: '/policies/pol-1', icon: 'policy' },
+          ],
+          'lost-workspace-id': [
+            { id: 'pol-lost', group: 'policies', title: 'Removed workspace title', subtitle: '', to: '/policies/pol-lost', icon: 'policy' },
+          ],
+        },
+      }))
+    }, workspaceId)
+
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
+    await expect.poll(async () => {
+      return page.evaluate((wsId) => {
+        const stored = JSON.parse(localStorage.getItem('zentra.search.recent.v1') ?? 'null') as { workspaces?: Record<string, Array<{ id: string }>> } | null
+        return {
+          keys: Object.keys(stored?.workspaces ?? {}),
+          ids: (stored?.workspaces?.[wsId] ?? []).map((item) => item.id),
+        }
+      }, workspaceId)
+    }).toEqual({ keys: [workspaceId], ids: ['pol-1'] })
   })
 
   test('opens full screen on a 390px phone with Cancel button and passes accessibility @mobile @a11y', async ({ page }) => {

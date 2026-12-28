@@ -1349,10 +1349,14 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .workspace-search-item mark { color: inherit; background: none; font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: var(--border-control); text-underline-offset: 3px; }
 .workspace-search-more { min-height: 36px; color: var(--text-secondary); font-size: 13px; }
 .workspace-search-status { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); font-size: 12px; white-space: nowrap; }
-.workspace-search-status .policy-status-mark { width: 14px; height: 14px; }
-.workspace-search-status.tone-ok { color: var(--success-text); }
+.workspace-search-status .policy-status-mark,
+.workspace-search-status-icon { width: 14px; height: 14px; flex: 0 0 auto; }
+.workspace-search-status.tone-ok,
+.workspace-search-status.tone-open { color: var(--success-text); }
+.workspace-search-status.tone-merged { color: var(--label-violet-text); }
 .workspace-search-status.tone-warn { color: var(--warning-text); }
-.workspace-search-status.tone-bad { color: var(--danger-text); }
+.workspace-search-status.tone-bad,
+.workspace-search-status.tone-closed { color: var(--danger-text); }
 .workspace-search-first { padding: 28px 16px 32px; color: var(--text-muted); font-size: 14px; text-align: center; }
 .workspace-search-empty { padding: 12px 10px 20px; }
 .workspace-search-server-status { margin-top: 4px; }
@@ -2239,8 +2243,11 @@ select:disabled,
 .dark .workspace-search-footer kbd { color: var(--text-secondary); background-color: var(--surface-subtle); border-color: var(--border-default); }
 .dark .workspace-search-skeleton { background: var(--surface-selected); }
 .dark .workspace-search-error { color: var(--danger-text-strong); }
-.dark .workspace-search-status.tone-bad { color: var(--danger-text-strong); }
-.dark .workspace-search-status.tone-ok { color: var(--success-text); }
+.dark .workspace-search-status.tone-bad,
+.dark .workspace-search-status.tone-closed { color: var(--danger-text-strong); }
+.dark .workspace-search-status.tone-ok,
+.dark .workspace-search-status.tone-open { color: var(--success-text); }
+.dark .workspace-search-status.tone-merged { color: var(--label-violet-text); }
 .dark .workspace-search-status.tone-warn { color: var(--warning-text); }
 .dark .workspace-search-dialog[data-mobile="true"] { outline: 0; }
 

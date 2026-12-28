@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  formatWaitingLabel,
   highlightSegments,
   MAX_QUERY_LENGTH,
   normalizeServerQuery,
@@ -8,8 +9,10 @@ import {
 } from './query.ts'
 import {
   MAX_RECENT_ITEMS,
+  RECENT_SEARCH_STORAGE_KEY,
   clearRecentSearches,
   isSafeInternalPath,
+  pruneRecentSearches,
   readRecentSearches,
   recordRecentSearch,
 } from './recent.ts'
@@ -180,6 +183,75 @@ describe('recent search storage', () => {
     })
     assert.deepEqual(items.map((i) => i.id), ['ok'])
   })
+
+  it('prunes items for a lowered role from storage while keeping allowed items', () => {
+    const storage = createMemoryStorage()
+    recordRecentSearch(storage, 'user-1', 'ws-1', {
+      id: 'rev-1', group: 'reviews', title: 'Secret review', subtitle: 'repo #1', to: '/security-reviews/rev-1', icon: 'review', requiredPermission: 'reviewScans',
+    })
+    recordRecentSearch(storage, 'user-1', 'ws-1', {
+      id: 'mem-1', group: 'members', title: 'Priya Shah', subtitle: 'Security admin', to: '/workspace-management?section=members', icon: 'member', requiredPermission: 'manageMembers',
+    })
+    recordRecentSearch(storage, 'user-1', 'ws-1', {
+      id: 'adm-1', group: 'pages', title: 'Maintenance', subtitle: 'Administration', to: '?settings=admin-maintenance', icon: 'settings', requiredPermission: 'platformOwner',
+    })
+    recordRecentSearch(storage, 'user-1', 'ws-1', {
+      id: 'pol-1', group: 'policies', title: 'Public policy', subtitle: '', to: '/policies/pol-1', icon: 'policy',
+    })
+
+    // Prune with lowered role (reviewer); platform-owner flag unknown so adm-1 is preserved until known.
+    pruneRecentSearches(storage, 'user-1', {
+      allowedWorkspaceIds: ['ws-1'],
+      rolesByWorkspace: { 'ws-1': 'reviewer' },
+    })
+    const raw = JSON.parse(storage.getItem(RECENT_SEARCH_STORAGE_KEY))
+    assert.deepEqual(raw.workspaces['ws-1'].map((i) => i.id), ['pol-1', 'adm-1'])
+
+    // Once platform-owner status is known to be false, adm-1 is deleted too.
+    pruneRecentSearches(storage, 'user-1', {
+      allowedWorkspaceIds: ['ws-1'],
+      rolesByWorkspace: { 'ws-1': 'reviewer' },
+      isPlatformOwner: false,
+    })
+    const rawAfter = JSON.parse(storage.getItem(RECENT_SEARCH_STORAGE_KEY))
+    assert.deepEqual(rawAfter.workspaces['ws-1'].map((i) => i.id), ['pol-1'])
+  })
+
+  it('prunes items of lost workspaces from storage and removes key when empty', () => {
+    const storage = createMemoryStorage()
+    recordRecentSearch(storage, 'user-1', 'ws-kept', {
+      id: 'pol-1', group: 'policies', title: 'Kept policy', subtitle: '', to: '/policies/pol-1', icon: 'policy',
+    })
+    recordRecentSearch(storage, 'user-1', 'ws-lost', {
+      id: 'pol-2', group: 'policies', title: 'Lost workspace secret', subtitle: '', to: '/policies/pol-2', icon: 'policy',
+    })
+
+    pruneRecentSearches(storage, 'user-1', {
+      allowedWorkspaceIds: ['ws-kept'],
+      rolesByWorkspace: { 'ws-kept': 'owner' },
+    })
+    const raw = JSON.parse(storage.getItem(RECENT_SEARCH_STORAGE_KEY))
+    assert.deepEqual(Object.keys(raw.workspaces), ['ws-kept'])
+
+    // Losing the last workspace removes the entire storage key.
+    pruneRecentSearches(storage, 'user-1', { allowedWorkspaceIds: [] })
+    assert.equal(storage.getItem(RECENT_SEARCH_STORAGE_KEY), null)
+  })
+
+  it('does not delete stored items when the workspace list or role is unknown', () => {
+    const storage = createMemoryStorage()
+    recordRecentSearch(storage, 'user-1', 'ws-1', {
+      id: 'rev-1', group: 'reviews', title: 'Review', subtitle: 'repo #1', to: '/security-reviews/rev-1', icon: 'review', requiredPermission: 'reviewScans',
+    })
+    recordRecentSearch(storage, 'user-1', 'ws-2', {
+      id: 'pol-2', group: 'policies', title: 'Policy', subtitle: '', to: '/policies/pol-2', icon: 'policy',
+    })
+
+    pruneRecentSearches(storage, 'user-1', {})
+    const raw = JSON.parse(storage.getItem(RECENT_SEARCH_STORAGE_KEY))
+    assert.deepEqual(Object.keys(raw.workspaces).sort(), ['ws-1', 'ws-2'])
+    assert.deepEqual(raw.workspaces['ws-1'].map((i) => i.id), ['rev-1'])
+  })
 })
 
 describe('local matching and grouping', () => {
@@ -193,5 +265,35 @@ describe('local matching and grouping', () => {
     const grouped = groupSearchItems(matched)
     assert.deepEqual(grouped.map((g) => g.group), ['policies', 'help'])
     assert.deepEqual(grouped[0].items.map((i) => i.id), ['p1', 'p2'])
+  })
+
+  it('omits policy second line when matched in title and shows matching detail otherwise', () => {
+    const items = [
+      {
+        id: 'p1',
+        group: 'policies',
+        title: 'Refund wording',
+        subtitle: '',
+        keywords: 'Refund wording money delivery',
+        matchDetails: ['money · delivery', 'Keep delivery refund messages plain'],
+        to: '/policies/p1',
+        icon: 'policy',
+      },
+    ]
+    assert.equal(filterLocalItems(items, 'refund')[0].subtitle, '')
+    assert.equal(filterLocalItems(items, 'money')[0].subtitle, 'money · delivery')
+  })
+})
+
+describe('formatWaitingLabel', () => {
+  it('formats waiting review age clearly', () => {
+    const now = Date.parse('2026-12-28T12:00:00Z')
+    assert.equal(formatWaitingLabel('2026-12-28T11:45:00Z', now), 'Waiting')
+    assert.equal(formatWaitingLabel('2026-12-28T10:30:00Z', now), 'Waiting, 1 hour')
+    assert.equal(formatWaitingLabel('2026-12-28T07:00:00Z', now), 'Waiting, 5 hours')
+    assert.equal(formatWaitingLabel('2026-12-27T11:00:00Z', now), 'Waiting, 1 day')
+    assert.equal(formatWaitingLabel('2026-12-25T10:00:00Z', now), 'Waiting, 3 days')
+    assert.equal(formatWaitingLabel('not-a-date', now), 'Waiting')
+    assert.equal(formatWaitingLabel(null, now), 'Waiting')
   })
 })

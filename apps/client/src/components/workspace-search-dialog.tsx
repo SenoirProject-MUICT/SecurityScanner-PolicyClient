@@ -7,16 +7,23 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
+  CircleCheck,
+  CircleMinus,
+  CircleX,
   CornerDownLeft,
   FileText,
   FolderGit2,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
+  GitPullRequestDraft,
+  Hourglass,
   LayoutDashboard,
+  LoaderCircle,
   Search,
   Settings,
   ShieldCheck,
+  TriangleAlert,
   UserRound,
 } from 'lucide-react'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
@@ -692,7 +699,7 @@ export function WorkspaceSearchDialog({
   )
 }
 
-function StatusChip({ item }: { item: Pick<SearchItem, 'statusLabel' | 'statusTone' | 'policyLifecycle'> }) {
+function StatusChip({ item }: { item: Pick<SearchItem, 'group' | 'statusLabel' | 'statusTone' | 'policyLifecycle'> }) {
   if (!item.statusLabel) return <span aria-hidden="true" />
   if (item.policyLifecycle) {
     return (
@@ -704,9 +711,32 @@ function StatusChip({ item }: { item: Pick<SearchItem, 'statusLabel' | 'statusTo
   }
   return (
     <span className={`workspace-search-status tone-${item.statusTone ?? 'muted'}`}>
+      <StatusIcon item={item} />
       <span>{item.statusLabel}</span>
     </span>
   )
+}
+
+function StatusIcon({ item }: { item: Pick<SearchItem, 'group' | 'statusLabel' | 'statusTone'> }) {
+  if (item.group === 'pullRequests') {
+    if (item.statusTone === 'merged') return <GitMerge className="workspace-search-status-icon" aria-hidden="true" />
+    if (item.statusTone === 'closed') return <GitPullRequestClosed className="workspace-search-status-icon" aria-hidden="true" />
+    if (item.statusLabel === 'Draft') return <GitPullRequestDraft className="workspace-search-status-icon" aria-hidden="true" />
+    return <GitPullRequest className="workspace-search-status-icon" aria-hidden="true" />
+  }
+  if (item.group === 'reviews') {
+    if (item.statusTone === 'ok') return <CircleCheck className="workspace-search-status-icon" aria-hidden="true" />
+    if (item.statusTone === 'bad') return <CircleX className="workspace-search-status-icon" aria-hidden="true" />
+    if (item.statusTone === 'warn') return <Hourglass className="workspace-search-status-icon" aria-hidden="true" />
+    return item.statusLabel === 'Replaced'
+      ? <CircleMinus className="workspace-search-status-icon" aria-hidden="true" />
+      : <CircleCheck className="workspace-search-status-icon" aria-hidden="true" />
+  }
+  if (item.group === 'repositories') {
+    if (item.statusTone === 'warn') return <TriangleAlert className="workspace-search-status-icon" aria-hidden="true" />
+    if (item.statusLabel === 'Syncing') return <LoaderCircle className="workspace-search-status-icon" aria-hidden="true" />
+  }
+  return null
 }
 
 export type { SearchIconKind }

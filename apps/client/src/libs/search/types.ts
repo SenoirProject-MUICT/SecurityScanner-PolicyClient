@@ -57,6 +57,8 @@ export type SearchItem = {
 
 export type LocalSearchCandidate = SearchItem & {
   keywords: string
+  /** Optional fallback subtitle lines shown only when the query matches outside the title. */
+  matchDetails?: string[]
 }
 
 /** Minimal data kept in browser storage for "Opened lately". */

@@ -37,3 +37,21 @@ export function highlightSegments(text: string, rawQuery: string): HighlightSegm
   }
   return segments
 }
+
+const HOUR_MS = 3_600_000
+const DAY_MS = 86_400_000
+
+/** Formats a waiting review's age like the approved design ("Waiting, 3 days"). */
+export function formatWaitingLabel(createdAt: string | null | undefined, now = Date.now()): string {
+  if (!createdAt) return 'Waiting'
+  const createdMs = Date.parse(createdAt)
+  if (!Number.isFinite(createdMs)) return 'Waiting'
+  const elapsedMs = Math.max(0, now - createdMs)
+  const days = Math.floor(elapsedMs / DAY_MS)
+  if (days >= 2) return `Waiting, ${days} days`
+  if (days === 1) return 'Waiting, 1 day'
+  const hours = Math.floor(elapsedMs / HOUR_MS)
+  if (hours >= 2) return `Waiting, ${hours} hours`
+  if (hours === 1) return 'Waiting, 1 hour'
+  return 'Waiting'
+}

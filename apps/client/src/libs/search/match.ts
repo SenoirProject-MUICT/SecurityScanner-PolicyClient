@@ -64,6 +64,11 @@ export function filterLocalItems(
     const haystackLower = `${candidate.title} ${candidate.subtitle} ${candidate.keywords}`.toLowerCase()
     const rank = scoreMatch(titleLower, haystackLower, query)
     if (rank < 0) continue
+    let subtitle = candidate.subtitle
+    // For items without a default second line (such as policies), show the matching detail only when the title did not match.
+    if (rank === 3 && !subtitle && candidate.matchDetails?.length) {
+      subtitle = candidate.matchDetails.find((detail) => detail && detail.toLowerCase().includes(query)) ?? ''
+    }
     scored.push({
       rank,
       order: index,
@@ -71,7 +76,7 @@ export function filterLocalItems(
         id: candidate.id,
         group: candidate.group,
         title: candidate.title,
-        subtitle: candidate.subtitle,
+        subtitle,
         to: candidate.to,
         icon: candidate.icon,
         ...(candidate.statusLabel !== undefined ? { statusLabel: candidate.statusLabel } : {}),

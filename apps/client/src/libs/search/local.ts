@@ -11,6 +11,7 @@ import type { RepositoryConnection } from '@/libs/repositories/types'
 import { roleLabels } from '@/libs/workspaces/permissions'
 import { workspaceQueryKeys } from '@/libs/workspaces/query-keys'
 import type { WorkspaceMember } from '@/libs/workspaces/types'
+import { formatWaitingLabel } from './query'
 import { canOpenSearchItem } from './match'
 import type {
   LocalSearchCandidate,
@@ -129,12 +130,14 @@ export function buildLocalSearchCandidates(
   const now = new Date()
   for (const policy of policies) {
     const lifecycle = getPolicyLifecycle(policy, now)
+    const labelLine = policy.labels.join(' · ')
     candidates.push({
       id: `policy:${policy.id}`,
       group: 'policies',
       title: formatPolicyDisplayName(policy.name),
-      subtitle: policy.labels.join(' · '),
-      keywords: `${policy.name} ${policy.description} ${policy.labels.join(' ')} ${policy.createdBy}`,
+      subtitle: '',
+      keywords: `${policy.name} ${policy.description} ${labelLine} ${policy.createdBy}`,
+      matchDetails: [labelLine, policy.description, policy.createdBy].filter(Boolean),
       to: `/policies/${encodeURIComponent(policy.id)}`,
       icon: 'policy',
       policyLifecycle: lifecycle,
@@ -209,11 +212,13 @@ export function mapPullRequestResult(pr: PullRequestSearchResult): SearchItem {
       : pr.state === 'closed'
         ? 'Closed'
         : 'Open'
-  const statusTone: SearchStatusTone = pr.state === 'merged'
-    ? 'merged'
-    : pr.state === 'closed'
-      ? 'closed'
-      : 'open'
+  const statusTone: SearchStatusTone = pr.is_draft && pr.state === 'open'
+    ? 'muted'
+    : pr.state === 'merged'
+      ? 'merged'
+      : pr.state === 'closed'
+        ? 'closed'
+        : 'open'
 
   return {
     id: `pr:${pr.id}`,
@@ -239,7 +244,7 @@ export function mapReviewResult(review: SecurityReviewSearchResult): SearchItem 
         : review.decision === 'risky'
           ? 'Decided, risky'
           : 'Decided'
-      : 'Waiting'
+      : formatWaitingLabel(review.created_at)
   const statusTone: SearchStatusTone = review.status === 'completed'
     ? review.decision === 'safe'
       ? 'ok'
