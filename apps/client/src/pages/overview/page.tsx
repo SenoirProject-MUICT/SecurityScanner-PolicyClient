@@ -362,7 +362,7 @@ export function OverviewPage() {
   const hiddenNeedsCount = Math.max(0, needRows.length - MAX_NEEDS_VISIBLE)
   const needsHeading = isReviewer ? 'Good to know' : 'Needs you'
   const showReviewsWaiting = Boolean(nowData && nowData.reviews_waiting !== null)
-    || (Boolean(nowError) && !isReviewer)
+    || (Boolean(nowError) && !nowData && !isReviewer)
 
   const header = (
     <header className="ov-hd">
@@ -513,7 +513,7 @@ export function OverviewPage() {
     </section>
   )
 
-  const reposSection = hasGithub || (nowLoading && !nowData) || Boolean(nowError) ? (
+  const reposSection = hasGithub || (nowLoading && !nowData) || (Boolean(nowError) && !nowData) ? (
     <section className="ov-sec ov-repos" aria-labelledby="ov-repos-title">
       <div className="ov-sh">
         <h2 id="ov-repos-title">

@@ -62,6 +62,20 @@ test.describe('Overview states', () => {
     await expect(page.locator('.ov-policies')).toBeVisible()
   })
 
+  test('retained scans with a failing overview refresh does not render an empty Repositories block @regression', async ({ page }) => {
+    await openOverview(page, { overviewScenario: 'retained-scans', storage: { [MOCK_KEYS.repositories]: '{}' } })
+    await expect(page.locator('.ov-repos')).toHaveCount(0)
+
+    await page.locator('.ov-policies').getByRole('link', { name: 'All policies' }).click()
+    await expect(page).toHaveURL(new RegExp(`/${WORKSPACE_ID}/policies$`))
+    await expect(page.getByRole('heading', { level: 1, name: 'Policies' })).toBeVisible()
+
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:overview-now', '1'))
+    await page.getByRole('link', { name: 'Overview' }).first().click()
+    await expect(page.locator('.ov-hd')).toContainText('Some parts could not load.')
+    await expect(page.locator('.ov-repos')).toHaveCount(0)
+  })
+
   test('GitHub connected without scans shows No scans yet @regression', async ({ page }) => {
     await openOverview(page, { overviewScenario: 'no-scans' })
 
