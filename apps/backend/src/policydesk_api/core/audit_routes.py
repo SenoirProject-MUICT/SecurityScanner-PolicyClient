@@ -86,6 +86,8 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /auth/me/email-confirmation": _PERSONAL,
     "POST /auth/me/email-confirmation/complete": _PERSONAL,
     "POST /auth/me/password": _PERSONAL,
+    "POST /auth/password-resets": _PERSONAL,
+    "POST /auth/password-resets/complete": _PERSONAL,
     "PUT /me/whats-new": _PERSONAL,
     "PUT /me/preferences": _PERSONAL,
     "POST /me/avatar": _PERSONAL,
@@ -225,6 +227,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "DELETE /platform/email/services/{service_id}": _PLATFORM,
     "POST /platform/email/services/{service_id}/tests": _PLATFORM,
     "PUT /platform/email/active": _PLATFORM,
+    "POST /platform/password-reset-links": _PLATFORM,
 }
 
 GET_ROUTES: dict[str, tuple[str, ...] | NotAudited] = {

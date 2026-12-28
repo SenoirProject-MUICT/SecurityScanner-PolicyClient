@@ -54,6 +54,8 @@ def auth(monkeypatch):
         return real(transport=httpx.MockTransport(handle), **kwargs)
 
     def rpc(name, params):
+        if name == "password_reset_pending":
+            return SimpleNamespace(execute=lambda: SimpleNamespace(data=False))
         state.checks.append((name, params))
 
         def execute():
