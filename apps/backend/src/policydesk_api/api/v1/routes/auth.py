@@ -189,8 +189,8 @@ async def verify_sign_in(email: str, password: str, request: Request) -> dict:
     return data
 
 
-@router.post("/sign-up")
 async def sign_up(payload: SignUpInput, request: Request) -> dict:
+    """Open sign-up through Auth itself. The route is in registration.py."""
     await _require_open_registration()
     try:
         data = await _auth_request(

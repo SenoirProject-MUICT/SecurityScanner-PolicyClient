@@ -70,6 +70,13 @@ def compose(
             link,
             "If you did not request this, ignore this email.",
         )
+    elif purpose == "registration" and link:
+        subject = "Finish your Zentra account"
+        paragraphs = (
+            "Open this link and finish your account within 30 minutes. It works once.",
+            link,
+            "If you did not request this, ignore this email.",
+        )
     else:
         subject, paragraphs = _TEMPLATES[purpose]
     if not _TOKEN.fullmatch(token):

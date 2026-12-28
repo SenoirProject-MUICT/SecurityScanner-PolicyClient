@@ -10,7 +10,7 @@ from policydesk_api.core import smtp_transport
 from policydesk_api.core.smtp_transport import SendFailed, Server
 from policydesk_api.jobs.runtime import LOG
 from policydesk_api.repositories import email_outbox as repository
-from policydesk_api.services import account_proofs, email_invites, email_services
+from policydesk_api.services import account_proofs, email_invites, email_services, registration
 from policydesk_api.services.email_messages import compose
 
 # One attempt takes at most 25 seconds, so a lease never ends under a sender that is still working.
@@ -52,6 +52,8 @@ def _link(purpose: str, payload: dict) -> str | None:
         return email_invites.invite_link(payload)
     if purpose == "email_confirmation":
         return account_proofs.confirmation_link(payload)
+    if purpose == registration.PURPOSE:
+        return registration.registration_link(payload)
     return None
 
 
