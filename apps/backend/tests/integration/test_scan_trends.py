@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from tests.integration.test_disconnected_repositories import psql_command
+from tests.support.fake_github import unique_id
 
 pytestmark = pytest.mark.integration
 
@@ -159,6 +160,10 @@ def _import_review_scan(
         },
     )
     assert resp.is_success, resp.text
+    assert db.insert(
+        "scan_pull_authors",
+        {"repository_id": repository_id, "pr_number": pr_num, "author_id": 9000},
+    ).is_success
     _run_sql(
         f"update public.scan_reviews set created_at = '{created_at.isoformat()}' "
         f"where workspace_id = '{workspace_id}' and repository_id = '{repository_id}' "
@@ -411,6 +416,16 @@ def test_scan_trends_changed_decision_and_median_wait(person, github, db):
     repo = env["repo_ids"]["skills-repo"]
     conn = env["conn_ids"]["skills-repo"]
     owner = env["owner"]
+    # Marking safe needs a linked GitHub account that is not the pull request author's.
+    assert db.insert(
+        "github_user_links",
+        {
+            "user_id": owner.id,
+            "github_user_id": unique_id(),
+            "github_login": "trends-owner",
+            "access_token": "sealed",
+        },
+    ).is_success
 
     started_1 = datetime(2026, 12, 3, 10, 0, tzinfo=UTC)
     started_2 = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
