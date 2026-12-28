@@ -265,6 +265,7 @@ def create_reset_link(actor: AuthenticatedUser, email: str, note: str | None, ke
         p_note=note,
         p_key=key,
         p_email_works=_emailed_links() is not None,
+        p_daily=get_settings().email_daily_limit,
     )
     if result.get("retry_after"):
         raise _too_many(result["retry_after"])

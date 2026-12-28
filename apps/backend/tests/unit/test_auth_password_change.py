@@ -33,7 +33,7 @@ def client():
 def auth(monkeypatch):
     """Auth over a fake transport, and the database's answer about the current password."""
     state = SimpleNamespace(
-        calls=[], checks=[], matches=True, check_error=None, answers={}, offline=set()
+        calls=[], checks=[], matches=True, check_error=None, answers={}, offline=set(), pending=[]
     )
 
     def handle(request: httpx.Request) -> httpx.Response:
@@ -55,7 +55,8 @@ def auth(monkeypatch):
 
     def rpc(name, params):
         if name == "password_reset_pending":
-            return SimpleNamespace(execute=lambda: SimpleNamespace(data=False))
+            pending = state.pending.pop(0) if state.pending else False
+            return SimpleNamespace(execute=lambda: SimpleNamespace(data=pending))
         state.checks.append((name, params))
 
         def execute():
@@ -312,3 +313,17 @@ def test_an_admin_update_auth_cannot_answer_is_temporary(client, auth, outage):
     assert response.json()["code"] == "temporarily_unavailable"
     # The session made to check the password is still revoked.
     assert routes(auth) == [GRANT, ADMIN_PATH, ("POST", "/auth/v1/logout")]
+
+
+@pytest.mark.parametrize("database_can_check", [True, False])
+def test_a_reset_that_starts_meanwhile_stops_the_write(client, auth, database_can_check):
+    if not database_can_check:
+        auth.matches = None
+    auth.pending = [False, True]
+
+    reply = client.post(
+        CHANGE, json={"currentPassword": "old-password", "newPassword": "new-password-1"}
+    )
+
+    assert (reply.status_code, reply.json()["code"]) == (409, "recovery_in_progress")
+    assert not [route for route in routes(auth) if route[0] == "PUT"]

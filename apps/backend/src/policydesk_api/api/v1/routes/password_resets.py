@@ -70,9 +70,16 @@ async def set_a_new_password(payload: CompleteInput, request: Request) -> None:
         await _admin_auth_request(
             "PUT", f"/admin/users/{claim['user']}", json={"password": payload.new_password}
         )
-    except AuthRejection:
+    except AuthRejection as error:
         # A clear refusal: nothing was written, and the link stays used.
         await run_in_threadpool(_finish, claim, "rejected")
+        if error.status_code != 422 and error.error_code != "weak_password":
+            logger.warning("Password reset refused by Auth status=%s", error.status_code)
+            raise CodedError(
+                503,
+                "temporarily_unavailable",
+                "We couldn’t save your new password. Try again later with a new link.",
+            ) from None
         raise CodedError(
             422,
             "password_rejected",

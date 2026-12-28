@@ -329,12 +329,7 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
     """
     if payload.new_password == payload.current_password:
         raise _password_unchanged()
-    if await run_in_threadpool(passwords.reset_pending, user.id):
-        raise sessions.SessionError(
-            409,
-            "recovery_in_progress",
-            "This password is already being changed. Try again in a few minutes.",
-        )
+    await _refuse_during_reset(user.id)
     settings = get_settings()
     overrides = await _rate_limit_overrides()
     limiter = get_sign_in_limiter()
@@ -364,9 +359,20 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
         limiter.release(key, stamp)
         raise
     limiter.clear(key)
-    if proof is None and await _change_with_own_session(payload, user.access_token):
-        return
+    if proof is None:
+        await _refuse_during_reset(user.id)  # again: a link may have been claimed meanwhile
+        if await _change_with_own_session(payload, user.access_token):
+            return
     await _change_as_administrator(user.id, payload.new_password, proof)
+
+
+async def _refuse_during_reset(user_id: str) -> None:
+    if await run_in_threadpool(passwords.reset_pending, user_id):
+        raise sessions.SessionError(
+            409,
+            "recovery_in_progress",
+            "This password is already being changed. Try again in a few minutes.",
+        )
 
 
 async def _password_grant(email: str, password: str) -> dict:
@@ -403,6 +409,7 @@ async def _change_as_administrator(user_id: str, new_password: str, proof: dict 
     """Signs out every device, this one too."""
     logger.warning("Password change signs out every device user_id=%s", user_id)
     try:
+        await _refuse_during_reset(user_id)
         await _admin_auth_request("PUT", f"/admin/users/{user_id}", json={"password": new_password})
     except BaseException as error:
         if proof:

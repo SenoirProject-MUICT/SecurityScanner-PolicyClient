@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from policydesk_api.core.smtp_transport import SendFailed
-from policydesk_api.services import email_sender
+from policydesk_api.services import account_proofs, email_sender
 from tests.integration.conftest import API, PASSWORD
 from tests.integration.test_audit_log import sql
 from tests.integration.test_email_services import add, owner, turn_on  # noqa: F401
@@ -348,6 +348,70 @@ def test_deleting_an_account_drops_its_waiting_emails(api, mail, person):
         )
         == "2"
     )
+
+
+def used_reset_emails(person_id: str, count: int) -> None:
+    sql(
+        "insert into public.email_outbox(purpose, requested_by, state, revision, generation,"
+        f" max_attempts, attempts, expires_at) select 'password_reset', '{person_id}',"
+        f" 'submitted', 1, 1, 5, 1, now() from generate_series(1, {count});"
+    )
+
+
+@pytest.mark.parametrize("whose, allowance", [("own", 10), ("others", 125)])
+def test_the_owner_may_link_once_reset_emails_are_used_up(api, mail, person, whose, allowance):
+    cy = person("Cy")
+    confirm(cy)
+    spender = cy.id if whose == "own" else mail.id
+    used_reset_emails(spender, allowance - 1)
+    assert link_for(mail, cy.email).json()["code"] == "use_email_recovery"
+    used_reset_emails(spender, 1)
+    token_of(link_for(mail, cy.email))
+
+
+def written_by_something_else(person) -> None:
+    sql(f"update auth.users set encrypted_password = 'x' where id = '{person.id}';")
+
+
+def reset_rows(person) -> str:
+    return sql(f"select count(*) from zentra_proofs.resets where user_id = '{person.id}';")
+
+
+def test_a_password_write_during_a_reset_marks_it_and_the_link_stays_used(api, mail, person):
+    cy = person("Cy")
+    confirm(cy)
+    token = emailed(api, cy)
+    claim = account_proofs.claim_reset(token, "peer")
+    written_by_something_else(cy)
+    assert sql(f"select count(*) from auth.sessions where user_id = '{cy.id}';") == "0"
+    assert complete(api, token).status_code == 404
+    # A written claim holds nobody up.
+    assert sql(f"select public.password_reset_pending('{cy.id}');") == "f"
+    assert account_proofs.finish_reset(claim, "unknown") == "done"
+    assert reset_rows(cy) == "0"
+
+
+def test_a_written_claim_nobody_closed_is_cleared_away(api, mail, person):
+    cy, dee = person("Cy"), person("Dee")
+    confirm(cy)
+    confirm(dee)
+    account_proofs.claim_reset(emailed(api, cy), "peer")
+    written_by_something_else(cy)
+    assert complete(api, emailed(api, cy)).status_code == 204
+
+    account_proofs.claim_reset(emailed(api, dee), "peer")
+    written_by_something_else(dee)
+    sql(f"update zentra_proofs.resets set expires_at = now() where user_id = '{dee.id}';")
+    complete(api, "0" * 64)
+    assert reset_rows(dee) == "0"
+
+
+def test_a_claim_that_is_gone_without_a_write_is_unknown(api, mail, person):
+    cy = person("Cy")
+    confirm(cy)
+    claim = account_proofs.claim_reset(emailed(api, cy), "peer")
+    sql(f"delete from zentra_proofs.resets where user_id = '{cy.id}';")
+    assert account_proofs.finish_reset(claim, "unknown") == "unknown"
 
 
 def test_only_the_api_may_call_the_reset_functions(db):

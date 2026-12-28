@@ -30,6 +30,7 @@ def stack(monkeypatch, https):
         answers={"claim_password_reset": {"user": "user-1", "claim": "claim-1"}},
         sent=[],
         auth=200,
+        error_code="weak_password",
     )
 
     def rpc(name, **params):
@@ -40,7 +41,7 @@ def stack(monkeypatch, https):
         state.sent.append(request)
         if state.auth == "offline":
             raise httpx.ReadTimeout("slow", request=request)
-        return httpx.Response(state.auth, json={"error_code": "weak_password", "msg": "upstream"})
+        return httpx.Response(state.auth, json={"error_code": state.error_code, "msg": "upstream"})
 
     real = httpx.AsyncClient
     monkeypatch.setattr(
@@ -151,11 +152,21 @@ def test_a_link_that_cannot_be_claimed_never_reaches_auth(stack, answer, status,
     assert stack.sent == [] and finished(stack) == []
 
 
-def test_a_password_auth_refuses_ends_the_link(stack):
-    stack.auth = 422
+@pytest.mark.parametrize("status, error_code", [(422, "weak_password"), (400, "weak_password")])
+def test_a_password_auth_refuses_ends_the_link(stack, status, error_code):
+    stack.auth, stack.error_code = status, error_code
     reply = complete(stack)
     assert (reply.status_code, reply.json()["code"]) == (422, "password_rejected")
     assert "upstream" not in reply.text
+    assert finished(stack) == ["rejected"]
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 429])
+def test_any_other_refusal_is_not_blamed_on_the_password(stack, status):
+    stack.auth, stack.error_code = status, "something_else"
+    reply = complete(stack)
+    assert (reply.status_code, reply.json()["code"]) == (503, "temporarily_unavailable")
+    assert "upstream" not in reply.text and "new link" in reply.json()["detail"]
     assert finished(stack) == ["rejected"]
 
 

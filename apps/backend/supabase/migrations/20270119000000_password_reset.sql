@@ -16,12 +16,13 @@ create table zentra_proofs.passwords (
 );
 
 -- A reset whose password Auth is writing, or may still be writing. While one is here no other
--- password write starts for the account.
+-- password write starts for the account. 'written' says a password was saved while it ran; such a
+-- row holds nobody up and only waits to be read.
 create table zentra_proofs.resets (
   user_id uuid primary key references auth.users on delete cascade,
   claim uuid not null,
   issuer uuid,
-  state text not null default 'writing' check (state in ('writing', 'unknown')),
+  state text not null default 'writing' check (state in ('writing', 'unknown', 'written')),
   expires_at timestamptz not null
 );
 
@@ -47,6 +48,17 @@ begin
 end;
 $$;
 
+-- Whether this account still has a reset email to spend: few for one account, and resets never use
+-- more than half of the day's emails. p_job is the email being decided, which does not count.
+create function zentra_proofs.reset_email_left(who uuid, p_daily integer, p_job uuid)
+returns boolean language sql stable set search_path = '' as $$
+  select count(*) filter (where requested_by = who) < 10
+    and count(*) < greatest(1, p_daily / 2)
+  from public.email_outbox
+  where purpose = 'password_reset' and requested_by is not null
+    and id is distinct from p_job and created_at > now() - interval '24 hours';
+$$;
+
 -- A new password, however it was set, ends the open links. One saved by a reset also ends every
 -- session here, in Auth's own transaction, so that a late or unanswered write is covered too.
 create function zentra_proofs.password_changed() returns trigger
@@ -61,8 +73,9 @@ begin
       where user_id = new.id and purpose = 'password_reset' returning job_id loop
     perform public.close_email(job, 'cancelled', 'configuration_changed');
   end loop;
-  delete from zentra_proofs.resets
-    where user_id = new.id and expires_at > clock_timestamp() returning * into reset;
+  update zentra_proofs.resets set state = 'written'
+    where user_id = new.id and state <> 'written' and expires_at > clock_timestamp()
+    returning * into reset;
   if found then
     delete from auth.sessions where user_id = new.id;
     perform zentra_proofs.record_reset(new.id, reset.issuer, 'accounts.reset_link_used');
@@ -172,13 +185,7 @@ begin
       where user_id = who and changed_at >= job.created_at)
     -- A link asked for or made later stays.
     or prior.requested_at > job.created_at
-    -- Few for one account, and resets never use more than half of the day's emails.
-    or (select count(*) from public.email_outbox where purpose = 'password_reset'
-      and requested_by = who and id <> job.id
-      and created_at > now() - interval '24 hours') >= 10
-    or (select count(*) from public.email_outbox where purpose = 'password_reset'
-      and requested_by is not null and id <> job.id
-      and created_at > now() - interval '24 hours') >= greatest(1, p_daily / 2) then
+    or not zentra_proofs.reset_email_left(who, p_daily, job.id) then
     update public.email_outbox set attempts = 0 where id = job.id;
     perform public.close_email(job.id, 'cancelled', 'configuration_changed');
     return false;
@@ -210,6 +217,7 @@ declare
 begin
   perform zentra_proofs.lock_resets();
   delete from zentra_proofs.requests where at_time <= clock_timestamp() - interval '1 hour';
+  delete from zentra_proofs.resets where expires_at <= clock_timestamp();
   if (select count(*) from zentra_proofs.requests
         where action = 'reset_try' and network = p_network) >= 30
     or (select count(*) from zentra_proofs.requests where action = 'reset_try') >= 2000 then
@@ -241,7 +249,7 @@ begin
       return '{"result":"invalid"}';
     end if;
   end if;
-  delete from zentra_proofs.resets where user_id = who and expires_at <= clock_timestamp();
+  delete from zentra_proofs.resets where user_id = who and state = 'written';
   if exists (select 1 from zentra_proofs.resets where user_id = who) then
     return '{"result":"busy"}';
   end if;
@@ -265,7 +273,14 @@ begin
   perform 1 from auth.users where id = p_user for no key update;
   select * into reset from zentra_proofs.resets
     where user_id = p_user and claim = p_claim for update;
-  if not found then return '{"result":"done"}'; end if;
+  -- Gone, and nobody saw a password saved: never claim that it was.
+  if not found then return '{"result":"unknown"}'; end if;
+  -- A password was saved, and the trigger has done the rest. A clear refusal stays a refusal.
+  if reset.state = 'written' then
+    delete from zentra_proofs.resets where user_id = p_user;
+    return jsonb_build_object('result',
+      case when p_outcome = 'rejected' then 'rejected' else 'done' end);
+  end if;
   if p_outcome = 'unknown' then
     -- The write may still land, so it keeps its turn a while. Signing out again is harmless.
     update zentra_proofs.resets set state = 'unknown',
@@ -288,14 +303,14 @@ $$;
 create function public.password_reset_pending(p_user uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from zentra_proofs.resets
-    where user_id = p_user and expires_at > clock_timestamp());
+    where user_id = p_user and state <> 'written' and expires_at > clock_timestamp());
 $$;
 
 -- The Platform owner's link for someone who cannot get one by email. p_email_works says that an
 -- emailed link is possible, in which case a confirmed person gets none here.
 create function public.create_password_reset_link(
   p_actor uuid, p_name text, p_email text, p_origin text, p_digest text, p_note text,
-  p_key uuid, p_email_works boolean
+  p_key uuid, p_email_works boolean, p_daily integer
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   found_ids uuid[];
@@ -324,12 +339,12 @@ begin
   who := found_ids[1];
   if who = p_actor then return '{"result":"own_account"}'; end if;
   select lower(btrim(email)) into address from auth.users where id = who for no key update;
-  if p_email_works and exists (select 1 from zentra_proofs.accounts where user_id = who
+  -- With the reset emails used up, "Forgot password?" sends nothing, so the owner may help.
+  if p_email_works and zentra_proofs.reset_email_left(who, p_daily, null) and exists (select 1 from zentra_proofs.accounts where user_id = who
       and purpose = 'email_confirmation' and verified_at is not null and email = address) then
     return '{"result":"use_email"}';
   end if;
-  if exists (select 1 from zentra_proofs.resets
-      where user_id = who and expires_at > clock_timestamp()) then
+  if public.password_reset_pending(who) then
     return '{"result":"busy"}';
   end if;
   if (select count(*) from public.platform_audit_log where area = 'accounts'
