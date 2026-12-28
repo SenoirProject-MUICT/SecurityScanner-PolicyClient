@@ -16,7 +16,8 @@ export type DetailRow = { label: string; value: string } | { label: string; befo
 const CATEGORIES: [string, string][] = [
   ['policies', 'Policies'], ['labels', 'Labels'], ['members', 'Members'], ['join_codes', 'Join codes'],
   ['api_keys', 'API keys'], ['github', 'GitHub'], ['scanner', 'Scanner'], ['pull_requests', 'Pull requests'],
-  ['reviews', 'Security reviews'], ['training', 'Training data'], ['workspace', 'Workspace'], ['audit', 'Audit log'],
+  ['reviews', 'Security reviews'], ['training', 'Training data'], ['workspace', 'Workspace'],
+  ['announcements', 'Announcements'], ['audit', 'Audit log'],
 ]
 const categoryNames = new Map(CATEGORIES)
 
@@ -236,6 +237,10 @@ const sentences = new Map<string, Sentence>([
     return [plain(`${on ? 'allowed' : 'stopped'} people deciding on their own pull requests`)]
   }],
   ['workspace.notification_rules_changed', alone('changed the notification rules')],
+  ['announcement.created', alone('posted an announcement')],
+  ['announcement.edited', (_, details) => [plain(details.reconfirm === true ? 'edited an announcement and asked everyone to confirm again' : 'edited an announcement')]],
+  ['announcement.ended', alone('ended an announcement')],
+  ['announcement.deleted', alone('deleted an announcement')],
   ['audit.exported', (_, details) => {
     const rows = number(details.rows)
     return [plain(`downloaded ${rows === null ? 'entries' : plural(rows, 'entry', 'entries')} from the audit log`)]
