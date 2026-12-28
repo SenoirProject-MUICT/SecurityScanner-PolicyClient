@@ -6,7 +6,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from policydesk_api.api.v1.routes import auth
-from policydesk_api.core.errors import CodedError
 from policydesk_api.core.rate_limit import get_sign_in_limiter
 from policydesk_api.main import app
 from policydesk_api.services import (
@@ -276,33 +275,6 @@ def test_an_account_that_cannot_be_signed_in_says_to_sign_in(backend):
     response = post("/auth/sign-up", INVITE)
 
     assert refusal(response) == (503, "auth_session_unavailable")
-
-
-@pytest.mark.parametrize(
-    ("opened", "state", "expected"),
-    [
-        (True, "available", ("open", True, "available")),
-        (False, "off", ("inviteOrCode", True, "off")),
-        (None, "https_required", ("inviteOrCode", False, "https_required")),
-    ],
-)
-def test_capabilities(backend, monkeypatch, opened, state, expected):
-    def read():
-        if opened is None:
-            raise CodedError(503, "temporarily_unavailable", "x")
-        return opened
-
-    monkeypatch.setattr(admission, "registration_open", read)
-    backend.link_state = state
-
-    body = client.get("/api/v1/auth/capabilities").json()
-
-    assert (
-        body["registration"],
-        body["registrationPolicyAvailable"],
-        body["emailLinkState"],
-    ) == expected
-    assert body["passwordRecovery"] == ("email" if state == "available" else "contactPlatformOwner")
 
 
 def test_asking_for_a_link_gives_one_answer_and_queues_after_it(backend):

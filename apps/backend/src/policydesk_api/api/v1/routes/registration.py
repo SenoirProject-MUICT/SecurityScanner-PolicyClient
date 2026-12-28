@@ -14,13 +14,12 @@ from policydesk_api.core.rate_limit import get_sign_in_limiter, reserve
 from policydesk_api.schemas.registration import (
     Accepted,
     Admission,
-    Capabilities,
     LinkPreview,
     LinkRequest,
     LinkToken,
     SignedUp,
 )
-from policydesk_api.services import admission, registration
+from policydesk_api.services import registration
 
 logger = logging.getLogger("policydesk.api.registration")
 
@@ -144,24 +143,6 @@ def _why(error: Exception | None, asked: dict) -> Exception:
     return CodedError(
         503, "temporarily_unavailable", "Zentra cannot create the account right now. Try again."
     )
-
-
-@router.get("/capabilities", response_model=Capabilities)
-def capabilities() -> dict:
-    try:
-        opened, readable = admission.registration_open(), True
-    except CodedError:
-        opened, readable = False, False
-    try:
-        links = registration.email_link_state()
-    except CodedError:
-        links = "off"
-    return {
-        "registration": "open" if opened else "inviteOrCode",
-        "registrationPolicyAvailable": readable,
-        "emailLinkState": links,
-        "passwordRecovery": "email" if links == "available" else "contactPlatformOwner",
-    }
 
 
 @router.post("/registration-email", status_code=202, response_model=Accepted)

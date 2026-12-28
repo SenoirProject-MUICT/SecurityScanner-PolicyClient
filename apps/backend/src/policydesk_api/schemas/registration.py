@@ -49,13 +49,6 @@ class LinkPreview(BaseModel):
     expiresAt: str
 
 
-class Capabilities(BaseModel):
-    registration: Literal["open", "inviteOrCode"]
-    registrationPolicyAvailable: bool
-    emailLinkState: Literal["available", "off", "https_required"]
-    passwordRecovery: Literal["email", "contactPlatformOwner"]
-
-
 class SignedUp(BaseModel):
     user: dict
     session: dict
