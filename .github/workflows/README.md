@@ -19,7 +19,7 @@ Files: `ci.yml` (entry) · `ci-client|help|backend|database|e2e|workflows.yml` (
 | `client` | Client lint and build | if `client` changed | yes | yes | yes | |
 | `help` | Help pages (content check and client build) | if `help` changed | yes | yes | yes | |
 | `backend` | Backend checks (lint, typecheck, unit tests) | if `backend` or `database` changed | yes | yes | yes | |
-| `integration` | Backend integration tests (three shards) | if `backend` or `database` changed | no | yes | yes | Only when `backend` runs. Slow, so not on every push to main; the schedule covers it. |
+| `integration` | Backend integration tests (four shards) | if `backend` or `database` changed | no | yes | yes | Only when `backend` runs. Slow, so not on every push to main; the schedule covers it. |
 | `database` | Database migrations | if `database` changed | yes | yes | yes | |
 | `packaging` | Server install (database parity, images and stack) | if `packaging` changed | if `packaging` changed | no | no | Only changes to packaging, its tests, migrations, Supabase config, the CLI pin or the Node version. |
 | `e2e_mock` | E2E mock (no database) | if `e2e` changed | no | yes | yes | Slow, so not on every push to main; the schedule covers it. |
