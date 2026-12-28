@@ -61,6 +61,119 @@ test.describe('sharing a login between tabs', () => {
     await expect(page.getByText(`Signed in as ${sam.email}`)).toBeVisible()
   })
 
+  async function openSignedInTabs(page: Page, other: Page) {
+    await mockApi(page)
+    await mockApi(other)
+    await signIn(other, initial)
+    await page.goto('/')
+    await expect(page.getByText(`Signed in as ${ada.email}`)).toBeVisible()
+  }
+
+  async function storeReplacement(other: Page) {
+    await other.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), {
+      key: apiSessionStorageKey,
+      value: replacement,
+    })
+  }
+
+  for (const maintenance of [false, true]) {
+    test(`recovers from an account check during ${maintenance ? 'maintenance' : 'a temporary service failure'} @regression`, async ({ page, context }) => {
+      const other = await context.newPage()
+      await openSignedInTabs(page, other)
+      let recovered = false
+      await page.route('**/auth/me', route => {
+        if (recovered) return route.fallback()
+        const detail = maintenance ? { reason: 'maintenance', message: 'Updates in progress.' } : 'Service unavailable.'
+        return route.fulfill({ status: 503, json: { detail } })
+      })
+      if (maintenance) await page.route('**/maintenance', route => route.fulfill({ json: { enabled: false } }))
+
+      await storeReplacement(other)
+      const retry = page.getByRole('button', { name: maintenance ? 'Check again' : 'Try again' })
+      await expect(retry).toBeVisible()
+      recovered = true
+      await retry.click()
+      await expect(page.getByText(`Signed in as ${sam.email}`)).toBeVisible()
+    })
+  }
+
+  test('finishing sign-out preserves the account now signed in @regression', async ({ page, context }) => {
+    const other = await context.newPage()
+    await openSignedInTabs(page, other)
+    const release = Promise.withResolvers<void>()
+    await page.route('**/auth/sign-out', async route => {
+      await release.promise
+      await route.fulfill({ status: 204 })
+    })
+    const started = page.waitForRequest('**/auth/sign-out')
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await started
+    const finished = page.waitForResponse('**/auth/sign-out')
+    try {
+      await storeReplacement(other)
+      await expect(page.getByText(`Signed in as ${sam.email}`)).toBeVisible()
+    } finally {
+      release.resolve()
+    }
+    await (await finished).finished()
+    await expect(page.getByText('Could not sign out')).toBeVisible()
+    await expect(page.getByText(`Signed in as ${sam.email}`)).toBeVisible()
+    expect(await page.evaluate(key => localStorage.getItem(key), apiSessionStorageKey)).toBe(JSON.stringify(replacement))
+  })
+
+  test('keeps a new login when an anonymous request is refused @regression', async ({ page, context }) => {
+    const other = await context.newPage()
+    await mockApi(page)
+    await mockApi(other)
+    await signIn(other, initial)
+    // Model storage changing between the startup session check and the request's bearer lookup.
+    await page.addInitScript(key => {
+      const getItem = Storage.prototype.getItem
+      let sessionReads = 0
+      Storage.prototype.getItem = function (name) {
+        if (this === localStorage && name === key && ++sessionReads === 2) this.removeItem(key)
+        return getItem.call(this, name)
+      }
+    }, apiSessionStorageKey)
+    const release = Promise.withResolvers<void>()
+    await page.route('**/auth/me', async route => {
+      if (route.request().headers().authorization) return route.fallback()
+      await release.promise
+      await route.fulfill({ status: 401, json: { detail: 'Sign in again.' } })
+    })
+    const started = page.waitForRequest(request => request.url().endsWith('/auth/me') && !request.headers().authorization)
+    await page.goto('/')
+    await started
+    try {
+      await storeReplacement(other)
+    } finally {
+      release.resolve()
+    }
+    await expect(page.getByText(`Signed in as ${sam.email}`)).toBeVisible()
+    expect(await page.evaluate(key => localStorage.getItem(key), apiSessionStorageKey)).toBe(JSON.stringify(replacement))
+  })
+
+  test('switches accounts before submitting an action from the previous view @regression', async ({ page, context }) => {
+    const other = await context.newPage()
+    await page.addInitScript(key => {
+      window.addEventListener('storage', event => {
+        if (event.key === key) event.stopImmediatePropagation()
+      })
+    }, apiSessionStorageKey)
+    await openSignedInTabs(page, other)
+    let createRequests = 0
+    await page.route('**/workspace-members', route => {
+      if (route.request().postDataJSON().action === 'create-workspace') createRequests += 1
+      return route.fallback()
+    })
+    await page.getByRole('button', { name: 'Create a workspace' }).click()
+    await page.getByLabel('Workspace name').fill('Example workspace')
+    await storeReplacement(other)
+    await page.getByRole('button', { name: 'Create workspace' }).click()
+    await expect(page.getByText(`Signed in as ${sam.email}`)).toBeVisible()
+    expect(createRequests).toBe(0)
+  })
+
   for (const change of ['superseded', 'signed out', 'renewed'] as const) {
     test(`handles a pending renewal when the login is ${change} in another tab @regression`, async ({ page, context }) => {
       const other = await context.newPage()

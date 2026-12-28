@@ -1,5 +1,7 @@
 import { apiRequest, ApiRoute, fileUploadForm, HttpMethod } from '@/libs/api/client'
+import { useMaintenanceStore } from '@/stores/maintenance-store'
 import {
+  apiSessionChangedEvent,
   apiSessionStorageKey,
   bumpApiSessionEpoch,
   captureApiSession,
@@ -7,6 +9,7 @@ import {
   handleApiSessionStorageChange,
   isSameApiSession,
   notifyApiAuthChange,
+  parseApiSessionAccessToken,
   readApiSession,
   saveApiSession,
   type SessionSnapshot,
@@ -109,26 +112,66 @@ export const apiAuthService: AuthService = {
     notifyApiAuthChange(null)
   },
   async signOut() {
+    const snapshot = captureApiSession()
     try { await apiRequest<void>(ApiRoute.auth.signOut, { method: HttpMethod.Post, timeout: 3000 }) }
-    finally { clearApiSession(); notifyApiAuthChange(null) }
+    finally {
+      if (isSameApiSession(snapshot)) {
+        clearApiSession()
+        notifyApiAuthChange(null)
+      }
+    }
+    if (readApiSession()) throw new Error('Your session ended. Sign in again.')
   },
   subscribe(listener) {
     const handler = (event: Event) => listener((event as CustomEvent<AuthUser | null>).detail)
+    let maintenanceRetry: SessionSnapshot | null = null
+    let noticedToken: string | undefined
+    const loadCurrentUser = () => {
+      const snapshot = captureApiSession()
+      if (!snapshot) return
+      void apiAuthService.getCurrentUser().catch(() => {
+        if (!isSameApiSession(snapshot)) return
+        if (useMaintenanceStore.getState().active) maintenanceRetry = snapshot
+        else listener(null, true)
+      })
+    }
+    const stopMaintenanceListener = useMaintenanceStore.subscribe((state, previous) => {
+      if (state.active || !previous.active) return
+      const snapshot = maintenanceRetry
+      maintenanceRetry = null
+      if (isSameApiSession(snapshot)) loadCurrentUser()
+    })
+    const switchSession = () => {
+      maintenanceRetry = null
+      notifyApiAuthChange(null)
+      loadCurrentUser()
+    }
+    const earlySwitch = () => {
+      noticedToken = readApiSession()?.accessToken
+      bumpApiSessionEpoch()
+      switchSession()
+    }
     const storageHandler = (event: StorageEvent) => {
       if (event.key !== null && event.key !== apiSessionStorageKey) return
+      // An outgoing request may already have started the switch for this storage write.
+      if (noticedToken && noticedToken === parseApiSessionAccessToken(event.newValue)
+        && noticedToken === readApiSession()?.accessToken) {
+        noticedToken = undefined
+        return
+      }
       if (event.key === null) bumpApiSessionEpoch()
       else if (handleApiSessionStorageChange(event.oldValue, event.newValue)) return
-
-      listener(null)
-      // getCurrentUser publishes the result only if the login is still current.
-      void apiAuthService.getCurrentUser().catch(() => {})
+      switchSession()
     }
     window.addEventListener('policy-desk:api-auth', handler)
+    window.addEventListener(apiSessionChangedEvent, earlySwitch)
     window.addEventListener('storage', storageHandler)
     return {
       unsubscribe: () => {
         window.removeEventListener('policy-desk:api-auth', handler)
+        window.removeEventListener(apiSessionChangedEvent, earlySwitch)
         window.removeEventListener('storage', storageHandler)
+        stopMaintenanceListener()
       },
     }
   },

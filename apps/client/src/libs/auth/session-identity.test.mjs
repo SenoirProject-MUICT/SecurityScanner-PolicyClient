@@ -127,3 +127,12 @@ for (const [change, currentToken, expected] of [
     assert.equal(guard.isSame(snapshot), expected)
   })
 }
+
+test('checks the bearer selected for a request against the displayed login', () => {
+  const guard = createSessionGuard(() => LOGIN_A_1)
+  const displayed = guard.capture()
+
+  assert.equal(guard.isSame(displayed, LOGIN_A_2), true)
+  assert.equal(guard.isSame(displayed, LOGIN_B), false)
+  assert.equal(guard.isSame(displayed, null), false)
+})

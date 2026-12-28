@@ -1,7 +1,7 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig, type AxiosResponse } from 'axios'
 import { ApiRoute, HttpStatus } from './routes'
 import { apiBaseUrl } from './config'
-import { captureApiSession, clearApiSession, isSameApiSession, notifyApiAuthChange, readApiSession, saveApiSession, type ApiSession, type SessionSnapshot } from '@/libs/auth/session'
+import { captureApiSession, checkDisplayedApiSession, clearApiSession, isSameApiSession, notifyApiAuthChange, readApiSession, saveApiSession, type ApiSession, type SessionSnapshot } from '@/libs/auth/session'
 import { BRAND } from '@/constants/brand'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
 import { queryClient } from './query-client'
@@ -182,6 +182,7 @@ type ApiRequestConfig = AxiosRequestConfig & { retryUnauthorized?: boolean }
 
 export async function apiResponse<T>(path: string, { retryUnauthorized = true, ...config }: ApiRequestConfig = {}, authenticate = true): Promise<{ data: T; headers: AxiosResponse['headers'] }> {
   const session: ApiSession | null = authenticate ? readApiSession() : null
+  if (authenticate && !checkDisplayedApiSession(session)) throw new Error('Your session ended. Sign in again.')
   const captured = session ? captureApiSession() : null
   const snapshot = captured?.accessToken === session?.accessToken ? captured : null
   const multipartUpload = config.data instanceof FormData
@@ -201,10 +202,10 @@ export async function apiResponse<T>(path: string, { retryUnauthorized = true, .
     const response = await http.request<T>({ url: path, ...requestConfig })
     return { data: response.data, headers: response.headers }
   } catch (error) {
-    if (isUnauthorizedResponse(error, authenticate, path)) {
-      const refreshToken = session?.refreshToken
+    if (session && isUnauthorizedResponse(error, authenticate, path)) {
+      assertCurrentSession(snapshot)
+      const refreshToken = session.refreshToken
       if (refreshToken) {
-        assertCurrentSession(snapshot)
         const refreshed = await refreshSession(refreshToken, snapshot)
         assertCurrentSession(snapshot)
         if (refreshed) {

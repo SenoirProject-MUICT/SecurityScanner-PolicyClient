@@ -23,7 +23,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     if (!initialization) {
       initialization = (async () => {
         let receivedAuthUpdate = false
-        authService.subscribe((user) => {
+        authService.subscribe((user, unavailable = false) => {
           receivedAuthUpdate = true
           const previousUser = useAuthStore.getState().user
           if (!user || (previousUser && previousUser.id !== user.id)) clearRecentSearches()
@@ -31,7 +31,7 @@ export const useAuthStore = create<AuthState>((set) => ({
             queryClient.clear()
             if (!consumePreservedPendingInviteToken()) clearPendingInviteToken()
           }
-          set({ user, unavailable: false })
+          set({ user, unavailable })
         })
         try {
           const user = await queryClient.query({
