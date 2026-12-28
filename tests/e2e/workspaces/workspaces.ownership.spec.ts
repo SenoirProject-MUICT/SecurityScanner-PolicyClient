@@ -59,7 +59,7 @@ test('empty views say what is missing and offer one action @regression', async (
   await page.goto('/')
   await page.getByRole('button', { name: 'Shared with me' }).click()
   await expect(page.getByText('No one has shared a workspace with you yet.')).toBeVisible()
-  await expect(page.getByText('Ask an admin for a join code.')).toBeVisible()
+  await expect(page.getByText('Ask a workspace owner for a join code.')).toBeVisible()
   await page.getByRole('button', { name: 'Join with code' }).click()
   await expect(page.getByRole('dialog', { name: 'Join a workspace' })).toBeVisible()
   await page.keyboard.press('Escape')

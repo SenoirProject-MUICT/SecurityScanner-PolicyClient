@@ -12,6 +12,18 @@ test.describe('first-run setup screen', () => {
     await expect(heading(page, 'Welcome back')).toBeVisible()
   })
 
+  test('names the owner role and says where join codes are made @regression', async ({ page, mode }) => {
+    await startSignedIn(page, mode)
+    await expect(createOption(page)).toHaveAccessibleName(/become its owner\./)
+    await expect(joinOption(page)).toHaveAccessibleName(/workspace owner\./)
+    await createOption(page).click()
+    await expect(page.getByText('You’ll be its owner and can invite your team.')).toBeVisible()
+    await button(page, 'Back to options').click()
+    await joinOption(page).click()
+    await expect(page.getByText('Enter the time-limited code a workspace owner shared with you.')).toBeVisible()
+    await expect(page.getByLabel('Join code')).toHaveAccessibleDescription('The workspace owner can create one in Workspace settings, under Members.')
+  })
+
   test('is reachable by keyboard, with a focus ring on each stop @a11y', async ({ page, mode }) => {
     await startSignedIn(page, mode)
     for (const stop of [createOption(page), joinOption(page), button(page, 'Sign out')]) {
