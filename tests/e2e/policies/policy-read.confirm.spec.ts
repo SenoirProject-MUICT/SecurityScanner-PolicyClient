@@ -45,6 +45,7 @@ test.describe('policy read confirmation for the reader', () => {
     await page.evaluate(() => sessionStorage.setItem('mock-delay:policy-read-confirm', '2000'))
     await openPolicy(page, team, id)
 
+    await expect(page.locator('.policy-byline-facts').getByText('Your turn: read and confirm')).toBeVisible()
     await expect(page.getByRole('heading', { level: 2, name: 'Have you read this policy?' })).toBeVisible()
     await expect(
       page.getByText('Choose the button when you have read version 2. Your name and the date are saved. The owner and security admins can see them.'),
@@ -60,6 +61,7 @@ test.describe('policy read confirmation for the reader', () => {
 
     await expect(page.getByText('Saved. You read version 2.')).toBeVisible()
     await expect(page.getByText(/You read version 2 on \d{1,2} [A-Z][a-z]{2} \d{4}\./)).toBeVisible()
+    await expect(page.locator('.policy-byline-facts').getByText('Your turn: read and confirm')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'I have read this' })).toHaveCount(0)
 
     // Persists after reload.
@@ -140,7 +142,7 @@ test.describe('policy read confirmation for the reader', () => {
   test('policy turned off while reading shows the off message and does not confirm @regression', async ({ team }) => {
     await team.setReview(false)
     const id = await team.createPolicy('admin', 'Paused rule', 'publish')
-    const page = await team.as('reviewer')
+    const page = await team.as('admin')
     await setMockPolicy(page, id, {
       version: 1,
       status: 'active',
@@ -157,6 +159,112 @@ test.describe('policy read confirmation for the reader', () => {
     await expect(page.getByText('This policy is off. You don’t need to confirm.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'I have read this' })).toHaveCount(0)
     await expect(page.getByText(/Saved\./)).toHaveCount(0)
+
+    // Turning the policy back on in the same page clears the conflict and asks again.
+    await page.getByRole('switch', { name: 'Applies to AI checks' }).click()
+    await expect(page.getByRole('button', { name: 'I have read this' })).toBeVisible()
+    await expect(page.getByText('This policy is off. You don’t need to confirm.')).toHaveCount(0)
+  })
+
+  test('See what changed compares the version read with a newer version that arrives while open @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('admin', 'Using AI tools at work', 'publish')
+    const page = await team.as('reviewer')
+    await setMockPolicy(page, id, {
+      description: 'Version 2 rule text.',
+      version: 2,
+      readConfirmationRequired: true,
+      readConfirmationVersion: 2,
+    })
+    await seedMockVersions(page, id, [
+      { version: 1, description: 'Version 1 original text.', status: 'active' },
+      { version: 2, description: 'Version 2 rule text.', status: 'active' },
+      { version: 3, description: 'Version 3 latest text.', status: 'active' },
+    ])
+    await seedMockReadConfirmation(page, {
+      workspaceId: team.workspaceId,
+      policyId: id,
+      policyVersion: 1,
+      confirmedAt: '2026-06-03T12:00:00Z',
+    })
+
+    await openPolicy(page, team, id)
+    await expect(page.getByText('You read version 1 on 3 Jun 2026. Version 2 is the one that applies now.')).toBeVisible()
+
+    // Version 3 arrives before the reader confirms version 2.
+    await setMockPolicy(page, id, {
+      description: 'Version 3 latest text.',
+      version: 3,
+      readConfirmationVersion: 3,
+    })
+    await page.getByRole('button', { name: 'I have read version 2' }).click()
+    await expect(page.getByRole('heading', { level: 2, name: 'The text changed while you were reading' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'I have read version 3' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'See what changed' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Compare versions' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('From v1 to v3:')
+    await expect(dialog).toContainText('1 original')
+    await expect(dialog).toContainText('3 latest')
+  })
+
+  test('Your turn is one flat list with right count when more than 30 rows need action @regression', async ({ team }) => {
+    await team.setReview(true)
+    const page = await team.as('admin')
+    await page.evaluate(([key, wsId]) => {
+      const base = Date.now()
+      const approveItems = Array.from({ length: 35 }, (_, i) => ({
+        id: `approve-${i}`,
+        workspaceId: wsId,
+        name: `Approve policy ${String(i + 1).padStart(2, '0')}`,
+        description: 'Needs approval.',
+        labels: [],
+        status: 'pending',
+        effectiveFrom: null,
+        effectiveUntil: null,
+        ownerId: 'u-other',
+        createdBy: 'Other Member',
+        createdAt: new Date(base - i * 1000).toISOString(),
+        updatedAt: new Date(base - i * 1000).toISOString(),
+        version: 1,
+        submittedBy: 'u-other',
+        submittedAt: new Date(base - i * 1000).toISOString(),
+        readConfirmationRequired: false,
+        readConfirmationVersion: 1,
+      }))
+      const readItems = Array.from({ length: 5 }, (_, i) => ({
+        id: `read-${i}`,
+        workspaceId: wsId,
+        name: `Read policy ${String(i + 1).padStart(2, '0')}`,
+        description: 'Needs read confirmation.',
+        labels: [],
+        status: 'active',
+        effectiveFrom: null,
+        effectiveUntil: null,
+        ownerId: 'u-other',
+        createdBy: 'Other Member',
+        createdAt: new Date(base - (100 + i) * 1000).toISOString(),
+        updatedAt: new Date(base - (100 + i) * 1000).toISOString(),
+        version: 1,
+        submittedBy: null,
+        submittedAt: null,
+        readConfirmationRequired: true,
+        readConfirmationVersion: 1,
+      }))
+      localStorage.setItem(key as string, JSON.stringify([...approveItems, ...readItems]))
+    }, [mockKeys.policies, team.workspaceId] as const)
+
+    await page.goto(`/${team.workspaceId}/policies?tab=turn`)
+    await expect(page.getByRole('button', { name: /Your turn/ })).toContainText('40')
+    await expect(page.getByRole('heading', { level: 2, name: /To approve/ })).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 2, name: /To read/ })).toHaveCount(0)
+    await expect(page.locator('.policy-entry')).toHaveCount(30)
+
+    await page.getByRole('button', { name: /Show more/ }).click()
+    await expect(page.locator('.policy-entry')).toHaveCount(40)
+    await expect(page.getByRole('link', { name: 'Approve policy 01' })).toContainText('Your turn: approve v1')
+    await expect(page.getByRole('link', { name: 'Read policy 01' })).toContainText('Your turn: read and confirm')
   })
 
   test('not approved yet shows waiting message without a confirm button @regression', async ({ team }) => {
@@ -216,8 +324,8 @@ test.describe('policy read confirmation for the reader', () => {
     await expect(turnTab).toContainText('2')
     await turnTab.click()
 
-    await expect(page.getByRole('heading', { level: 2, name: /To approve/ })).toBeVisible()
-    await expect(page.getByRole('heading', { level: 2, name: /To read/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: /To approve/ })).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 2, name: /To read/ })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Waiting approval policy' })).toContainText('Your turn: approve v1')
     await expect(page.getByRole('link', { name: 'Read me policy' })).toContainText('Your turn: read and confirm')
 
@@ -238,6 +346,7 @@ test.describe('policy read confirmation for the reader', () => {
     await reviewerPage.goto(`/${team.workspaceId}/policies?tab=turn`)
     await expect(reviewerPage.getByRole('heading', { name: 'You’re all caught up' })).toBeVisible()
     await expect(reviewerPage.getByText('There is nothing you need to read.')).toBeVisible()
+    await expect(reviewerPage.getByRole('button', { name: 'See all policies' })).toBeVisible()
 
     // Admin checks that an active policy ending soon AND needing read confirmation counts once.
     const bothPage = await team.as('admin')

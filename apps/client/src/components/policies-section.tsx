@@ -41,7 +41,6 @@ import { workspaceQueryKeys } from '@/libs/workspaces/query-keys'
 import {
   computeFacetCounts,
   filterAndSortPolicies,
-  getYourTurnReasons,
   isYourTurn,
   parsePolicySort,
   POLICY_SORT_OPTIONS,
@@ -947,76 +946,34 @@ export function PoliciesSection({
           aria-label={selecting ? 'Select policies' : undefined}
           aria-busy={selecting ? Boolean(bulkBusyAction) : 'false'}
         >
-          {(() => {
-            const groups = !selecting && tab === 'turn' && canReview
-              ? groupTurnPolicies(visible, { reviewEnabled: reviewOn, canReview, now })
-              : null
-            if (groups) {
-              return groups.map((group) => (
-                <section key={group.key} className="policy-turn-group" aria-labelledby={`policy-turn-${group.key}`}>
-                  <h2 id={`policy-turn-${group.key}`} className="policy-turn-group-title">
-                    {group.title}
-                    <span>{group.items.length}</span>
-                  </h2>
-                  {group.items.map((policy) => (
-                    <PolicyEntry
-                      key={policy.id}
-                      policy={policy}
-                      reviewEnabled={reviewOn}
-                      showYourTurn={showYourTurnTab}
-                      canReview={canReview}
-                      canEdit={canEdit}
-                      canDelete={canDelete}
-                      canToggle={canToggle}
-                      offline={offline}
-                      pendingStatus={pendingStatusById?.[policy.id]}
-                      isMobile={isMobile}
-                      onOpen={onOpenPolicy}
-                      onPreview={openPreview}
-                      onEdit={onEdit}
-                      onDuplicate={onDuplicate}
-                      onDelete={onDelete}
-                      onMore={(selected) => setActionsPolicyId(selected.id)}
-                      onToggleStatus={handleToggleStatus}
-                      selecting={false}
-                      selected={false}
-                      selectionDisabled={false}
-                      onToggleSelect={toggleSelectPolicy}
-                      now={now}
-                    />
-                  ))}
-                </section>
-              ))
-            }
-            return visible.map((policy) => (
-              <PolicyEntry
-                key={policy.id}
-                policy={policy}
-                reviewEnabled={reviewOn}
-                showYourTurn={showYourTurnTab}
-                canReview={canReview}
-                canEdit={canEdit}
-                canDelete={canDelete}
-                canToggle={canToggle}
-                offline={offline}
-                pendingStatus={pendingStatusById?.[policy.id]}
-                isMobile={isMobile}
-                onOpen={onOpenPolicy}
-                onPreview={openPreview}
-                onEdit={onEdit}
-                onDuplicate={onDuplicate}
-                onDelete={onDelete}
-                onMore={(selected) => setActionsPolicyId(selected.id)}
-                onToggleStatus={handleToggleStatus}
-                selecting={selecting}
-                selected={selecting && selectedIdSet.has(policy.id)}
-                selectionDisabled={Boolean(bulkBusyAction)}
-                bulkError={selecting ? bulkErrorsById[policy.id] : undefined}
-                onToggleSelect={toggleSelectPolicy}
-                now={now}
-              />
-            ))
-          })()}
+          {visible.map((policy) => (
+            <PolicyEntry
+              key={policy.id}
+              policy={policy}
+              reviewEnabled={reviewOn}
+              showYourTurn={showYourTurnTab}
+              canReview={canReview}
+              canEdit={canEdit}
+              canDelete={canDelete}
+              canToggle={canToggle}
+              offline={offline}
+              pendingStatus={pendingStatusById?.[policy.id]}
+              isMobile={isMobile}
+              onOpen={onOpenPolicy}
+              onPreview={openPreview}
+              onEdit={onEdit}
+              onDuplicate={onDuplicate}
+              onDelete={onDelete}
+              onMore={(selected) => setActionsPolicyId(selected.id)}
+              onToggleStatus={handleToggleStatus}
+              selecting={selecting}
+              selected={selecting && selectedIdSet.has(policy.id)}
+              selectionDisabled={Boolean(bulkBusyAction)}
+              bulkError={selecting ? bulkErrorsById[policy.id] : undefined}
+              onToggleSelect={toggleSelectPolicy}
+              now={now}
+            />
+          ))}
           {hasMore && (
             <div ref={sentinelRef} className="policy-feed-more">
               <Button
@@ -1146,27 +1103,6 @@ export function PoliciesSection({
       />
     </MainPage>
   )
-}
-
-function groupTurnPolicies(
-  visible: Policy[],
-  options: { reviewEnabled: boolean; canReview: boolean; now: Date },
-) {
-  const toApprove: Policy[] = []
-  const toRead: Policy[] = []
-  const endingSoon: Policy[] = []
-  for (const policy of visible) {
-    const reasons = getYourTurnReasons(policy, options)
-    if (reasons.some((reason) => reason.kind === 'review')) toApprove.push(policy)
-    else if (reasons.some((reason) => reason.kind === 'read')) toRead.push(policy)
-    else endingSoon.push(policy)
-  }
-  const groups = [
-    { key: 'approve', title: 'To approve', items: toApprove },
-    { key: 'read', title: 'To read', items: toRead },
-    { key: 'ending', title: 'Ending soon', items: endingSoon },
-  ].filter((group) => group.items.length > 0)
-  return groups.length > 1 ? groups : null
 }
 
 function viewKeyFromParams(params: URLSearchParams, canReview: boolean) {

@@ -14,6 +14,7 @@ import { getAuthorDisplayName, getAuthorRoleLabel } from '@/libs/policies/librar
 import {
   formatReadDate,
   getReadConfirmationState,
+  needsPolicyReadConfirmation,
   READ_CONFIRMATION_COPY,
   readConfirmationVersion,
   type ReadConfirmationConflict,
@@ -227,6 +228,12 @@ function AuthorByline({
       </Popover>
 
       <div className="policy-byline-facts">
+        {needsPolicyReadConfirmation(policy) && (
+          <>
+            <span className="policy-entry-turn">Your turn: read and confirm</span>
+            <span className="policy-byline-sep" aria-hidden="true" />
+          </>
+        )}
         <span className="policy-byline-version">
           {lifecycle === 'active'
             ? `Showing version ${policy.version}, the one that applies`
@@ -328,13 +335,25 @@ function PolicyReadConfirmation({
   const [errorMessage, setErrorMessage] = useState('')
   const [staleVersion, setStaleVersion] = useState<number | null>(null)
   const [staleReloadFailed, setStaleReloadFailed] = useState(false)
-  const [conflict, setConflict] = useState<ReadConfirmationConflict | null>(null)
+  const [conflictState, setConflictState] = useState<{
+    kind: ReadConfirmationConflict
+    status: Policy['status']
+    required: boolean
+  } | null>(null)
   const [compareOpen, setCompareOpen] = useState(false)
   const focusDoneRef = useRef(false)
   const doneRef = useRef<HTMLParagraphElement>(null)
   const compareTriggerRef = useRef<HTMLButtonElement>(null)
 
-  const state = getReadConfirmationState(policy, { staleVersion, conflict })
+  // Clear a remembered conflict once the policy's own fields move on (for example turned back on).
+  const activeConflict =
+    conflictState &&
+    conflictState.status === policy.status &&
+    conflictState.required === Boolean(policy.readConfirmationRequired)
+      ? conflictState.kind
+      : null
+
+  const state = getReadConfirmationState(policy, { staleVersion, conflict: activeConflict })
 
   useEffect(() => {
     if (focusDoneRef.current && state.kind === 'confirmed') {
@@ -399,12 +418,9 @@ function PolicyReadConfirmation({
       }
       setStaleReloadFailed(false)
       setErrorMessage('')
-      if (!fresh.readConfirmationRequired) {
-        setConflict('not_required')
-        return
-      }
-      if (fresh.status !== 'active') {
-        setConflict('not_active')
+      setConflictState(null)
+      if (!fresh.readConfirmationRequired || fresh.status !== 'active') {
+        setStaleVersion(null)
         return
       }
       setStaleVersion(readConfirmationVersion(fresh) || fallbackVersion)
@@ -431,19 +447,30 @@ function PolicyReadConfirmation({
       const result = await onConfirmRead(policy.id, version)
       setStaleVersion(null)
       setStaleReloadFailed(false)
-      setConflict(null)
+      setConflictState(null)
       focusDoneRef.current = true
       toast.success(READ_CONFIRMATION_COPY.savedToast(result.policyVersion))
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === HttpStatus.Conflict) {
-        if (cause.reason === 'not_active') {
-          setConflict('not_active')
+        if (cause.reason === 'not_active' || cause.reason === 'not_required') {
+          const kind = cause.reason
+          setStaleVersion(null)
+          setStaleReloadFailed(false)
+          setConflictState({
+            kind,
+            status: policy.status,
+            required: Boolean(policy.readConfirmationRequired),
+          })
+          // Once the reload finishes, let the fresh policy fields drive the UI.
           void onRefreshPolicies?.()
-          return
-        }
-        if (cause.reason === 'not_required') {
-          setConflict('not_required')
-          void onRefreshPolicies?.()
+            .then((latest) => {
+              if (latest?.some((item) => item.id === policy.id)) {
+                setConflictState(null)
+              }
+            })
+            .catch(() => {
+              // Keep the conflict notice until the policy can be reloaded.
+            })
           return
         }
         if (cause.reason === 'version_changed') {
@@ -504,7 +531,7 @@ function PolicyReadConfirmation({
         >
           {buttonLabel}
         </Button>
-        {state.kind === 'new_version' && (
+        {(state.kind === 'new_version' || (state.kind === 'stale_conflict' && state.previousVersion !== null)) && (
           <>
             <button
               ref={compareTriggerRef}
@@ -515,10 +542,11 @@ function PolicyReadConfirmation({
               {READ_CONFIRMATION_COPY.seeWhatChanged}
             </button>
             <VersionCompare
+              key={`${state.previousVersion}:${state.version}`}
               policy={policy}
               open={compareOpen}
               onOpenChange={setCompareOpen}
-              initialFromVersion={state.previousVersion}
+              initialFromVersion={state.previousVersion ?? undefined}
               initialToVersion={state.version}
               returnFocus={() => compareTriggerRef.current}
             />

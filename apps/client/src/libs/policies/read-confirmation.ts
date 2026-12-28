@@ -8,7 +8,7 @@ export type ReadConfirmationViewState =
   | { kind: 'not_required' }
   | { kind: 'turned_off' }
   | { kind: 'not_approved' }
-  | { kind: 'stale_conflict'; version: number }
+  | { kind: 'stale_conflict'; version: number; previousVersion: number | null; previousConfirmedAt: string | null }
   | { kind: 'new_version'; version: number; previousVersion: number; previousConfirmedAt: string | null }
   | { kind: 'ask'; version: number }
 
@@ -52,7 +52,12 @@ export function getReadConfirmationState(
   runtime: { staleVersion?: number | null; conflict?: ReadConfirmationConflict | null } = {},
 ): ReadConfirmationViewState {
   if (runtime.conflict === 'not_required') return { kind: 'not_required' }
-  if (runtime.conflict === 'not_active') return { kind: 'turned_off' }
+  if (runtime.conflict === 'not_active') {
+    if (policy.status === 'draft' || policy.status === 'pending' || policy.status === 'rejected') {
+      return { kind: 'not_approved' }
+    }
+    return { kind: 'turned_off' }
+  }
   if (!policy.readConfirmationRequired) return { kind: 'hidden' }
 
   const version = readConfirmationVersion(policy)
@@ -64,8 +69,14 @@ export function getReadConfirmationState(
   }
   if (policy.status === 'inactive') return { kind: 'turned_off' }
   if (policy.status !== 'active') return { kind: 'not_approved' }
-  if (runtime.staleVersion != null && runtime.staleVersion >= 1) {
-    return { kind: 'stale_conflict', version: runtime.staleVersion }
+  if (runtime.staleVersion != null && runtime.staleVersion >= version) {
+    const hasPrevious = confirmedVersion !== null && confirmedVersion < runtime.staleVersion
+    return {
+      kind: 'stale_conflict',
+      version: runtime.staleVersion,
+      previousVersion: hasPrevious ? confirmedVersion : null,
+      previousConfirmedAt: hasPrevious ? confirmedAt : null,
+    }
   }
   if (confirmedVersion !== null && confirmedVersion < version) {
     return {

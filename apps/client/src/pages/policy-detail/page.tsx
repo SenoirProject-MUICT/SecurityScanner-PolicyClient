@@ -102,8 +102,12 @@ export function PolicyDetailPage() {
 
   async function reloadLatestPolicy(): Promise<Policy | undefined> {
     if (!policyId) return undefined
-    const list = await refreshPolicies()
-    return list?.find((candidate) => candidate.id === policyId)
+    const result = await refetchPolicies()
+    if (result.isError) {
+      toast.error('Could not load latest version', { description: getMessage(result.error) })
+      return undefined
+    }
+    return result.data?.find((candidate) => candidate.id === policyId)
   }
 
   async function toggle(status: PolicyToggleStatus) {

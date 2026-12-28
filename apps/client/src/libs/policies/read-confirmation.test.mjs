@@ -120,8 +120,34 @@ test('getReadConfirmationState covers hidden, asked, confirmed, new_version, sta
 
   assert.deepEqual(
     getReadConfirmationState(basePolicy, { staleVersion: 3 }),
-    { kind: 'stale_conflict', version: 3 },
+    { kind: 'stale_conflict', version: 3, previousVersion: null, previousConfirmedAt: null },
   )
+
+  // When the user had read v1 and hit a stale conflict on v3, preserve v1 for "See what changed".
+  assert.deepEqual(
+    getReadConfirmationState(
+      { ...basePolicy, readConfirmationVersion: 3, readConfirmedVersion: 1, readConfirmedAt: '2026-06-03T12:00:00Z' },
+      { staleVersion: 3 },
+    ),
+    { kind: 'stale_conflict', version: 3, previousVersion: 1, previousConfirmedAt: '2026-06-03T12:00:00Z' },
+  )
+
+  // When a newer version (v4) arrives after a stale conflict on v3, ignore staleVersion=3 and use policy fields.
+  assert.deepEqual(
+    getReadConfirmationState(
+      { ...basePolicy, readConfirmationVersion: 4, readConfirmedVersion: 1, readConfirmedAt: '2026-06-03T12:00:00Z' },
+      { staleVersion: 3 },
+    ),
+    { kind: 'new_version', version: 4, previousVersion: 1, previousConfirmedAt: '2026-06-03T12:00:00Z' },
+  )
+
+  // A policy waiting for approval (pending/draft/rejected) must never be described as off, even with a not_active conflict.
+  for (const status of ['draft', 'pending', 'rejected']) {
+    assert.deepEqual(
+      getReadConfirmationState({ ...basePolicy, status, needsReadConfirmation: false }, { conflict: 'not_active' }),
+      { kind: 'not_approved' },
+    )
+  }
 
   assert.deepEqual(
     getReadConfirmationState({ ...basePolicy, status: 'inactive', needsReadConfirmation: false }),
@@ -137,13 +163,6 @@ test('getReadConfirmationState covers hidden, asked, confirmed, new_version, sta
     getReadConfirmationState(basePolicy, { conflict: 'not_required' }),
     { kind: 'not_required' },
   )
-
-  for (const status of ['draft', 'pending', 'rejected']) {
-    assert.deepEqual(
-      getReadConfirmationState({ ...basePolicy, status, needsReadConfirmation: false }),
-      { kind: 'not_approved' },
-    )
-  }
 
   // Confirmed earlier version stays visible as confirmed if it matches current read version,
   // even when status is turned off later (the policy keeps the confirmation record).

@@ -222,6 +222,7 @@
 }
 
 /* ---------- Read confirmation ("I have read this") ---------- */
+.policy-byline-facts .policy-entry-turn { color: var(--warning-text); font-weight: 600; }
 .rd-ask { max-width: 54ch; margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--border-default); }
 .rd-ask h2 { margin: 0; color: var(--text-primary); font-size: 17px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.35; }
 .rd-ask p { margin: 6px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.55; }
