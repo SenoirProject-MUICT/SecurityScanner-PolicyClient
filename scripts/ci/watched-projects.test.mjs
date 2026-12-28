@@ -31,6 +31,7 @@ test('packaging watches both stacks and the comparison, without catching unrelat
     'deploy/compose.yml', 'deploy/database/roles.sql', '.github/workflows/ci-packaging.yml',
     'apps/backend/supabase/migrations/new.sql', 'apps/backend/supabase/config.toml',
     'apps/backend/package.json', 'scripts/ci/fresh-supabase.sh',
+    'scripts/ci/playwright-deps.mjs', '.github/actions/setup-node/action.yml',
     'tests/e2e/company-install/database.rights.spec.ts',
   ]) assert.deepEqual(watchedProjects(rules, [file]), ['packaging'], file)
   assert.deepEqual(watchedProjects(rules, ['apps/backend/src/main.py', 'deploy-old/compose.yml', 'pnpm-lock.yaml']), [])
