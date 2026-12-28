@@ -17,13 +17,21 @@ test.describe('Overview page', () => {
     await expect(page.getByRole('button', { name: 'Scan again' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Scan again' })).toHaveCount(0)
 
-    // Needs you shows first 5 rows with Show more for the rest.
+    // Needs you shows first 5 rows with Show more for the rest, one line per item on desktop.
     const needs = page.locator('.ov-needs')
     await expect(needs.getByRole('heading', { name: /Needs you/ })).toBeVisible()
     await expect(needs.locator('.ov-whn.is-now')).toHaveText('Now')
     const rows = needs.locator('.ov-nl > li')
     await expect(rows).toHaveCount(5)
     await expect(rows.first()).toContainText('security review')
+
+    // On desktop 1440px, title and detail sit side by side on one row.
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const firstRowTitle = await rows.first().locator('h3').boundingBox()
+    const firstRowDetail = await rows.first().locator('p').boundingBox()
+    expect(firstRowTitle && firstRowDetail).toBeTruthy()
+    expect(firstRowDetail!.x).toBeGreaterThanOrEqual(firstRowTitle!.x + firstRowTitle!.width - 2)
+    expect(Math.abs((firstRowTitle!.y + firstRowTitle!.height / 2) - (firstRowDetail!.y + firstRowDetail!.height / 2))).toBeLessThanOrEqual(8)
 
     const more = needs.getByRole('button', { name: /Show \d+ more/ })
     await expect(more).toBeVisible()
@@ -57,7 +65,8 @@ test.describe('Overview page', () => {
 
     const changes = page.locator('.ov-changes')
     await expect(changes.getByRole('heading', { name: 'Important changes' })).toBeVisible()
-    await expect(changes.locator('.ov-ch > li').first()).toBeVisible()
+    await expect(changes.locator('.ov-ch > li').first()).toContainText('Trust checks off for kb-articles')
+    await expect(changes.locator('.ov-ch > li').first().locator('small')).toContainText('Priya Shah,')
     await expect(changes.getByRole('link', { name: 'Audit log' })).toHaveAttribute('href', `/${WORKSPACE_ID}/audit-log`)
 
     const repos = page.locator('.ov-repos')
@@ -69,6 +78,13 @@ test.describe('Overview page', () => {
     await expect(waiting.getByRole('heading', { name: /Reviews waiting/ })).toBeVisible()
     await expect(waiting.locator('.ov-whn.is-now')).toHaveText('Now')
     await expect(waiting.getByRole('link', { name: /Open reviews?/ })).toHaveAttribute('href', `/${WORKSPACE_ID}/security-reviews`)
+
+    // Desktop right-hand column alignment: Reviews waiting starts flush under Important changes.
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const changesBox = await changes.boundingBox()
+    const waitingBox = await waiting.boundingBox()
+    expect(changesBox && waitingBox).toBeTruthy()
+    expect(Math.abs(waitingBox!.x - changesBox!.x)).toBeLessThanOrEqual(2)
 
     const policies = page.locator('.ov-policies')
     await expect(policies.getByRole('heading', { name: /Policies/ })).toBeVisible()

@@ -7,6 +7,7 @@ import {
   CalendarClock,
   CalendarDays,
   ChartColumn,
+  ChevronRight,
   CircleAlert,
   CircleDot,
   ClipboardCheck,
@@ -48,12 +49,9 @@ import { formatCount } from '@/components/charts/format'
 import type { PolicyStarter } from '@/constants/policy-starters'
 import { MONTHS, dayStart, formatRangeWords, shortDay } from '@/libs/dates'
 import { useDateRangeParams } from '@/libs/dates/use-date-range-params'
-import { describeEntry, type SentencePart } from '@/libs/audit-log/describe'
-import type { AuditEntry } from '@/libs/audit-log/types'
 import {
   useOverviewDates,
   useOverviewNow,
-  type ImportantChangeItem,
   type ImportantChangesBlock,
   type OverviewRepository,
   type PolicyChangeItem,
@@ -73,8 +71,10 @@ import {
   buildEndingPolicies,
   buildNeedRows,
   buildPolicyBarParts,
+  describeImportantChange,
   formatAgeDays,
   localDateKey,
+  type ImportantSentencePart,
   type NeedRow,
   type NeedRowKey,
   type PolicySummary,
@@ -767,47 +767,53 @@ function NeedListItem({ row }: { row: NeedRow }) {
   const severityLabel = row.severity
     ? row.severity.charAt(0).toUpperCase() + row.severity.slice(1)
     : null
+  const linkLabel = `${row.actionLabel} ${row.title}`
 
   return (
     <li data-need={row.key}>
       <span className={`ov-nl-icon is-${row.tone}`} aria-hidden="true">
         <Icon />
       </span>
-      <div className="ov-nl-copy">
-        <h3>{row.title}</h3>
-        <p>
-          {row.hasTypeSafeKeyMissing ? (
-            <>
-              {row.typeSafeDetailPrefix} ·{' '}
-              <span className="ov-ts">
-                <TypeSafeLogo className="size-3.5" />
-                TypeSafe key missing
-              </span>
-              {row.typeSafeDetailSuffix ? ` · ${row.typeSafeDetailSuffix}` : null}
-              {row.detailParts.length > 0 ? ` · ${row.detailParts.join(' · ')}` : null}
-            </>
-          ) : (
-            <>
-              {row.detailParts.join(' · ')}
-              {severityLabel && row.severity && (
-                <>
-                  {row.detailParts.length > 0 ? ' · ' : null}
-                  <span className={`ov-sv1 is-${row.severity}`}>
-                    <ShieldAlert aria-hidden="true" />
-                    {severityLabel}
-                  </span>
-                </>
-              )}
-            </>
-          )}
-        </p>
-      </div>
+      <h3>{row.title}</h3>
+      <p>
+        {row.hasTypeSafeKeyMissing ? (
+          <>
+            {row.typeSafeDetailPrefix} ·{' '}
+            <span className="ov-ts">
+              <TypeSafeLogo className="size-3.5 align-baseline" />
+              TypeSafe key missing
+            </span>
+            {row.typeSafeDetailSuffix ? ` · ${row.typeSafeDetailSuffix}` : null}
+            {row.detailParts.length > 0 ? ` · ${row.detailParts.join(' · ')}` : null}
+          </>
+        ) : (
+          <>
+            {row.detailParts.join(' · ')}
+            {severityLabel && row.severity && (
+              <>
+                {row.detailParts.length > 0 ? ' · ' : null}
+                <span className={`ov-sv1 is-${row.severity}`}>
+                  <ShieldAlert aria-hidden="true" />
+                  {severityLabel}
+                </span>
+              </>
+            )}
+          </>
+        )}
+      </p>
       <Link
         className="ov-nl-action"
         to={row.href}
-        aria-label={`${row.actionLabel}: ${row.title}`}
+        aria-label={linkLabel}
       >
         {row.actionLabel}
+      </Link>
+      <Link
+        className="ov-nl-go"
+        to={row.href}
+        aria-label={linkLabel}
+      >
+        <ChevronRight className="size-4" aria-hidden="true" />
       </Link>
     </li>
   )
@@ -978,13 +984,13 @@ function ImportantChangesList({
       <ul className="ov-ch">
         {block.items.slice(0, 4).map((item) => {
           const Icon = changeIcon(item.action)
-          const parts = describeImportantItem(item)
+          const parts = describeImportantChange(item)
           return (
             <li key={item.id}>
               <Icon aria-hidden="true" />
               <span>
                 {renderSentenceParts(parts)}
-                <small>{formatShortWhen(item.occurred_at, now)}</small>
+                <small>{item.actor_name}, {formatShortWhen(item.occurred_at, now)}</small>
               </span>
             </li>
           )
@@ -1274,21 +1280,7 @@ function EndingSoonChart({
   )
 }
 
-function describeImportantItem(item: ImportantChangeItem): SentencePart[] {
-  const entry: AuditEntry = {
-    id: item.id,
-    occurred_at: item.occurred_at,
-    actor: { kind: 'user', id: null, name: item.actor_name },
-    category: item.category,
-    action: item.action,
-    outcome: 'succeeded',
-    target: { type: item.target_type, id: item.target_id, label: item.target_label },
-    details: item.details,
-  }
-  return describeEntry(entry)
-}
-
-function renderSentenceParts(parts: SentencePart[]): ReactNode {
+function renderSentenceParts(parts: ImportantSentencePart[]): ReactNode {
   return parts.map((part, index) => (
     part.strong
       ? <strong key={index}>{part.text}</strong>

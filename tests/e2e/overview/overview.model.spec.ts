@@ -4,6 +4,7 @@ import {
   buildEndingPolicies,
   buildNeedRows,
   buildPolicyBarParts,
+  describeImportantChange,
   formatAgeDays,
   type PolicySummary,
 } from '../../../apps/client/src/pages/overview/overview-model'
@@ -146,5 +147,21 @@ test.describe('overview model', () => {
     expect(formatAgeDays(1)).toBe('1 day')
     expect(formatAgeDays(5)).toBe('5 days')
     expect(formatAgeDays(null)).toBe('')
+  })
+
+  test('formats Important changes as short sentences without guessing missing details', () => {
+    const text = (parts: ReturnType<typeof describeImportantChange>) => parts.map((part) => part.text).join('')
+    expect(text(describeImportantChange({ action: 'scanner.trust_changed', target_label: 'kb-articles', details: { after: { enabled: false } } }))).toBe('Trust checks off for kb-articles')
+    expect(text(describeImportantChange({ action: 'scanner.trust_changed', target_label: 'hr-assistant', details: { enabled: true } }))).toBe('Trust checks on for hr-assistant')
+    expect(text(describeImportantChange({ action: 'scanner.trust_changed', target_label: 'hr-assistant', details: {} }))).toBe('Trust checks changed for hr-assistant')
+    expect(text(describeImportantChange({ action: 'member.role_changed', target_label: 'Mint Srisai', details: { after: { role: 'security_admin' } } }))).toBe('Mint Srisai is now a security admin')
+    expect(text(describeImportantChange({ action: 'member.role_changed', target_label: 'Mint Srisai', details: {} }))).toBe('Mint Srisai role changed')
+    expect(text(describeImportantChange({ action: 'api_key.created', target_label: 'Release pipeline', details: {} }))).toBe('API key Release pipeline created')
+    expect(text(describeImportantChange({ action: 'api_key.revoked', target_label: 'Old pipeline', details: {} }))).toBe('API key Old pipeline deleted')
+    expect(text(describeImportantChange({ action: 'github.repository_linked', target_label: 'refunds-agent', details: {} }))).toBe('refunds-agent linked')
+    expect(text(describeImportantChange({ action: 'github.repository_unlinked', target_label: 'old-repo', details: {} }))).toBe('old-repo unlinked')
+    expect(text(describeImportantChange({ action: 'repository.history_deleted', target_label: 'kb-articles', details: {} }))).toBe('Scan history deleted for kb-articles')
+    expect(text(describeImportantChange({ action: 'workspace.review_setting_changed', target_label: '', details: { after: { enabled: true } } }))).toBe('Policy approval turned on')
+    expect(text(describeImportantChange({ action: 'workspace.self_approval_changed', target_label: '', details: { after: { enabled: false } } }))).toBe('Own-PR decisions stopped')
   })
 })

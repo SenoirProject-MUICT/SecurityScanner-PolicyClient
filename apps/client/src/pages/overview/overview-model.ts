@@ -361,3 +361,94 @@ export function buildEndingPolicies(
   }
   return rows.sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name))
 }
+
+export type ImportantSentencePart = { text: string; strong?: boolean }
+
+export type ImportantChangeLike = {
+  action: string
+  target_label: string
+  details?: Record<string, unknown> | null
+}
+
+function readDetail(details: Record<string, unknown> | null | undefined, key: string): unknown {
+  if (!details) return undefined
+  const after = details.after
+  if (after && typeof after === 'object' && !Array.isArray(after) && key in after) {
+    return (after as Record<string, unknown>)[key]
+  }
+  return details[key]
+}
+
+const ROLE_PHRASES: Record<string, string> = {
+  owner: 'the owner',
+  security_admin: 'a security admin',
+  reviewer: 'a reviewer',
+}
+
+/**
+ * Short change headline for Overview's "Important changes" block (the audit log page keeps its
+ * own full sentences). Covers all `IMPORTANT_AUDIT_ACTIONS` from `repositories/overview.py` and
+ * never guesses missing details.
+ */
+export function describeImportantChange(item: ImportantChangeLike): ImportantSentencePart[] {
+  const target = item.target_label.trim()
+  const bold = (text: string): ImportantSentencePart => ({ text, strong: true })
+  const plain = (text: string): ImportantSentencePart => ({ text })
+  const enabled = readDetail(item.details, 'enabled')
+  const roleValue = readDetail(item.details, 'role')
+
+  switch (item.action) {
+    case 'github.connected':
+      return target ? [plain('GitHub '), bold(target), plain(' connected')] : [plain('GitHub connected')]
+    case 'github.disconnected':
+      return target ? [plain('GitHub '), bold(target), plain(' disconnected')] : [plain('GitHub disconnected')]
+    case 'github.repository_linked':
+      return target ? [bold(target), plain(' linked')] : [plain('Repository linked')]
+    case 'github.repository_unlinked':
+      return target ? [bold(target), plain(' unlinked')] : [plain('Repository unlinked')]
+    case 'github.suspended':
+      return target ? [plain('GitHub access to '), bold(target), plain(' suspended')] : [plain('GitHub access suspended')]
+    case 'github.unsuspended':
+      return target ? [plain('GitHub access to '), bold(target), plain(' restored')] : [plain('GitHub access restored')]
+    case 'repository.history_deleted':
+      return target ? [plain('Scan history deleted for '), bold(target)] : [plain('Scan history deleted')]
+    case 'scanner.trust_changed':
+      if (typeof enabled === 'boolean') {
+        return target
+          ? [plain(`Trust checks ${enabled ? 'on' : 'off'} for `), bold(target)]
+          : [plain(`Trust checks turned ${enabled ? 'on' : 'off'}`)]
+      }
+      return target ? [plain('Trust checks changed for '), bold(target)] : [plain('Trust checks changed')]
+    case 'scanner.settings_changed':
+      return target ? [plain('Scanner settings changed for '), bold(target)] : [plain('Scanner settings changed')]
+    case 'api_key.created':
+      return target ? [plain('API key '), bold(target), plain(' created')] : [plain('API key created')]
+    case 'api_key.revoked':
+      return target ? [plain('API key '), bold(target), plain(' deleted')] : [plain('API key deleted')]
+    case 'member.role_changed': {
+      const phrase = typeof roleValue === 'string' ? ROLE_PHRASES[roleValue] : undefined
+      if (phrase) {
+        return target ? [bold(target), plain(` is now ${phrase}`)] : [plain(`Role changed to ${phrase}`)]
+      }
+      return target ? [bold(target), plain(' role changed')] : [plain('Member role changed')]
+    }
+    case 'member.removed':
+      return target ? [bold(target), plain(' removed')] : [plain('Member removed')]
+    case 'member.disabled':
+      return target ? [bold(target), plain(' turned off')] : [plain('Member turned off')]
+    case 'member.enabled':
+      return target ? [bold(target), plain(' turned on')] : [plain('Member turned on')]
+    case 'member.ownership_transferred':
+      return target ? [plain('Ownership moved to '), bold(target)] : [plain('Ownership moved')]
+    case 'workspace.review_setting_changed':
+      return typeof enabled === 'boolean'
+        ? [plain(`Policy approval turned ${enabled ? 'on' : 'off'}`)]
+        : [plain('Policy approval changed')]
+    case 'workspace.self_approval_changed':
+      return typeof enabled === 'boolean'
+        ? [plain(`Own-PR decisions ${enabled ? 'allowed' : 'stopped'}`)]
+        : [plain('Own-PR decisions changed')]
+    default:
+      return target ? [bold(target), plain(' changed')] : [plain('Workspace changed')]
+  }
+}

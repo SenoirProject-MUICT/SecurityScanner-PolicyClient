@@ -119,7 +119,7 @@
   white-space: nowrap;
 }
 
-/* Needs you list */
+/* Needs you list — desktop: one line per item (icon | title | detail | button) */
 .ov-nl {
   margin: 0;
   padding: 0;
@@ -128,10 +128,10 @@
 
 .ov-nl > li {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-columns: 18px 236px minmax(0, 1fr) auto;
   align-items: center;
   gap: 2px 14px;
-  padding: 14px 0;
+  padding: 9px 0;
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -140,14 +140,11 @@
 }
 
 .ov-nl-icon {
-  grid-row: 1 / span 2;
-  align-self: start;
-  margin-top: 3px;
-  width: 18px;
-  height: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 18px;
+  height: 18px;
 }
 
 .ov-nl-icon svg {
@@ -167,23 +164,21 @@
   color: var(--text-muted);
 }
 
-.ov-nl-copy {
+.ov-nl > li > h3 {
   min-width: 0;
-}
-
-.ov-nl-copy h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
-  line-height: 22px;
+  line-height: 20px;
   color: var(--text-primary);
 }
 
-.ov-nl-copy p {
-  margin: 2px 0 0;
+.ov-nl > li > p {
+  min-width: 0;
+  margin: 0;
   color: var(--text-muted);
   font-size: 13px;
-  line-height: 19px;
+  line-height: 20px;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -193,12 +188,15 @@
   align-items: center;
   gap: 4px;
   font-weight: 500;
+  line-height: 1;
+  vertical-align: -1px;
   white-space: nowrap;
 }
 
 .ov-sv1 svg {
   width: 13px;
   height: 13px;
+  flex: 0 0 auto;
 }
 
 .ov-sv1.is-critical,
@@ -217,17 +215,23 @@
 .ov-ts {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  line-height: 1;
+  vertical-align: -1px;
   white-space: nowrap;
 }
 
+.ov-ts img {
+  display: block;
+  vertical-align: 0;
+}
+
 .ov-nl-action {
-  grid-column: 3;
-  grid-row: 1 / span 2;
+  grid-column: 4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 32px;
+  min-height: 30px;
   padding: 0 12px;
   color: var(--text-primary);
   background: var(--surface-panel);
@@ -244,7 +248,12 @@
   background: var(--surface-hover);
 }
 
+.ov-nl-go {
+  display: none;
+}
+
 .ov-nl-action:focus-visible,
+.ov-nl-go:focus-visible,
 .ov-link:focus-visible,
 .ov-more:focus-visible,
 .ov-fs a:focus-visible {
@@ -304,15 +313,12 @@
   font-size: var(--type-sm);
 }
 
-/* Two-column grids */
-.ov-two {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 40px;
-}
-
+/* Two-column grids — same right-hand column split so Reviews waiting lines up with Important changes */
+.ov-two,
 .ov-two.is-wide {
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 56px;
 }
 
 .ov-half {
@@ -595,6 +601,36 @@
   margin-top: 6px;
 }
 
+/* Narrow desktop / tablet: wrap Needs you detail under title */
+@media (max-width: 1080px) and (min-width: 768px) {
+  .ov-nl > li {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    gap: 2px 14px;
+    padding: 12px 0;
+  }
+
+  .ov-nl-icon {
+    grid-row: 1 / span 2;
+    align-self: start;
+    margin-top: 2px;
+  }
+
+  .ov-nl > li > h3 {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .ov-nl > li > p {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .ov-nl-action {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+
 /* Phone (<= 767px) */
 @media (max-width: 767px) {
   .ov-hd {
@@ -634,17 +670,50 @@
     padding: 22px 0;
   }
 
+  /* Phone Needs you: NO button, whole row is a link via the right chevron */
   .ov-nl > li {
-    grid-template-columns: 18px minmax(0, 1fr);
-    padding: 14px 0;
+    position: relative;
+    grid-template-columns: 18px minmax(0, 1fr) 24px;
+    gap: 0 12px;
+    min-height: 56px;
+    padding: 9px 0;
+    align-content: center;
+  }
+
+  .ov-nl-icon {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: start;
+    margin-top: 2px;
+  }
+
+  .ov-nl > li > h3 {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .ov-nl > li > p {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 1px;
   }
 
   .ov-nl-action {
-    grid-column: 2;
-    grid-row: 3;
-    justify-self: start;
-    min-height: 44px;
-    margin-top: 8px;
+    display: none;
+  }
+
+  .ov-nl-go {
+    display: grid;
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    place-items: center;
+    color: var(--text-muted);
+  }
+
+  .ov-nl-go::after {
+    content: '';
+    position: absolute;
+    inset: 0;
   }
 
   .ov-more,
@@ -656,17 +725,43 @@
   .ov-two.is-wide,
   .ov-half {
     grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-
-  .ov-half {
     gap: 0;
   }
 
+  .ov-two > * + *,
   .ov-half > * + * {
     margin-top: 22px;
     padding-top: 22px;
     border-top: 1px solid var(--border-subtle);
+  }
+
+  .ov-ending .chart-rows li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    min-height: 48px;
+    padding: 6px 0;
+    align-content: center;
+  }
+
+  .ov-ending .chart-rows .chart-track {
+    display: contents;
+  }
+
+  .ov-ending .chart-rows .chart-row-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .ov-ending .chart-rows .chart-row-value {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+  }
+
+  .ov-ending .chart-rows .chart-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: calc(var(--share) * 100%);
   }
 
   .ov-fs > li {
