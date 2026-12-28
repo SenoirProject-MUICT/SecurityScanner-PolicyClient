@@ -19,6 +19,7 @@ from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.errors import CodedError
 from policydesk_api.core.permissions import (
     OWNER,
+    is_active_owner,
     require_owner,
     require_reviewer_or_above,
 )
@@ -66,6 +67,14 @@ def require_platform_announcement_manager(user: AuthenticatedUser) -> None:
     """Only the Platform owner may manage server-wide announcements or view their counts."""
     if not platform_setup.is_platform_owner(user.id):
         raise HTTPException(status_code=403, detail=PLATFORM_FORBIDDEN)
+
+
+def _can_read_scheduled_announcement(user: AuthenticatedUser, row: dict) -> bool:
+    """Before starts_at, only the announcement's manager may read it."""
+    workspace_id = row.get("workspace_id")
+    if workspace_id is None:
+        return platform_setup.is_platform_owner(user.id)
+    return is_active_owner(user.supabase, workspace_id, user.id)
 
 
 # --- Clock state & presentation ---
@@ -198,8 +207,11 @@ def format_bell_body(details: str) -> str | None:
 
 
 def _notify_announcement(row: dict, *, actor_id: str) -> int:
-    """Deliver a bell notification for this announcement version. Never fails the caller."""
+    """Deliver a bell notification for an active announcement version. Never fails the caller."""
     try:
+        # Scheduled announcements stay silent until the scheduled job (B4) sends them at starts_at.
+        if announcement_state(row) != "active":
+            return 0
         admin = get_admin_client()
         workspace_id = row.get("workspace_id")
         scope = "platform" if workspace_id is None else "workspace"
@@ -340,6 +352,11 @@ def _apply_update(
         validate_window(level, starts_at, ends_at)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    if "ends_at" in fields and ends_at <= now:
+        raise HTTPException(
+            status_code=422,
+            detail="End time must be in the future. Use End now to end it.",
+        )
 
     updates: dict[str, Any] = {}
     if level != existing["level"]:
@@ -437,30 +454,39 @@ def list_workspace_announcements(
     limit: int = 100,
 ) -> dict:
     member = require_workspace_announcement_reader(user, workspace_id)
+    can_manage = member["role"] == OWNER
     now = _now()
     rows = repo.list_workspace_announcements(
-        user.supabase, workspace_id, include_ended=include_ended, now_iso=_iso(now), limit=limit
+        user.supabase,
+        workspace_id,
+        include_ended=include_ended,
+        include_scheduled=can_manage,
+        now_iso=_iso(now),
+        limit=limit,
     )
+    if not can_manage:
+        rows = [row for row in rows if announcement_state(row, now) != "scheduled"]
     receipts = _latest_receipts_by_announcement(
         repo.list_my_receipts(user.supabase, user.id, [row["id"] for row in rows])
     )
     return {
         "items": [present_announcement(row, receipts.get(row["id"]), now) for row in rows],
-        "canManage": member["role"] == OWNER,
+        "canManage": can_manage,
     }
 
 
 def get_workspace_announcement(
     user: AuthenticatedUser, workspace_id: str, announcement_id: str
 ) -> dict:
-    require_workspace_announcement_reader(user, workspace_id)
+    member = require_workspace_announcement_reader(user, workspace_id)
+    now = _now()
     row = repo.get_workspace_announcement(user.supabase, workspace_id, announcement_id)
-    if row is None:
+    if row is None or (announcement_state(row, now) == "scheduled" and member["role"] != OWNER):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     receipts = _latest_receipts_by_announcement(
         repo.list_my_receipts(user.supabase, user.id, [announcement_id])
     )
-    return present_announcement(row, receipts.get(announcement_id), _now())
+    return present_announcement(row, receipts.get(announcement_id), now)
 
 
 def create_workspace_announcement(
@@ -699,13 +725,18 @@ def list_current_announcements(user: AuthenticatedUser, *, workspace_id: str | N
 
 
 def get_my_announcement(user: AuthenticatedUser, announcement_id: str) -> dict:
+    now = _now()
     row = repo.get_visible_announcement(user.supabase, announcement_id)
     if row is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    if announcement_state(row, now) == "scheduled" and not _can_read_scheduled_announcement(
+        user, row
+    ):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     receipts = _latest_receipts_by_announcement(
         repo.list_my_receipts(user.supabase, user.id, [announcement_id])
     )
-    return present_announcement(row, receipts.get(announcement_id), _now())
+    return present_announcement(row, receipts.get(announcement_id), now)
 
 
 def acknowledge(user: AuthenticatedUser, announcement_id: str, version: int) -> dict:

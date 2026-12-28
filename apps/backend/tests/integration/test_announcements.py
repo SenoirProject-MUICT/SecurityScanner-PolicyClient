@@ -505,27 +505,128 @@ def test_role_isolation_removed_member_and_direct_db_rights(team, person, anon, 
     )
 
 
-def test_scheduled_announcement_follows_the_clock(team):
+def test_scheduled_announcement_follows_the_clock(team, person, db):
+    sec_admin = person("SecAdmin")
+    code = team.admin.join_code(team.workspace)["code"]
+    assert sec_admin.join(code).status_code == 200
+    _promote(team, sec_admin, "security_admin")
+
+    plat_owner = person("Platform")
+    make_platform_owner(plat_owner)
+
     future_start = _now() + timedelta(days=2)
     future_end = future_start + timedelta(days=3)
+
+    # 1. Scheduled workspace announcement: no bell yet, hidden from non-owners
     created = _create_ws(
         team.admin,
         team.workspace,
         level="normal",
-        headline="Future notice",
+        headline="Future secret notice",
         startsAt=_iso(future_start),
         endsAt=_iso(future_end),
     )
-    assert created.status_code == 201
+    assert created.status_code == 201, created.text
     ann_id = created.json()["id"]
     assert created.json()["state"] == "scheduled"
-
-    # Not in current list yet, and cannot be acknowledged yet
-    current = team.member.get("/me/announcements", params={"workspaceId": team.workspace}).json()[
-        "items"
-    ]
-    assert all(item["id"] != ann_id for item in current)
     assert (
-        team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code
+        db.select("notifications", workspace_id=team.workspace, type="workspace.announcement") == []
+    )
+
+    # Promoting a scheduled announcement bumps version and still sends no bell notification
+    promoted = team.admin.patch(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}",
+        json={"level": "important", "requireReconfirm": False},
+    )
+    assert promoted.status_code == 200, promoted.text
+    assert promoted.json()["version"] == 2
+    assert (
+        db.select("notifications", workspace_id=team.workspace, type="workspace.announcement") == []
+    )
+
+    # Workspace owner CAN see it everywhere, but cannot acknowledge before it starts (409)
+    assert any(
+        item["id"] == ann_id
+        for item in team.admin.get(f"/workspaces/{team.workspace}/announcements").json()["items"]
+    )
+    assert team.admin.get(f"/workspaces/{team.workspace}/announcements/{ann_id}").status_code == 200
+    assert team.admin.get(f"/me/announcements/{ann_id}").status_code == 200
+    assert len(team.admin.rest.select("announcements", id=ann_id)) == 1
+    assert (
+        team.admin.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 2}).status_code
         == 409
     )
+
+    # Security admin and reviewer MUST NOT see it via API, /me, acknowledge, or RLS
+    for actor in (sec_admin, team.member):
+        ws_items = actor.get(f"/workspaces/{team.workspace}/announcements").json()["items"]
+        assert all(item["id"] != ann_id for item in ws_items)
+        assert actor.get(f"/workspaces/{team.workspace}/announcements/{ann_id}").status_code == 404
+        assert actor.get(f"/me/announcements/{ann_id}").status_code == 404
+        assert actor.rest.select("announcements", id=ann_id) == []
+        current = actor.get("/me/announcements", params={"workspaceId": team.workspace}).json()[
+            "items"
+        ]
+        assert all(item["id"] != ann_id for item in current)
+        assert (
+            actor.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 2}).status_code
+            == 404
+        )
+
+    # 2. Scheduled platform announcement: no bell yet, hidden from non-platform-owners
+    plat = _create_platform(
+        plat_owner,
+        level="normal",
+        headline="Future platform notice",
+        startsAt=_iso(future_start),
+        endsAt=_iso(future_end),
+    )
+    assert plat.status_code == 201, plat.text
+    plat_id = plat.json()["id"]
+    try:
+        assert db.select("notifications", type="app.announcement") == []
+        assert any(
+            item["id"] == plat_id
+            for item in plat_owner.get("/platform/announcements").json()["items"]
+        )
+        assert plat_owner.get(f"/me/announcements/{plat_id}").status_code == 200
+        assert len(plat_owner.rest.select("announcements", id=plat_id)) == 1
+        assert (
+            plat_owner.post(
+                f"/me/announcements/{plat_id}/acknowledge", json={"version": 1}
+            ).status_code
+            == 409
+        )
+        for actor in (team.admin, sec_admin, team.member):
+            assert actor.get(f"/me/announcements/{plat_id}").status_code == 404
+            assert actor.rest.select("announcements", id=plat_id) == []
+            assert (
+                actor.post(
+                    f"/me/announcements/{plat_id}/acknowledge", json={"version": 1}
+                ).status_code
+                == 404
+            )
+    finally:
+        assert plat_owner.delete(f"/platform/announcements/{plat_id}").status_code == 204
+
+
+def test_patch_rejects_past_ends_at_without_audit_entry(team):
+    created = _create_ws(team.admin, team.workspace, level="normal", headline="Running notice")
+    assert created.status_code == 201, created.text
+    ann_id = created.json()["id"]
+
+    resp = team.admin.patch(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}",
+        json={"endsAt": _iso(_now() - timedelta(minutes=5))},
+    )
+    assert resp.status_code == 422, resp.text
+
+    still_active = team.admin.get(f"/workspaces/{team.workspace}/announcements/{ann_id}").json()
+    assert still_active["state"] == "active"
+
+    audit = [
+        e
+        for e in workspace_audit_entries(team.workspace)
+        if e["action"].startswith("announcement.")
+    ]
+    assert [e["action"] for e in audit] == ["announcement.created"]

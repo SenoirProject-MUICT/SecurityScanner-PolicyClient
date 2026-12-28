@@ -696,3 +696,159 @@ def test_repository_paginates_active_announcements_and_receipts():
     assert any(
         "id" in q.selected.split(",") for q in client.queries if "acknowledged_at" in q.selected
     )
+
+
+def test_notify_announcement_skips_scheduled_and_sends_active(monkeypatch):
+    sent: list[dict] = []
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        service.repo,
+        "list_active_member_rows",
+        lambda _admin, _ws: [{"user_id": REVIEWER_ID}],
+    )
+    monkeypatch.setattr(
+        service.notifications,
+        "notify_many",
+        lambda user_ids, event_type, data, **kwargs: (
+            sent.append({"user_ids": user_ids, "event_type": event_type, **kwargs}) or len(user_ids)
+        ),
+    )
+
+    future = _row(
+        starts_at=(datetime.now(UTC) + timedelta(hours=2)).isoformat(),
+        ends_at=(datetime.now(UTC) + timedelta(days=2)).isoformat(),
+    )
+    assert service._notify_announcement(future, actor_id=OWNER_ID) == 0
+    assert sent == []
+
+    active = _row(
+        starts_at=(datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+        ends_at=(datetime.now(UTC) + timedelta(days=2)).isoformat(),
+    )
+    assert service._notify_announcement(active, actor_id=OWNER_ID) == 1
+    assert len(sent) == 1
+    assert sent[0]["dedupe_key"] == f"announcement:{ANN_ID}:1"
+
+
+def test_scheduled_promotion_does_not_send_notification(fake_memberships, monkeypatch):
+    sent: list[dict] = []
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    future_start = (datetime.now(UTC) + timedelta(hours=6)).isoformat()
+    future_end = (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    monkeypatch.setattr(
+        service.repo,
+        "get_workspace_announcement",
+        lambda _client, _ws, _id: _row(
+            level="normal", version=1, starts_at=future_start, ends_at=future_end
+        ),
+    )
+    monkeypatch.setattr(
+        service.repo,
+        "update_announcement",
+        lambda _admin, _id, values, **_kwargs: _row(
+            level="important",
+            version=values["version"],
+            starts_at=future_start,
+            ends_at=future_end,
+        ),
+    )
+    monkeypatch.setattr(service.repo, "list_my_receipts", lambda *_args: [])
+    monkeypatch.setattr(
+        service.repo,
+        "list_active_member_rows",
+        lambda _admin, _ws: [{"user_id": REVIEWER_ID}],
+    )
+    monkeypatch.setattr(
+        service.notifications,
+        "notify_many",
+        lambda *args, **kwargs: sent.append((args, kwargs)) or 1,
+    )
+
+    result = service.update_workspace_announcement(
+        _user(OWNER_ID),
+        WS_A,
+        ANN_ID,
+        AnnouncementUpdateInput(level="important", requireReconfirm=False),
+    )
+    assert result["version"] == 2
+    assert result["state"] == "scheduled"
+    assert sent == []
+
+
+def test_scheduled_announcement_hidden_from_non_managers(fake_memberships, monkeypatch):
+    future_start = (datetime.now(UTC) + timedelta(hours=4)).isoformat()
+    future_end = (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    ws_scheduled = _row(workspace_id=WS_A, starts_at=future_start, ends_at=future_end)
+    plat_scheduled = _row(workspace_id=None, starts_at=future_start, ends_at=future_end)
+
+    list_calls: list[dict] = []
+
+    def fake_list(_client, _ws, **kwargs):
+        list_calls.append(kwargs)
+        return [ws_scheduled] if kwargs.get("include_scheduled") else []
+
+    monkeypatch.setattr(service.repo, "list_workspace_announcements", fake_list)
+    monkeypatch.setattr(service.repo, "list_my_receipts", lambda *_args: [])
+
+    # Owner sees scheduled; admin & reviewer do not
+    assert len(service.list_workspace_announcements(_user(OWNER_ID), WS_A)["items"]) == 1
+    assert list_calls[-1]["include_scheduled"] is True
+    assert service.list_workspace_announcements(_user(ADMIN_ID), WS_A)["items"] == []
+    assert list_calls[-1]["include_scheduled"] is False
+    assert service.list_workspace_announcements(_user(REVIEWER_ID), WS_A)["items"] == []
+    assert list_calls[-1]["include_scheduled"] is False
+
+    # Detail route hides scheduled from non-owner
+    monkeypatch.setattr(service.repo, "get_workspace_announcement", lambda *_args: ws_scheduled)
+    assert service.get_workspace_announcement(_user(OWNER_ID), WS_A, ANN_ID)["id"] == ANN_ID
+    for uid in (ADMIN_ID, REVIEWER_ID):
+        with pytest.raises(HTTPException) as exc:
+            service.get_workspace_announcement(_user(uid), WS_A, ANN_ID)
+        assert exc.value.status_code == 404
+
+    # /me/{id} hides scheduled workspace announcement from non-owner
+    monkeypatch.setattr(service.repo, "get_visible_announcement", lambda *_args: ws_scheduled)
+    assert service.get_my_announcement(_user(OWNER_ID), ANN_ID)["id"] == ANN_ID
+    for uid in (ADMIN_ID, REVIEWER_ID, PLATFORM_OWNER_ID):
+        with pytest.raises(HTTPException) as exc:
+            service.get_my_announcement(_user(uid), ANN_ID)
+        assert exc.value.status_code == 404
+
+    # /me/{id} hides scheduled platform announcement from non-platform-owner
+    monkeypatch.setattr(service.repo, "get_visible_announcement", lambda *_args: plat_scheduled)
+    assert service.get_my_announcement(_user(PLATFORM_OWNER_ID), ANN_ID)["id"] == ANN_ID
+    for uid in (OWNER_ID, ADMIN_ID, REVIEWER_ID):
+        with pytest.raises(HTTPException) as exc:
+            service.get_my_announcement(_user(uid), ANN_ID)
+        assert exc.value.status_code == 404
+
+
+def test_patch_rejects_ends_at_in_the_past(fake_memberships, monkeypatch):
+    updated = False
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        service.repo,
+        "get_workspace_announcement",
+        lambda _client, _ws, _id: _row(
+            starts_at=(datetime.now(UTC) - timedelta(hours=2)).isoformat(),
+            ends_at=(datetime.now(UTC) + timedelta(days=2)).isoformat(),
+        ),
+    )
+
+    def fail_if_called(*_args, **_kwargs):
+        nonlocal updated
+        updated = True
+        return _row()
+
+    monkeypatch.setattr(service.repo, "update_announcement", fail_if_called)
+
+    for delta in (timedelta(minutes=-1), timedelta(seconds=0)):
+        with pytest.raises(HTTPException) as exc:
+            service.update_workspace_announcement(
+                _user(OWNER_ID),
+                WS_A,
+                ANN_ID,
+                AnnouncementUpdateInput(endsAt=datetime.now(UTC) + delta),
+            )
+        assert exc.value.status_code == 422
+    assert updated is False

@@ -21,11 +21,19 @@ ID_BATCH_SIZE = 100
 
 
 def list_workspace_announcements(
-    client: Any, workspace_id: str, *, include_ended: bool, now_iso: str, limit: int
+    client: Any,
+    workspace_id: str,
+    *,
+    include_ended: bool,
+    include_scheduled: bool = False,
+    now_iso: str,
+    limit: int,
 ) -> list[dict]:
     query = client.table("announcements").select(COLUMNS).eq("workspace_id", workspace_id)
     if not include_ended:
         query = query.is_("ended_at", "null").gt("ends_at", now_iso)
+    if not include_scheduled:
+        query = query.lte("starts_at", now_iso)
     return (
         query.order("starts_at", desc=True)
         .order("created_at", desc=True)

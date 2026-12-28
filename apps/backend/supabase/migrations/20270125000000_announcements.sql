@@ -73,6 +73,23 @@ create index announcement_receipts_user_idx
 create index announcement_receipts_announcement_idx
   on public.announcement_receipts (announcement_id, announcement_version desc);
 
+create function public.is_platform_owner_session()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.platform_setup
+    where singleton and owner_id = (select auth.uid())
+  );
+$$;
+
+revoke all on function public.is_platform_owner_session() from public, anon;
+grant execute on function public.is_platform_owner_session() to authenticated;
+
 alter table public.announcements enable row level security;
 revoke all on table public.announcements from public, anon, authenticated, service_role;
 grant select on table public.announcements to authenticated;
@@ -82,13 +99,18 @@ create policy "Members read own workspace and platform announcements"
   on public.announcements
   for select to authenticated
   using (
-    (workspace_id is null and (select auth.uid()) is not null)
+    (
+      workspace_id is null
+      and (select auth.uid()) is not null
+      and (starts_at <= now() or public.is_platform_owner_session())
+    )
     or exists (
       select 1
       from public.workspace_memberships membership
       where membership.workspace_id = announcements.workspace_id
         and membership.user_id = (select auth.uid())
         and membership.status = 'active'
+        and (announcements.starts_at <= now() or membership.role = 'owner')
     )
   );
 
@@ -379,6 +401,7 @@ set search_path = ''
 as $$
 declare
   v_row public.announcements%rowtype;
+  v_role text;
   v_action text;
   v_receipt public.announcement_receipts%rowtype;
 begin
@@ -396,7 +419,7 @@ begin
 
   if v_row.workspace_id is not null then
     perform 1 from public.workspaces where id = v_row.workspace_id for key share;
-    perform 1
+    select role into v_role
     from public.workspace_memberships
     where workspace_id = v_row.workspace_id
       and user_id = p_user_id
@@ -405,6 +428,15 @@ begin
     if not found then
       return jsonb_build_object('result', 'not_found');
     end if;
+    if v_row.starts_at > now() and v_role <> 'owner' then
+      return jsonb_build_object('result', 'not_found');
+    end if;
+  elsif v_row.starts_at > now() and not exists (
+    select 1
+    from public.platform_setup
+    where singleton and owner_id = p_user_id
+  ) then
+    return jsonb_build_object('result', 'not_found');
   end if;
 
   if v_row.ended_at is not null or v_row.starts_at > now() or v_row.ends_at <= now() then
