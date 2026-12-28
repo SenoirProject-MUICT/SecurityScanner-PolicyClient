@@ -1,13 +1,9 @@
 import { Clock, Megaphone } from 'lucide-react'
 import { formatShortDateTime } from '@/libs/format'
-import { announcementLink } from '@/libs/announcements/selection'
+import { announcementLink, announcementSource } from '@/libs/announcements/selection'
 import type { Announcement } from '@/libs/announcements/types'
 
 type Content = Pick<Announcement, 'scope' | 'createdByName' | 'details' | 'linkUrl' | 'endsAt'>
-
-export function announcementSource(item: Pick<Announcement, 'scope' | 'createdByName'>) {
-  return `${item.createdByName}, ${item.scope === 'platform' ? 'platform owner' : 'owner'}`
-}
 
 export function AnnouncementContent({ item, showLink = true }: { item: Content; showLink?: boolean }) {
   const link = showLink ? announcementLink(item.linkUrl) : null

@@ -7,11 +7,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
 import { announcementKeys, announcements } from '@/libs/announcements/api'
-import { selectAnnouncements } from '@/libs/announcements/selection'
+import { announcementSource, selectAnnouncements } from '@/libs/announcements/selection'
 import type { Announcement, CurrentAnnouncements } from '@/libs/announcements/types'
 import { formatDayMonth } from '@/libs/format'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { AnnouncementContent, announcementSource } from './announcement-content'
+import { AnnouncementIllustration } from './announcement-illustration'
+import { AnnouncementContent } from './announcement-content'
 import './announcements.css'
 
 const noAnnouncements: Announcement[] = []
@@ -40,10 +41,13 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
     retry: false,
   })
   const items = current.data?.items ?? noAnnouncements
-  const { line, note, next } = selectAnnouncements(items, now)
+  const currentTime = Math.max(now, current.dataUpdatedAt)
+  const { line, note, next } = selectAnnouncements(items, currentTime)
   const shown = requestedId ? detail.data : opened?.path === location.pathname ? items.find((item) => item.id === opened.id) : undefined
   const dialogOpen = Boolean(shown || requestedId)
-  const onReview = /\/security-reviews\/[^/]+(?:\/|$)/.test(location.pathname) && !location.pathname.endsWith('/risk-types')
+  const onScanReview = /\/security-reviews\/[^/]+$/.test(location.pathname) && !location.pathname.endsWith('/risk-types')
+  const onPullRequest = /\/repositories\/[^/]+\/[^/]+$/.test(location.pathname)
+  const onReview = onScanReview || onPullRequest
 
   function close() {
     setOpened(null)
@@ -94,12 +98,13 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
   }, [advance, current.isLoading, dialogOpen, location.pathname, next, onReview])
 
   function open(item: Announcement) {
+    if (receipt.isPending) return
     receipt.reset()
     setOpened({ id: item.id, path: location.pathname, automatic: false })
   }
 
   const error = receipt.error instanceof Error ? receipt.error.message : 'Try again in a moment.'
-  const canAcknowledge = shown?.state === 'active' && Date.parse(shown.endsAt) > now && shown.needsAcknowledgement
+  const canAcknowledge = shown?.state === 'active' && Date.parse(shown.endsAt) > currentTime && shown.needsAcknowledgement
 
   return <>
     {line && <section className="announcement-line" aria-label="Important announcement">
@@ -109,30 +114,31 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
         <span>{announcementSource(line)}, until {formatDayMonth(line.endsAt)}</span>
       </div>
       {!line.needsAcknowledgement && <span className="announcement-confirmed"><Check aria-hidden="true" />Confirmed</span>}
-      <Button size="sm" variant="outline" onClick={() => open(line)}>Read</Button>
+      <Button size="sm" variant="outline" aria-disabled={receipt.isPending} onClick={() => open(line)}>Read</Button>
     </section>}
     {children(note && <section className="announcement-note" aria-label="Workspace announcement">
-      <Megaphone aria-hidden="true" />
+      <AnnouncementIllustration className="announcement-note-illustration" />
       <div>
         <h2>{note.headline}</h2>
         <AnnouncementContent item={note} showLink={false} />
         {receipt.isError && receipt.variables?.id === note.id && !dialogOpen && <p className="announcement-error" role="alert">Couldn’t save your response. {error}</p>}
       </div>
       <div className="announcement-actions">
-        <Button size="sm" variant="outline" onClick={() => open(note)}>Read more</Button>
+        <Button size="sm" variant="outline" aria-disabled={receipt.isPending} onClick={() => open(note)}>Read more</Button>
         <Button size="sm" aria-disabled={receipt.isPending} onClick={() => { if (!receipt.isPending) receipt.mutate(note) }}>Got it</Button>
       </div>
     </section>, current.isLoading
       ? <LoadingStatus label="Loading workspace"><div className="announcement-shell-loading"><Skeleton className="h-8 w-48" /><Skeleton className="mt-4 h-28 w-full" /></div></LoadingStatus>
       : null)}
-    <Dialog open={dialogOpen} onOpenChange={(isOpen) => { if (!isOpen && !receipt.isPending) { receipt.reset(); close() } }}>
-      <DialogContent className="announcement-dialog sm:max-w-lg" showCloseButton={!canAcknowledge || shown?.level !== 'important'}>
+    <span role="status" className="sr-only">{line && `Important announcement: ${line.headline}. `}{note && `Announcement: ${note.headline}.`}</span>
+    <Dialog open={dialogOpen} disablePointerDismissal={Boolean(canAcknowledge && shown?.level === 'important')} onOpenChange={(isOpen) => { if (!isOpen && !receipt.isPending) { receipt.reset(); close() } }}>
+      <DialogContent className="announcement-dialog announcement-reader sm:max-w-[640px]" showCloseButton={!canAcknowledge || shown?.level !== 'important'}>
         {shown ? <>
-          {shown.level === 'important' && <span className="announcement-level"><Megaphone aria-hidden="true" />Important</span>}
+          {shown.level === 'important' && <div className="announcement-reader-header"><AnnouncementIllustration /><span className="announcement-level"><Megaphone aria-hidden="true" />Important</span></div>}
           <DialogTitle className="announcement-title">{shown.headline}</DialogTitle>
           <DialogDescription className="sr-only">Announcement from {announcementSource(shown)}</DialogDescription>
           <AnnouncementContent item={shown} />
-          {canAcknowledge && shown.level === 'important' && <p className="announcement-quiet">{shown.scope === 'workspace' ? `${shown.createdByName} sees who has confirmed.` : 'The platform owner sees how many people have confirmed.'}</p>}
+          {canAcknowledge && shown.level === 'important' && <p className="announcement-quiet">{shown.scope === 'workspace' ? 'The workspace owner sees who has confirmed.' : 'The platform owner sees how many people have confirmed.'}</p>}
           {receipt.isError && receipt.variables?.id === shown.id && <p className="announcement-error" role="alert">Couldn’t save your response. {error}</p>}
           {canAcknowledge && <Button className="w-full" aria-disabled={receipt.isPending} onClick={() => { if (!receipt.isPending) receipt.mutate(shown) }}>{shown.level === 'important' ? 'I have read this' : 'Got it'}</Button>}
         </> : <>

@@ -59,7 +59,7 @@
 
 .announcement-note {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
   flex: none;
   align-items: center;
   gap: 16px;
@@ -68,7 +68,9 @@
   background: var(--surface-panel);
 }
 
-.announcement-note > svg { color: var(--primary); width: 36px; height: 36px; }
+.announcement-note-illustration { width: 100%; }
+.announcement-reader-header { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; }
+.announcement-reader-header .illo { width: 116px; }
 .announcement-note h2 { font-size: 1.2rem; font-weight: 600; overflow-wrap: anywhere; }
 .announcement-note .announcement-text,
 .announcement-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -117,9 +119,9 @@
   .announcement-line-text { grid-column: 1; display: grid; }
   .announcement-line > button { grid-column: 2; grid-row: 1 / span 2; }
   .announcement-confirmed { grid-column: 1; }
-  .announcement-note { grid-template-columns: auto minmax(0, 1fr); align-items: start; padding: 12px 16px; gap: 8px 12px; }
+  .announcement-note { grid-template-columns: 64px minmax(0, 1fr); align-items: start; padding: 12px 16px; gap: 8px 12px; }
   .announcement-note .announcement-actions { grid-column: 2; justify-content: end; }
-  .announcement-note > svg { width: 24px; height: 24px; }
+  .announcement-reader-header .illo { width: 98px; }
   .announcement-actions button, .announcement-line button { min-height: 44px; }
   .announcement-group li, .announcement-form-grid { grid-template-columns: minmax(0, 1fr); }
 }

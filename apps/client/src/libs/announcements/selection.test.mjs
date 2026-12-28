@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { selectAnnouncements } from './selection.ts'
+import { announcementLink, selectAnnouncements } from './selection.ts'
 
 const item = (id, fields = {}) => ({
   id, scope: 'workspace', level: 'important', state: 'active',
@@ -26,4 +26,11 @@ test('skips future, expired, ended and dismissed notes', () => {
     item('seen', { level: 'normal', needsAcknowledgement: false }),
   ], now)
   assert.deepEqual(result, { line: undefined, note: undefined, next: undefined })
+})
+
+test('only accepts complete HTTPS links without credentials or control characters', () => {
+  assert.equal(announcementLink('https://example.test/path'), 'https://example.test/path')
+  for (const link of ['javascript:void(0)', 'http://example.test', 'https://', 'https://name@example.test', 'https://example.test/line\nfeed', 'https://example.test/\u0000']) {
+    assert.equal(announcementLink(link), null)
+  }
 })

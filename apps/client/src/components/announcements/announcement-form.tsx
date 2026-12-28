@@ -30,6 +30,7 @@ type Props = {
 export function AnnouncementForm({ existing, reuse, scope, author, onClose, onSave }: Props) {
   const editing = Boolean(existing && !reuse)
   const id = useId()
+  const [openedAt] = useState(Date.now)
   const [level, setLevel] = useState<AnnouncementLevel>(existing?.level ?? 'normal')
   const [headline, setHeadline] = useState(existing?.headline ?? '')
   const [details, setDetails] = useState(existing?.details ?? '')
@@ -40,7 +41,7 @@ export function AnnouncementForm({ existing, reuse, scope, author, onClose, onSa
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const previewEnd = end && Number.isFinite(Date.parse(end)) ? new Date(end).toISOString() : ''
-  const scheduled = Boolean(start && Date.parse(start) > Date.now())
+  const scheduled = Boolean(start && Date.parse(start) > openedAt)
   const heading = editing ? 'Edit announcement' : 'Write an announcement'
 
   async function save(event: FormEvent<HTMLFormElement>) {

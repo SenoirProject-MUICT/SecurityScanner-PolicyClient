@@ -137,7 +137,7 @@ test('a note and line fit the page with the sidebar closed at 390 px @mobile', a
   await page.goto(`/${team.workspaceId}`)
   await expect(page.getByRole('region', { name: 'Important announcement' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Workspace announcement' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('navigation', { name: 'Main' })).not.toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   await expect(page.getByRole('main')).toBeVisible()
 })

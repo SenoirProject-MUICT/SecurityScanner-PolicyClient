@@ -13,7 +13,7 @@ type SettingsNavProps = {
 export function SettingsNav({ current, canAdminister, phone }: SettingsNavProps) {
   return <nav className="ws-nav" aria-label="Workspace settings">
     <span id="ws-nav-soon-note" className="settings-visually-hidden">Coming in a later update</span>
-    <NavGroup id="ws-nav-workspace" label="Workspace" items={canAdminister ? workspaceGroup : workspaceGroup.filter((item) => item.id !== 'announcements')} current={current} phone={phone} />
+    <NavGroup id="ws-nav-workspace" label="Workspace" items={workspaceGroup} current={current} phone={phone} />
     {canAdminister && <NavGroup id="ws-nav-admin" label="Administration" items={administrationGroup} current={current} phone={phone} />}
   </nav>
 }
