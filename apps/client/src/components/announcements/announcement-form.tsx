@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { formatShortDateTime } from '@/libs/format'
 import { announcementLink } from '@/libs/announcements/selection'
 import type { Announcement, AnnouncementInput, AnnouncementLevel } from '@/libs/announcements/types'
-import { AnnouncementDateTime } from './announcement-datetime'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { joinDayTime, localClock, localDay, sameLocalMinute, type AnnouncementDayTime } from '@/libs/announcements/datetime'
 import { AnnouncementPreview } from './announcement-preview'
 
@@ -75,10 +75,8 @@ export function AnnouncementForm({ existing, reuse, scope, author, members, onCl
   const headlineRef = useRef<HTMLInputElement>(null)
   const detailsRef = useRef<HTMLTextAreaElement>(null)
   const linkRef = useRef<HTMLInputElement>(null)
-  const startDateRef = useRef<HTMLButtonElement>(null)
-  const startTimeRef = useRef<HTMLInputElement>(null)
-  const endDateRef = useRef<HTMLButtonElement>(null)
-  const endTimeRef = useRef<HTMLInputElement>(null)
+  const startRef = useRef<HTMLButtonElement>(null)
+  const endRef = useRef<HTMLButtonElement>(null)
 
   const startValue = joinDayTime(start.day, start.time)
   const endValue = joinDayTime(end.day, end.time)
@@ -108,11 +106,8 @@ export function AnnouncementForm({ existing, reuse, scope, author, members, onCl
     if (first === 'headline') headlineRef.current?.focus()
     else if (first === 'details') detailsRef.current?.focus()
     else if (first === 'link') linkRef.current?.focus()
-    else if (first === 'start') (startTimeRef.current ?? startDateRef.current)?.focus()
-    else if (first === 'end') {
-      if (next.end === 'Enter an end date and time.') endTimeRef.current?.focus()
-      else endDateRef.current?.focus()
-    }
+    else if (first === 'start') startRef.current?.focus()
+    else if (first === 'end') endRef.current?.focus()
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -246,29 +241,29 @@ export function AnnouncementForm({ existing, reuse, scope, author, members, onCl
               <div className="announcement-dates">
                 <div className="announcement-field announcement-when">
                   <span className="announcement-label">Starts</span>
-                  <AnnouncementDateTime
+                  <DateTimePicker
                     id={`${id}-start`}
+                    required
                     label="Starts"
                     value={start}
                     onChange={(value) => { setStart(value); clearError('start', 'end') }}
                     invalid={Boolean(errors.start)}
                     describedBy={errors.start ? `${id}-start-error` : undefined}
-                    dateRef={startDateRef}
-                    timeRef={startTimeRef}
+                    triggerRef={startRef}
                   />
                   {errors.start && <FieldError id={`${id}-start-error`} message={errors.start} />}
                 </div>
                 <div className="announcement-field announcement-when">
                   <span className="announcement-label">Ends</span>
-                  <AnnouncementDateTime
+                  <DateTimePicker
                     id={`${id}-end`}
+                    required
                     label="Ends"
                     value={end}
                     onChange={(value) => { setEnd(value); clearError('end') }}
                     invalid={Boolean(errors.end)}
                     describedBy={errors.end ? `${id}-end-error` : undefined}
-                    dateRef={endDateRef}
-                    timeRef={endTimeRef}
+                    triggerRef={endRef}
                   />
                   {errors.end && <FieldError id={`${id}-end-error`} message={errors.end} />}
                 </div>

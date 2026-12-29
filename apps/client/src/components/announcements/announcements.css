@@ -824,38 +824,13 @@ textarea.announcement-input,
   margin-bottom: 0;
 }
 
-.announcement-datetime {
-  display: flex;
-  gap: 8px;
+.announcement-when .dtp-field {
+  width: 100%;
+}
+
+.announcement-when .dtp-trigger {
+  flex: 1 1 auto;
   min-width: 0;
-}
-
-.announcement-date-pick {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  text-align: left;
-  cursor: pointer;
-}
-
-.announcement-date-pick svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--text-muted);
-}
-
-.announcement-time {
-  width: 72px;
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.announcement-date-popover {
-  width: auto;
-  padding: 12px;
 }
 
 .announcement-checkbox {
