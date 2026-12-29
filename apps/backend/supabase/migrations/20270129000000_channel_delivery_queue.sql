@@ -110,7 +110,7 @@ grant select, insert, update, delete on table public.notification_channel_delive
 create function public.enqueue_channel_deliveries(p_limit integer default 200)
 returns integer
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
@@ -954,7 +954,7 @@ $$;
 create function public.claim_overdue_scan_review_reminder(p_review_id uuid)
 returns uuid
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
