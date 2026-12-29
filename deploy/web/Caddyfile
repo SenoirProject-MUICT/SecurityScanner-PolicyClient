@@ -45,9 +45,7 @@
 (connection_http) {
 }
 
-{$ZENTRA_SITE_ADDRESS} {
-	import connection_{$ZENTRA_CONNECTION}
-
+(zentra_app) {
 	header {
 		-Server
 		X-Content-Type-Options nosniff
@@ -98,6 +96,14 @@
 		}
 	}
 }
+
+{$ZENTRA_SITE_ADDRESS} {
+	import connection_{$ZENTRA_CONNECTION}
+	import zentra_app
+}
+
+# Extra site blocks written by "sudo zentra address" (candidate during cutover, old address redirect).
+import /etc/zentra/certs/*.caddy
 
 # Health check, from inside the container only.
 http://:2021 {

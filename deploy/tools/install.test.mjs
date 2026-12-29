@@ -38,7 +38,7 @@ test('public addresses never offer HTTP', async () => {
 })
 test('domain checks DNS again and normalizes the address', async () => {
   let count = 0
-  const { choice } = await interview([], ['https://Zentra.company.com/', '1', ''], async () => [count++ ? ip : '203.0.113.7'])
+  const { choice } = await interview([], ['https://Zentra.company.com/', '1', '1', ''], async () => [count++ ? ip : '203.0.113.7'])
   assert.deepEqual(choice, { address: 'zentra.company.com', connection: 'auto' })
 })
 test('never silently replace keys or change version', () => {
@@ -54,10 +54,10 @@ test('do not overwrite an unrelated command', async () => {
   assert.equal(ownsCommand('#!/bin/sh\n# Zentra server command\nset -eu'), true)
 })
 test('domain can fall back to IP and unsupported choices fail closed', async () => {
-  const { choice, output } = await interview([], ['zentra.company.com', '3', '', ''], async () => [])
+  const { choice, output } = await interview([], ['zentra.company.com', '1', '3', '', ''], async () => [])
   assert.equal(choice.connection, 'own')
   assert.match(output, /Automatic \(recommended\)/)
-  await assert.rejects(interview(['--yes', '--address', 'zentra.company.com', '--https', 'own']))
+  await assert.rejects(interview(['--yes', '--address', 'zentra.company.com', '--https', 'off']))
   await assert.rejects(interview(['--yes', '--address', ip, '--https', 'proxy']))
 })
 
@@ -76,7 +76,7 @@ const domain = 'zentra.company.com'
 const elsewhere = async () => ['203.0.113.7']
 
 test('a domain that points elsewhere (behind NAT) can be used on purpose', async () => {
-  const { choice, output } = await interview([], [domain, '4', ''], elsewhere)
+  const { choice, output } = await interview([], [domain, '1', '4', ''], elsewhere)
   assert.deepEqual(choice, { address: domain, connection: 'auto' })
   for (const text of ['points to 203.0.113.7', 'This server has the address ' + ip,
     'Check again', 'Other address', 'IP address for now', 'anyway']) assert.ok(output.includes(text), text)
@@ -87,7 +87,7 @@ test('a domain that points elsewhere (behind NAT) can be used on purpose', async
 test('a domain that does not resolve is always refused', async () => {
   const none = async () => []
   await assert.rejects(interview(['--yes', '--address', domain, '--accept-other-address'], [], none), /could not find/)
-  const { choice, output } = await interview([], [domain, '4', '3', '', ''], none)
+  const { choice, output } = await interview([], [domain, '1', '4', '3', '', ''], none)
   assert.equal(choice.address, ip)
   assert.doesNotMatch(output, /anyway/)
 })
