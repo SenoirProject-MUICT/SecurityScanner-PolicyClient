@@ -57,6 +57,8 @@ test('a Thai author-role search still matches after switching language @regressi
   policies[0] = { ...policies[0], createdBy: 'Riley Reviewer', createdByRole: 'reviewer' }
   const policyName = String(policies[0].name)
   await seedOverview(page, { storage: { [MOCK_KEYS.policies]: JSON.stringify(policies) } })
+  await page.goto(`/${WORKSPACE_ID}/policies`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Policies', exact: true })).toBeVisible()
 
   await page.getByRole('textbox', { name: 'Search policies' }).fill('ผู้รีวิว')
   await expect(page.locator('.policy-entry')).toHaveCount(0)
@@ -73,11 +75,12 @@ test('Policy Assistant builds a Thai draft from a Thai starter and free-form inp
   await switchLanguage(page, 'th')
 
   await page.getByRole('button', { name: 'วิธีจัดการข้อมูลลูกค้าอย่างปลอดภัย' }).click()
+  await page.getByRole('button', { name: 'สร้างฉบับร่างนโยบาย' }).click()
   await expect(page.getByLabel('ชื่อนโยบาย', { exact: true })).toHaveValue('นโยบายการจัดการข้อมูลลูกค้า')
-  await expect(page.getByLabel('สรุป', { exact: true })).toHaveValue(/นโยบายนี้กำหนดแนวทางที่สอดคล้องกันสำหรับ/)
+  await expect(page.locator('.generated-card textarea')).toHaveValue(/นโยบายนี้กำหนดแนวทางที่สอดคล้องกันสำหรับ/)
 
   await page.getByLabel('อธิบายนโยบายที่คุณต้องการ', { exact: true }).fill('ช่วยร่างนโยบายสำหรับการตรวจสอบสิทธิ์การเข้าถึงระบบ')
   await page.getByRole('button', { name: 'สร้างฉบับร่างนโยบาย' }).click()
   await expect(page.getByLabel('ชื่อนโยบาย', { exact: true })).toHaveValue(/^นโยบาย/)
-  await expect(page.getByLabel('สรุป', { exact: true })).toHaveValue(/นโยบายนี้กำหนดแนวทางที่สอดคล้องกันสำหรับ/)
+  await expect(page.locator('.generated-card textarea')).toHaveValue(/นโยบายนี้กำหนดแนวทางที่สอดคล้องกันสำหรับ/)
 })
