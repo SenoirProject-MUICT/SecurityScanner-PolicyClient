@@ -2,8 +2,6 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { settingsPath } from './support'
 
-test.use({ locale: 'en-US', timezoneId: 'Asia/Bangkok' })
-
 /** The shared DateTimePicker popover on desktop, or its bottom sheet on a phone. */
 const picker = (page: Page) => page.getByRole('dialog', { name: 'Choose date and time' })
 
@@ -216,169 +214,174 @@ test('the writer previews the line and window with counters and time in the foot
   expect(tablet.readBox.y).toBeLessThan(tablet.headlineBox.y)
 })
 
-test('the writer picks Starts and Ends with the shared picker date, columns and typed time @regression', async ({ team, mode }) => {
-  test.skip(mode !== 'mock', 'Mock announcement API')
-  const page = await team.as('owner')
-  await page.clock.setFixedTime(new Date('2027-01-18T03:00:00Z'))
-  let item: Record<string, unknown> | undefined
-  await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
-    const request = route.request()
-    const path = new URL(request.url()).pathname
-    if (path.endsWith('/confirmations')) {
-      await route.fulfill({ json: { confirmedCount: 0, totalMembers: 3, confirmed: [], unconfirmed: [] } })
-      return
-    }
-    if (request.method() === 'POST') {
-      const body = request.postDataJSON()
-      item = { ...body, id: 'new', state: 'scheduled', scope: 'workspace', createdByName: 'Alex Morgan' }
-      await route.fulfill({ json: item })
-      return
-    }
-    await route.fulfill({ json: { canManage: true, items: item ? [item] : [] } })
+test.describe('shared DateTimePicker in the announcement writer', () => {
+  // Fixed clock (2027-01-18T03:00Z): Bangkok keeps the same calendar day and makes the saved instants deterministic.
+  test.use({ locale: 'en-US', timezoneId: 'Asia/Bangkok' })
+
+  test('the writer picks Starts and Ends with the shared picker date, columns and typed time @regression', async ({ team, mode }) => {
+    test.skip(mode !== 'mock', 'Mock announcement API')
+    const page = await team.as('owner')
+    await page.clock.setFixedTime(new Date('2027-01-18T03:00:00Z'))
+    let item: Record<string, unknown> | undefined
+    await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      if (path.endsWith('/confirmations')) {
+        await route.fulfill({ json: { confirmedCount: 0, totalMembers: 3, confirmed: [], unconfirmed: [] } })
+        return
+      }
+      if (request.method() === 'POST') {
+        const body = request.postDataJSON()
+        item = { ...body, id: 'new', state: 'scheduled', scope: 'workspace', createdByName: 'Alex Morgan' }
+        await route.fulfill({ json: item })
+        return
+      }
+      await route.fulfill({ json: { canManage: true, items: item ? [item] : [] } })
+    })
+    await page.goto(settingsPath(team.workspaceId, 'announcements'))
+    await page.getByRole('button', { name: 'Write announcement' }).click()
+    await page.getByLabel('Headline').fill('Access review')
+
+    const starts = page.getByRole('button', { name: /^Starts: / })
+    const ends = page.getByRole('button', { name: /^Ends: / })
+    await expect(starts).toHaveAccessibleName('Starts: Jan 18, 2027 · 10:00')
+    await expect(ends).toHaveAccessibleName('Ends: Jan 25, 2027 · 10:00')
+
+    // Pick a day in the calendar and click the Hour and Minute columns; the picker stays open until Done.
+    await starts.click()
+    const startPicker = picker(page)
+    await expect(startPicker).toBeVisible()
+    await startPicker.getByRole('grid', { name: 'January 2027' }).getByRole('button', { name: dayName('January', 20) }).click()
+    const hours = startPicker.getByRole('group', { name: 'Hour' })
+    const minutes = startPicker.getByRole('group', { name: 'Minute' })
+    await hours.getByRole('button', { name: '14', exact: true }).click()
+    await minutes.getByRole('button', { name: '30', exact: true }).click()
+    await expect(startPicker).toBeVisible()
+    await expect(hours.getByRole('button', { name: '14', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(minutes.getByRole('button', { name: '30', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(startPicker.getByRole('textbox', { name: /Time/ })).toHaveValue('14:30')
+    await expect(startPicker.getByText('Jan 20, 2027 · 14:30')).toBeVisible()
+    await startPicker.getByRole('button', { name: 'Done' }).click()
+    await expect(startPicker).toBeHidden()
+    await expect(starts).toBeFocused()
+    await expect(starts).toHaveAccessibleName('Starts: Jan 20, 2027 · 14:30')
+
+    // Pick the Ends day and type an exact time.
+    await ends.click()
+    const endPicker = picker(page)
+    await expect(endPicker).toBeVisible()
+    await endPicker.getByRole('grid', { name: 'January 2027' }).getByRole('button', { name: dayName('January', 22) }).click()
+    const timeInput = endPicker.getByRole('textbox', { name: /Time/ })
+    await timeInput.fill('18:45')
+    await expect(timeInput).toHaveValue('18:45')
+    await endPicker.getByRole('button', { name: 'Done' }).click()
+    await expect(endPicker).toBeHidden()
+    await expect(ends).toHaveAccessibleName('Ends: Jan 22, 2027 · 18:45')
+
+    await page.getByRole('button', { name: 'Schedule' }).click()
+    await expect(page.getByRole('dialog', { name: 'Write an announcement' })).toBeHidden()
+    await expect(page.getByRole('region', { name: 'Scheduled' }).getByRole('heading', { name: 'Access review' })).toBeVisible()
+    expect(item?.startsAt).toBe('2027-01-20T07:30:00.000Z')
+    expect(item?.endsAt).toBe('2027-01-22T11:45:00.000Z')
   })
-  await page.goto(settingsPath(team.workspaceId, 'announcements'))
-  await page.getByRole('button', { name: 'Write announcement' }).click()
-  await page.getByLabel('Headline').fill('Access review')
 
-  const starts = page.getByRole('button', { name: /^Starts: / })
-  const ends = page.getByRole('button', { name: /^Ends: / })
-  await expect(starts).toHaveAccessibleName('Starts: Jan 18, 2027 · 10:00')
-  await expect(ends).toHaveAccessibleName('Ends: Jan 25, 2027 · 10:00')
+  test('the writer keeps start and end validation on the shared picker and focuses its trigger @regression', async ({ team, mode }) => {
+    test.skip(mode !== 'mock', 'Mock announcement API')
+    const page = await team.as('owner')
+    await page.clock.setFixedTime(new Date('2027-01-18T03:00:00Z'))
+    await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
+      await route.fulfill({ json: { canManage: true, items: [] } })
+    })
+    await page.goto(settingsPath(team.workspaceId, 'announcements'))
+    await page.getByRole('button', { name: 'Write announcement' }).click()
+    await page.getByLabel('Headline').fill('Access review')
 
-  // Pick a day in the calendar and click the Hour and Minute columns; the picker stays open until Done.
-  await starts.click()
-  const startPicker = picker(page)
-  await expect(startPicker).toBeVisible()
-  await startPicker.getByRole('grid', { name: 'January 2027' }).getByRole('button', { name: dayName('January', 20) }).click()
-  const hours = startPicker.getByRole('group', { name: 'Hour' })
-  const minutes = startPicker.getByRole('group', { name: 'Minute' })
-  await hours.getByRole('button', { name: '14', exact: true }).click()
-  await minutes.getByRole('button', { name: '30', exact: true }).click()
-  await expect(startPicker).toBeVisible()
-  await expect(hours.getByRole('button', { name: '14', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(minutes.getByRole('button', { name: '30', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(startPicker.getByRole('textbox', { name: /Time/ })).toHaveValue('14:30')
-  await expect(startPicker.getByText('Jan 20, 2027 · 14:30')).toBeVisible()
-  await startPicker.getByRole('button', { name: 'Done' }).click()
-  await expect(startPicker).toBeHidden()
-  await expect(starts).toBeFocused()
-  await expect(starts).toHaveAccessibleName('Starts: Jan 20, 2027 · 14:30')
+    const starts = page.getByRole('button', { name: /^Starts: / })
+    const ends = page.getByRole('button', { name: /^Ends: / })
 
-  // Pick the Ends day and type an exact time.
-  await ends.click()
-  const endPicker = picker(page)
-  await expect(endPicker).toBeVisible()
-  await endPicker.getByRole('grid', { name: 'January 2027' }).getByRole('button', { name: dayName('January', 22) }).click()
-  const timeInput = endPicker.getByRole('textbox', { name: /Time/ })
-  await timeInput.fill('18:45')
-  await expect(timeInput).toHaveValue('18:45')
-  await endPicker.getByRole('button', { name: 'Done' }).click()
-  await expect(endPicker).toBeHidden()
-  await expect(ends).toHaveAccessibleName('Ends: Jan 22, 2027 · 18:45')
+    // Clearing the time keeps the picked day and the required day, but saving reports the missing time on Starts.
+    await starts.click()
+    await picker(page).getByRole('textbox', { name: /Time/ }).fill('')
+    await picker(page).getByRole('button', { name: 'Done' }).click()
+    await expect(picker(page)).toBeHidden()
+    await expect(starts).toHaveAccessibleName('Starts: Jan 18, 2027 · --:--')
+    await page.getByRole('button', { name: 'Publish' }).click()
+    await expect(page.getByText('Enter a start date and time.')).toBeVisible()
+    await expect(starts).toHaveAttribute('aria-invalid', 'true')
+    await expect(starts).toHaveAttribute('aria-describedby', /-start-error$/)
+    await expect(starts).toBeFocused()
 
-  await page.getByRole('button', { name: 'Schedule' }).click()
-  await expect(page.getByRole('dialog', { name: 'Write an announcement' })).toBeHidden()
-  await expect(page.getByRole('region', { name: 'Scheduled' }).getByRole('heading', { name: 'Access review' })).toBeVisible()
-  expect(item?.startsAt).toBe('2027-01-20T07:30:00.000Z')
-  expect(item?.endsAt).toBe('2027-01-22T11:45:00.000Z')
-})
+    // Typing a valid time restores it and clears the error; a start in the future switches Publish to Schedule.
+    await starts.click()
+    await picker(page).getByRole('textbox', { name: /Time/ }).fill('14:30')
+    await picker(page).getByRole('button', { name: 'Done' }).click()
+    await expect(starts).toHaveAccessibleName('Starts: Jan 18, 2027 · 14:30')
+    await expect(starts).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByText('Enter a start date and time.')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Schedule' })).toBeVisible()
 
-test('the writer keeps start and end validation on the shared picker and focuses its trigger @regression', async ({ team, mode }) => {
-  test.skip(mode !== 'mock', 'Mock announcement API')
-  const page = await team.as('owner')
-  await page.clock.setFixedTime(new Date('2027-01-18T03:00:00Z'))
-  await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
-    await route.fulfill({ json: { canManage: true, items: [] } })
+    // An end before the start is rejected under Ends and focuses the Ends trigger.
+    await ends.click()
+    const endPicker = picker(page)
+    await endPicker.getByRole('grid', { name: 'January 2027' }).getByRole('button', { name: dayName('January', 17) }).click()
+    await endPicker.getByRole('button', { name: 'Done' }).click()
+    await expect(ends).toHaveAccessibleName('Ends: Jan 17, 2027 · 10:00')
+    await page.getByRole('button', { name: 'Schedule' }).click()
+    await expect(page.getByText('The end must be after the start.')).toBeVisible()
+    await expect(ends).toHaveAttribute('aria-invalid', 'true')
+    await expect(ends).toHaveAttribute('aria-describedby', /-end-error$/)
+    await expect(ends).toBeFocused()
+    await expect(starts).not.toHaveAttribute('aria-invalid', 'true')
   })
-  await page.goto(settingsPath(team.workspaceId, 'announcements'))
-  await page.getByRole('button', { name: 'Write announcement' }).click()
-  await page.getByLabel('Headline').fill('Access review')
 
-  const starts = page.getByRole('button', { name: /^Starts: / })
-  const ends = page.getByRole('button', { name: /^Ends: / })
+  test('the writer opens Starts and Ends as tap-sized bottom sheets on a 390 px phone @mobile @regression', async ({ team, mode }) => {
+    test.skip(mode !== 'mock', 'Mock announcement API')
+    const page = await team.as('owner')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.clock.setFixedTime(new Date('2027-01-18T03:00:00Z'))
+    await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
+      await route.fulfill({ json: { canManage: true, items: [] } })
+    })
+    await page.goto(settingsPath(team.workspaceId, 'announcements'))
+    await page.getByRole('button', { name: 'Write announcement' }).click()
 
-  // Clearing the time keeps the picked day and the required day, but saving reports the missing time on Starts.
-  await starts.click()
-  await picker(page).getByRole('textbox', { name: /Time/ }).fill('')
-  await picker(page).getByRole('button', { name: 'Done' }).click()
-  await expect(picker(page)).toBeHidden()
-  await expect(starts).toHaveAccessibleName('Starts: Jan 18, 2027 · --:--')
-  await page.getByRole('button', { name: 'Publish' }).click()
-  await expect(page.getByText('Enter a start date and time.')).toBeVisible()
-  await expect(starts).toHaveAttribute('aria-invalid', 'true')
-  await expect(starts).toHaveAttribute('aria-describedby', /-start-error$/)
-  await expect(starts).toBeFocused()
+    const starts = page.getByRole('button', { name: /^Starts: / })
+    await starts.click()
+    const sheet = picker(page)
+    await expect(sheet).toBeVisible()
+    const sheetBox = await sheet.boundingBox()
+    expect(sheetBox).not.toBeNull()
+    expect(sheetBox!.width).toBeLessThanOrEqual(390)
 
-  // Typing a valid time restores it and clears the error; a start in the future switches Publish to Schedule.
-  await starts.click()
-  await picker(page).getByRole('textbox', { name: /Time/ }).fill('14:30')
-  await picker(page).getByRole('button', { name: 'Done' }).click()
-  await expect(starts).toHaveAccessibleName('Starts: Jan 18, 2027 · 14:30')
-  await expect(starts).not.toHaveAttribute('aria-invalid', 'true')
-  await expect(page.getByText('Enter a start date and time.')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Schedule' })).toBeVisible()
+    const hour18 = sheet.getByRole('group', { name: 'Hour' }).getByRole('button', { name: '18', exact: true })
+    await hour18.click()
+    expect((await hour18.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    const minute15 = sheet.getByRole('group', { name: 'Minute' }).getByRole('button', { name: '15', exact: true })
+    await minute15.click()
+    expect((await minute15.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await sheet.getByRole('grid', { name: 'January 2027' }).getByRole('button', { name: dayName('January', 20) }).click()
 
-  // An end before the start is rejected under Ends and focuses the Ends trigger.
-  await ends.click()
-  const endPicker = picker(page)
-  await endPicker.getByRole('grid', { name: 'January 2027' }).getByRole('button', { name: dayName('January', 17) }).click()
-  await endPicker.getByRole('button', { name: 'Done' }).click()
-  await expect(ends).toHaveAccessibleName('Ends: Jan 17, 2027 · 10:00')
-  await page.getByRole('button', { name: 'Schedule' }).click()
-  await expect(page.getByText('The end must be after the start.')).toBeVisible()
-  await expect(ends).toHaveAttribute('aria-invalid', 'true')
-  await expect(ends).toHaveAttribute('aria-describedby', /-end-error$/)
-  await expect(ends).toBeFocused()
-  await expect(starts).not.toHaveAttribute('aria-invalid', 'true')
-})
+    // Done must stay on top of the announcement sheet, not hidden behind it.
+    const done = sheet.getByRole('button', { name: 'Done' })
+    await expect.poll(() => done.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      return Boolean(hit && element.contains(hit))
+    })).toBe(true)
+    await done.click()
+    await expect(sheet).toBeHidden()
+    await expect(starts).toHaveAccessibleName('Starts: Jan 20, 2027 · 18:15')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 
-test('the writer opens Starts and Ends as tap-sized bottom sheets on a 390 px phone @mobile @regression', async ({ team, mode }) => {
-  test.skip(mode !== 'mock', 'Mock announcement API')
-  const page = await team.as('owner')
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.clock.setFixedTime(new Date('2027-01-18T03:00:00Z'))
-  await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
-    await route.fulfill({ json: { canManage: true, items: [] } })
+    const ends = page.getByRole('button', { name: /^Ends: / })
+    await ends.click()
+    const endSheet = picker(page)
+    await expect(endSheet).toBeVisible()
+    await expect(endSheet.getByRole('textbox', { name: /Time/ })).toHaveValue('10:00')
+    await endSheet.getByRole('button', { name: 'Done' }).click()
+    await expect(endSheet).toBeHidden()
+    await expect(ends).toHaveAccessibleName('Ends: Jan 25, 2027 · 10:00')
   })
-  await page.goto(settingsPath(team.workspaceId, 'announcements'))
-  await page.getByRole('button', { name: 'Write announcement' }).click()
-
-  const starts = page.getByRole('button', { name: /^Starts: / })
-  await starts.click()
-  const sheet = picker(page)
-  await expect(sheet).toBeVisible()
-  const sheetBox = await sheet.boundingBox()
-  expect(sheetBox).not.toBeNull()
-  expect(sheetBox!.width).toBeLessThanOrEqual(390)
-
-  const hour18 = sheet.getByRole('group', { name: 'Hour' }).getByRole('button', { name: '18', exact: true })
-  await hour18.click()
-  expect((await hour18.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  const minute15 = sheet.getByRole('group', { name: 'Minute' }).getByRole('button', { name: '15', exact: true })
-  await minute15.click()
-  expect((await minute15.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await sheet.getByRole('grid', { name: 'January 2027' }).getByRole('button', { name: dayName('January', 20) }).click()
-
-  // Done must stay on top of the announcement sheet, not hidden behind it.
-  const done = sheet.getByRole('button', { name: 'Done' })
-  await expect.poll(() => done.evaluate((element) => {
-    const box = element.getBoundingClientRect()
-    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-    return Boolean(hit && element.contains(hit))
-  })).toBe(true)
-  await done.click()
-  await expect(sheet).toBeHidden()
-  await expect(starts).toHaveAccessibleName('Starts: Jan 20, 2027 · 18:15')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-
-  const ends = page.getByRole('button', { name: /^Ends: / })
-  await ends.click()
-  const endSheet = picker(page)
-  await expect(endSheet).toBeVisible()
-  await expect(endSheet.getByRole('textbox', { name: /Time/ })).toHaveValue('10:00')
-  await endSheet.getByRole('button', { name: 'Done' }).click()
-  await expect(endSheet).toBeHidden()
-  await expect(ends).toHaveAccessibleName('Ends: Jan 25, 2027 · 10:00')
 })
 
 test('the owner list keeps live and scheduled items while merging ended history once @regression', async ({ team, mode }) => {
