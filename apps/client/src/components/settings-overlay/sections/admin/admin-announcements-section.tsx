@@ -42,6 +42,13 @@ function dateRange(startIso: string, endIso: string, withTime: boolean) {
     : `${formatShortDateTime(start)} to ${formatShortDateTime(end)}`
 }
 
+function endedLabel(item: Announcement) {
+  if (item.endedAt && Date.parse(item.endedAt) < Date.parse(item.startsAt)) {
+    return `Cancelled ${formatMonthDay(item.endedAt)}`
+  }
+  return dateRange(item.startsAt, item.endedAt ?? item.endsAt, false)
+}
+
 function countLabel(item: Announcement, data?: PlatformAnnouncementConfirmations) {
   if (data && typeof data.confirmedCount === 'number' && typeof data.totalUsers === 'number') {
     return `${data.confirmedCount} of ${data.totalUsers} ${item.level === 'important' ? 'confirmed' : 'closed it'}`
@@ -129,7 +136,7 @@ export default function AdminAnnouncementsSection() {
               </button>}
               {state === 'active' && <span><CalendarDays aria-hidden="true" />Until {formatShortDateTime(item.endsAt)}</span>}
               {state === 'scheduled' && <span><CalendarDays aria-hidden="true" />{dateRange(item.startsAt, item.endsAt, true)}</span>}
-              {state === 'ended' && <span><CalendarDays aria-hidden="true" />{dateRange(item.startsAt, item.endedAt ?? item.endsAt, false)}</span>}
+              {state === 'ended' && <span><CalendarDays aria-hidden="true" />{endedLabel(item)}</span>}
             </div>
           </div>
           <div className="announcement-actions">

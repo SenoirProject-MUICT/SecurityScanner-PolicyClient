@@ -120,6 +120,7 @@ export const platformAnnouncementMock = {
       acknowledgedAt: reconfirm ? null : existing.acknowledgedAt,
     })
     store.items = store.items.map((item) => (item.id === id ? updated : item))
+    if (reconfirm && store.confirmed) delete store.confirmed[id]
     write(store)
     return updated
   },

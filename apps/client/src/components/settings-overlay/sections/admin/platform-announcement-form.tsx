@@ -122,6 +122,7 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState<AnnouncementInput | null>(null)
+  const [startPassed, setStartPassed] = useState(false)
   const headlineRef = useRef<HTMLInputElement>(null)
   const detailsRef = useRef<HTMLTextAreaElement>(null)
   const linkRef = useRef<HTMLInputElement>(null)
@@ -198,13 +199,49 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
     try {
       await onSave(value)
       setPending(null)
+      setStartPassed(false)
       onClose()
     } catch (failure) {
       setPending(null)
+      setStartPassed(false)
       setFormError(failure instanceof Error ? failure.message : 'Couldn’t save the announcement. Try again.')
     } finally {
       setSaving(false)
     }
+  }
+
+  function closePending() {
+    setPending(null)
+    setStartPassed(false)
+  }
+
+  function windowProblem(value: AnnouncementInput, now: number): string | null {
+    const startMs = value.startsAt ? Date.parse(value.startsAt) : now
+    const endMs = Date.parse(value.endsAt)
+    if (!Number.isFinite(endMs) || endMs <= now) return 'The end must be in the future.'
+    if (endMs <= startMs) return 'The end must be after the start.'
+    if (value.level === 'important' && endMs - startMs > importantMax) return 'Important announcements can last up to 14 days.'
+    return null
+  }
+
+  /** The confirmation can stay open while time passes: re-check the window against the current clock. */
+  function confirmPending() {
+    if (!pending || saving) return
+    const now = Date.now()
+    const problem = windowProblem(pending, now)
+    if (problem) {
+      closePending()
+      setFormError('')
+      setErrors({ end: problem })
+      window.requestAnimationFrame(() => endRef.current?.focus())
+      return
+    }
+    const startMs = pending.startsAt ? Date.parse(pending.startsAt) : now
+    if (scheduled && startMs <= now && !startPassed) {
+      setStartPassed(true)
+      return
+    }
+    void save(pending)
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -213,7 +250,10 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
     const value = buildValue()
     if (!value) return
     if (editing) void save(value)
-    else setPending(value)
+    else {
+      setStartPassed(false)
+      setPending(value)
+    }
   }
 
   return <>
@@ -356,17 +396,21 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
       </DialogContent>
     </Dialog>
 
-    {pending && <Dialog open onOpenChange={(open) => { if (!open && !saving) setPending(null) }}>
+    {pending && <Dialog open onOpenChange={(open) => { if (!open && !saving) closePending() }}>
       <DialogContent className="announcement-dialog announcement-people-dialog announcement-platform-ask" layer="nested" showCloseButton={false}>
         <DialogTitle className="announcement-form-title">Show this to everyone?</DialogTitle>
-        <DialogDescription className="announcement-platform-ask-text">
-          {pending.level === 'important' ? 'Everyone in every workspace has to confirm' : 'Everyone in every workspace sees'} “{pending.headline}”, from {formatShortDateTime(pending.startsAt ?? pending.endsAt)}.
-        </DialogDescription>
+        {startPassed
+          ? <DialogDescription className="announcement-platform-ask-text">
+            The start time for “{pending.headline}” has passed. Publishing now shows it to everyone immediately.
+          </DialogDescription>
+          : <DialogDescription className="announcement-platform-ask-text">
+            {pending.level === 'important' ? 'Everyone in every workspace has to confirm' : 'Everyone in every workspace sees'} “{pending.headline}”, from {formatShortDateTime(pending.startsAt ?? pending.endsAt)}.
+          </DialogDescription>}
         <p className="announcement-platform-ask-note">This reaches every workspace on this Zentra.</p>
         {formError && <p className="announcement-error" role="alert">{formError}</p>}
         <div className="announcement-platform-actions">
-          <Button type="button" variant="outline" disabled={saving} onClick={() => setPending(null)}>Back</Button>
-          <Button type="button" aria-disabled={saving} onClick={() => { if (!saving && pending) void save(pending) }}>{scheduled ? 'Schedule' : 'Publish'}</Button>
+          <Button type="button" variant="outline" disabled={saving} onClick={closePending}>Back</Button>
+          <Button type="button" aria-disabled={saving} onClick={confirmPending}>{startPassed ? 'Publish' : scheduled ? 'Schedule' : 'Publish'}</Button>
         </div>
       </DialogContent>
     </Dialog>}
