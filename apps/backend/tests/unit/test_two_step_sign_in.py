@@ -442,7 +442,7 @@ class TestEnrollmentAndVerificationRoutes:
         monkeypatch.setattr(
             two_step.repo,
             "disable_mfa",
-            lambda _uid: {"result": "required_by_workspace"},
+            lambda _uid, expected_revision=None: {"result": "required_by_workspace"},
         )
 
         resp = client.post("/api/v1/auth/me/mfa/disable", json={"code": code})
@@ -1330,3 +1330,62 @@ class TestSignInGateAndGuards:
 
         assert inspect.iscoroutinefunction(two_step_routes.create_mfa_confirmation)
         assert inspect.iscoroutinefunction(two_step.create_action_confirmation)
+
+    def test_regenerate_backup_codes_and_disable_carry_verified_revision(
+        self, user_client, mfa_settings, monkeypatch
+    ):
+        from policydesk_api.services import totp, two_step
+
+        client, _user = user_client
+        secret = totp.generate_secret()
+        code = _rfc6238_totp(secret)
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        monkeypatch.setattr(
+            two_step.repo,
+            "check_rate_limit",
+            lambda *_a, **_kw: {"allowed": True, "retryAfter": 0},
+        )
+        monkeypatch.setattr(
+            two_step.repo,
+            "get_verification_state",
+            lambda _uid: {
+                "enrolled": True,
+                "mustReEnroll": False,
+                "secretCiphertext": totp.encrypt_secret(secret),
+                "lastUsedStep": None,
+                "revision": 4,
+            },
+        )
+        monkeypatch.setattr(
+            two_step.repo, "record_totp_step", lambda *_a: {"result": "ok", "revision": 5}
+        )
+        monkeypatch.setattr(two_step.repo, "clear_rate_limit", lambda *_a: None)
+
+        seen_replace = {}
+
+        def fake_replace(_uid, _hashes, _batch_id, expected_revision=None):
+            seen_replace["expected_revision"] = expected_revision
+            return {"result": "revision_conflict"}
+
+        monkeypatch.setattr(two_step.repo, "replace_backup_codes", fake_replace)
+        r_codes = client.post("/api/v1/auth/me/mfa/backup-codes", json={"code": code})
+        assert r_codes.status_code == 409
+        assert r_codes.json()["code"] == "revision_conflict"
+        assert seen_replace["expected_revision"] == 5
+
+        seen_disable = {}
+
+        def fake_disable(_uid, expected_revision=None):
+            seen_disable["expected_revision"] = expected_revision
+            return {"result": "revision_conflict"}
+
+        monkeypatch.setattr(
+            two_step.repo,
+            "consume_confirmation",
+            lambda *_a, **_kw: {"result": "ok", "targetRevision": 7},
+        )
+        monkeypatch.setattr(two_step.repo, "disable_mfa", fake_disable)
+        r_disable = client.post("/api/v1/auth/me/mfa/disable", json={"confirmationToken": "a" * 64})
+        assert r_disable.status_code == 409
+        assert r_disable.json()["code"] == "revision_conflict"
+        assert seen_disable["expected_revision"] == 7

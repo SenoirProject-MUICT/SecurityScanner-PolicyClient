@@ -96,20 +96,33 @@ def consume_backup_code(user_id: str, code_id: str) -> dict[str, Any]:
     return _rpc("mfa_consume_backup_code", p_user=user_id, p_code_id=code_id) or {}
 
 
-def replace_backup_codes(user_id: str, backup_hashes: list[str], batch_id: str) -> dict[str, Any]:
+def replace_backup_codes(
+    user_id: str,
+    backup_hashes: list[str],
+    batch_id: str,
+    expected_revision: int | None = None,
+) -> dict[str, Any]:
     return (
         _rpc(
             "mfa_replace_backup_codes",
             p_user=user_id,
             p_backup_hashes=backup_hashes,
             p_batch_id=batch_id,
+            p_expected_revision=expected_revision,
         )
         or {}
     )
 
 
-def disable_mfa(user_id: str) -> dict[str, Any]:
-    return _rpc("mfa_disable", p_user=user_id) or {}
+def disable_mfa(user_id: str, expected_revision: int | None = None) -> dict[str, Any]:
+    return (
+        _rpc(
+            "mfa_disable",
+            p_user=user_id,
+            p_expected_revision=expected_revision,
+        )
+        or {}
+    )
 
 
 def create_pending_sign_in(

@@ -91,6 +91,18 @@ def test_totp_enrollment_replay_and_backup_code_single_use(person):
     )
     assert stale_start["result"] == "revision_conflict"
 
+    # Stale factor revision is rejected by both backup-code regeneration and disable.
+    stale_codes = _rpc(
+        "mfa_replace_backup_codes",
+        p_user=alice.id,
+        p_backup_hashes=[totp.hash_backup_code(c) for c in totp.generate_backup_codes(10)],
+        p_batch_id=str(uuid4()),
+        p_expected_revision=1,
+    )
+    assert stale_codes["result"] == "revision_conflict"
+    stale_disable = _rpc("mfa_disable", p_user=alice.id, p_expected_revision=1)
+    assert stale_disable["result"] == "revision_conflict"
+
 
 @pytest.mark.platform_row
 def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person):

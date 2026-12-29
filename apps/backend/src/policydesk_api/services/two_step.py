@@ -129,15 +129,15 @@ def _verify_user_backup_code(user_id: str, code: str) -> tuple[bool, int | None]
     return True, int(remaining) if remaining is not None else None
 
 
-def verify_proof(
+def _verify_proof_with_revision(
     user_id: str,
     code: str,
     *,
     method: str = "totp",
     source: str | None = None,
     consume_totp_step: bool = True,
-) -> dict[str, Any]:
-    """Rate-limited, replay-protected TOTP or backup code verification."""
+) -> tuple[dict[str, Any], int | None]:
+    """Rate-limited, replay-protected verification returning (public_payload, factor_revision)."""
     account_bucket = f"mfa:user:{user_id}"
     _rate_limit(account_bucket, ACCOUNT_MFA_WINDOW_SECONDS, ACCOUNT_MFA_LIMIT)
     if source:
@@ -148,6 +148,8 @@ def verify_proof(
     state = repo.get_verification_state(user_id)
     if not state.get("enrolled"):
         raise CodedError(422, "mfa_code_invalid", "Invalid verification code.")
+    raw_rev = state.get("revision")
+    state_revision = int(raw_rev) if raw_rev is not None else None
 
     if method == "totp":
         matched_step = _verify_user_totp(user_id, code, state)
@@ -157,17 +159,43 @@ def verify_proof(
             recorded = repo.record_totp_step(user_id, matched_step)
             if recorded.get("result") != "ok":
                 raise CodedError(422, "mfa_code_invalid", "Invalid verification code.")
+            rec_rev = recorded.get("revision")
+            if rec_rev is not None:
+                state_revision = int(rec_rev)
         _clear_rate_limit(account_bucket)
-        return {"verified": True, "method": "totp"}
+        return {"verified": True, "method": "totp"}, state_revision
 
     if method == "backup_code":
         ok, remaining = _verify_user_backup_code(user_id, code)
         if not ok:
             raise CodedError(422, "mfa_code_invalid", "Invalid verification code.")
         _clear_rate_limit(account_bucket)
-        return {"verified": True, "method": "backup_code", "remainingBackupCodes": remaining}
+        return {
+            "verified": True,
+            "method": "backup_code",
+            "remainingBackupCodes": remaining,
+        }, state_revision
 
     raise CodedError(422, "validation_error", "Unsupported verification method.")
+
+
+def verify_proof(
+    user_id: str,
+    code: str,
+    *,
+    method: str = "totp",
+    source: str | None = None,
+    consume_totp_step: bool = True,
+) -> dict[str, Any]:
+    """Rate-limited, replay-protected TOTP or backup code verification."""
+    payload, _revision = _verify_proof_with_revision(
+        user_id,
+        code,
+        method=method,
+        source=source,
+        consume_totp_step=consume_totp_step,
+    )
+    return payload
 
 
 def _require_totp_or_confirmation(
@@ -177,15 +205,17 @@ def _require_totp_or_confirmation(
     code: str | None,
     confirmation_token: str | None,
     source: str | None = None,
-) -> None:
+) -> int | None:
+    """Return the verified factor revision bound to the proof or confirmation token."""
     if confirmation_token:
         consumed = repo.consume_confirmation(totp.digest_token(confirmation_token), user.id, action)
         if consumed.get("result") == "ok":
-            return
+            rev = consumed.get("targetRevision")
+            return int(rev) if rev is not None else None
         raise CodedError(403, "proof_required", "Confirm this action again to continue.")
     if code:
-        verify_proof(user.id, code, method="totp", source=source)
-        return
+        _payload, rev = _verify_proof_with_revision(user.id, code, method="totp", source=source)
+        return rev
     raise CodedError(403, "proof_required", "Enter your authenticator code to continue.")
 
 
@@ -483,7 +513,7 @@ def regenerate_backup_codes(
     confirmation_token: str | None = None,
     source: str | None = None,
 ) -> dict[str, Any]:
-    _require_totp_or_confirmation(
+    expected_revision = _require_totp_or_confirmation(
         user,
         action="backup_codes",
         code=code,
@@ -492,8 +522,17 @@ def regenerate_backup_codes(
     )
     backup_codes = totp.generate_backup_codes(totp.BACKUP_CODE_COUNT)
     backup_hashes = [totp.hash_backup_code(item) for item in backup_codes]
-    saved = repo.replace_backup_codes(user.id, backup_hashes, str(uuid4()))
-    if saved.get("result") != "ok":
+    saved = repo.replace_backup_codes(
+        user.id, backup_hashes, str(uuid4()), expected_revision=expected_revision
+    )
+    outcome = saved.get("result")
+    if outcome == "revision_conflict":
+        raise CodedError(
+            409,
+            "revision_conflict",
+            "Two-step sign-in settings changed. Verify again and retry.",
+        )
+    if outcome != "ok":
         raise CodedError(409, "mfa_setup_incomplete", "Set up two-step sign-in first.")
     return {
         "backupCodes": backup_codes,
@@ -508,15 +547,21 @@ def disable_mfa(
     confirmation_token: str | None = None,
     source: str | None = None,
 ) -> None:
-    _require_totp_or_confirmation(
+    expected_revision = _require_totp_or_confirmation(
         user,
         action="disable",
         code=code,
         confirmation_token=confirmation_token,
         source=source,
     )
-    result = repo.disable_mfa(user.id)
+    result = repo.disable_mfa(user.id, expected_revision=expected_revision)
     outcome = result.get("result")
+    if outcome == "revision_conflict":
+        raise CodedError(
+            409,
+            "revision_conflict",
+            "Two-step sign-in settings changed. Verify again and retry.",
+        )
     if outcome == "required_by_workspace":
         raise CodedError(
             409,

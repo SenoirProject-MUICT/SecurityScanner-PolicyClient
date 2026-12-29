@@ -736,7 +736,7 @@ begin
       updated_at = v_now
   where user_id = p_user;
 
-  return jsonb_build_object('result', 'ok', 'step', p_step);
+  return jsonb_build_object('result', 'ok', 'step', p_step, 'revision', v_row.revision);
 end;
 $$;
 
@@ -782,7 +782,8 @@ $$;
 create function public.mfa_replace_backup_codes(
   p_user uuid,
   p_backup_hashes text[],
-  p_batch_id uuid
+  p_batch_id uuid,
+  p_expected_revision integer default null
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_row private.user_totp%rowtype;
@@ -793,6 +794,9 @@ begin
   select * into v_row from private.user_totp where user_id = p_user for update;
   if not found or v_row.enabled_at is null then
     return jsonb_build_object('result', 'not_enrolled');
+  end if;
+  if p_expected_revision is not null and v_row.revision is distinct from p_expected_revision then
+    return jsonb_build_object('result', 'revision_conflict');
   end if;
 
   delete from private.user_backup_codes where user_id = p_user;
@@ -819,8 +823,10 @@ begin
 end;
 $$;
 
-create function public.mfa_disable(p_user uuid)
-returns jsonb language plpgsql security definer set search_path = '' as $$
+create function public.mfa_disable(
+  p_user uuid,
+  p_expected_revision integer default null
+) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_row private.user_totp%rowtype;
   v_now timestamptz := clock_timestamp();
@@ -832,6 +838,9 @@ begin
   select * into v_row from private.user_totp where user_id = p_user for update;
   if not found or v_row.enabled_at is null then
     return jsonb_build_object('result', 'not_enrolled');
+  end if;
+  if p_expected_revision is not null and v_row.revision is distinct from p_expected_revision then
+    return jsonb_build_object('result', 'revision_conflict');
   end if;
 
   if exists (
@@ -1763,8 +1772,8 @@ revoke all on function
   public.mfa_record_totp_step(uuid, bigint),
   public.mfa_list_unused_backup_codes(uuid),
   public.mfa_consume_backup_code(uuid, uuid),
-  public.mfa_replace_backup_codes(uuid, text[], uuid),
-  public.mfa_disable(uuid),
+  public.mfa_replace_backup_codes(uuid, text[], uuid, integer),
+  public.mfa_disable(uuid, integer),
   public.mfa_create_pending_sign_in(text, uuid, uuid, text, text, timestamptz, integer),
   public.mfa_get_pending_sign_in(text),
   public.mfa_fail_pending_sign_in(text),
@@ -1796,8 +1805,8 @@ grant execute on function
   public.mfa_record_totp_step(uuid, bigint),
   public.mfa_list_unused_backup_codes(uuid),
   public.mfa_consume_backup_code(uuid, uuid),
-  public.mfa_replace_backup_codes(uuid, text[], uuid),
-  public.mfa_disable(uuid),
+  public.mfa_replace_backup_codes(uuid, text[], uuid, integer),
+  public.mfa_disable(uuid, integer),
   public.mfa_create_pending_sign_in(text, uuid, uuid, text, text, timestamptz, integer),
   public.mfa_get_pending_sign_in(text),
   public.mfa_fail_pending_sign_in(text),
