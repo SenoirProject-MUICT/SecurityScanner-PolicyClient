@@ -42,7 +42,16 @@
   "appearance": {
     "languageLabel": "Language",
     "languageHelp": "Used across Zentra on this account.",
-    "languageOffNote": "Thai is currently turned off by your platform owner. Your preference is saved."
+    "languageOffNote": "Thai is currently turned off by your platform owner. Your preference is saved.",
+    "displayTitle": "Display",
+    "displayDescription": "Pick how Zentra looks on this device.",
+    "themeLabel": "Theme",
+    "themeHelp": "System follows your device.",
+    "namingTitle": "Naming",
+    "namingDescription": "Follows you to every device you sign in on.",
+    "checksLabel": "Name for pull request checks",
+    "checksHelp": "Used for the checks section of a pull request.",
+    "checksPreview": "{{noun}} · 4 passed"
   },
   "cards": {
     "keepIt": "Keep it"
@@ -143,7 +152,12 @@
       "teamChecking": "Checking…",
       "teamError": "Couldn’t check who is here",
       "teamOpenCode": "Join code not used yet",
-      "teamOnlyYou": "Only you so far"
+      "teamOnlyYou": "Only you so far",
+      "teamPeople": "{{count}} people in this workspace",
+      "invitationOne": "{{count}} invitation pending",
+      "invitationMany": "{{count}} invitations pending",
+      "teamInviteTitle": "Invite your team",
+      "teamMeetTitle": "Meet your team"
     },
     "update": {
       "hide": "Hide this update",
@@ -843,5 +857,29 @@
     "confirmationEmails": "Confirmation emails",
     "linksAndCodes": "Invite links and join codes",
     "oneTimeResetLinks": "One-time reset links"
+  },
+  "help": {
+    "skip": "Skip to content",
+    "brand": "Help",
+    "topicsAria": "Topics",
+    "themeLabel": "Theme",
+    "themeSwitchLight": "Theme: switch to light",
+    "themeSwitchDark": "Theme: switch to dark",
+    "openApp": "Open app",
+    "signIn": "Sign in",
+    "pagesAria": "{{topic}} pages",
+    "previousAndNext": "Previous and next page",
+    "previousPage": "Previous page: {{name}}",
+    "nextPage": "Next page: {{name}}",
+    "somethingWrong": "Something wrong or missing?",
+    "editOnGithub": "Edit this page on GitHub",
+    "note": "Note",
+    "tip": "Tip",
+    "important": "Important",
+    "warning": "Warning",
+    "caution": "Caution",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyLabel": "Copy {{label}}"
   }
 }

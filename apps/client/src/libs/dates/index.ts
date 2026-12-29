@@ -1,3 +1,5 @@
+import { getLanguage } from '../format/language.ts'
+
 /**
  * Shared calendar-day and time-zone rules for Zentra.
  * Every range is built from calendar days in the reader's time zone, never from multiples of
@@ -58,7 +60,25 @@ export const CHART_RANGE_PRESETS: readonly ChartPresetOption[] = [
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const THAI_WEEKDAYS = ['วันอาทิตย์', 'วันจันทร์', 'วันอังคาร', 'วันพุธ', 'วันพฤหัสบดี', 'วันศุกร์', 'วันเสาร์']
+const THAI_SHORT_WEEKDAYS = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.']
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const THAI_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม']
+const THAI_SHORT_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+const THAI_PRESET_LABELS: Record<ChartRangePreset, string> = {
+  today: 'วันนี้',
+  '7d': '7 วันล่าสุด',
+  '30d': '30 วันล่าสุด',
+  '90d': '90 วันล่าสุด',
+  '1y': 'ปีที่แล้ว',
+}
+const isThai = () => getLanguage() === 'th'
+const yearNumber = (year: number) => isThai() ? year + 543 : year
+
+export const monthName = (index: number) => (isThai() ? THAI_MONTHS : MONTHS)[index] ?? ''
+export const monthShortName = (index: number) => isThai() ? (THAI_SHORT_MONTHS[index] ?? '') : (MONTHS[index] ?? '').slice(0, 3)
+/** A month and year in the reader's calendar: `December 2025` in English, `ธันวาคม 2568` in Thai. */
+export const monthYearLabel = (year: number, monthIndex: number) => `${monthName(monthIndex)} ${yearNumber(year)}`
 
 const two = (value: number) => String(value).padStart(2, '0')
 const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -157,14 +177,14 @@ export function previousRange(from: string, to: string, startDay?: string): DayR
 
 /** `26 December`, with the year when it is not this year. */
 export function dayText(date: Date, now: Date) {
-  const year = date.getFullYear() === now.getFullYear() ? '' : ` ${date.getFullYear()}`
-  return `${date.getDate()} ${MONTHS[date.getMonth()]}${year}`
+  const year = date.getFullYear() === now.getFullYear() ? '' : ` ${yearNumber(date.getFullYear())}`
+  return `${date.getDate()} ${monthName(date.getMonth())}${year}`
 }
 
 /** `18 Dec`, with the year when it is not this year; for the chips, which are short. */
 export function shortDay(date: Date, now: Date) {
-  const year = date.getFullYear() === now.getFullYear() ? '' : ` ${date.getFullYear()}`
-  return `${date.getDate()} ${MONTHS[date.getMonth()].slice(0, 3)}${year}`
+  const year = date.getFullYear() === now.getFullYear() ? '' : ` ${yearNumber(date.getFullYear())}`
+  return `${date.getDate()} ${monthShortName(date.getMonth())}${year}`
 }
 
 /** Concise range wording matching the approved design: `24 Dec`, `21 to 27 Dec`, `23 Nov to 11 Dec`. */
@@ -173,14 +193,16 @@ export function formatRangeWords(fromKey: string, toKey: string, now: Date): str
   const toDate = dayStart(toKey)
   if (!fromDate || !toDate) return ''
   if (fromKey === toKey) return shortDay(fromDate, now)
+  const joiner = isThai() ? ' ถึง ' : ' to '
   const sameYear = fromDate.getFullYear() === toDate.getFullYear()
   if (sameYear && fromDate.getMonth() === toDate.getMonth()) {
-    return `${fromDate.getDate()} to ${shortDay(toDate, now)}`
+    return `${fromDate.getDate()}${joiner}${shortDay(toDate, now)}`
   }
-  return `${shortDay(fromDate, now)} to ${shortDay(toDate, now)}`
+  return `${shortDay(fromDate, now)}${joiner}${shortDay(toDate, now)}`
 }
 
 export function pluralDays(count: number): string {
+  if (isThai()) return `${count} วัน`
   return count === 1 ? '1 day' : `${count} days`
 }
 
@@ -188,7 +210,11 @@ export function dayHeading(key: string, now: Date) {
   const date = dayStart(key)
   if (!date) return { title: key, date: '' }
   const yesterday = localDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
-  const title = key === localDayKey(now) ? 'Today' : key === yesterday ? 'Yesterday' : WEEKDAYS[date.getDay()]
+  const title = key === localDayKey(now)
+    ? (isThai() ? 'วันนี้' : 'Today')
+    : key === yesterday
+      ? (isThai() ? 'เมื่อวาน' : 'Yesterday')
+      : (isThai() ? THAI_WEEKDAYS : WEEKDAYS)[date.getDay()]
   return { title, date: dayText(date, now) }
 }
 
@@ -284,9 +310,9 @@ export function resolveChartRange(selection: ChartRangeSelection, now: Date, sta
 
   const words = formatRangeWords(from, to, now)
   const label = activePreset
-    ? activePreset.label
+    ? (isThai() ? THAI_PRESET_LABELS[activePreset.value] : activePreset.label)
     : days === 1
-      ? `${SHORT_WEEKDAYS[fromInstant.getDay()]} ${words}`
+      ? `${(isThai() ? THAI_SHORT_WEEKDAYS : SHORT_WEEKDAYS)[fromInstant.getDay()]} ${words}`
       : words
 
   const sub = activePreset ? words : pluralDays(days)

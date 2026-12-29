@@ -1,10 +1,10 @@
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { formatHourMinute, formatMonthDayAutoYear, toDate } from '../format/index.ts'
+import { formatHourMinute, formatMonthDayAutoYear, getLanguage, relativeTimeAuto, toDate } from '../format/index.ts'
 
 dayjs.extend(relativeTime)
 
-export function formatRelative(timestamp: string) { return dayjs(timestamp).fromNow() }
+export function formatRelative(timestamp: string) { return getLanguage() === 'th' ? relativeTimeAuto(timestamp) : dayjs(timestamp).fromNow() }
 /** The date to put on data that is no longer current: a time for today, otherwise the day. */
 export function formatAsOf(timestamp: string) {
   const date = toDate(timestamp)

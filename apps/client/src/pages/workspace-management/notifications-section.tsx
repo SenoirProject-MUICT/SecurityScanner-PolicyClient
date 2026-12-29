@@ -11,7 +11,7 @@ import { InfoTip } from '@/components/notification-settings/info-tip'
 import { SaveBar } from '@/components/notification-settings/save-bar'
 import { StatusLabel } from '@/components/status-label'
 import '@/components/notification-settings/notification-settings.css'
-import { eventCopy, eventFallback, roleCopy, roleOrder, ruleOrder } from '@/libs/notifications/copy'
+import { eventCopy, eventFallback, roleOrder, ruleOrder } from '@/libs/notifications/copy'
 import { isForbidden, useWorkspaceNotificationRules } from '@/libs/notifications/preferences-hooks'
 import type { RuleRole, WorkspaceRule } from '@/libs/notifications/types'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -26,8 +26,17 @@ const ruleIndex = (type: string) => {
   return index === -1 ? ruleOrder.length : index
 }
 const byDesignOrder = (a: { type: string }, b: { type: string }) => ruleIndex(a.type) - ruleIndex(b.type)
+const roleLabel = (role: RuleRole, t: TFunction<'settings'>) => (t as unknown as (key: string) => string)(`workspace.notificationsRules.roles.${role}.label`)
+const roleTip = (role: RuleRole, t: TFunction<'settings'>) => (t as unknown as (key: string) => string)(`workspace.notificationsRules.roles.${role}.tip`)
+const eventRuleCopy = (type: string, t: TFunction<'settings'>) => eventCopy[type]
+  ? {
+      label: (t as unknown as (key: string) => string)(`workspace.notificationsRules.events.${type}.label`),
+      tip: (t as unknown as (key: string) => string)(`workspace.notificationsRules.events.${type}.tip`),
+    }
+  : eventFallback(type)
+
 const lockReason = (allowedRoles: RuleRole[], t: TFunction<'settings'>) => {
-  const labels = roleOrder.filter((role) => allowedRoles.includes(role)).map((role) => roleCopy[role].label)
+  const labels = roleOrder.filter((role) => allowedRoles.includes(role)).map((role) => roleLabel(role, t))
   if (labels.length === 0) return t('workspace.notificationsRules.lockNone')
   if (labels.length === 1) return t('workspace.notificationsRules.lockOne', { role: labels[0] })
   const roles = t('workspace.notificationsRules.listAnd', { before: labels.slice(0, -1).join(', '), last: labels[labels.length - 1] })
@@ -96,7 +105,7 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
       <div className="nfs-head" aria-hidden={false}>
         <span className="nfs-head-label">{t('workspace.notificationsRules.colEvent')}</span>
         <span className="nfs-head-label">{t('workspace.notificationsRules.colSend')}</span>
-        {roleOrder.map((role) => <span key={role} className="nfs-head-role">{roleCopy[role].label}<InfoTip name={t('workspace.notificationsRules.aboutRole', { role: roleCopy[role].label })}>{roleCopy[role].tip}</InfoTip></span>)}
+        {roleOrder.map((role) => <span key={role} className="nfs-head-role">{roleLabel(role, t)}<InfoTip name={t('workspace.notificationsRules.aboutRole', { role: roleLabel(role, t) })}>{roleTip(role, t)}</InfoTip></span>)}
       </div>
       <div className="nfs-rules">
         {ordered.map((rule) => <RuleRow key={rule.type} rule={rule} canManage={canManage} saving={save.isPending} showError={attempted && invalid.has(rule.type)} onChange={(patch) => edit(rule.type, patch)} />)}
@@ -129,7 +138,7 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
 
 function RuleRow({ rule, canManage, saving, showError, onChange }: { rule: WorkspaceRule; canManage: boolean; saving: boolean; showError: boolean; onChange: (patch: Edit) => void }) {
   const { t } = useTranslation('settings')
-  const copy = eventCopy[rule.type] ?? eventFallback(rule.type)
+  const copy = eventRuleCopy(rule.type, t)
   const titleId = useId()
   const errorId = useId()
   const toggle = (role: RuleRole, checked: boolean) => onChange({ roles: roleOrder.filter((item) => (item === role ? checked : rule.roles.includes(item))) })
@@ -144,7 +153,7 @@ function RuleRow({ rule, canManage, saving, showError, onChange }: { rule: Works
       </label>
       {roleOrder.map((role) => {
         const allowed = rule.allowedRoles.includes(role)
-        const label = roleCopy[role].label
+        const label = roleLabel(role, t)
         const input = <input type="checkbox" className="nfs-role-input" aria-label={t('workspace.notificationsRules.roleAria', { event: copy.label, role: label })} aria-invalid={showError && rule.enabled && rule.roles.length === 0 ? true : undefined} aria-describedby={showError ? errorId : undefined} checked={allowed && rule.roles.includes(role)} disabled={!allowed || !rule.enabled || saving} onChange={(event) => toggle(role, event.target.checked)} />
         if (!allowed) return <span key={role} className="nfs-role is-locked">
           {input}
@@ -158,7 +167,7 @@ function RuleRow({ rule, canManage, saving, showError, onChange }: { rule: Works
         </label>
       })}
       {showError && <p id={errorId} role="alert" className="nfs-rule-error">{t('workspace.notificationsRules.chooseRole')}</p>}
-    </> : <p className="nfs-readonly">{rule.enabled && rule.roles.length ? t('workspace.notificationsRules.sentTo', { roles: rule.roles.map((role) => roleCopy[role].label).join(', ') }) : t('workspace.notificationsRules.off')}</p>}
+    </> : <p className="nfs-readonly">{rule.enabled && rule.roles.length ? t('workspace.notificationsRules.sentTo', { roles: rule.roles.map((role) => roleLabel(role, t)).join(', ') }) : t('workspace.notificationsRules.off')}</p>}
   </div>
 }
 

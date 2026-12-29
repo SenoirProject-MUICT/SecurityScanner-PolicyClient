@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import { Link } from 'react-router'
 import { toJsxRuntime, type Components } from 'hast-util-to-jsx-runtime'
@@ -41,16 +42,17 @@ const components = {
 type Props = { page: HelpPage; previous?: HelpMenuPage; next?: HelpMenuPage }
 
 export function HelpArticle({ page, previous, next }: Props) {
+  const { t } = useTranslation()
   const tree = fillPage(page.tree, serverAddress(), page.assets) as Parameters<typeof toJsxRuntime>[0]
 
   return <article className="help-article">
     {toJsxRuntime(tree, { Fragment, jsx, jsxs, components })}
     <footer className="afoot">
-      {(previous || next) && <nav className="steps" aria-label="Previous and next page">
-        {previous && <Link to={previous.route} aria-label={`Previous page: ${previous.menu}`}><ArrowLeft aria-hidden="true" />{previous.menu}</Link>}
-        {next && <Link className="next" to={next.route} aria-label={`Next page: ${next.menu}`}>{next.menu}<ArrowRight aria-hidden="true" /></Link>}
+      {(previous || next) && <nav className="steps" aria-label={t('help.previousAndNext')}>
+        {previous && <Link to={previous.route} aria-label={t('help.previousPage', { name: previous.menu })}><ArrowLeft aria-hidden="true" />{previous.menu}</Link>}
+        {next && <Link className="next" to={next.route} aria-label={t('help.nextPage', { name: next.menu })}>{next.menu}<ArrowRight aria-hidden="true" /></Link>}
       </nav>}
-      <p>Something wrong or missing? <a href={EDIT_URL + page.file} rel="noreferrer">Edit this page on GitHub</a></p>
+      <p>{t('help.somethingWrong')} <a href={EDIT_URL + page.file} rel="noreferrer">{t('help.editOnGithub')}</a></p>
     </footer>
   </article>
 }

@@ -132,7 +132,7 @@ export function ScanTrendsPage() {
                   <input type="checkbox" checked={isSelected} disabled={disabled}
                     onChange={(event) => setDraft(event.target.checked ? [...draft, id] : draft.filter((value) => value !== id))} />
                   <span>{name}{isDisconnected && <small>{t('repositories.connections.disconnected')}</small>}</span>
-                  {noScanner ? <span className="trends-option-count">{rowStatus(scanner).label}</span>
+                  {noScanner ? <span className="trends-option-count">{rowStatus(scanner, t).label}</span>
                     : filterCounts && <span className="trends-option-count">{quantity(counts.get(id) ?? 0, 'scan')}</span>}
                 </label>
               })}
