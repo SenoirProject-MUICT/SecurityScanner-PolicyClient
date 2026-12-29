@@ -8,9 +8,12 @@ export { SERVER }
 
 const NAME = /^[a-z0-9-]+$/
 
-/** `repository` is what file names in messages are relative to; docs/help sits two folders inside it. */
-export async function readHelpSite(dir, repository = path.resolve(dir, '../..')) {
-  const site = { topics: [], pages: [], errors: [] }
+/**
+ * `repository` is what file names in messages are relative to; docs/help sits two folders inside it.
+ * `fallback` is the index of another site whose pages a link may point at (Thai linking to English).
+ */
+export async function readHelpSite(dir, repository = path.resolve(dir, '../..'), { fallback } = {}) {
+  const site = { topics: [], pages: [], errors: [], index: new Map() }
   if (!existsSync(dir)) return site
   const fail = (file, message) => site.errors.push({ file: path.relative(repository, file), line: 1, message })
   // Each page by its path inside docs/help, for checking the links between them.
@@ -55,14 +58,31 @@ export async function readHelpSite(dir, repository = path.resolve(dir, '../..'))
     }
     if (pages.length) site.topics.push({ ...topic, pages: pages.toSorted((a, b) => compare(a.order, b.order) || a.title.localeCompare(b.title)) })
   }
-  checkLinks(read, site.errors)
+  checkLinks(read, site.errors, fallback)
   // Messages repeat words from the page, so they are kept to one line and never show a key.
   site.errors = site.errors
     .map((error) => ({ ...error, message: error.message.replace(KEYS, '(a key)').replace(/[\u0000-\u001f\u2028\u2029]+/g, ' ') }))
     .toSorted((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
   site.topics.sort((a, b) => compare(a.order, b.order) || a.name.localeCompare(b.name))
   site.pages = site.topics.flatMap((topic) => topic.pages)
+  site.index = read
   return site
+}
+
+/**
+ * Puts translated pages over the English ones. English decides the topics, their order and the
+ * fallback, so a page with no translation keeps its English entry and file instead of going missing.
+ */
+export function localizeTopics(english, thai) {
+  const translated = new Map(thai.flatMap((topic) => topic.pages.map((page) => [page.route, page])))
+  return english.map((topic) => {
+    const translatedTopic = thai.find(({ slug }) => slug === topic.slug)
+    return {
+      ...topic,
+      ...(translatedTopic ? { name: translatedTopic.name } : {}),
+      pages: topic.pages.map((page) => translated.get(page.route) ?? page),
+    }
+  })
 }
 
 const textOf = (node) => node.value ?? (node.children ?? []).map(textOf).join('')
@@ -73,9 +93,10 @@ function introOf(tree) {
   return intro ? textOf(intro).replace(/\s+/g, ' ').trim() : ''
 }
 
-/** Every link to a page or a heading must arrive somewhere. */
-function checkLinks(pages, errors) {
-  for (const [name, { file, links }] of pages) {
+/** Every link to a page or a heading must arrive somewhere, here or in the fallback site. */
+function checkLinks(read, errors, fallback) {
+  const pages = fallback ? new Map([...fallback, ...read]) : read
+  for (const [name, { file, links }] of read) {
     for (const { line, written, target = name, anchor } of links) {
       const fail = (message) => errors.push({ file, line, message })
       const page = pages.get(target)

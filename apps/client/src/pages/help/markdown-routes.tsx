@@ -1,12 +1,12 @@
 import type { ComponentType } from 'react'
 import type { RouteObject } from 'react-router'
 import { helpTopics } from 'virtual:help-pages'
-import { neighbours } from './help-menu'
+import { getLanguage } from '@/libs/i18n'
+import { helpLocale } from './help-locale'
+import { loadHelpPage, loadHelpTopics } from './help-topics'
 
 const helpPages = helpTopics.flatMap((topic) => topic.pages)
-
-/** The page and what draws it, fetched together. */
-const fetchPage = (load: (typeof helpPages)[number]['load']) => Promise.all([import('./help-article'), load()])
+const hasHelpPage = (route: string) => helpPages.some((page) => page.route === route)
 
 /** The pages whose Markdown file says `app: true` only holds their place in the menu: the app draws them. */
 const appPages: Record<string, () => Promise<ComponentType<{ title: string; intro: string }>>> = {
@@ -15,21 +15,28 @@ const appPages: Record<string, () => Promise<ComponentType<{ title: string; intr
 
 /** Starts fetching the page at an address before it is opened. A failure shows when it is. */
 export function prefetchHelpPage(href: string) {
-  const page = helpPages.find(({ route }) => route === href.split(/[?#]/)[0])
-  if (page) void (appPages[page.route]?.() ?? fetchPage(page.load)).catch(() => {})
+  const route = href.split(/[?#]/)[0]
+  if (!hasHelpPage(route)) return
+  const language = helpLocale(getLanguage())
+  const appPage = appPages[route]
+  void Promise.all([
+    import('./help-route'),
+    appPage ? appPage() : loadHelpPage(route, language),
+    loadHelpTopics(language),
+  ]).catch(() => {})
 }
 
-/** One route under /help for each Markdown page. */
-export const markdownRoutes: RouteObject[] = helpPages.map(({ route, title, intro, load }) => ({
+/** One route under /help for each Markdown page; the page itself follows the active language. */
+export const markdownRoutes: RouteObject[] = helpPages.map(({ route }) => ({
   path: route.slice('/help/'.length),
   lazy: async () => {
+    const language = helpLocale(getLanguage())
     const appPage = appPages[route]
     if (appPage) {
-      const Page = await appPage()
-      return { element: <Page title={title} intro={intro} /> }
+      const [Page, { HelpAppRoute }] = await Promise.all([appPage(), import('./help-route'), loadHelpTopics(language)])
+      return { element: <HelpAppRoute key={route} route={route} Page={Page} /> }
     }
-    const [{ HelpArticle }, { default: page }] = await fetchPage(load)
-    // Keyed by file, so one page's chosen tab and open folds never carry over to another.
-    return { element: <HelpArticle key={page.file} page={page} {...neighbours(helpTopics, route)} /> }
+    const [{ HelpPageRoute }] = await Promise.all([import('./help-route'), loadHelpPage(route, language)])
+    return { element: <HelpPageRoute key={route} route={route} /> }
   },
 }))

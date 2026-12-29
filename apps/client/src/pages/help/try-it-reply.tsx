@@ -2,6 +2,7 @@ import { useCopyText } from '@/libs/hooks/use-copy-text'
 import { formatCount } from '@/libs/format'
 import { CopySelectionDialog } from '@/components/ui/copy-selection'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -11,6 +12,7 @@ import { LockedIllustration } from '@/components/illustrations/locked-illustrati
 import { SearchIllustration } from '@/components/illustrations/search-illustration'
 import { WaitingIllustration } from '@/components/illustrations/waiting-illustration'
 import { HelpCopy } from './help-copy'
+import { helpSectionHref } from './help-locale'
 import type { Answer, Asked, TryReply } from './use-try-call'
 
 // The server's own words, which tell apart answers that share a status.
@@ -42,13 +44,15 @@ type Props = {
 }
 
 export function TryReplyArea({ reply, blocked, curl, secondsLeft, onCancel, onRetry, onSendWithoutEtag, onSwitch }: Props) {
+  const { i18n } = useTranslation()
+
   if (blocked) return <StateView
     kind="error"
     size="section"
     illustration={<LockedIllustration />}
     title="Try it is off on this server"
     description="This server is not on https, so your key could be read on the way. Nothing was sent. Ask your administrator to turn on HTTPS, or call it from the server itself."
-    secondaryAction={{ label: 'Read the guide', href: '/help/api' }}
+    secondaryAction={{ label: 'Read the guide', to: '/help/api' }}
   />
 
   if (reply.state === 'idle') return <StateView
@@ -57,7 +61,7 @@ export function TryReplyArea({ reply, blocked, curl, secondsLeft, onCancel, onRe
     illustration={<KeyIllustration />}
     title="Send your first call"
     description="Paste a key above and press Send. The reply shows up here."
-    secondaryAction={{ label: 'Where do I get a key?', href: '/help/api#get-a-key' }}
+    secondaryAction={{ label: 'Where do I get a key?', to: helpSectionHref('/help/api', 'get-a-key', i18n.language) }}
   />
 
   if (reply.state === 'sending') return <>
@@ -98,6 +102,7 @@ type AnsweredProps = Pick<Props, 'secondsLeft' | 'onRetry' | 'onSendWithoutEtag'
 
 function Answered({ answer, secondsLeft, onRetry, onSendWithoutEtag, onSwitch }: AnsweredProps) {
   const { status, asked, body, bytes, ms } = answer
+  const { i18n } = useTranslation()
   const [whole, setWhole] = useState(false)
   // A long answer is large to parse and lay out, and the countdown renders this again every second.
   const { data, lines } = useMemo(() => {
@@ -131,7 +136,7 @@ function Answered({ answer, secondsLeft, onRetry, onSendWithoutEtag, onSwitch }:
       {statusLine}
       <p className="say">
         {summary.text}{cut ? ` Showing the first ${SHOWN_LINES} lines so the page stays fast.` : ''}{' '}
-        <Link to={`${asked.endpoint === 'all' ? '/help/api' : '/help/api/list'}#what-comes-back`}>What each field means</Link>
+        <Link to={helpSectionHref(asked.endpoint === 'all' ? '/help/api' : '/help/api/list', 'what-comes-back', i18n.language)}>What each field means</Link>
       </p>
       {json}
     </>

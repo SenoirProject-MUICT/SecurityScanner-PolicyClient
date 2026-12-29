@@ -31,7 +31,7 @@ jobs:
     choice: client
   help:
     title: Help pages (content check and client build)
-    pull_request: affected:help
+    pull_request: affected:help,help-th
     push: yes
     schedule: yes
     manual: yes

@@ -52,9 +52,17 @@ The two fold tags are the only HTML allowed.
 
 Link to other pages by file, such as `[A page at a time](list.md)`. It works on GitHub and in the app.
 
+## Thai pages
+
+Thai pages live in `docs/help-th/`, in the same topic folders and with the same file names as the
+English pages. When the app is in Thai, a page that exists there replaces the English one; a page
+without a Thai file stays in English instead of going missing. Links in a Thai page may point at an
+English-only page.
+
 ## Check it
 
-This names the file, the line and the fix. CI runs it on every pull request that changes a help page:
+This names the file, the line and the fix. It checks both `docs/help` and `docs/help-th`. CI runs it
+on every pull request that changes a help page:
 
 ```sh
 pnpm help:check
