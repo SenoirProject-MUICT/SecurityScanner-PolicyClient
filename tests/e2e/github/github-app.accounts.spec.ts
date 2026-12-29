@@ -4,7 +4,7 @@ import { expect, test } from '../support/fixtures'
 import { seedConfiguredGithubApp, setAppVisibility } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { settingsDialog } from '../support/settings-overlay'
-import { createOwner, enterSetupCode, heading, openSetup } from '../support/setup'
+import { createOwner, enterSetupCode, finishRegistrationAndSkipEmail, heading, openSetup } from '../support/setup'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub App state.')
 
@@ -15,6 +15,7 @@ async function toGithubStep(page: Page) {
   await openSetup(page)
   await enterSetupCode(page)
   await createOwner(page)
+  await finishRegistrationAndSkipEmail(page)
   await expect(heading(page, 'Connect GitHub')).toBeVisible()
 }
 

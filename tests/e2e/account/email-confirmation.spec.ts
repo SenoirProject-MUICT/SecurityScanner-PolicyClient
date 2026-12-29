@@ -200,6 +200,14 @@ test.describe('confirm email address', () => {
       if (localStorage.getItem('zentra.mock.auth.emailVerified') === null) {
         localStorage.setItem('zentra.mock.auth.emailVerified', '0')
       }
+      localStorage.setItem('zentra.mock.platform.email', JSON.stringify({
+        activeServiceId: 'svc-1',
+        generation: 1,
+        emailLinkState: 'available',
+        lastSentAt: null,
+        failing: null,
+        services: [{ id: 'svc-1', provider: 'brevo', label: 'Brevo', host: 'smtp-relay.brevo.com', port: 587, tlsMode: 'starttls', region: null, fromEmail: 'noreply@zentra.example', fromName: 'Zentra', hasSecret: true, revision: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }],
+      }))
       localStorage.setItem('zentra.mock.emailConfirm.refreshError', '1')
     })
     await openMockWorkspace(page, { path: '?settings=account', shell: false })

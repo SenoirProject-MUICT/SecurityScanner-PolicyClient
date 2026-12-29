@@ -26,7 +26,7 @@ import {
 import { isLocalMockPlatform, platformService } from './index'
 import type {
   AuditArea,
-  FeatureKey,
+  PlatformFlagKey,
   NewEmailServiceInput,
   PlatformFlag,
   PlatformGithubInfo,
@@ -370,7 +370,7 @@ export function useSetPlatformFlag() {
   const queryClient = useQueryClient()
   const onForbidden = useNotifyForbidden()
   return useMutation({
-    mutationFn: ({ key, enabled, note }: { key: FeatureKey; enabled: boolean; note?: string | null }) =>
+    mutationFn: ({ key, enabled, note }: { key: PlatformFlagKey; enabled: boolean; note?: string | null }) =>
       platformService.setFlag(key, enabled, note),
     onMutate: async ({ key, enabled }) => {
       await queryClient.cancelQueries({ queryKey: platformQueryKeys.flags() })
@@ -390,6 +390,7 @@ export function useSetPlatformFlag() {
       onForbidden(error)
     },
     onSuccess: (updated) => {
+      if (updated.key === 'openRegistration') void queryClient.invalidateQueries({ queryKey: ['auth', 'capabilities'] })
       queryClient.setQueryData<PlatformFlag[]>(platformQueryKeys.flags(), (current) =>
         current ? current.map((flag) => (flag.key === updated.key ? updated : flag)) : current,
       )

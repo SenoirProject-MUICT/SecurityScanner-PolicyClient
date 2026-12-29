@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { createFirstWorkspace, gettingStarted } from '../support/onboarding'
-import { createOwner, enterSetupCode, heading, openSetup } from '../support/setup'
+import { createOwner, enterSetupCode, finishRegistrationAndSkipEmail, heading, openSetup } from '../support/setup'
 
 test.skip(({ mode }) => mode !== 'mock', 'Mock client. The stack run is the stack wizard spec.')
 
@@ -27,6 +27,7 @@ for (const { device, viewport, tag } of [
     await openSetup(page)
     await enterSetupCode(page)
     await createOwner(page)
+    await finishRegistrationAndSkipEmail(page)
     await page.getByRole('button', { name: 'Skip for now' }).click()
     await expect(heading(page, "You're the platform owner")).toBeVisible()
     await page.getByRole('button', { name: 'Open Zentra' }).click()

@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { codeField, createOwner, enterSetupCode, heading, openSetup } from '../support/setup'
+import { codeField, createOwner, enterSetupCode, finishRegistrationAndSkipEmail, heading, openSetup } from '../support/setup'
 
 test.skip(({ mode }) => mode !== 'mock', 'Mock client.')
 
@@ -18,6 +18,7 @@ test('structure, focus and live regions on every step @a11y', async ({ page }) =
   await enterSetupCode(page)
   await expect(heading(page, 'Choose the owner account')).toBeFocused()
   await createOwner(page)
+  await finishRegistrationAndSkipEmail(page)
   await expect(heading(page, 'Connect GitHub')).toBeFocused()
   await page.getByRole('button', { name: 'Skip for now' }).click()
   await expect(heading(page, "You're the platform owner")).toBeFocused()

@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { createOwner, enterSetupCode, heading, openSetup, type SetupSeed } from '../support/setup'
+import { createOwner, enterSetupCode, finishRegistrationAndSkipEmail, heading, openSetup, type SetupSeed } from '../support/setup'
 
 test.skip(({ mode }) => mode !== 'mock', 'Mock client: the GitHub App is created in place.')
 
@@ -7,6 +7,7 @@ async function toGithubStep(page: import('@playwright/test').Page, seed: SetupSe
   await openSetup(page, seed)
   await enterSetupCode(page)
   await createOwner(page)
+  await finishRegistrationAndSkipEmail(page)
   await expect(heading(page, title)).toBeVisible()
 }
 
