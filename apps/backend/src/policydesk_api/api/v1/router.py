@@ -22,6 +22,9 @@ from policydesk_api.api.v1.routes.history_deletion import router as history_dele
 from policydesk_api.api.v1.routes.labels import router as labels_router
 from policydesk_api.api.v1.routes.maintenance import router as maintenance_router
 from policydesk_api.api.v1.routes.me import router as me_router
+from policydesk_api.api.v1.routes.notification_channels import (
+    router as notification_channels_router,
+)
 from policydesk_api.api.v1.routes.notifications import router as notifications_router
 from policydesk_api.api.v1.routes.notifications import workspace_router as notification_rules_router
 from policydesk_api.api.v1.routes.overview import router as overview_router
@@ -75,6 +78,7 @@ api_router.include_router(me_router)
 api_router.include_router(me_announcements_router)
 api_router.include_router(notifications_router)
 api_router.include_router(notification_rules_router)
+api_router.include_router(notification_channels_router)
 api_router.include_router(workspace_announcements_router)
 api_router.include_router(workspaces_router)
 api_router.include_router(github_integration_router)

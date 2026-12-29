@@ -53,6 +53,10 @@ ALLOWED = {
         {"audit_category"},
         "KAN-122: adds announcement.created, announcement.edited, announcement.ended, and announcement.deleted.",
     ),
+    "20270128000000_notification_channels.sql": (
+        {"audit_category"},
+        "KAN-139: adds channel.connected, channel.replaced, channel.paused, channel.resumed, channel.updated, and channel.disconnected.",
+    ),
 }
 
 

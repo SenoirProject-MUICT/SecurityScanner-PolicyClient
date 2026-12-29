@@ -36,6 +36,7 @@ CAPTURED = {
     "announcements": {"insert", "update", "delete"},
     "api_keys": {"insert", "update", "delete"},
     "github_app_credentials": {"insert", "update"},
+    "notification_channels": {"insert", "update", "delete"},
     "policies": {"insert", "update", "delete"},
     "policy_labels": {"insert", "update", "delete"},
     "repositories": {"insert", "update", "delete"},
