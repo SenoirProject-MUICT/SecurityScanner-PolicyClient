@@ -9,6 +9,8 @@ proxies and redirects, enforces strict timeouts, and caps the response body size
 
 from __future__ import annotations
 
+import json
+import math
 import re
 import socket
 import ssl
@@ -88,6 +90,7 @@ class WebhookSendResult:
     error_code: str | None = None
     error_detail: str | None = None
     permanent: bool = False
+    retry_after_seconds: float | None = None
 
 
 def validate_webhook_url(provider: str, raw_url: str) -> ValidatedWebhook:
@@ -246,7 +249,33 @@ def _read_capped_body(response: httpx.Response) -> tuple[bytes | None, bool]:
     return b"".join(chunks), False
 
 
-def _map_failure(provider: str, status_code: int, body: bytes) -> WebhookSendResult:
+def _parse_retry_after(provider: str, headers: httpx.Headers, body: bytes) -> float | None:
+    """Parse a positive finite Retry-After wait in seconds, clamped to [1, 3600]."""
+    raw_header = headers.get("retry-after")
+    if raw_header:
+        try:
+            value = float(raw_header.strip())
+            if math.isfinite(value) and value > 0:
+                return min(max(value, 1.0), 3600.0)
+        except ValueError:
+            pass
+    if provider == "discord" and body:
+        try:
+            payload = json.loads(body.decode("utf-8", errors="ignore"))
+        except ValueError:
+            return None
+        if isinstance(payload, dict):
+            raw_body = payload.get("retry_after")
+            if isinstance(raw_body, int | float) and not isinstance(raw_body, bool):
+                value = float(raw_body)
+                if math.isfinite(value) and value > 0:
+                    return min(max(value, 1.0), 3600.0)
+    return None
+
+
+def _map_failure(
+    provider: str, status_code: int, body: bytes, headers: httpx.Headers | None = None
+) -> WebhookSendResult:
     if 300 <= status_code < 400:
         return WebhookSendResult(
             ok=False,
@@ -311,12 +340,14 @@ def _map_failure(provider: str, status_code: int, body: bytes) -> WebhookSendRes
 
     if status_code == 429:
         name = "Slack" if provider == "slack" else "Discord"
+        retry_after = _parse_retry_after(provider, headers or httpx.Headers(), body)
         return WebhookSendResult(
             ok=False,
             status="failed",
             error_code="rate_limited",
             error_detail=f"{name} asked Zentra to slow down. Try again shortly.",
             permanent=False,
+            retry_after_seconds=retry_after,
         )
 
     if status_code >= 500:
@@ -391,7 +422,7 @@ def send_webhook_json(
                     )
                 if 200 <= response.status_code < 300:
                     return WebhookSendResult(ok=True, status="sent")
-                return _map_failure(target.provider, response.status_code, body)
+                return _map_failure(target.provider, response.status_code, body, response.headers)
     except WebhookDestinationError:
         return WebhookSendResult(
             ok=False,

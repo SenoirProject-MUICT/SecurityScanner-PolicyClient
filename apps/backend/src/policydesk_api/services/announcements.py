@@ -278,8 +278,15 @@ def format_bell_body(details: str) -> str | None:
     return cleaned[: BELL_BODY_LIMIT - 1].rstrip() + "…"
 
 
-def _notify_announcement(row: dict, *, actor_id: str, now: datetime | None = None) -> int:
-    """Deliver a bell notification for an active announcement version. Never fails the caller."""
+def _notify_announcement(
+    row: dict,
+    *,
+    actor_id: str,
+    now: datetime | None = None,
+    raise_on_error: bool = False,
+) -> int:
+    """Deliver a bell notification for an active announcement version. Never fails the caller
+    unless ``raise_on_error=True`` is requested by the recoverable scheduled dispatcher."""
     try:
         # Scheduled announcements stay silent until the scheduled job (B4) sends them at starts_at.
         if announcement_state(row, now) != "active":
@@ -306,6 +313,20 @@ def _notify_announcement(row: dict, *, actor_id: str, now: datetime | None = Non
         if workspace_id is not None:
             members = repo.list_active_member_rows(admin, workspace_id)
             user_ids = [member["user_id"] for member in members if member.get("user_id")]
+            if raise_on_error:
+                return len(
+                    notifications.notify_many_written(
+                        user_ids,
+                        event_type,
+                        data,
+                        workspace_id=workspace_id,
+                        actor_id=actor_id,
+                        dedupe_key=dedupe_key,
+                        title=title,
+                        body=body,
+                        raise_on_error=True,
+                    )
+                )
             return notifications.notify_many(
                 user_ids,
                 event_type,
@@ -318,26 +339,60 @@ def _notify_announcement(row: dict, *, actor_id: str, now: datetime | None = Non
             )
 
         sent = 0
+        event_id = notifications.record_event(
+            "app.announcement",
+            workspace_id=None,
+            subject_type="announcement",
+            subject_id=row["id"],
+            actor_id=actor_id or None,
+            link="/?settings=announcements",
+            data={
+                "announcement_id": row["id"],
+                "announcement_version": int(row["version"]),
+                "level": row["level"],
+            },
+            dedupe_key=dedupe_key,
+            raise_on_error=raise_on_error,
+        )
         after: str | None = None
         while True:
             batch = repo.list_platform_recipient_ids(admin, after=after, limit=1000)
             if not batch:
                 return sent
-            sent += notifications.notify_many(
-                batch,
-                event_type,
-                data,
-                workspace_id=None,
-                actor_id=actor_id,
-                dedupe_key=dedupe_key,
-                title=title,
-                body=body,
-            )
+            if raise_on_error:
+                sent += len(
+                    notifications.notify_many_written(
+                        batch,
+                        event_type,
+                        data,
+                        workspace_id=None,
+                        actor_id=actor_id,
+                        dedupe_key=dedupe_key,
+                        title=title,
+                        body=body,
+                        event_id=event_id,
+                        raise_on_error=True,
+                    )
+                )
+            else:
+                sent += notifications.notify_many(
+                    batch,
+                    event_type,
+                    data,
+                    workspace_id=None,
+                    actor_id=actor_id,
+                    dedupe_key=dedupe_key,
+                    title=title,
+                    body=body,
+                    event_id=event_id,
+                )
             after = batch[-1]
             if len(batch) < 1000:
                 return sent
     except Exception:
         logger.exception("Announcement bell notification failed announcement_id=%s", row.get("id"))
+        if raise_on_error:
+            raise
         return 0
 
 

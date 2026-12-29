@@ -221,9 +221,11 @@ def record_event(
     data: dict[str, Any] | None = None,
     dedupe_key: str | None = None,
     cooldown_seconds: int | None = None,
+    raise_on_error: bool = False,
 ) -> str | None:
     """Write one neutral event for bell and future channels (Slack, Discord, email).
-    Returns the event id, or None if suppressed by cooldown/dedupe or failed. Never raises."""
+    Returns the event id, or None if suppressed by cooldown/dedupe or failed. Never raises unless
+    ``raise_on_error=True`` is requested by a recoverable background dispatcher."""
     try:
         kind = CATALOGUE.get(type)
         category = kind.category if kind is not None else EVENT_ONLY_CATEGORIES.get(type)
@@ -248,6 +250,8 @@ def record_event(
         )
     except Exception:
         logger.exception("Notification event not written type=%s", type)
+        if raise_on_error:
+            raise
         return None
 
 
