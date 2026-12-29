@@ -255,3 +255,19 @@ test.describe('invite link landing page', () => {
     await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), INVITE_SESSION_KEY)).toBeNull()
   })
 })
+
+test('an invite link offers account creation when registration is closed @regression', async ({ page, mode }) => {
+  test.skip(mode !== 'mock', 'uses seeded mock invite')
+  const { token } = await seedMockInvite(page)
+  await page.evaluate(() => localStorage.setItem('zentra.mock.auth.capabilities', JSON.stringify({
+    registration: 'inviteOrCode',
+    emailLinkState: 'available',
+  })))
+
+  await page.goto(`/invite#token=${token}`)
+  await page.getByRole('button', { name: 'Create one' }).click()
+  await expect(page.getByRole('heading', { name: 'Join Acme Security' })).toBeVisible()
+  await expect(page.getByText(/The invitation is for s••@example.com/)).toBeVisible()
+  await expect(page.getByLabel('Join code')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Create account and join' })).toBeVisible()
+})

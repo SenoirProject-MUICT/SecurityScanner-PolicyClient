@@ -17,7 +17,7 @@ import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { BRAND } from '@/constants/brand'
 import { isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
 import { signInRateLimitMessage } from '@/libs/auth/rate-limit'
-import { clearPendingInviteToken, isSafeRelativeRedirect, readPendingInviteToken } from '@/libs/workspaces/email-invites'
+import { clearPendingInviteToken, formatMaskedEmail, isSafeRelativeRedirect, readPendingInviteToken } from '@/libs/workspaces/email-invites'
 import { usePublicMaintenance } from '@/libs/platform/hooks'
 import { MaintenancePage } from '@/components/maintenance/maintenance-page'
 import { apiRequest, HttpMethod } from '@/libs/api/client'
@@ -192,7 +192,7 @@ export function LoginPage() {
                 aria-invalid={Boolean(errors.email)}
                 aria-describedby={errors.email ? 'login-email-error' : undefined}
               />
-              {inviteDetails && <p>The invitation is for {inviteDetails.maskedEmail}. Type the full address.</p>}
+              {inviteDetails && <p>The invitation is for {formatMaskedEmail(inviteDetails.maskedEmail)}. Type the full address.</p>}
               {errors.email && <FieldError id="login-email-error">{errors.email.message}</FieldError>}
             </Field>
             {sendLink && <p>We’ll email you a link to finish your account.</p>}
