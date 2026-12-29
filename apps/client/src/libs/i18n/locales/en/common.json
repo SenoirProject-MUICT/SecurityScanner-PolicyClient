@@ -183,7 +183,20 @@
       "rowAvailable": "Version {{version}} is out",
       "rowOpen": "{{label}}. Open",
       "stepProgress": "{{number}} of {{total}}",
-      "isOutSuffix": " is out"
+      "isOutSuffix": " is out",
+      "startingUpdate": "Starting the update…",
+      "notStarted": "The update hasn’t started.",
+      "notStartedBody": "Nothing was changed. On the server, run:",
+      "keepWaiting": "Keep waiting",
+      "cancelUpdate": "Cancel the update",
+      "cancelling": "Cancelling…",
+      "gettingReady": "Getting {{version}} ready",
+      "canKeepWorking": "You can keep working. Zentra pauses when the download is done.",
+      "updateOnServer": "Update on the server",
+      "updateOnServerBody": "Run this command on the server:",
+      "updateDidntStart": "Update didn’t start",
+      "stillHaveRunning": "You still have {{current}}. Zentra kept running.",
+      "dbNeededServer": "Includes a database update. Zentra pauses for a few minutes."
     },
     "open": "{{label}}. Open"
   },

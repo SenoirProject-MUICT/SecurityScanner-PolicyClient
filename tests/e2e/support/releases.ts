@@ -15,6 +15,7 @@ export const release = (version: string, notes = `## Fixes\n\n- Something fixed 
 const releasesUrl = 'https://github.com/example/fork/releases'
 
 export type FakeUpdates = {
+  installKind?: 'trial' | 'server'
   /** Newer than the installed version, newest first. */
   releases?: FakeRelease[]
   history?: FakeRelease[]
@@ -23,11 +24,16 @@ export type FakeUpdates = {
   manualSteps?: string[]
   checkError?: string | null
   /** An update the server is already running, or one that has ended. */
-  job?: { token: string; to: string; state: 'pending' | 'running' | 'restarting' | 'failed' | 'rollback-failed' } | null
+  job?: { token: string; to: string; state: 'waiting' | 'pending' | 'running' | 'restarting' | 'failed' | 'rollback-failed' } | null
   /** What the progress endpoint says, when it differs from the platform summary's job state (a job that ended meanwhile). */
-  progressState?: 'running' | 'restarting' | 'succeeded' | 'failed' | 'rollback-failed'
+  progressState?: 'waiting' | 'running' | 'restarting' | 'succeeded' | 'failed' | 'rollback-failed'
   /** What the progress endpoint says while a job runs. */
-  steps?: Array<{ id: string; label: string; state: 'pending' | 'running' | 'done' | 'failed' }>
+  steps?: Array<{ id: string; label: string; state: 'pending' | 'running' | 'done' | 'failed'; detail?: string }>
+  paused?: boolean
+  rolledBack?: boolean
+  message?: string
+  log?: string[]
+  startedAt?: string | null
 }
 
 function corsHeaders(route: Route) {
@@ -51,11 +57,23 @@ function answerEmpty(route: Route, status = 204) {
 /** Answers the app's update requests on this page. `updates` records each version asked for. */
 export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
   const updates: string[] = []
+  const cancels: Array<string | undefined> = []
   const releases = options.releases ?? []
   let job = options.job
   await page.route(/\/api\/v1\/updates\/progress$/, async (route) => {
     if (route.request().method() === 'OPTIONS') return answerEmpty(route, 204)
-    return answer(route, { state: options.progressState ?? job?.state ?? 'running', from: installed, to: job?.to ?? '', steps: options.steps ?? [], message: '', log: [], rolledBack: false })
+    return answer(route, {
+      state: options.progressState ?? job?.state ?? 'running',
+      from: installed,
+      to: job?.to ?? '',
+      steps: options.steps ?? [],
+      message: options.message ?? '',
+      log: options.log ?? [],
+      rolledBack: options.rolledBack ?? false,
+      installKind: options.installKind,
+      paused: options.paused ?? false,
+      startedAt: options.startedAt ?? null,
+    })
   })
   await page.route(/\/api\/v1\/(?:platform\/update$|updates\/history\?)/, async (route) => {
     const request = route.request()
@@ -65,10 +83,16 @@ export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
       updates.push(version)
       return answer(route, { token: 'e2e-update-token', from: installed, to: version.slice(1) })
     }
+    if (request.method() === 'DELETE') {
+      cancels.push(request.headers()['x-update-token'])
+      job = null
+      return answer(route, { cancelled: true, version: releases[0]?.tag ?? null })
+    }
     if (new URL(request.url()).pathname.endsWith('/history')) {
       return answer(route, { currentVersion: installed, enabled: true, releases: options.history ?? [], releasesUrl, checkError: options.checkError ?? null })
     }
     return answer(route, {
+      installKind: options.installKind,
       currentVersion: installed, enabled: true, latest: releases[0] ?? null, releases, releasesUrl,
       updateAvailable: releases.length > 0, canUpdate: releases.length > 0 && (options.canUpdate ?? true),
       blockedReason: options.blockedReason ?? null, manualSteps: options.manualSteps ?? [], checkError: options.checkError ?? null,
@@ -77,7 +101,7 @@ export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
   })
   /** Changes the job the platform summary reports from now on, as if it started or ended elsewhere. */
   const setJob = (next: FakeUpdates['job']) => { job = next }
-  return { updates, setJob }
+  return { updates, cancels, setJob }
 }
 
 /**

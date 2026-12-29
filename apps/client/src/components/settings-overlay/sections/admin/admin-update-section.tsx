@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, ExternalLink, LoaderCircle, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { CopyTextField } from '@/components/ui/copy-text-field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { UpdateDialog } from '@/components/update-dialog'
 import { useOpenSettings } from '@/components/shell/open-settings'
+import { ApiError } from '@/libs/api/client'
+import { getPlatformUpdate } from '@/libs/platform/api'
 import { formatDateTime, formatLongDate, formatShortDate, formatTimeOnly } from '@/libs/platform/format'
 import { safeHttpsUrl } from '@/libs/platform/urls'
 import {
   isForbiddenError,
+  platformQueryKeys,
+  useCancelPlatformUpdate,
   useCheckPlatformUpdate,
   usePlatformUpdate,
   useStartPlatformUpdate,
@@ -25,29 +31,41 @@ import './admin.css'
 import '@/components/settings/settings-button.css'
 
 const POLL_MS = 1500
+const WAITING_SILENT_MS = 60_000
 
 export default function AdminUpdateSection() {
   const section = sectionById('admin-update')
+  const queryClient = useQueryClient()
   const query = usePlatformUpdate()
   const checkMutation = useCheckPlatformUpdate()
   const startMutation = useStartPlatformUpdate()
+  const cancelMutation = useCancelPlatformUpdate()
   const openSettings = useOpenSettings()
   const beginUpdateGate = useUpdateStore((state) => state.begin)
+  const stopWatching = useUpdateStore((state) => state.stopWatching)
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [startedJob, setStartedJob] = useState<UpdateJob | null>(null)
   const [progress, setProgress] = useState<UpdateProgress | null>(null)
   const [showLog, setShowLog] = useState(false)
   const [checkErrorInline, setCheckErrorInline] = useState<string | null>(null)
+  const [cancelError, setCancelError] = useState<string | null>(null)
+  const [silentWaitKey, setSilentWaitKey] = useState<string | null>(null)
+  const [waitResetTick, setWaitResetTick] = useState(0)
 
   const data = query.data
   const recordedJob = data?.job
   const recordedVersion = data?.currentVersion
   const activeJob: UpdateJob | null = useMemo(() => startedJob ?? (
     recordedJob && recordedVersion
-      ? { token: recordedJob.token, from: recordedVersion, to: recordedJob.to }
+      ? { token: recordedJob.token, from: recordedVersion, to: recordedJob.to, installKind: data?.installKind }
       : null
-  ), [startedJob, recordedJob, recordedVersion])
+  ), [startedJob, recordedJob, recordedVersion, data?.installKind])
+  const isServerInstall = (data?.installKind ?? progress?.installKind ?? activeJob?.installKind) === 'server'
+  const effectiveState = progress?.state ?? recordedJob?.state
+  const isWaiting = Boolean(activeJob) && (effectiveState === 'waiting' || (isServerInstall && !progress && effectiveState === 'pending'))
+  const waitKey = activeJob ? `${activeJob.token}:${waitResetTick}` : null
+  const waitingSilent = Boolean(isWaiting && isServerInstall && waitKey && silentWaitKey === waitKey)
   const isFinished = progress?.state === 'succeeded' || progress?.state === 'failed' || progress?.state === 'rollback-failed'
 
   useEffect(() => {
@@ -60,21 +78,48 @@ export default function AdminUpdateSection() {
         const next = await getUpdateProgress(activeJob.token)
         if (stopped) return
         setProgress(next)
-        if (next.state === 'restarting') {
-          beginUpdateGate(activeJob)
+        if (next.paused === true || next.state === 'restarting') {
+          beginUpdateGate(next.installKind ? { ...activeJob, installKind: next.installKind } : activeJob)
           return
         }
         if (next.state === 'succeeded' || next.state === 'failed' || next.state === 'rollback-failed') {
           return
         }
-      } catch {
-        // Ignore transient errors while the updater starts writing status.json.
+      } catch (error) {
+        if (stopped) return
+        // If another tab cancelled the waiting request, reconcile with the platform summary and
+        // clear the local startedJob/progress state when this token is gone.
+        if (isServerInstall && error instanceof ApiError && error.status === 404) {
+          try {
+            const summary = await getPlatformUpdate()
+            if (stopped) return
+            queryClient.setQueryData(platformQueryKeys.update(), summary)
+            if (!summary.job || summary.job.token !== activeJob.token) {
+              stopWatching()
+              setStartedJob(null)
+              setProgress(null)
+              setSilentWaitKey(null)
+              setCancelError(null)
+              return
+            }
+          } catch {
+            // Transient outage while reconciling: keep retrying below.
+          }
+        }
       }
       if (!stopped) timer = window.setTimeout(() => void poll(), POLL_MS)
     }
     void poll()
     return () => { stopped = true; window.clearTimeout(timer) }
-  }, [activeJob, isFinished, beginUpdateGate])
+  }, [activeJob, isFinished, beginUpdateGate, isServerInstall, queryClient, stopWatching])
+
+  useEffect(() => {
+    if (!isWaiting || !isServerInstall || !waitKey) return
+    const timer = window.setTimeout(() => {
+      setSilentWaitKey(waitKey)
+    }, WAITING_SILENT_MS)
+    return () => window.clearTimeout(timer)
+  }, [isWaiting, isServerInstall, waitKey])
 
   if (query.isError && isForbiddenError(query.error)) {
     return <AdminLostAccess />
@@ -86,15 +131,41 @@ export default function AdminUpdateSection() {
       await checkMutation.mutateAsync()
     } catch (error) {
       if (!isForbiddenError(error)) {
-        setCheckErrorInline(error instanceof Error ? error.message : 'Couldn’t check GitHub for releases.')
+        setCheckErrorInline(error instanceof Error ? error.message : 'Couldn’t check for new releases.')
       }
     }
+  }
+
+  async function handleCancelUpdate() {
+    if (!activeJob) return
+    setCancelError(null)
+    try {
+      await cancelMutation.mutateAsync(activeJob.token)
+      stopWatching()
+      setStartedJob(null)
+      setProgress(null)
+      setSilentWaitKey(null)
+      queryClient.setQueryData<PlatformUpdateInfo>(platformQueryKeys.update(), (current) =>
+        current ? { ...current, job: null } : current,
+      )
+    } catch (error) {
+      if (!isForbiddenError(error)) {
+        setCancelError(error instanceof Error ? error.message : 'Couldn’t cancel the update.')
+      }
+    }
+  }
+
+  function handleKeepWaiting() {
+    setSilentWaitKey(null)
+    setCancelError(null)
+    setWaitResetTick((tick) => tick + 1)
   }
 
   function handleRetryUpdate() {
     setStartedJob(null)
     setProgress(null)
     setShowLog(false)
+    setCancelError(null)
     setDialogOpen(true)
   }
 
@@ -165,14 +236,21 @@ export default function AdminUpdateSection() {
         <div className="adm-block">
           <UpdateStatusBlock
             data={data}
+            isServerInstall={isServerInstall}
             activeJob={activeJob}
+            isWaiting={isWaiting}
+            waitingSilent={waitingSilent}
             progress={progress}
             showLog={showLog}
             checking={checkMutation.isPending}
+            cancelling={cancelMutation.isPending}
+            cancelError={cancelError}
             onToggleLog={() => setShowLog((prev) => !prev)}
             onCheckAgain={() => void handleCheckNow()}
             onOpenDialog={() => setDialogOpen(true)}
             onRetryUpdate={handleRetryUpdate}
+            onKeepWaiting={handleKeepWaiting}
+            onCancelUpdate={() => void handleCancelUpdate()}
             onOpenWhatsNew={() => openSettings('whats-new')}
           />
         </div>
@@ -188,6 +266,8 @@ export default function AdminUpdateSection() {
             onStarted={(job) => {
               setProgress(null)
               setShowLog(false)
+              setSilentWaitKey(null)
+              setCancelError(null)
               setStartedJob(job)
             }}
           />
@@ -201,25 +281,39 @@ export default function AdminUpdateSection() {
 
 function UpdateStatusBlock({
   data,
+  isServerInstall,
   activeJob,
+  isWaiting,
+  waitingSilent,
   progress,
   showLog,
   checking,
+  cancelling,
+  cancelError,
   onToggleLog,
   onCheckAgain,
   onOpenDialog,
   onRetryUpdate,
+  onKeepWaiting,
+  onCancelUpdate,
   onOpenWhatsNew,
 }: {
   data: PlatformUpdateInfo
+  isServerInstall: boolean
   activeJob: UpdateJob | null
+  isWaiting: boolean
+  waitingSilent: boolean
   progress: UpdateProgress | null
   showLog: boolean
   checking: boolean
+  cancelling: boolean
+  cancelError: string | null
   onToggleLog: () => void
   onCheckAgain: () => void
   onOpenDialog: () => void
   onRetryUpdate: () => void
+  onKeepWaiting: () => void
+  onCancelUpdate: () => void
   onOpenWhatsNew: () => void
 }) {
   if (activeJob) {
@@ -236,18 +330,51 @@ function UpdateStatusBlock({
     }
 
     if (progress?.state === 'failed') {
+      const needsRepair = isServerInstall && progress.paused === true && !progress.rolledBack
+      if (needsRepair) {
+        return (
+          <div className="adm-act">
+            <span className="adm-status is-danger" role="alert">
+              <i aria-hidden="true" />
+              Zentra needs help on the server.
+            </span>
+            <p className="adm-act-lead">Your backup is safe. On the server, run:</p>
+            <div className="mt-3">
+              <CopyTextField label="command" value="sudo zentra update repair" />
+            </div>
+            {progress.log.length > 0 && (
+              <div className="adm-act-btns">
+                <Button type="button" variant="outline" size="sm" onClick={onToggleLog}>
+                  {showLog ? 'Hide log' : 'Show log'}
+                </Button>
+              </div>
+            )}
+            {showLog && progress.log.length > 0 && <pre className="adm-log" tabIndex={0}>{progress.log.join('\n')}</pre>}
+          </div>
+        )
+      }
+      const stoppedBeforePause = isServerInstall && !progress.rolledBack
       return (
         <div className="adm-act">
-          <span className="adm-status is-danger" role="alert"><i aria-hidden="true" />The update to v{progress.to} failed. Zentra is back on v{progress.from}.</span>
-          <p className="adm-act-lead">{progress.message || 'Nothing was lost. The database was restored from the backup taken before the update.'}</p>
+          <span className="adm-status is-danger" role="alert">
+            <i aria-hidden="true" />
+            {stoppedBeforePause
+              ? 'The update didn’t start.'
+              : `The update to v${progress.to} failed. Zentra is back on v${progress.from}.`}
+          </span>
+          <p className="adm-act-lead">
+            {stoppedBeforePause
+              ? `You still have v${progress.from}. Zentra kept running.${progress.message ? ` ${progress.message}` : ''}`
+              : (progress.message || 'Nothing was lost. The database was restored from the backup taken before the update.')}
+          </p>
           <div className="adm-act-btns">
+            {data.canUpdate && (
+              <Button type="button" variant="outline" size="sm" onClick={onRetryUpdate}>Try again</Button>
+            )}
             {progress.log.length > 0 && (
-              <Button type="button" variant="outline" size="sm" onClick={onToggleLog}>
+              <Button type="button" variant={stoppedBeforePause ? 'ghost' : 'outline'} size="sm" onClick={onToggleLog}>
                 {showLog ? 'Hide log' : 'Show log'}
               </Button>
-            )}
-            {data.canUpdate && (
-              <Button type="button" variant="ghost" size="sm" onClick={onRetryUpdate}>Try again</Button>
             )}
           </div>
           {progress.steps.length > 0 && <StepList steps={progress.steps} />}
@@ -259,8 +386,20 @@ function UpdateStatusBlock({
     if (progress?.state === 'rollback-failed') {
       return (
         <div className="adm-act">
-          <span className="adm-status is-danger" role="alert"><i aria-hidden="true" />The update failed, and so did the rollback.</span>
-          <p className="adm-act-lead">{progress.message || 'Zentra may not start. Restore it by hand on the server.'}</p>
+          <span className="adm-status is-danger" role="alert">
+            <i aria-hidden="true" />
+            {isServerInstall ? 'Zentra needs help on the server.' : 'The update failed, and so did the rollback.'}
+          </span>
+          <p className="adm-act-lead">
+            {isServerInstall
+              ? 'Your backup is safe. On the server, run:'
+              : (progress.message || 'Zentra may not start. Restore it by hand on the server.')}
+          </p>
+          {isServerInstall && (
+            <div className="mt-3">
+              <CopyTextField label="command" value="sudo zentra update repair" />
+            </div>
+          )}
           {progress.log.length > 0 && (
             <div className="adm-act-btns">
               <Button type="button" variant="outline" size="sm" onClick={onToggleLog}>
@@ -269,6 +408,49 @@ function UpdateStatusBlock({
             </div>
           )}
           {showLog && progress.log.length > 0 && <pre className="adm-log" tabIndex={0}>{progress.log.join('\n')}</pre>}
+        </div>
+      )
+    }
+
+    if (isWaiting && isServerInstall) {
+      if (waitingSilent) {
+        return (
+          <div className="adm-act" role="status" aria-live="polite">
+            <span className="adm-status is-warn"><i aria-hidden="true" />The update hasn’t started.</span>
+            <p className="adm-act-lead">Nothing was changed. On the server, run:</p>
+            <div className="mt-3">
+              <CopyTextField label="command" value="sudo zentra status" />
+            </div>
+            {cancelError && <p className="adm-field-error" role="alert">{cancelError}</p>}
+            <div className="adm-act-btns">
+              <Button type="button" variant="outline" size="sm" disabled={cancelling} onClick={onKeepWaiting}>Keep waiting</Button>
+              <Button type="button" variant="ghost" size="sm" disabled={cancelling} onClick={onCancelUpdate}>
+                {cancelling ? 'Cancelling…' : 'Cancel the update'}
+              </Button>
+            </div>
+          </div>
+        )
+      }
+      return (
+        <div className="adm-act" role="status" aria-live="polite">
+          <span className="adm-status"><i aria-hidden="true" />Starting the update…</span>
+          <p className="adm-act-lead">Waiting for the server update helper to begin.</p>
+        </div>
+      )
+    }
+
+    if (isServerInstall && !progress?.paused && progress?.state === 'running') {
+      const runningStep = progress.steps.find((step) => step.state === 'running')
+      return (
+        <div className="adm-act" role="status" aria-live="polite">
+          <span className="adm-status"><i aria-hidden="true" />Getting v{activeJob.to} ready</span>
+          {runningStep && (
+            <p className="adm-act-lead">
+              {runningStep.label}{runningStep.detail ? `: ${runningStep.detail}` : ''}
+            </p>
+          )}
+          <p className="adm-act-lead">You can keep working. Zentra pauses when the download is done.</p>
+          {progress.steps.length > 0 && <StepList steps={progress.steps} />}
         </div>
       )
     }
@@ -296,7 +478,7 @@ function UpdateStatusBlock({
   if (data.checkError) {
     return (
       <div className="adm-act">
-        <span className="adm-status is-danger" role="alert"><i aria-hidden="true" />Couldn’t check GitHub for releases.</span>
+        <span className="adm-status is-danger" role="alert"><i aria-hidden="true" />Couldn’t check for new releases.</span>
         <p className="adm-act-lead">
           {data.checkedAt ? `Last checked ${formatDateTime(data.checkedAt)}. ` : ''}{data.checkError}
         </p>
@@ -309,21 +491,35 @@ function UpdateStatusBlock({
     )
   }
 
-  if (data.updateAvailable && !data.canUpdate && data.blockedReason) {
-    return (
-      <div className="adm-act">
-        <span className="adm-status is-warn"><i aria-hidden="true" />Can’t update from here</span>
-        <p className="adm-act-lead">{data.blockedReason}{data.manualSteps.length > 0 ? ' To update by hand:' : ''}</p>
-        {data.manualSteps.length > 0 && (
-          <ol className="adm-manual">
-            {data.manualSteps.map((step) => (
-              <li key={step}><code className="adm-code">{step}</code></li>
-            ))}
-          </ol>
-        )}
-        {data.latest && <div className="adm-act-btns"><Button type="button" variant="outline" size="sm" onClick={onOpenDialog}>Review changes</Button></div>}
-      </div>
-    )
+  if (data.updateAvailable && !data.canUpdate) {
+    if (isServerInstall) {
+      return (
+        <div className="adm-act">
+          <span className="adm-status is-warn"><i aria-hidden="true" />Update on the server.</span>
+          <p className="adm-act-lead">{data.blockedReason || 'Run this command on the server:'}</p>
+          <div className="mt-3">
+            <CopyTextField label="command" value={data.manualSteps[0] || 'sudo zentra update'} />
+          </div>
+          {data.latest && <div className="adm-act-btns"><Button type="button" variant="outline" size="sm" onClick={onOpenDialog}>Review changes</Button></div>}
+        </div>
+      )
+    }
+    if (data.blockedReason) {
+      return (
+        <div className="adm-act">
+          <span className="adm-status is-warn"><i aria-hidden="true" />Can’t update from here</span>
+          <p className="adm-act-lead">{data.blockedReason}{data.manualSteps.length > 0 ? ' To update by hand:' : ''}</p>
+          {data.manualSteps.length > 0 && (
+            <ol className="adm-manual">
+              {data.manualSteps.map((step) => (
+                <li key={step}><code className="adm-code">{step}</code></li>
+              ))}
+            </ol>
+          )}
+          {data.latest && <div className="adm-act-btns"><Button type="button" variant="outline" size="sm" onClick={onOpenDialog}>Review changes</Button></div>}
+        </div>
+      )
+    }
   }
 
   if (data.updateAvailable && data.latest) {
@@ -366,7 +562,7 @@ function StepList({ steps }: { steps: UpdateProgress['steps'] }) {
               : step.state === 'failed'
                 ? <XCircle aria-hidden="true" strokeWidth={2} />
                 : <span className="adm-step-dot" aria-hidden="true" />}
-          <span>{step.label}</span>
+          <span>{step.label}{step.detail ? `: ${step.detail}` : ''}</span>
           <span className="sr-only">: {step.state}</span>
         </li>
       ))}

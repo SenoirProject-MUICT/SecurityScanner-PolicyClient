@@ -21,8 +21,13 @@ export function setupRailLabel(model: SetupCardModel) {
 }
 
 export function updateRowLabel(model: UpdateModel) {
-  if (model.kind === 'running') return i18n.t('shellCards.update.rowRunning', { version: model.version })
+  if (model.kind === 'running') {
+    if (model.isServerInstall && model.jobState === 'waiting') {
+      return i18n.t(model.waitingSilent ? 'shellCards.update.notStarted' : 'shellCards.update.startingUpdate')
+    }
+    return i18n.t('shellCards.update.rowRunning', { version: model.version })
+  }
   if (model.kind === 'failed' || model.kind === 'rollback') return i18n.t('shellCards.update.rowFailed')
-  if (model.kind === 'blocked') return i18n.t('shellCards.update.rowBlocked', { version: model.version })
+  if (model.kind === 'blocked') return i18n.t(model.isServerInstall ? 'shellCards.update.updateOnServer' : 'shellCards.update.rowBlocked', { version: model.version })
   return i18n.t('shellCards.update.rowAvailable', { version: model.version })
 }

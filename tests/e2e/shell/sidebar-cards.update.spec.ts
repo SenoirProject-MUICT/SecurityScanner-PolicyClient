@@ -182,5 +182,227 @@ test.describe('New-version card', () => {
       await open(page, { releases, job: { token: 'e2e', to: '99.0.0', state: 'running' }, steps, progressState: 'restarting' })
       await expect(updateCard(page).getByRole('heading', { name: 'Restarting Zentra' })).toBeVisible()
     })
+
+    test('server install waiting for helper shows Starting the update then S12 cancel after 60s @regression', async ({ page }) => {
+      await page.clock.install({ time: new Date('2026-12-30T09:00:00Z') })
+      await fakeUpdateOwner(page)
+      const fake = await fakeUpdates(page, {
+        installKind: 'server',
+        releases,
+        job: { token: 'wait-card-token', to: '99.0.0', state: 'waiting' },
+        progressState: 'waiting',
+      })
+      await openCardsWorkspace(page, { setup: 'none' })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Starting the update…' })).toBeVisible()
+
+      await page.clock.fastForward(61_000)
+      await expect(card.getByRole('heading', { name: 'The update hasn’t started.' })).toBeVisible()
+      await expect(card.getByText('sudo zentra status')).toBeVisible()
+      await card.getByRole('button', { name: 'Cancel the update' }).click()
+      await expect.poll(() => fake.cancels).toEqual(['wait-card-token'])
+    })
+
+    test('server install steps 1-2 shows Getting version ready with download detail @regression', async ({ page }) => {
+      await open(page, {
+        installKind: 'server',
+        releases,
+        job: { token: 'prep', to: '99.0.0', state: 'running' },
+        paused: false,
+        steps: [
+          { id: 'check', label: 'Check the release', state: 'done' },
+          { id: 'download', label: 'Download the release', state: 'running', detail: '420 of 910 MB' },
+          { id: 'pause', label: 'Pause Zentra', state: 'pending' },
+        ],
+      })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Getting 99.0.0 ready' })).toBeVisible()
+      await expect(card.getByText(/Download the release: 420 of 910 MB/)).toBeVisible()
+      await expect(card.getByText('You can keep working.')).toBeVisible()
+    })
+
+    test('server install blocked card shows Update on the server with sudo zentra update @regression', async ({ page }) => {
+      await open(page, {
+        installKind: 'server',
+        releases,
+        canUpdate: false,
+        blockedReason: null,
+        manualSteps: ['sudo zentra update'],
+      })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Update on the server' })).toBeVisible()
+      await expect(card.getByText('sudo zentra update')).toBeVisible()
+    })
+
+    test('server install stopped before pause shows Update didn’t start @regression', async ({ page }) => {
+      await open(page, {
+        installKind: 'server',
+        releases,
+        job: { token: 'e2e', to: '99.0.0', state: 'failed' },
+        rolledBack: false,
+        message: 'The server needs 6 GB of free space and has 2 GB.',
+      })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Update didn’t start' })).toBeVisible()
+      await expect(card.getByText(`You still have ${installed}. Zentra kept running.`)).toBeVisible()
+    })
+
+    test('starting a server update from the sidebar dialog keeps the shell mounted until paused @regression', async ({ page }) => {
+      let paused = false
+      await fakeUpdateOwner(page)
+      await page.route('**/api/v1/updates/progress', async (route) => {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        return route.fulfill({
+          json: {
+            state: paused ? 'running' : 'waiting',
+            from: installed,
+            to: '99.0.0',
+            installKind: 'server',
+            paused,
+            steps: paused ? [{ id: 'pause', label: 'Pause Zentra', state: 'done' }] : [],
+            message: '',
+            log: [],
+            rolledBack: false,
+          },
+        })
+      })
+      await page.route(/\/api\/v1\/platform\/update$/, async (route) => {
+        const req = route.request()
+        if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        if (req.method() === 'POST') {
+          return route.fulfill({ status: 202, json: { token: 'sidebar-wait', from: installed, to: '99.0.0' } })
+        }
+        return route.fulfill({
+          json: {
+            installKind: 'server',
+            currentVersion: installed,
+            enabled: true,
+            latest: releases[0],
+            releases,
+            releasesUrl: 'https://github.com/example/fork/releases',
+            updateAvailable: true,
+            canUpdate: true,
+            blockedReason: null,
+            manualSteps: [],
+            checkError: null,
+            releasesBehind: releases.length,
+            installedAt: null,
+            checkedAt: null,
+            job: null,
+          },
+        })
+      })
+      await openCardsWorkspace(page, { setup: 'none' })
+      await updateCard(page).getByRole('button', { name: 'Update', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'Update to v99.0.0' })
+      await dialog.getByRole('button', { name: 'Continue' }).click()
+      await dialog.getByRole('button', { name: 'Update', exact: true }).click()
+
+      // Shell stays mounted while waiting (does not immediately lock into UpdateGate).
+      await expect(dialog).toBeHidden()
+      await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Updating to v99.0.0' })).toHaveCount(0)
+
+      paused = true
+      await expect(page.getByRole('heading', { level: 1, name: 'Updating to v99.0.0' })).toBeVisible()
+    })
+
+    test('cancel 409 shows the error on the card and refreshes update status @regression', async ({ page }) => {
+      await page.clock.install({ time: new Date('2026-12-30T09:00:00Z') })
+      let updateGets = 0
+      await fakeUpdateOwner(page)
+      await page.route('**/api/v1/updates/progress', async (route) => {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        return route.fulfill({
+          json: { state: 'waiting', from: installed, to: '99.0.0', installKind: 'server', paused: false, steps: [], message: '', log: [], rolledBack: false },
+        })
+      })
+      await page.route(/\/api\/v1\/platform\/update$/, async (route) => {
+        const req = route.request()
+        if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        if (req.method() === 'DELETE') {
+          return route.fulfill({ status: 409, json: { detail: 'The update has already started and can’t be cancelled.' } })
+        }
+        updateGets += 1
+        return route.fulfill({
+          json: {
+            installKind: 'server',
+            currentVersion: installed,
+            enabled: true,
+            latest: releases[0],
+            releases,
+            releasesUrl: 'https://github.com/example/fork/releases',
+            updateAvailable: true,
+            canUpdate: true,
+            blockedReason: null,
+            manualSteps: [],
+            checkError: null,
+            releasesBehind: releases.length,
+            installedAt: null,
+            checkedAt: null,
+            job: { token: 'cancel-409', to: '99.0.0', state: 'waiting' },
+          },
+        })
+      })
+      await openCardsWorkspace(page, { setup: 'none' })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Starting the update…' })).toBeVisible()
+      const getsBefore = updateGets
+
+      await page.clock.fastForward(61_000)
+      await expect(card.getByRole('heading', { name: 'The update hasn’t started.' })).toBeVisible()
+      await card.getByRole('button', { name: 'Cancel the update' }).click()
+      await expect(card.getByRole('alert')).toContainText('The update has already started and can’t be cancelled.')
+      await expect.poll(() => updateGets).toBeGreaterThan(getsBefore)
+    })
+
+    test('independent observing tab clears stale waiting card and stops polling on 404 @regression', async ({ page }) => {
+      let cancelled = false
+      let missingTokenCalls = 0
+      await fakeUpdateOwner(page)
+      await page.route('**/api/v1/updates/progress', async (route) => {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        if (cancelled) {
+          missingTokenCalls += 1
+          return route.fulfill({ status: 404, json: { detail: 'No update is running.' } })
+        }
+        return route.fulfill({
+          json: { state: 'waiting', from: installed, to: '99.0.0', installKind: 'server', paused: false, steps: [], message: '', log: [], rolledBack: false },
+        })
+      })
+      await page.route(/\/api\/v1\/platform\/update$/, async (route) => {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        return route.fulfill({
+          json: {
+            installKind: 'server',
+            currentVersion: installed,
+            enabled: true,
+            latest: releases[0],
+            releases,
+            releasesUrl: 'https://github.com/example/fork/releases',
+            updateAvailable: true,
+            canUpdate: true,
+            blockedReason: null,
+            manualSteps: [],
+            checkError: null,
+            releasesBehind: releases.length,
+            installedAt: null,
+            checkedAt: null,
+            job: cancelled ? null : { token: 'other-tab-wait', to: '99.0.0', state: 'waiting' },
+          },
+        })
+      })
+
+      await openCardsWorkspace(page, { setup: 'none' })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Starting the update…' })).toBeVisible()
+
+      // Cancel in the initiating tab: no sessionStorage watch exists in this observing tab.
+      cancelled = true
+      await expect(card.getByRole('heading', { name: '99.0.0 is out' })).toBeVisible()
+      const callsAfterClear = missingTokenCalls
+      await page.waitForTimeout(2500)
+      expect(missingTokenCalls).toBe(callsAfterClear)
+    })
   })
 })

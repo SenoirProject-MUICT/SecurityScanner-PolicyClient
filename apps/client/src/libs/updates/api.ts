@@ -19,16 +19,28 @@ export type UpdateInfo = {
   checkError: string | null
 }
 
-export type UpdateJob = { token: string; from: string; to: string }
+export type UpdateJob = { token: string; from: string; to: string; installKind?: 'trial' | 'server' }
+
+export type UpdateStep = {
+  id: string
+  label: string
+  state: 'pending' | 'running' | 'done' | 'failed'
+  detail?: string
+}
 
 export type UpdateProgress = {
-  state: 'running' | 'restarting' | 'succeeded' | 'failed' | 'rollback-failed'
+  state: 'waiting' | 'running' | 'restarting' | 'succeeded' | 'failed' | 'rollback-failed'
   from: string
   to: string
-  steps: Array<{ id: string; label: string; state: 'pending' | 'running' | 'done' | 'failed' }>
+  steps: UpdateStep[]
   message: string
   log: string[]
   rolledBack: boolean
+  installKind?: 'trial' | 'server'
+  paused?: boolean
+  startedAt?: string | null
+  pausedAt?: string | null
+  finishedAt?: string | null
 }
 
 /** The updater looked first and said no: local changes, not a git clone, and so on. Nothing was changed. */

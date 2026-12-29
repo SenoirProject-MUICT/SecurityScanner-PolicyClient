@@ -183,7 +183,20 @@
       "rowAvailable": "มีเวอร์ชัน {{version}} ออกแล้ว",
       "rowOpen": "{{label}} เปิด",
       "stepProgress": "{{number}} จาก {{total}}",
-      "isOutSuffix": " ออกแล้ว"
+      "isOutSuffix": " ออกแล้ว",
+      "startingUpdate": "กำลังเริ่มอัปเดต…",
+      "notStarted": "การอัปเดตยังไม่เริ่ม",
+      "notStartedBody": "ยังไม่มีอะไรเปลี่ยนแปลง บนเซิร์ฟเวอร์ ให้เรียกใช้:",
+      "keepWaiting": "รอต่อไป",
+      "cancelUpdate": "ยกเลิกการอัปเดต",
+      "cancelling": "กำลังยกเลิก…",
+      "gettingReady": "กำลังเตรียม {{version}}",
+      "canKeepWorking": "คุณทำงานต่อได้ Zentra จะหยุดชั่วคราวเมื่อดาวน์โหลดเสร็จ",
+      "updateOnServer": "อัปเดตบนเซิร์ฟเวอร์",
+      "updateOnServerBody": "เรียกใช้คำสั่งนี้บนเซิร์ฟเวอร์:",
+      "updateDidntStart": "การอัปเดตไม่ได้เริ่ม",
+      "stillHaveRunning": "คุณยังใช้ {{current}} อยู่ Zentra ยังทำงานตามปกติ",
+      "dbNeededServer": "มีการอัปเดตฐานข้อมูล Zentra จะหยุดชั่วคราวสักครู่"
     },
     "open": "{{label}} เปิด"
   },
