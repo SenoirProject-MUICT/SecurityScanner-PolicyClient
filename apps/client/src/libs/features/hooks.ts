@@ -14,8 +14,8 @@ export function useFeatures() {
   })
 }
 
-/** Returns whether a feature flag is enabled. Defaults to true until loaded so existing UI doesn't flash off. */
+/** Returns whether a feature flag is enabled. Defaults to true for existing flags while loading; thaiLanguage fails closed to false. */
 export function useFeature(key: FeatureKey): boolean {
   const { data } = useFeatures()
-  return data ? Boolean(data[key]) : true
+  return data ? Boolean(data[key]) : key !== 'thaiLanguage'
 }

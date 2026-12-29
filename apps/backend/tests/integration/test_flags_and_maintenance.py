@@ -26,6 +26,7 @@ def owner(db, person):
     )
     db.delete("feature_flags", key="draftWithAi")
     db.delete("feature_flags", key="notifications")
+    db.delete("feature_flags", key="thaiLanguage")
     assert db.update(
         "platform_setup", {"owner_id": None, "claimed_at": None}, singleton=True
     ).is_success
@@ -40,6 +41,7 @@ def test_feature_flags_roundtrip_audit_and_rls(owner, person, db):
     assert member.get("/features").json() == {
         "draftWithAi": True,
         "notifications": True,
+        "thaiLanguage": False,
         "canCreateWorkspace": True,
     }
 
@@ -54,6 +56,7 @@ def test_feature_flags_roundtrip_audit_and_rls(owner, person, db):
     assert member.get("/features").json() == {
         "draftWithAi": False,
         "notifications": True,
+        "thaiLanguage": False,
         "canCreateWorkspace": True,
     }
 
@@ -115,11 +118,12 @@ def test_maintenance_mode_blocks_non_owners_and_enforces_version_and_rls(owner, 
         webhook = member.api.post("/api/v1/integrations/github/webhook", content=b"{}")
         assert webhook.status_code != 503
 
-        # Public maintenance endpoint works and hides owner note
+        # Public maintenance and public features endpoints work during maintenance
         pub = member.get("/maintenance").json()
         assert pub["enabled"] is True
         assert pub["message"] == "Upgrading Postgres."
         assert "note" not in pub
+        assert member.get("/features/public").status_code == 200
 
         # Platform owner still accesses regular endpoints
         assert owner.get("/features").status_code == 200
@@ -146,3 +150,61 @@ def test_maintenance_mode_blocks_non_owners_and_enforces_version_and_rls(owner, 
             )
             assert turned_off.status_code == 200
             assert member.get("/features").status_code == 200
+
+
+def test_thai_language_flag_public_endpoint_and_user_preference_roundtrip(owner, person, api, db):
+    member = person("Thaiuser")
+    member.new_workspace()
+
+    # Flag starts Off and is exposed publicly with no-store.
+    pub_off = api.get("/api/v1/features/public")
+    assert pub_off.status_code == 200
+    assert pub_off.headers.get("cache-control") == "no-store"
+    assert pub_off.json() == {"thaiLanguage": False}
+    assert member.get("/me/preferences").json() == {
+        "checksLabel": "pipeline",
+        "language": "en",
+        "effectiveLanguage": "en",
+    }
+    assert member.put("/me/preferences", json={"language": "th"}).status_code == 403
+
+    # Platform owner turns Thai language on.
+    on = owner.put("/platform/flags/thaiLanguage", json={"enabled": True})
+    assert on.status_code == 200, on.text
+    assert on.json()["enabled"] is True
+    assert on.json()["isDefault"] is False
+    assert api.get("/api/v1/features/public").json() == {"thaiLanguage": True}
+    assert member.get("/features").json()["thaiLanguage"] is True
+    audit = owner.get("/platform/audit?area=flags&limit=5").json()
+    assert audit["items"][0]["summary"] == "turned on Thai language"
+
+    # Member switches to Thai and persists in profiles.language.
+    saved = member.put("/me/preferences", json={"language": "th"})
+    assert saved.status_code == 200, saved.text
+    assert saved.json() == {
+        "checksLabel": "pipeline",
+        "language": "th",
+        "effectiveLanguage": "th",
+    }
+    assert db.select("profiles", id=member.id)[0]["language"] == "th"
+
+    # Platform owner turns Thai off again; saved preference stays 'th', effective falls back to 'en'.
+    off = owner.put("/platform/flags/thaiLanguage", json={"enabled": False})
+    assert off.status_code == 200, off.text
+    assert api.get("/api/v1/features/public").json() == {"thaiLanguage": False}
+    assert member.get("/me/preferences").json() == {
+        "checksLabel": "pipeline",
+        "language": "th",
+        "effectiveLanguage": "en",
+    }
+    assert member.put("/me/preferences", json={"checksLabel": "checks"}).json() == {
+        "checksLabel": "checks",
+        "language": "th",
+        "effectiveLanguage": "en",
+    }
+    assert db.select("profiles", id=member.id)[0]["language"] == "th"
+    assert member.put("/me/preferences", json={"language": "en"}).json() == {
+        "checksLabel": "checks",
+        "language": "en",
+        "effectiveLanguage": "en",
+    }

@@ -694,11 +694,24 @@ export async function fakePlatformAdmin(page: Page, options: FakePlatformAdminOp
           isDefault: true,
           updatedAt: null,
         },
+        {
+          key: 'thaiLanguage',
+          name: 'Thai language',
+          description: 'Lets people switch Zentra’s interface between English and Thai.',
+          offEffect: 'While off, everyone sees English and the language picker is hidden.',
+          enabled: false,
+          isDefault: true,
+          updatedAt: null,
+        },
       ])
     }
 
     if (pathname === '/api/v1/features' && method === 'GET') {
-      return answerJson(route, { draftWithAi: true, notifications: true })
+      return answerJson(route, { draftWithAi: true, notifications: true, thaiLanguage: false })
+    }
+
+    if (pathname === '/api/v1/features/public' && method === 'GET') {
+      return answerJson(route, { thaiLanguage: false })
     }
 
     if (pathname === '/api/v1/maintenance' && method === 'GET') {

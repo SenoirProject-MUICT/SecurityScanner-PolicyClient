@@ -1,8 +1,8 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.api.picture_route import PictureRoute
@@ -18,7 +18,19 @@ class ReadVersionInput(BaseModel):
 
 
 class PreferencesInput(BaseModel):
-    checksLabel: Literal["checks", "pipeline"]  # noqa: N815 - the public JSON name
+    model_config = ConfigDict(extra="forbid")
+
+    checksLabel: Literal["checks", "pipeline"] | None = None  # noqa: N815 - the public JSON name
+    language: Literal["en", "th"] | None = None
+
+    @model_validator(mode="after")
+    def require_update(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one preference to update.")
+        for field_name in self.model_fields_set:
+            if getattr(self, field_name) is None:
+                raise ValueError(f"{field_name} must not be null.")
+        return self
 
 
 @router.get("/whats-new")
@@ -38,7 +50,9 @@ def get_preferences(user: CurrentUser) -> dict:
 
 @router.put("/preferences")
 def put_preferences(payload: PreferencesInput, user: CurrentUser) -> dict:
-    return preferences.set_checks_label(user, payload.checksLabel)
+    return preferences.update_preferences(
+        user, checks_label=payload.checksLabel, language=payload.language
+    )
 
 
 def upload_avatar(file: Annotated[UploadFile, File()], user: CurrentUser) -> dict:

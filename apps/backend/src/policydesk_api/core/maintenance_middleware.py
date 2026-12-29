@@ -18,8 +18,8 @@ def _is_allowlisted(method: str, path: str) -> bool:
     rel = path[len(prefix) :] or "/"
     if rel in {"/health", "/health/ready"}:
         return True
-    # Both are read by the sign-in page, which stays usable during maintenance.
-    if method == "GET" and rel in {"/maintenance", "/auth/capabilities"}:
+    # Read by the sign-in, setup, and maintenance pages, which stay usable during maintenance.
+    if method == "GET" and rel in {"/maintenance", "/auth/capabilities", "/features/public"}:
         return True
     if rel in {"/auth/sign-in", "/auth/sign-out", "/auth/refresh"}:
         return True

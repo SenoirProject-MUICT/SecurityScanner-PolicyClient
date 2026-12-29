@@ -38,7 +38,7 @@ def get_account_settings(client: Any, user_id: str) -> dict:
     """The caller's read-state and preferences; empty when they have no profile row yet."""
     response = (
         client.table("profiles")
-        .select("whats_new_read_version,checks_label")
+        .select("whats_new_read_version,checks_label,language")
         .eq("id", user_id)
         .maybe_single()
         .execute()
@@ -52,3 +52,18 @@ def set_whats_new_read_version(client: Any, user_id: str, version: str) -> None:
 
 def set_checks_label(client: Any, user_id: str, label: str) -> None:
     client.table("profiles").upsert({"id": user_id, "checks_label": label}).execute()
+
+
+def set_preferences(
+    client: Any,
+    user_id: str,
+    *,
+    checks_label: str | None = None,
+    language: str | None = None,
+) -> None:
+    row: dict[str, Any] = {"id": user_id}
+    if checks_label is not None:
+        row["checks_label"] = checks_label
+    if language is not None:
+        row["language"] = language
+    client.table("profiles").upsert(row).execute()

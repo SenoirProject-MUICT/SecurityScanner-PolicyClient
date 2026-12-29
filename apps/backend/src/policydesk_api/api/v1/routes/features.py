@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.services import feature_flags
@@ -12,3 +12,10 @@ def get_features(user: CurrentUser) -> dict[str, bool]:
     return feature_flags.get_features() | {
         "canCreateWorkspace": feature_flags.can_create_workspace(user.id)
     }
+
+
+@router.get("/features/public")
+def get_public_features(response: Response) -> dict[str, bool]:
+    """Return public feature flags safe for pre-sign-in pages."""
+    response.headers["Cache-Control"] = "no-store"
+    return feature_flags.get_public_features()
