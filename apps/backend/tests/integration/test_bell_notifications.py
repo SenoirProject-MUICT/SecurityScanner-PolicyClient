@@ -278,6 +278,73 @@ def test_scan_blocked_skips_closed_and_merged_pull_requests(db, scanner_workspac
     assert not db.select("notifications", workspace_id=workspace, type="workspace.scan_blocked")
 
 
+def test_scan_blocked_state_survives_90_day_event_retention(db, scanner_workspace):
+    _, _, _, _, workspace, _, repo, _ = scanner_workspace
+    connection = db.select("repositories", id=repo)[0]["connection_id"]
+    assert db.update("repositories", {"is_linked": True}, id=repo).is_success
+
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=201,
+        pr=21,
+        verdict="block",
+        completed_at=_now(minutes=-30),
+    )
+    assert notifications.notify_scan_blocked(repo, 201, 1)
+    [ev] = db.select("notification_events", workspace_id=workspace, type="workspace.scan_blocked")
+
+    # Age the event beyond 90 days and purge it.
+    sql(
+        f"update public.notification_events set occurred_at = now() - interval '91 days' "
+        f"where id = '{ev['id']}';"
+    )
+    sql(
+        f"update public.scan_blocked_alert_state set last_alerted_at = now() - interval '91 days' "
+        f"where workspace_id = '{workspace}' and repository_id = '{repo}' and pr_number = 21;"
+    )
+    assert notifications.purge_expired_events(batch_size=100) >= 1
+    assert not db.select("notification_events", id=ev["id"])
+
+    # Another blocked scan with NO intervening pass still stays quiet.
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=202,
+        pr=21,
+        verdict="block",
+        completed_at=_now(minutes=-20),
+    )
+    assert not notifications.notify_scan_blocked(repo, 202, 1)
+
+    # Pass then block DOES alert again.
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=203,
+        pr=21,
+        verdict="allow",
+        completed_at=_now(minutes=-10),
+    )
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=204,
+        pr=21,
+        verdict="block",
+        completed_at=_now(minutes=-5),
+    )
+    assert notifications.notify_scan_blocked(repo, 204, 1)
+
+
 def test_policy_notifications_approval_change_cooldown_and_defaults(person, db):
     owner, admin, reviewer = person("Owner"), person("Admin"), person("Reviewer")
     workspace = owner.new_workspace("Acme")

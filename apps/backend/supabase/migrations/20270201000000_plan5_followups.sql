@@ -6,7 +6,82 @@
 -- 4. Store selected workspace announcement channel_ids and enqueue/claim immediate delivery
 --    for workspace.announcement without requiring workspace.announcement in enabled_events.
 
--- 1. 90-day retention for notification_events.
+-- 1. 90-day retention for notification_events, plus FK index and durable scan notification markers.
+create index notification_channel_deliveries_event_id_idx
+  on public.notification_channel_deliveries (event_id);
+
+-- Durable per-review overdue reminder marker so 90-day event retention never re-sends reminders.
+create table public.scan_review_overdue_reminders (
+  review_id uuid primary key references public.scan_reviews(id) on delete cascade,
+  reminded_at timestamptz not null default now()
+);
+
+alter table public.scan_review_overdue_reminders enable row level security;
+revoke all on table public.scan_review_overdue_reminders
+  from public, anon, authenticated, service_role;
+grant select, insert, delete on table public.scan_review_overdue_reminders to service_role;
+
+-- Durable per-PR last blocked alert marker so 90-day event retention never re-alerts without a pass.
+create table public.scan_blocked_alert_state (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  repository_id uuid not null references public.repositories(id) on delete cascade,
+  pr_number integer not null,
+  last_scan_run_id uuid references public.scan_runs(id) on delete set null,
+  last_completed_at timestamptz,
+  last_provider_run_id bigint,
+  last_run_attempt integer,
+  last_alerted_at timestamptz not null,
+  primary key (workspace_id, repository_id, pr_number)
+);
+
+alter table public.scan_blocked_alert_state enable row level security;
+revoke all on table public.scan_blocked_alert_state
+  from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.scan_blocked_alert_state to service_role;
+
+-- Backfill markers from existing notification_events before any purge runs.
+insert into public.scan_review_overdue_reminders (review_id, reminded_at)
+select sr.id, max(ev.occurred_at)
+from public.notification_events as ev
+join public.scan_reviews as sr
+  on ev.dedupe_key = 'scan-review-overdue:' || sr.id::text
+where ev.type = 'workspace.scan_review_overdue'
+group by sr.id
+on conflict (review_id) do nothing;
+
+insert into public.scan_blocked_alert_state (
+  workspace_id, repository_id, pr_number, last_scan_run_id,
+  last_completed_at, last_provider_run_id, last_run_attempt, last_alerted_at
+)
+select distinct on (ev.workspace_id, sr_repo.id, (ev.data ->> 'number')::integer)
+  ev.workspace_id,
+  sr_repo.id,
+  (ev.data ->> 'number')::integer,
+  sr.id,
+  sr.completed_at,
+  sr.provider_run_id,
+  sr.run_attempt,
+  ev.occurred_at
+from public.notification_events as ev
+join public.repositories as sr_repo
+  on (ev.data ->> 'repository_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+ and sr_repo.id = (ev.data ->> 'repository_id')::uuid
+ and sr_repo.workspace_id = ev.workspace_id
+left join public.scan_runs as sr
+  on (ev.data ->> 'scan_run_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+ and sr.id = (ev.data ->> 'scan_run_id')::uuid
+where ev.type = 'workspace.scan_blocked'
+  and ev.workspace_id is not null
+  and (ev.data ->> 'number') ~ '^[0-9]{1,9}$'
+order by ev.workspace_id, sr_repo.id, (ev.data ->> 'number')::integer, ev.occurred_at desc, ev.id desc
+on conflict (workspace_id, repository_id, pr_number) do update
+  set last_scan_run_id = excluded.last_scan_run_id,
+      last_completed_at = excluded.last_completed_at,
+      last_provider_run_id = excluded.last_provider_run_id,
+      last_run_attempt = excluded.last_run_attempt,
+      last_alerted_at = excluded.last_alerted_at
+  where excluded.last_alerted_at > public.scan_blocked_alert_state.last_alerted_at;
+
 create function public.purge_expired_notification_events(batch_size integer default 5000)
 returns integer
 language sql
@@ -14,11 +89,54 @@ security definer
 set search_path = ''
 as $$
   with doomed as (
-    select id from public.notification_events
+    select id, workspace_id, type, data, dedupe_key, occurred_at
+    from public.notification_events
     where occurred_at < now() - interval '90 days'
     order by occurred_at
     limit greatest(batch_size, 1)
     for update skip locked
+  ), preserve_overdue as (
+    insert into public.scan_review_overdue_reminders (review_id, reminded_at)
+    select sr.id, max(d.occurred_at)
+    from doomed as d
+    join public.scan_reviews as sr
+      on d.dedupe_key = 'scan-review-overdue:' || sr.id::text
+    where d.type = 'workspace.scan_review_overdue'
+    group by sr.id
+    on conflict (review_id) do nothing
+  ), preserve_blocked as (
+    insert into public.scan_blocked_alert_state (
+      workspace_id, repository_id, pr_number, last_scan_run_id,
+      last_completed_at, last_provider_run_id, last_run_attempt, last_alerted_at
+    )
+    select distinct on (d.workspace_id, sr_repo.id, (d.data ->> 'number')::integer)
+      d.workspace_id,
+      sr_repo.id,
+      (d.data ->> 'number')::integer,
+      sr.id,
+      sr.completed_at,
+      sr.provider_run_id,
+      sr.run_attempt,
+      d.occurred_at
+    from doomed as d
+    join public.repositories as sr_repo
+      on (d.data ->> 'repository_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+     and sr_repo.id = (d.data ->> 'repository_id')::uuid
+     and sr_repo.workspace_id = d.workspace_id
+    left join public.scan_runs as sr
+      on (d.data ->> 'scan_run_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+     and sr.id = (d.data ->> 'scan_run_id')::uuid
+    where d.type = 'workspace.scan_blocked'
+      and d.workspace_id is not null
+      and (d.data ->> 'number') ~ '^[0-9]{1,9}$'
+    order by d.workspace_id, sr_repo.id, (d.data ->> 'number')::integer, d.occurred_at desc, d.id desc
+    on conflict (workspace_id, repository_id, pr_number) do update
+      set last_scan_run_id = excluded.last_scan_run_id,
+          last_completed_at = excluded.last_completed_at,
+          last_provider_run_id = excluded.last_provider_run_id,
+          last_run_attempt = excluded.last_run_attempt,
+          last_alerted_at = excluded.last_alerted_at
+      where excluded.last_alerted_at > public.scan_blocked_alert_state.last_alerted_at
   ), removed as (
     delete from public.notification_events ev using doomed d where ev.id = d.id returning 1
   )
@@ -29,6 +147,181 @@ revoke all on function public.purge_expired_notification_events(integer)
   from public, anon, authenticated;
 grant execute on function public.purge_expired_notification_events(integer)
   to service_role;
+
+create or replace function public.list_overdue_scan_reviews(
+  p_cutoff timestamptz,
+  p_limit integer default 200
+)
+returns table (
+  id uuid,
+  workspace_id uuid,
+  repository_id uuid,
+  repository text,
+  pr_number integer,
+  assignee_id uuid,
+  created_at timestamptz
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select
+    sr.id,
+    sr.workspace_id,
+    sr.repository_id,
+    repo.full_name as repository,
+    sr.pr_number,
+    sr.assignee_id,
+    sr.created_at
+  from public.scan_reviews as sr
+  join public.repositories as repo
+    on repo.id = sr.repository_id
+   and repo.workspace_id = sr.workspace_id
+  left join public.merge_requests as mr
+    on mr.repository_id = sr.repository_id
+   and mr.number = sr.pr_number
+  where sr.decision is null
+    and sr.superseded_at is null
+    and sr.created_at <= p_cutoff
+    and repo.is_linked
+    and repo.connection_id is not null
+    and (mr.id is null or mr.state = 'open')
+    and not exists (
+      select 1
+      from public.scan_review_overdue_reminders as rem
+      where rem.review_id = sr.id
+    )
+    and not exists (
+      select 1
+      from public.notification_events as ev
+      where ev.type = 'workspace.scan_review_overdue'
+        and ev.dedupe_key = 'scan-review-overdue:' || sr.id::text
+    )
+  order by sr.created_at asc, sr.id asc
+  limit least(greatest(coalesce(p_limit, 200), 1), 1000);
+$$;
+
+create or replace function public.claim_overdue_scan_review_reminder(p_review_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_review record;
+  v_dedupe text;
+  v_link text;
+  v_title text;
+  v_data jsonb;
+  v_event_id uuid;
+begin
+  select
+    sr.id,
+    sr.workspace_id,
+    sr.repository_id,
+    sr.pr_number,
+    sr.assignee_id,
+    repo.full_name as repository
+  into v_review
+  from public.scan_reviews as sr
+  join public.repositories as repo
+    on repo.id = sr.repository_id
+   and repo.workspace_id = sr.workspace_id
+  left join public.merge_requests as mr
+    on mr.repository_id = sr.repository_id
+   and mr.number = sr.pr_number
+  where sr.id = p_review_id
+    and sr.decision is null
+    and sr.superseded_at is null
+    and sr.created_at <= now() - interval '24 hours'
+    and repo.is_linked
+    and repo.connection_id is not null
+    and (mr.id is null or mr.state = 'open')
+  for share of sr;
+
+  if not found then
+    return null;
+  end if;
+
+  insert into public.scan_review_overdue_reminders (review_id, reminded_at)
+  values (v_review.id, now())
+  on conflict (review_id) do nothing;
+  if not found then
+    return null;
+  end if;
+
+  v_dedupe := 'scan-review-overdue:' || v_review.id::text;
+  v_link := format('/%s/security-reviews/%s', v_review.workspace_id, v_review.id);
+  v_data := jsonb_strip_nulls(jsonb_build_object(
+    'review_id', v_review.id,
+    'repository_id', v_review.repository_id,
+    'repository', v_review.repository,
+    'number', v_review.pr_number
+  ));
+
+  insert into public.notification_events (
+    workspace_id, category, type, subject_type, subject_id, link, data, dedupe_key
+  )
+  values (
+    v_review.workspace_id,
+    'workspace',
+    'workspace.scan_review_overdue',
+    'scan_review',
+    v_review.id::text,
+    v_link,
+    v_data,
+    v_dedupe
+  )
+  on conflict (type, dedupe_key) do nothing
+  returning id into v_event_id;
+
+  if v_event_id is null then
+    return null;
+  end if;
+
+  if v_review.assignee_id is not null and not exists (
+    select 1 from public.user_notification_preferences
+    where user_id = v_review.assignee_id and not workspace_enabled
+  ) then
+    v_title := left(
+      case
+        when v_review.pr_number is not null then
+          format('Still waiting for your review: #%s in %s', v_review.pr_number, v_review.repository)
+        else
+          format('Still waiting for your review in %s', v_review.repository)
+      end,
+      140
+    );
+    insert into public.notifications (
+      user_id, workspace_id, category, type, title, link, data, dedupe_key, event_id
+    )
+    values (
+      v_review.assignee_id,
+      v_review.workspace_id,
+      'workspace',
+      'workspace.scan_review_overdue',
+      v_title,
+      v_link,
+      v_data,
+      v_dedupe,
+      v_event_id
+    )
+    on conflict (user_id, dedupe_key) do nothing;
+  end if;
+
+  return v_event_id;
+end;
+$$;
+
+revoke all on function
+  public.list_overdue_scan_reviews(timestamptz, integer),
+  public.claim_overdue_scan_review_reminder(uuid)
+from public, anon, authenticated;
+grant execute on function
+  public.list_overdue_scan_reviews(timestamptz, integer),
+  public.claim_overdue_scan_review_reminder(uuid)
+to service_role;
 
 -- 2. Skip blocked-PR alerts for closed or merged pull requests.
 create or replace function public.claim_scan_blocked_event(
@@ -55,6 +348,7 @@ declare
   v_subject_id text;
   v_prev public.notification_events;
   v_prev_run public.scan_runs;
+  v_marker public.scan_blocked_alert_state;
   v_passed_since boolean;
   v_link text;
   v_event_id uuid;
@@ -170,6 +464,56 @@ begin
     if not coalesce(v_passed_since, false) then
       return;
     end if;
+  else
+    -- Fall back to the durable per-PR marker when prior notification_events aged out.
+    select * into v_marker
+    from public.scan_blocked_alert_state as st
+    where st.workspace_id = v_run.workspace_id
+      and st.repository_id = v_run.repository_id
+      and st.pr_number = v_run.pr_number;
+
+    if found then
+      if v_marker.last_alerted_at > now() - interval '24 hours' then
+        return;
+      end if;
+
+      if v_marker.last_completed_at is not null
+        and v_marker.last_provider_run_id is not null
+        and v_marker.last_run_attempt is not null
+      then
+        select exists (
+          select 1 from public.scan_runs as pass_run
+          where pass_run.workspace_id = v_run.workspace_id
+            and pass_run.repository_id = v_run.repository_id
+            and pass_run.pr_number = v_run.pr_number
+            and pass_run.status = 'completed'
+            and pass_run.authority = 'trusted'
+            and pass_run.verdict in ('allow', 'nothing_to_scan')
+            and pass_run.completed_at is not null
+            and (pass_run.completed_at, pass_run.provider_run_id, pass_run.run_attempt)
+                > (v_marker.last_completed_at, v_marker.last_provider_run_id, v_marker.last_run_attempt)
+            and (pass_run.completed_at, pass_run.provider_run_id, pass_run.run_attempt)
+                < (v_run.completed_at, v_run.provider_run_id, v_run.run_attempt)
+        ) into v_passed_since;
+      else
+        select exists (
+          select 1 from public.scan_runs as pass_run
+          where pass_run.workspace_id = v_run.workspace_id
+            and pass_run.repository_id = v_run.repository_id
+            and pass_run.pr_number = v_run.pr_number
+            and pass_run.status = 'completed'
+            and pass_run.authority = 'trusted'
+            and pass_run.verdict in ('allow', 'nothing_to_scan')
+            and pass_run.completed_at is not null
+            and pass_run.completed_at > v_marker.last_alerted_at
+            and pass_run.completed_at < v_run.completed_at
+        ) into v_passed_since;
+      end if;
+
+      if not coalesce(v_passed_since, false) then
+        return;
+      end if;
+    end if;
   end if;
 
   v_link := case
@@ -204,6 +548,27 @@ begin
   if v_event_id is null then
     return;
   end if;
+
+  insert into public.scan_blocked_alert_state (
+    workspace_id, repository_id, pr_number, last_scan_run_id,
+    last_completed_at, last_provider_run_id, last_run_attempt, last_alerted_at
+  )
+  values (
+    v_run.workspace_id,
+    v_run.repository_id,
+    v_run.pr_number,
+    v_run.id,
+    v_run.completed_at,
+    v_run.provider_run_id,
+    v_run.run_attempt,
+    now()
+  )
+  on conflict (workspace_id, repository_id, pr_number) do update
+    set last_scan_run_id = excluded.last_scan_run_id,
+        last_completed_at = excluded.last_completed_at,
+        last_provider_run_id = excluded.last_provider_run_id,
+        last_run_attempt = excluded.last_run_attempt,
+        last_alerted_at = excluded.last_alerted_at;
 
   return query select
     v_event_id,

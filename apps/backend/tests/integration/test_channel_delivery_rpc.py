@@ -138,3 +138,23 @@ def test_claim_overdue_scan_review_reminder_and_enqueue_work_as_service_role(
     )
     assert len(deliveries) == 1
     assert deliveries[0]["event_type"] == "workspace.scan_review_overdue"
+
+    # After 90-day retention removes the event row, the durable marker still blocks re-reminders.
+    sql(
+        f"update public.notification_events set occurred_at = now() - interval '91 days' "
+        f"where id = '{event_id}';"
+    )
+    purge_resp = db.rpc("purge_expired_notification_events", {"batch_size": 100})
+    assert purge_resp.is_success, purge_resp.text
+    assert not db.select("notification_events", id=event_id)
+
+    listed = db.rpc(
+        "list_overdue_scan_reviews",
+        {"p_cutoff": (datetime.now(UTC) - timedelta(hours=24)).isoformat(), "p_limit": 200},
+    )
+    assert listed.is_success, listed.text
+    assert review_id not in [row["id"] for row in (listed.json() or [])]
+
+    third_claim = db.rpc("claim_overdue_scan_review_reminder", {"p_review_id": review_id})
+    assert third_claim.is_success, third_claim.text
+    assert third_claim.json() is None
