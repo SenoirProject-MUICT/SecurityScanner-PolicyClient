@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '../support/fixtures'
+import { switchLanguage } from '../support/help'
 import {
   answer, API_CALLS, holdApi, keyField, listBody, manyPolicies, mockApi, openTryIt, reply,
   SAMPLE_KEY, SAMPLE_WORKSPACE, scannerBody, send, sendButton,
@@ -343,5 +344,18 @@ test.describe('Try it: what the reply area shows', () => {
     await expect(reply(page).locator('pre')).toContainText('<img src=x onerror=')
     await expect(reply(page).locator('img')).toHaveCount(0)
     expect(await page.evaluate(() => (window as { __ran?: number }).__ran)).toBeUndefined()
+  })
+
+  test('with Thai active, the guide links open the Thai headings', async ({ page }) => {
+    await mockApi(page, { body: scannerBody() })
+    await openTryIt(page)
+    await switchLanguage(page, 'th')
+    await expect(reply(page).getByRole('link', { name: 'Where do I get a key?' })).toHaveAttribute('href', '/help/api#สร้าง-api-key')
+
+    await send(page)
+    const link = reply(page).getByRole('link', { name: 'What each field means' })
+    await expect(link).toHaveAttribute('href', '/help/api#สิ่งที่ได้กลับมา')
+    await link.click()
+    await expect(page.getByRole('heading', { level: 2, name: 'สิ่งที่ได้กลับมา' })).toBeInViewport()
   })
 })

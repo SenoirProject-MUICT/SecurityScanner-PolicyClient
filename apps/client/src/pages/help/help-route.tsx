@@ -3,27 +3,33 @@ import { useTranslation } from 'react-i18next'
 import { HelpArticle } from './help-article'
 import { helpLocale } from './help-locale'
 import { neighbours } from './help-menu'
+import { HelpPageError } from './help-states'
 import { cachedHelpPage, loadHelpPage, useHelpTopics, type HelpPageData } from './help-topics'
+
+type Shown = { key: string; data: HelpPageData | null; failed: boolean }
 
 /** A Markdown page that swaps to the active language's version when the language changes. */
 export function HelpPageRoute({ route }: { route: string }) {
   const { i18n } = useTranslation()
   const locale = helpLocale(i18n.language)
-  const [shown, setShown] = useState<{ key: string; data: HelpPageData | null }>(() => ({
-    key: `${locale}:${route}`,
+  const key = `${locale}:${route}`
+  const [shown, setShown] = useState<Shown>(() => ({
+    key,
     data: cachedHelpPage(route, locale) ?? null,
+    failed: false,
   }))
 
   useEffect(() => {
-    const key = `${locale}:${route}`
-    if (shown.key === key && shown.data) return
+    if (shown.key === key && (shown.data || shown.failed)) return
     let active = true
-    loadHelpPage(route, locale).then((data) => {
-      if (active) setShown({ key, data })
-    }, () => {})
+    loadHelpPage(route, locale).then(
+      (data) => { if (active) setShown({ key, data, failed: false }) },
+      () => { if (active) setShown({ key, data: null, failed: true }) },
+    )
     return () => { active = false }
-  }, [locale, route, shown.key, shown.data])
+  }, [locale, route, key, shown.key, shown.data, shown.failed])
 
+  if (shown.failed && shown.key === key) return <HelpPageError />
   if (!shown.data) return null
   const { page, topics } = shown.data
   return <HelpArticle key={page.file} page={page} {...neighbours(topics, route)} />

@@ -10,6 +10,7 @@ COPY apps/client apps/client
 COPY scripts/version.mjs scripts/version.d.mts scripts/
 COPY scripts/help scripts/help
 COPY docs/help docs/help
+COPY docs/help-th docs/help-th
 COPY deploy/web/csp.mjs deploy/web/
 ARG VERSION=""
 # Same origin as the page, so one image works at every address.

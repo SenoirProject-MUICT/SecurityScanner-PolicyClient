@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { horizontalOverflow } from '../support/app'
 import { expect, test } from '../support/fixtures'
 import { article } from '../support/help-article'
+import { switchLanguage } from '../support/help'
 
 // The help pages follow the app language: English by default and Thai once Thai is active.
 // Thai pages load only then, and any page without a Thai file falls back to its English one.
@@ -10,15 +11,6 @@ const THAI_HEADING = 'ดึงนโยบายทั้งหมดในค�
 const topics = (page: Page) => page.getByRole('navigation', { name: 'Topics' })
 const pageMenu = (page: Page) => page.getByRole('navigation', { name: 'API pages' })
 const editLink = (page: Page) => page.getByRole('link', { name: 'Edit this page on GitHub' })
-
-/** The mock client exposes the same language switch the app uses. */
-async function switchLanguage(page: Page, language: string) {
-  await page.evaluate(async (next) => {
-    const app = (window as unknown as { __zentraI18n?: { setLanguage: (value: string) => Promise<string> } }).__zentraI18n
-    if (!app) throw new Error('Switching language is only exposed in the mock client.')
-    await app.setLanguage(next)
-  }, language)
-}
 
 test.describe('Help site: Thai and English pages', () => {
   test.skip(({ mode }) => mode !== 'mock', 'The language switch is exposed by the mock client.')
@@ -93,6 +85,22 @@ test.describe('Help site: Thai and English pages', () => {
     await expect(page).toHaveURL(/\/help\/sample$/)
     await expect(article(page).getByRole('heading', { level: 1, name: 'Every element, one system' })).toBeVisible()
     await expect(editLink(page)).toHaveAttribute('href', /\/tests\/e2e\/help\/fixtures\/sample\/README\.md$/)
+  })
+
+  test('a Thai page that fails to load shows the error and its retry action', async ({ page }) => {
+    await page.goto('/help/api')
+    await expect(page.getByRole('heading', { level: 1, name: 'Get your policies in one call' })).toBeVisible()
+    await pageMenu(page).getByRole('link', { name: 'A page at a time' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Read policies a page at a time' })).toBeVisible()
+    await switchLanguage(page, 'th')
+    await expect(page.getByRole('heading', { level: 1, name: 'อ่านนโยบายทีละหน้า' })).toBeVisible()
+
+    // /help/api already resolved in English; returning in Thai needs its Thai page chunk.
+    await page.route(/\.(js|mjs)(\?|$)/, (route) => route.abort())
+    await page.getByRole('navigation', { name: 'Previous and next page' }).getByRole('link', { name: 'Previous page: นโยบายทั้งหมด' }).click()
+    await expect(page).toHaveURL(/\/help\/api$/)
+    await expect(page.getByRole('heading', { name: 'This page didn’t load' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
   })
 
   test('a Thai help page fits a 390 phone in light and dark @mobile', async ({ page }) => {

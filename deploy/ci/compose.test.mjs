@@ -179,3 +179,13 @@ test('the direct ports listen everywhere unless one address is chosen', () => {
   }
   assert.match(read('deploy/ci/stack.sh'), /ZENTRA_BIND_ADDRESS=127\.0\.0\.1/)
 })
+
+// The web image builds Help from docs/help and docs/help-th: both must pass Docker's allow list and be copied.
+test('the web image gets both English and Thai help pages to build from', () => {
+  const ignore = read('.dockerignore').split('\n').map((line) => line.trim())
+  const dockerfile = read('deploy/web/Dockerfile')
+  for (const dir of ['docs/help', 'docs/help-th']) {
+    assert.ok(ignore.includes(`!${dir}`), `.dockerignore must allow ${dir}`)
+    assert.match(dockerfile, new RegExp(`^COPY ${dir} ${dir}\\s*$`, 'm'), `deploy/web/Dockerfile must copy ${dir}`)
+  }
+})

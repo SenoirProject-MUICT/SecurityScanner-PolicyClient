@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { helpLocale } from './help-locale.ts'
+import { helpLocale, helpSectionHref } from './help-locale.ts'
 import { localizeTopics } from '../../../../../scripts/help/site.mjs'
 
 const load = async () => ({ default: { title: '', file: '', tree: { type: 'root' }, assets: [] } })
@@ -42,4 +42,12 @@ test('Thai pages replace English ones, and missing pages or topics fall back to 
   assert.equal(merged[0].pages[1], englishList, 'a page with no Thai file keeps its English page')
   assert.equal(merged[1].pages[0], englishChannels, 'a topic with no Thai folder keeps its English name and pages')
   assert.equal(english[0].name, 'API', 'English topics are not changed')
+})
+
+test('app links to help sections use the heading address of the active language', () => {
+  assert.equal(helpSectionHref('/help/api', 'get-a-key', 'en'), '/help/api#get-a-key')
+  assert.equal(helpSectionHref('/help/api', 'get-a-key', 'th'), '/help/api#สร้าง-api-key')
+  assert.equal(helpSectionHref('/help/api/list', 'what-comes-back', 'th-TH'), '/help/api/list#สิ่งที่ได้กลับมา')
+  assert.equal(helpSectionHref('/help/api', 'what-comes-back', 'en'), '/help/api#what-comes-back')
+  assert.equal(helpSectionHref('/help/api/list', 'what-comes-back', 'fr'), '/help/api/list#what-comes-back')
 })
