@@ -48,6 +48,7 @@ export type PlatformUpdateJobSummary = {
 }
 
 export type PlatformUpdateInfo = import('@/libs/updates/api').UpdateInfo & {
+  installKind?: 'trial' | 'server'
   installedAt: string | null
   releasesBehind: number
   checkedAt: string | null

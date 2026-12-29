@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { platformQueryKeys } from '@/libs/platform/hooks'
+import { platformQueryKeys, useCancelPlatformUpdate } from '@/libs/platform/hooks'
+import type { PlatformUpdateInfo } from '@/libs/platform/types'
 import { getUpdateProgress, type UpdateProgress } from '@/libs/updates/api'
 import { useUpdateInfo } from '@/libs/updates/hooks'
 import { useAuth } from '@/stores/auth-store'
@@ -11,6 +12,7 @@ import { useNow } from './use-now'
 export type UpdateCardKind = 'available' | 'blocked' | 'running' | 'failed' | 'rollback'
 
 const POLL_MS = 2000
+const WAITING_SILENT_MS = 60_000
 
 /**
  * The new-version card's state. Only the platform owner has update info at all, so everyone else
@@ -19,6 +21,7 @@ const POLL_MS = 2000
 export function useUpdateCard() {
   const { user } = useAuth()
   const { info } = useUpdateInfo()
+  const cancelMutation = useCancelPlatformUpdate()
   const hideKey = user ? updateHideKey(user.id) : undefined
   const hide = parseUpdateHide(useStoredString(hideKey))
   const now = useNow(hide?.until ?? undefined)
@@ -26,14 +29,18 @@ export function useUpdateCard() {
   const job = info?.job ?? null
   const jobState = job?.state
 
-  // `pending` is a job the launcher has not picked up yet; it is already this person's update.
-  const summaryRunning = jobState === 'pending' || jobState === 'running' || jobState === 'restarting'
+  // `pending` and `waiting` are jobs the helper has not started yet; already this owner's update.
+  const summaryRunning = jobState === 'waiting' || jobState === 'pending' || jobState === 'running' || jobState === 'restarting'
+  const shouldFetchFailedDetail = jobState === 'failed' && info?.installKind === 'server'
   const progress = useQuery<UpdateProgress>({
     queryKey: ['update-progress', job?.token],
     queryFn: () => getUpdateProgress(job!.token),
-    enabled: summaryRunning && Boolean(job),
-    refetchInterval: (query) => (query.state.data?.state === 'failed' || query.state.data?.state === 'rollback-failed' || query.state.data?.state === 'succeeded' ? false : POLL_MS),
-    // Until the launcher writes its status file the progress endpoint has nothing to say; keep asking.
+    enabled: (summaryRunning || shouldFetchFailedDetail) && Boolean(job),
+    refetchInterval: (query) => {
+      if (!summaryRunning) return false
+      return query.state.data?.state === 'failed' || query.state.data?.state === 'rollback-failed' || query.state.data?.state === 'succeeded' ? false : POLL_MS
+    },
+    // Until the helper writes its status file the progress endpoint has nothing to say; keep asking.
     retry: false,
   })
   // The platform summary is cached for hours, so a job that ends while the tab is open is read from its own progress.
@@ -41,22 +48,40 @@ export function useUpdateCard() {
   const ended = polled === 'failed' || polled === 'rollback-failed' || polled === 'succeeded'
   const queryClient = useQueryClient()
   useEffect(() => {
-    if (ended) void queryClient.invalidateQueries({ queryKey: platformQueryKeys.update() })
-  }, [ended, queryClient])
-  const effectiveState = polled === 'failed' || polled === 'rollback-failed' || polled === 'restarting' ? polled : jobState
+    if (ended && summaryRunning) void queryClient.invalidateQueries({ queryKey: platformQueryKeys.update() })
+  }, [ended, summaryRunning, queryClient])
+  const effectiveState = polled === 'failed' || polled === 'rollback-failed' || polled === 'restarting' || polled === 'running' || polled === 'waiting'
+    ? polled
+    : jobState
+  const isServerInstall = (info?.installKind ?? progress.data?.installKind) === 'server'
+  const isWaiting = Boolean(job) && effectiveState === 'waiting'
+
+  const [silentWaitKey, setSilentWaitKey] = useState<string | null>(null)
+  const [waitResetTick, setWaitResetTick] = useState(0)
+  const waitKey = job ? `${job.token}:${waitResetTick}` : null
+  const waitingSilent = Boolean(isWaiting && isServerInstall && waitKey && silentWaitKey === waitKey)
+
+  useEffect(() => {
+    if (!isWaiting || !isServerInstall || !waitKey) return
+    const timer = window.setTimeout(() => setSilentWaitKey(waitKey), WAITING_SILENT_MS)
+    return () => window.clearTimeout(timer)
+  }, [isWaiting, isServerInstall, waitKey])
 
   const kind: UpdateCardKind | null = !info ? null
     : effectiveState === 'rollback-failed' ? 'rollback'
     : effectiveState === 'failed' ? 'failed'
-    : effectiveState === 'pending' || effectiveState === 'running' || effectiveState === 'restarting' ? 'running'
+    : effectiveState === 'waiting' || effectiveState === 'pending' || effectiveState === 'running' || effectiveState === 'restarting' ? 'running'
     : info.updateAvailable && latest ? (info.canUpdate ? 'available' : 'blocked')
     : null
   const hidden = (kind === 'available' || kind === 'blocked') && latest ? isUpdateCardHidden(hide, latest.version, now) : false
 
   return {
     info,
+    isServerInstall,
     /** The job's state as polled, falling back to the platform summary's. */
     jobState: effectiveState,
+    waitingSilent,
+    cancelling: cancelMutation.isPending,
     kind: hidden ? null : kind,
     /** Hidden by choice, though it would otherwise show. */
     hidden,
@@ -65,6 +90,15 @@ export function useUpdateCard() {
     needsDatabase: Boolean(info?.releases.some((release) => release.hasMigrations)),
     breaking: Boolean(info?.releases.some((release) => release.breaking)),
     progress: progress.data,
+    keepWaiting: () => { setSilentWaitKey(null); setWaitResetTick((tick) => tick + 1) },
+    cancel: async () => {
+      if (!job) return
+      await cancelMutation.mutateAsync(job.token)
+      setSilentWaitKey(null)
+      queryClient.setQueryData<PlatformUpdateInfo>(platformQueryKeys.update(), (current) =>
+        current ? { ...current, job: null } : current,
+      )
+    },
     remindTomorrow: () => { if (hideKey && latest) writeStored(hideKey, serializeUpdateHide(remindAboutUpdateTomorrow(latest.version, Date.now()))) },
     skip: () => { if (hideKey && latest) writeStored(hideKey, serializeUpdateHide(skipUpdate(latest.version))) },
     undo: () => { if (hideKey) writeStored(hideKey, null) },

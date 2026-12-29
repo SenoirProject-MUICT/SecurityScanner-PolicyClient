@@ -8,6 +8,7 @@ import { useAuth } from '@/stores/auth-store'
 import {
   acceptOwnershipOffer,
   cancelOwnerTransfer,
+  cancelPlatformUpdate,
   checkPlatformUpdate,
   createOwnerTransfer,
   declineOwnershipOffer,
@@ -184,6 +185,19 @@ export function useStartPlatformUpdate() {
   const onForbidden = useNotifyForbidden()
   return useMutation({
     mutationFn: (version: string) => startPlatformUpdate(version),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.update() })
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('update') })
+    },
+    onError: onForbidden,
+  })
+}
+
+export function useCancelPlatformUpdate() {
+  const queryClient = useQueryClient()
+  const onForbidden = useNotifyForbidden()
+  return useMutation({
+    mutationFn: (token?: string) => cancelPlatformUpdate(token),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.update() })
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('update') })

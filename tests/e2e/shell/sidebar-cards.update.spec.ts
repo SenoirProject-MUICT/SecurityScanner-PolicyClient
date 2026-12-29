@@ -182,5 +182,69 @@ test.describe('New-version card', () => {
       await open(page, { releases, job: { token: 'e2e', to: '99.0.0', state: 'running' }, steps, progressState: 'restarting' })
       await expect(updateCard(page).getByRole('heading', { name: 'Restarting Zentra' })).toBeVisible()
     })
+
+    test('server install waiting for helper shows Starting the update then S12 cancel after 60s @regression', async ({ page }) => {
+      await page.clock.install({ time: new Date('2026-12-30T09:00:00Z') })
+      await fakeUpdateOwner(page)
+      const fake = await fakeUpdates(page, {
+        installKind: 'server',
+        releases,
+        job: { token: 'wait-card-token', to: '99.0.0', state: 'waiting' },
+        progressState: 'waiting',
+      })
+      await openCardsWorkspace(page, { setup: 'none' })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Starting the update…' })).toBeVisible()
+
+      await page.clock.fastForward(61_000)
+      await expect(card.getByRole('heading', { name: 'The update hasn’t started.' })).toBeVisible()
+      await expect(card.getByText('sudo zentra status')).toBeVisible()
+      await card.getByRole('button', { name: 'Cancel the update' }).click()
+      await expect.poll(() => fake.cancels).toEqual(['wait-card-token'])
+    })
+
+    test('server install steps 1-2 shows Getting version ready with download detail @regression', async ({ page }) => {
+      await open(page, {
+        installKind: 'server',
+        releases,
+        job: { token: 'prep', to: '99.0.0', state: 'running' },
+        paused: false,
+        steps: [
+          { id: 'check', label: 'Check the release', state: 'done' },
+          { id: 'download', label: 'Download the release', state: 'running', detail: '420 of 910 MB' },
+          { id: 'pause', label: 'Pause Zentra', state: 'pending' },
+        ],
+      })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Getting 99.0.0 ready' })).toBeVisible()
+      await expect(card.getByText(/Download the release: 420 of 910 MB/)).toBeVisible()
+      await expect(card.getByText('You can keep working.')).toBeVisible()
+    })
+
+    test('server install blocked card shows Update on the server with sudo zentra update @regression', async ({ page }) => {
+      await open(page, {
+        installKind: 'server',
+        releases,
+        canUpdate: false,
+        blockedReason: null,
+        manualSteps: ['sudo zentra update'],
+      })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Update on the server' })).toBeVisible()
+      await expect(card.getByText('sudo zentra update')).toBeVisible()
+    })
+
+    test('server install stopped before pause shows Update didn’t start @regression', async ({ page }) => {
+      await open(page, {
+        installKind: 'server',
+        releases,
+        job: { token: 'e2e', to: '99.0.0', state: 'failed' },
+        rolledBack: false,
+        message: 'The server needs 6 GB of free space and has 2 GB.',
+      })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Update didn’t start' })).toBeVisible()
+      await expect(card.getByText(`You still have ${installed}. Zentra kept running.`)).toBeVisible()
+    })
   })
 })

@@ -1,7 +1,155 @@
 import { expect, test } from '../support/fixtures'
 import { fakeUpdateOwner, fakeUpdates, installed, release } from '../support/releases'
+import { openMockWorkspace } from '../support/mock-workspace'
 import { settingsDialog } from '../support/settings-overlay'
 
+const serverSteps = (activeIndex: number, activeState: 'running' | 'failed' | 'done' = 'running') => [
+  { id: 'check', label: 'Check the release', state: activeIndex > 0 ? 'done' : activeState },
+  { id: 'download', label: 'Download the release', state: activeIndex > 1 ? 'done' : activeIndex === 1 ? activeState : 'pending' },
+  { id: 'pause', label: 'Pause Zentra', state: activeIndex > 2 ? 'done' : activeIndex === 2 ? activeState : 'pending' },
+  { id: 'backup', label: 'Back up your data', state: activeIndex > 3 ? 'done' : activeIndex === 3 ? activeState : 'pending' },
+  { id: 'migrate', label: 'Update the database', state: activeIndex > 4 ? 'done' : activeIndex === 4 ? activeState : 'pending' },
+  { id: 'start', label: 'Start the new version', state: activeIndex > 5 ? 'done' : activeIndex === 5 ? activeState : 'pending' },
+  { id: 'verify', label: 'Test the new version', state: activeIndex > 6 ? 'done' : activeIndex === 6 ? activeState : 'pending' },
+  { id: 'open', label: 'Open Zentra', state: activeIndex > 7 ? 'done' : activeIndex === 7 ? activeState : 'pending' },
+]
+
+test.describe('Server install progress screen (mock)', () => {
+  test.skip(({ mode }) => mode !== 'mock', 'Runs against mocked platform endpoints.')
+
+  test('S14 paused 8-step screen, S17 reconnect, and S19 success with Open Zentra and What’s new @regression @a11y', async ({ page }) => {
+    await fakeUpdateOwner(page)
+    let phase: 'paused' | 'offline' | 'succeeded' = 'paused'
+    await page.route('**/api/v1/updates/progress', async (route) => {
+      if (phase === 'offline') return route.abort('connectionrefused')
+      const headers = { 'access-control-allow-origin': route.request().headers().origin ?? '*', 'access-control-allow-credentials': 'true' }
+      return route.fulfill({
+        headers,
+        json: phase === 'paused'
+          ? {
+            state: 'running',
+            from: installed,
+            to: '99.0.0',
+            installKind: 'server',
+            paused: true,
+            startedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+            steps: serverSteps(4, 'running'),
+            message: '',
+            log: ['Running migrations'],
+            rolledBack: false,
+          }
+          : {
+            state: 'succeeded',
+            from: installed,
+            to: '99.0.0',
+            installKind: 'server',
+            paused: false,
+            startedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+            steps: serverSteps(8, 'done'),
+            message: '',
+            log: ['Done'],
+            rolledBack: false,
+          },
+      })
+    })
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem('policy-desk.update-job.v1', JSON.stringify({
+        token: 'server-job-1',
+        from: '1.2.0',
+        to: '99.0.0',
+        installKind: 'server',
+      }))
+    })
+
+    await openMockWorkspace(page, { path: '/', shell: false })
+    const heading = page.getByRole('heading', { level: 1, name: 'Updating to v99.0.0' })
+    await expect(heading).toBeVisible()
+    await expect(heading).toBeFocused()
+    await expect(page.getByText('Zentra is paused. You can close this page; the update goes on.')).toBeVisible()
+    await expect(page.getByRole('listitem')).toHaveCount(8)
+    await expect(page.locator('details')).not.toHaveAttribute('open')
+
+    phase = 'offline'
+    await expect(page.getByText('Restarting Zentra. This page reconnects by itself.')).toBeVisible()
+    await expect(page.getByRole('listitem')).toHaveCount(8)
+
+    phase = 'succeeded'
+    await expect(page.getByRole('heading', { level: 1, name: 'Zentra is now v99.0.0' })).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('It was paused for')
+    await expect(page.getByRole('button', { name: 'Open Zentra' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'What’s new' })).toBeVisible()
+  })
+
+  test('S18 silent for 5 minutes shows sudo zentra status and Try again @regression', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-30T09:00:00Z') })
+    await fakeUpdateOwner(page)
+    await page.route('**/api/v1/updates/progress', (route) => route.abort('connectionrefused'))
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem('policy-desk.update-job.v1', JSON.stringify({
+        token: 'silent-job',
+        from: '1.2.0',
+        to: '99.0.0',
+        installKind: 'server',
+      }))
+    })
+
+    await openMockWorkspace(page, { path: '/', shell: false })
+    await page.clock.fastForward(5 * 60_000 + 2_000)
+    await expect(page.getByRole('heading', { level: 1, name: 'Zentra hasn’t answered for a while' })).toBeVisible()
+    await expect(page.getByText('sudo zentra status')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+  })
+
+  test('S22 went back shows Zentra is back on v1.2.0 and S23 rollback failed shows sudo zentra repair @regression', async ({ page }) => {
+    await fakeUpdateOwner(page)
+    await page.route('**/api/v1/updates/progress', (route) => route.fulfill({
+      json: {
+        state: 'failed',
+        from: installed,
+        to: '99.0.0',
+        installKind: 'server',
+        paused: false,
+        steps: serverSteps(4, 'failed'),
+        message: 'The database update didn’t work.',
+        log: ['migration failed'],
+        rolledBack: true,
+      },
+    }))
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem('policy-desk.update-job.v1', JSON.stringify({
+        token: 'rb-job',
+        from: '1.2.0',
+        to: '99.0.0',
+        installKind: 'server',
+      }))
+    })
+    await openMockWorkspace(page, { path: '/', shell: false })
+    await expect(page.getByRole('heading', { level: 1, name: 'Zentra is back on v1.2.0.' })).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('The update to v99.0.0 failed. No data was lost.')
+    await expect(page.getByRole('status')).toContainText('The database update didn’t work.')
+    await expect(page.getByRole('button', { name: 'Open Zentra' })).toBeVisible()
+
+    await page.route('**/api/v1/updates/progress', (route) => route.fulfill({
+      json: {
+        state: 'rollback-failed',
+        from: installed,
+        to: '99.0.0',
+        installKind: 'server',
+        paused: false,
+        steps: serverSteps(4, 'failed'),
+        message: 'Rollback failed.',
+        log: ['restore error'],
+        rolledBack: false,
+      },
+    }))
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1, name: 'Zentra needs help on the server.' })).toBeVisible()
+    await expect(page.getByText('Your backup is safe. On the server, run:')).toBeVisible()
+    await expect(page.getByText('sudo zentra repair')).toBeVisible()
+  })
+})
+
+test.describe('Trial install progress screen (stack)', () => {
 test.skip(({ mode }) => mode !== 'stack', 'Update checks need the production client and a signed-in admin.')
 
 const steps = (state: string) => [{ id: 'check', label: 'Check the release', state: 'done' }, { id: 'install', label: 'Install dependencies', state }]
@@ -46,3 +194,4 @@ for (const outcome of [
     })
   })
 }
+})

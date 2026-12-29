@@ -98,7 +98,7 @@ test.describe('Administration: App update states', () => {
     await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
 
     const dialog = settingsDialog(page)
-    await expect(dialog.getByText('Couldn’t check GitHub for releases.')).toBeVisible()
+    await expect(dialog.getByText('Couldn’t check for new releases.')).toBeVisible()
     await dialog.getByRole('button', { name: 'Try again' }).click()
     await expect(dialog.getByText('v1.9.0 is ready to install')).toBeVisible()
   })
@@ -139,5 +139,180 @@ test.describe('Administration: App update states', () => {
     await expect(dialog.getByText('The update to v1.9.0 failed. Zentra is back on v1.8.0.')).toBeVisible()
     await dialog.getByRole('button', { name: 'Show log' }).click()
     await expect(dialog.getByText('Migration 20261218 failed')).toBeVisible()
+  })
+
+  test('server install blocked shows Update on the server with copyable sudo zentra update @regression', async ({ page }) => {
+    await fakePlatformAdmin(page, {
+      update: {
+        installKind: 'server',
+        updateAvailable: true,
+        canUpdate: false,
+        blockedReason: null,
+        manualSteps: ['sudo zentra update'],
+      },
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByText('Update on the server.')).toBeVisible()
+    await expect(dialog.getByText('sudo zentra update')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /Copy command|Select text/ })).toBeVisible()
+  })
+
+  test('server install confirm dialog shows S8 facts, S9 Starting… locked state, and S10 refusal with Close @regression', async ({ page }) => {
+    let releaseStart!: () => void
+    const startGate = new Promise<void>((resolve) => { releaseStart = resolve })
+    await fakePlatformAdmin(page, {
+      update: { installKind: 'server' },
+      startUpdate: () => ({ status: 409, body: { detail: 'An update is already running.' } }),
+    })
+    await page.route('**/api/v1/platform/update', async (route) => {
+      if (route.request().method() === 'POST') {
+        await startGate
+        return route.fulfill({
+          status: 409,
+          json: { detail: 'An update is already running.' },
+          headers: { 'access-control-allow-origin': route.request().headers().origin ?? '*', 'access-control-allow-credentials': 'true' },
+        })
+      }
+      return route.fallback()
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+
+    const dialog = settingsDialog(page)
+    await dialog.getByRole('button', { name: 'Update to v1.9.0…' }).click()
+    const updateDialog = page.getByRole('dialog', { name: 'Update to v1.9.0' })
+    await updateDialog.getByRole('button', { name: 'Continue' }).click()
+    await expect(updateDialog.getByRole('heading', { name: 'Update to v1.9.0?' })).toBeVisible()
+    await expect(updateDialog.getByText('Zentra keeps working while it downloads.')).toBeVisible()
+    await expect(updateDialog.getByText(/goes back to v1\.8\.0 by itself/)).toBeVisible()
+
+    await updateDialog.getByRole('button', { name: 'Update', exact: true }).click()
+    await expect(updateDialog.getByRole('button', { name: 'Starting…' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(updateDialog).toBeVisible()
+
+    releaseStart()
+    await expect(updateDialog.getByRole('alert')).toContainText('An update is already running.')
+    await updateDialog.locator('[data-slot="dialog-footer"]').getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(updateDialog).toBeHidden()
+  })
+
+  test('server install waiting for helper shows S11 then S12 after 60s with Keep waiting and Cancel @regression', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-30T09:00:00Z') })
+    const { calls } = await fakePlatformAdmin(page, {
+      update: {
+        installKind: 'server',
+        job: { token: 'wait-token-1', to: '1.9.0', state: 'waiting' },
+      },
+      progress: {
+        state: 'waiting',
+        from: '1.8.0',
+        to: '1.9.0',
+        steps: [],
+        message: '',
+        log: [],
+        rolledBack: false,
+        installKind: 'server',
+        paused: false,
+      },
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByText('Starting the update…')).toBeVisible()
+
+    await page.clock.fastForward(61_000)
+    await expect(dialog.getByText('The update hasn’t started.')).toBeVisible()
+    await expect(dialog.getByText('sudo zentra status')).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Keep waiting' }).click()
+    await expect(dialog.getByText('Starting the update…')).toBeVisible()
+
+    await page.clock.fastForward(61_000)
+    await expect(dialog.getByText('The update hasn’t started.')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel the update' }).click()
+    await expect.poll(() => calls.updateCancels).toEqual([{ token: 'wait-token-1' }])
+    await expect(dialog.getByText('v1.9.0 is ready to install')).toBeVisible()
+  })
+
+  test('server install steps 1-2 shows Getting v1.9.0 ready with detail and S21 stopped before pause @regression', async ({ page }) => {
+    await fakePlatformAdmin(page, {
+      update: {
+        installKind: 'server',
+        job: { token: 'prep-token', to: '1.9.0', state: 'running' },
+      },
+      progress: {
+        state: 'running',
+        from: '1.8.0',
+        to: '1.9.0',
+        installKind: 'server',
+        paused: false,
+        steps: [
+          { id: 'check', label: 'Check the release', state: 'done' },
+          { id: 'download', label: 'Download the release', state: 'running', detail: '420 of 910 MB' },
+          { id: 'pause', label: 'Pause Zentra', state: 'pending' },
+        ],
+        message: '',
+        log: [],
+        rolledBack: false,
+      },
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByText('Getting v1.9.0 ready')).toBeVisible()
+    await expect(dialog.getByRole('listitem').filter({ hasText: 'Download the release: 420 of 910 MB' })).toBeVisible()
+    await expect(dialog.getByText('You can keep working. Zentra pauses when the download is done.')).toBeVisible()
+
+    await fakePlatformAdmin(page, {
+      update: {
+        installKind: 'server',
+        job: { token: 'stopped-token', to: '1.9.0', state: 'failed' },
+      },
+      progress: {
+        state: 'failed',
+        from: '1.8.0',
+        to: '1.9.0',
+        installKind: 'server',
+        paused: false,
+        steps: [
+          { id: 'check', label: 'Check the release', state: 'failed' },
+        ],
+        message: 'v1.9.0 could not be verified as an official Zentra release.',
+        log: ['signature check failed'],
+        rolledBack: false,
+      },
+    })
+    await page.reload()
+    await expect(dialog.getByText('The update didn’t start.')).toBeVisible()
+    await expect(dialog.getByText(/You still have v1\.8\.0\. Zentra kept running\./)).toBeVisible()
+    await expect(dialog.getByText('v1.9.0 could not be verified as an official Zentra release.')).toBeVisible()
+  })
+
+  test('server install rollback-failed shows Zentra needs help on the server and sudo zentra repair @regression', async ({ page }) => {
+    await fakePlatformAdmin(page, {
+      update: {
+        installKind: 'server',
+        job: { token: 'rb-fail', to: '1.9.0', state: 'rollback-failed' },
+      },
+      progress: {
+        state: 'rollback-failed',
+        from: '1.8.0',
+        to: '1.9.0',
+        installKind: 'server',
+        paused: false,
+        steps: [{ id: 'migrate', label: 'Update the database', state: 'failed' }],
+        message: 'Rollback failed.',
+        log: ['restore failed'],
+        rolledBack: false,
+      },
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByText('Zentra needs help on the server.')).toBeVisible()
+    await expect(dialog.getByText('Your backup is safe. On the server, run:')).toBeVisible()
+    await expect(dialog.getByText('sudo zentra repair')).toBeVisible()
   })
 })

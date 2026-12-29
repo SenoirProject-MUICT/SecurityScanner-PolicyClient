@@ -9,16 +9,21 @@ function readJob(): UpdateJob | null {
   catch { return null }
 }
 
-export const useUpdateStore = create<{ job: UpdateJob | null; begin: (job: UpdateJob) => void }>((set) => ({
+export const useUpdateStore = create<{ job: UpdateJob | null; begin: (job: UpdateJob) => void; clear: () => void }>((set) => ({
   job: readJob(),
   begin: (job) => {
     window.sessionStorage.setItem(storageKey, JSON.stringify(job))
     set({ job })
   },
+  clear: () => {
+    window.sessionStorage.removeItem(storageKey)
+    set({ job: null })
+  },
 }))
 
 /** Loads the app again, as the version that is now running. */
-export function leaveUpdateScreen() {
+export function leaveUpdateScreen(nextUrl?: string) {
   window.sessionStorage.removeItem(storageKey)
-  window.location.reload()
+  if (nextUrl) window.location.assign(nextUrl)
+  else window.location.reload()
 }
