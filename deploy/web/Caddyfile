@@ -33,9 +33,17 @@
 	header Strict-Transport-Security "max-age=31536000"
 }
 
+(own_tls_internal) {
+	tls internal
+}
+
+(own_tls_dual) {
+	tls /etc/zentra/certs/own-cert.pem /etc/zentra/certs/own-key.pem
+}
+
 # Browsers don't know this certificate yet, so "always use HTTPS" would lock people out.
 (connection_own) {
-	tls internal
+	import own_tls_{$ZENTRA_OWN_TLS:internal}
 }
 
 # The company's proxy handles HTTPS and its headers.
@@ -45,9 +53,7 @@
 (connection_http) {
 }
 
-{$ZENTRA_SITE_ADDRESS} {
-	import connection_{$ZENTRA_CONNECTION}
-
+(zentra_app) {
 	header {
 		-Server
 		X-Content-Type-Options nosniff
@@ -98,6 +104,14 @@
 		}
 	}
 }
+
+{$ZENTRA_SITE_ADDRESS} {
+	import connection_{$ZENTRA_CONNECTION}
+	import zentra_app
+}
+
+# Extra site blocks written by "sudo zentra address" (candidate during cutover, old address redirect).
+import /etc/zentra/certs/*.caddy
 
 # Health check, from inside the container only.
 http://:2021 {

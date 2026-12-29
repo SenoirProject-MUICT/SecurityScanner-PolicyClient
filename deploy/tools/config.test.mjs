@@ -239,3 +239,28 @@ test('custom port and network settings round-trip with the trusted web IP outsid
     { appSubnet: '10.40.0.0/0' }, { appSubnet: '10.40.0.0/23;id' },
   ]) assert.throws(() => buildSettings({ ...options, ...changes }), refused('bad-setting'))
 })
+
+test('defaultSni preserves an old IP fallback for auto/files and refuses invalid combinations', t => {
+  const dir = folder(t)
+  writeSettings(dir, { address: 'zentra.company.com', connection: 'auto', defaultSni: '192.168.1.20' })
+  assert.equal(readSettings(dir).ZENTRA_DEFAULT_SNI, '192.168.1.20')
+  writeSettings(dir, { address: 'zentra.company.com', connection: 'auto' })
+  assert.equal(readSettings(dir).ZENTRA_DEFAULT_SNI, undefined)
+  for (const bad of [
+    { address: 'zentra.company.com', connection: 'proxy', defaultSni: '192.168.1.20' },
+    { address: '192.168.1.20', connection: 'http', defaultSni: '192.168.1.20' },
+    { address: 'zentra.company.com', connection: 'auto', defaultSni: 'not-an-ip.company.com' },
+  ]) {
+    assert.throws(() => buildSettings(bad), refused('bad-setting'), JSON.stringify(bad))
+  }
+})
+
+test('ownTls dual is allowed only with own connection', t => {
+  const dir = folder(t)
+  writeSettings(dir, { address: '192.168.1.30', connection: 'own', ownTls: 'dual' })
+  assert.equal(readSettings(dir).ZENTRA_OWN_TLS, 'dual')
+  writeSettings(dir, { address: '192.168.1.30', connection: 'own' })
+  assert.equal(readSettings(dir).ZENTRA_OWN_TLS, undefined)
+  assert.throws(() => buildSettings({ address: 'zentra.company.com', connection: 'auto', ownTls: 'dual' }), refused('bad-setting'))
+  assert.throws(() => buildSettings({ address: '192.168.1.30', connection: 'own', ownTls: 'invalid' }), refused('bad-setting'))
+})

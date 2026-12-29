@@ -15,7 +15,7 @@ export function recovery(state, version, data, keys) {
 }
 
 export function changesAddress(args) {
-  return args.some(arg => /^--(address|https|accept-no-encryption|accept-other-address)(=|$)/.test(arg))
+  return args.some(arg => /^--(address|https|cert|key|proxy-ip|webhooks|accept-no-encryption|accept-other-address)(=|$)/.test(arg))
 }
 
 export function failureText(error, mode) {

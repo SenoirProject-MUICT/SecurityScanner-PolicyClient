@@ -177,3 +177,42 @@ test('a failed start names the part in plain words and how to see its log', t =>
   assert.equal(message('no space left on device'),
     'Zentra could not start the server. To find the part that failed, run: sudo docker ps -a')
 })
+
+test('address cutover actions restart single services and endLinks cleans old links safely', t => {
+  const where = server(t)
+  const calls = []
+  for (const action of ['restartWeb', 'restartApi', 'restartJobs', 'endLinks']) {
+    runCompose({ ...where, action, run: record(calls) })
+  }
+  assert.deepEqual(calls[0].args.slice(-2), ['--no-build', 'web'])
+  assert.ok(calls[0].args.includes('--no-deps'))
+  assert.ok(calls[0].args.includes('--force-recreate'))
+  assert.deepEqual(calls[1].args.slice(-2), ['--no-build', 'api'])
+  assert.deepEqual(calls[2].args.slice(-2), ['--no-build', 'jobs'])
+
+  const sql = calls[3].args.at(-1)
+  assert.match(sql, /to_regclass\('public\.email_outbox'\)/)
+  assert.match(sql, /close_email\(v_job, 'cancelled', 'address_changed'\)/)
+  assert.match(sql, /purpose in \('invite', 'password_reset', 'email_confirmation', 'registration'\)/)
+  assert.match(sql, /public\.workspace_email_invites/)
+  assert.match(sql, /zentra_proofs\.accounts/)
+  assert.match(sql, /verified_at is null/)
+  assert.match(sql, /zentra_joins\.email_proofs/)
+  assert.match(sql, /delete from auth\.sessions/)
+  assert.doesNotMatch(sql, /workspace_join_codes/)
+})
+
+test('restartWeb accepts a validated IPv4 candidateSni override only for restartWeb', t => {
+  const where = server(t, 'http', '192.168.1.20')
+  const calls = []
+  runCompose({ ...where, action: 'restartWeb', candidateSni: '192.168.1.30', run: record(calls) })
+  assert.equal(calls[0].options.env.ZENTRA_DEFAULT_SNI, '192.168.1.30')
+  assert.throws(
+    () => runCompose({ ...where, action: 'restartApi', candidateSni: '192.168.1.30', run: () => assert.fail('ran') }),
+    refused('bad-command'),
+  )
+  assert.throws(
+    () => runCompose({ ...where, action: 'restartWeb', candidateSni: 'not-an-ip.company.com', run: () => assert.fail('ran') }),
+    refused('bad-command'),
+  )
+})
