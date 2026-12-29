@@ -268,6 +268,26 @@
         },
         "platform_owner_granted": {
           "title": "You are now the Platform owner"
+        },
+        "mfa_enabled": {
+          "title": "Two-step sign-in was turned on",
+          "body": "Save your backup codes somewhere safe."
+        },
+        "mfa_disabled": {
+          "title": "Two-step sign-in was turned off",
+          "body": "If this wasn't you, contact your Platform owner now."
+        },
+        "mfa_recovery_scheduled": {
+          "title": "Two-step sign-in reset scheduled for {{when}}",
+          "body": "If this wasn't you, cancel it before the 24-hour wait ends."
+        },
+        "mfa_recovery_cancelled": {
+          "title": "Two-step sign-in reset was cancelled",
+          "body": "Your current authenticator and backup codes stay active."
+        },
+        "mfa_recovery_completed": {
+          "title": "Two-step sign-in was reset",
+          "body": "Sign in with your password to set up a new authenticator."
         }
       }
     }

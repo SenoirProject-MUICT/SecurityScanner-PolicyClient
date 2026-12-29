@@ -42,6 +42,7 @@ class FakeClock:
 def client(monkeypatch):
     monkeypatch.setattr(auth_routes.sessions, "require_live", lambda *args, **kwargs: "session")
     monkeypatch.setattr(auth_routes.passwords, "reset_pending", lambda *_: False)
+    monkeypatch.setattr("policydesk_api.services.two_step.sign_in_gate", lambda _uid: None)
     app.dependency_overrides[get_current_user] = lambda: make_user("user-1")
     yield TestClient(app)
     app.dependency_overrides.clear()

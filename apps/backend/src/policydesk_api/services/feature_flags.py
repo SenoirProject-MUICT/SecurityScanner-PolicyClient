@@ -71,10 +71,31 @@ REGISTRATION: tuple[FlagSpec, ...] = (
 OFFER_REGISTRATION_SWITCHES = True
 
 
+# Two-step sign-in policy settings. Read live where enforced, never part of cached feature map.
+TWO_STEP: tuple[FlagSpec, ...] = (
+    FlagSpec(
+        key="twoStepSignIn",
+        name="Allow new two-step setup",
+        description="Lets people turn on two-step sign-in with an authenticator app.",
+        off_effect="While off, new setup and new workspace requirements are closed. Existing protection keeps working.",
+        default=True,
+    ),
+    FlagSpec(
+        key="requireTwoStepForAdmins",
+        name="Require two-step sign-in for admins",
+        description="Requires Platform owners, workspace Owners, and Security admins to use two-step sign-in.",
+        off_effect="While off, each person and workspace Owner decides.",
+        default=False,
+    ),
+)
+OFFER_TWO_STEP_SWITCHES = True
+
+
 def _offered() -> dict[str, FlagSpec]:
     """The switches the Platform owner can see and change."""
     registration = REGISTRATION if OFFER_REGISTRATION_SWITCHES else ()
-    return {spec.key: spec for spec in (*REGISTRY, *registration)}
+    two_step = TWO_STEP if OFFER_TWO_STEP_SWITCHES else ()
+    return {spec.key: spec for spec in (*REGISTRY, *registration, *two_step)}
 
 
 _lock = Lock()
@@ -175,6 +196,26 @@ def can_create_workspace(user_id: str) -> bool:
         return False
 
 
+def is_two_step_setup_allowed() -> bool:
+    """Read live; fail closed to False on unreadable flag."""
+    try:
+        overrides = _overrides_map()
+        row = overrides.get("twoStepSignIn")
+        return bool(row["enabled"]) if row is not None else True
+    except (APIError, httpx.HTTPError, RuntimeError):
+        return False
+
+
+def is_admin_two_step_required() -> bool:
+    """Read live; default False."""
+    try:
+        overrides = _overrides_map()
+        row = overrides.get("requireTwoStepForAdmins")
+        return bool(row["enabled"]) if row is not None else False
+    except (APIError, httpx.HTTPError, RuntimeError):
+        return False
+
+
 def set_flag(user: AuthenticatedUser, key: str, enabled: bool, note: str | None = None) -> dict:
     spec = _offered().get(key)
     if spec is None:
@@ -191,6 +232,12 @@ def set_flag(user: AuthenticatedUser, key: str, enabled: bool, note: str | None 
     )
     if isinstance(result, dict) and result.get("result") == "forbidden":
         raise HTTPException(403, "Only the Platform owner can do this.")
+    if isinstance(result, dict) and result.get("result") == "workspace_requirements_active":
+        count = int(result.get("count", 1))
+        raise HTTPException(
+            409,
+            f"Turn off the two-step sign-in requirement in {count} workspace(s) before closing new setup.",
+        )
     clear_cache()
     return {
         "key": spec.key,
@@ -204,4 +251,6 @@ def set_flag(user: AuthenticatedUser, key: str, enabled: bool, note: str | None 
 
 
 def flag_display_name(key: str | None) -> str | None:
-    return next((spec.name for spec in (*REGISTRY, *REGISTRATION) if spec.key == key), None)
+    return next(
+        (spec.name for spec in (*REGISTRY, *REGISTRATION, *TWO_STEP) if spec.key == key), None
+    )
