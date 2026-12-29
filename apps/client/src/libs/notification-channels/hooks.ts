@@ -5,6 +5,7 @@ import type {
   ChannelUpdateInput,
   ChannelWebhookReplaceInput,
   NotificationChannel,
+  NotificationChannelList,
 } from './types'
 
 export function useNotificationChannels(workspaceId: string | null | undefined, options: { enabled?: boolean } = {}) {
@@ -24,6 +25,15 @@ export function useNotificationChannelActions(workspaceId: string) {
   const syncList = (updated?: NotificationChannel) => {
     if (updated) {
       client.setQueryData(notificationChannelKeys.detail(workspaceId, updated.id), updated)
+      // Merge into the cached list so a failed follow-up refetch preserves confirmed state and revision.
+      client.setQueryData<NotificationChannelList>(notificationChannelKeys.list(workspaceId), (current) => {
+        if (!current) return current
+        const exists = current.items.some((item) => item.id === updated.id)
+        const items = exists
+          ? current.items.map((item) => (item.id === updated.id ? updated : item))
+          : [...current.items, updated]
+        return { ...current, items }
+      })
     }
     return client.invalidateQueries({ queryKey: notificationChannelKeys.list(workspaceId) })
   }

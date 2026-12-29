@@ -283,7 +283,20 @@ test('shows empty Slack and Discord section and connects a Slack channel with si
 
   const pickDialog = page.getByRole('dialog', { name: 'What should #security receive?' })
   await expect(pickDialog).toBeVisible()
+  let releaseCreate!: () => void
+  const createPending = new Promise<void>((resolve) => { releaseCreate = resolve })
+  await page.route(`**/api/v1/workspaces/${team.workspaceId}/notification-channels`, async (route) => {
+    if (route.request().method() === 'POST') {
+      await createPending
+      await route.fallback()
+      return
+    }
+    await route.fallback()
+  })
   await pickDialog.getByRole('button', { name: 'Turn on channel' }).click()
+  await expect(pickDialog.getByRole('button', { name: 'Turning on…' })).toBeDisabled()
+  await expect(pickDialog.getByRole('switch', { name: /Include names/ })).toBeDisabled()
+  releaseCreate()
 
   await expect(pickDialog).toBeHidden()
   await expect(page.getByRole('link', { name: /#security/ })).toBeVisible()
@@ -554,15 +567,17 @@ test('pins dirty drafts to their original revision and refreshes pristine drafts
   await expect(page.getByRole('switch', { name: /Include names/ })).not.toBeChecked()
 })
 
-test('replace webhook dialog disables the URL input while a test request is in flight @regression', async ({ team, mode }) => {
+test('replace webhook dialog uses a generic test message and disables the URL input while in flight @regression', async ({ team, mode }) => {
   test.skip(mode !== 'mock', 'Mock notification channel API')
   const page = await team.as('owner')
+  let testBody: Record<string, unknown> | undefined
   let releaseTest!: () => void
   const testPending = new Promise<void>((resolve) => { releaseTest = resolve })
   await mockChannelsApi(page, team.workspaceId, [
     makeChannel(team.workspaceId, { id: 'c1', provider: 'slack', label: 'security' }),
   ], {
-    testHandler: async (_body, route) => {
+    testHandler: async (body, route) => {
+      testBody = body
       await testPending
       await route.fulfill({
         json: {
@@ -589,5 +604,56 @@ test('replace webhook dialog disables the URL input while a test request is in f
   await expect(dialog.getByLabel('New webhook address')).toBeDisabled()
   await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeDisabled()
   releaseTest()
-  await expect(page.getByRole('dialog', { name: 'Did the test message arrive in #security?' })).toBeVisible()
+  const confirm = page.getByRole('dialog', { name: 'Did the test message arrive in #security?' })
+  await expect(confirm).toBeVisible()
+  await expect(confirm.getByText('Test message from Zentra. Messages sent to this channel will appear here.')).toBeVisible()
+  expect(testBody).toMatchObject({ provider: 'slack', webhookUrl: SLACK_URL_2, hideNames: true })
+  expect(testBody).not.toHaveProperty('label')
+})
+
+test('preserves confirmed channel updates and revision in list cache when follow-up GET fails @regression', async ({ team, mode }) => {
+  test.skip(mode !== 'mock', 'Mock notification channel API')
+  const page = await team.as('owner')
+  const revisionsSent: Array<number | undefined> = []
+  let failRefetch = false
+  let current = makeChannel(team.workspaceId, { id: 'c1', provider: 'slack', label: 'security', hideNames: false, revision: 1 })
+  await enableChannelsApi(page)
+  await page.route('**/api/v1/workspaces/*/notification-channels**', async (route) => {
+    const request = route.request()
+    const method = request.method()
+    if (method === 'GET') {
+      if (failRefetch) {
+        await route.fulfill({ status: 503, json: { detail: 'Unavailable', code: 'temporarily_unavailable' } })
+        return
+      }
+      await route.fulfill({ json: { items: [current], limit: 10, canManage: true, eventOptions: EVENT_OPTIONS } })
+      return
+    }
+    if (method === 'PATCH') {
+      const body = request.postDataJSON() as Record<string, unknown>
+      revisionsSent.push(body.expectedRevision as number | undefined)
+      current = {
+        ...current,
+        hideNames: Boolean(body.hideNames),
+        enabledEvents: body.enabledEvents as string[],
+        revision: current.revision + 1,
+      }
+      failRefetch = true
+      await route.fulfill({ json: current })
+      return
+    }
+    await route.fulfill({ status: 404, json: { detail: 'Not found', code: 'not_found' } })
+  })
+
+  await page.goto(`${settingsPath(team.workspaceId, 'integrations')}&channel=c1`)
+  await expect(page.getByRole('switch', { name: /Include names/ })).toBeChecked()
+
+  await page.getByRole('switch', { name: /Include names/ }).click()
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Channel saved.' })).toBeVisible()
+  await expect(page.getByRole('switch', { name: /Include names/ })).not.toBeChecked()
+
+  await page.getByRole('switch', { name: /An active policy is changed/ }).click()
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect.poll(() => revisionsSent).toEqual([1, 2])
 })

@@ -368,6 +368,7 @@ export function ConnectChannelDialog({
               <ChannelEventToggles
                 enabledEvents={enabledEvents}
                 hideNames={hideNames}
+                disabled={busy}
                 onToggleEvent={(eventKey, enabled) => {
                   setEnabledEvents((current) =>
                     enabled

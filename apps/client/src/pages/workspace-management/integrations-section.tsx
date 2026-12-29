@@ -9,8 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { getApiKeyCounts } from '@/libs/api-keys/describe'
 import { useApiKeys } from '@/libs/api-keys/hooks'
 import { useNotificationChannels } from '@/libs/notification-channels/hooks'
-import { displayWorkspaceName } from '@/libs/workspaces'
-import { useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
+import { useWorkspaceRole } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { canManageApiKeys } from '@/libs/workspaces/permissions'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -24,9 +23,6 @@ export function IntegrationsSection() {
   const [params] = useSearchParams()
   const channelId = params.get('channel')
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const { workspaces } = useWorkspaces()
-  const workspace = workspaces.find((item) => item.id === workspaceId)
-  const workspaceName = workspace ? displayWorkspaceName(workspace.name) : 'this workspace'
   const { role } = useWorkspaceRole()
   const allowed = canManageApiKeys(role)
   const { keys, hasLoaded, isLoading, error } = useApiKeys(workspaceId, { enabled: allowed && !channelId })
@@ -52,7 +48,6 @@ export function IntegrationsSection() {
         <ChannelDetail
           key={channel.id}
           workspaceId={workspaceId}
-          workspaceName={workspaceName}
           channel={channel}
           canManage={Boolean(channelsQuery.data?.canManage)}
           backHref={backHref}

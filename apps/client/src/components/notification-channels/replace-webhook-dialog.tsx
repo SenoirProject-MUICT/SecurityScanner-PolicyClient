@@ -18,7 +18,6 @@ import '@/components/settings/settings-button.css'
 
 type Props = {
   workspaceId: string
-  workspaceName: string
   channel: NotificationChannel
   onClose: () => void
   onReplaced: (channel: NotificationChannel) => void
@@ -26,7 +25,6 @@ type Props = {
 
 export function ReplaceWebhookDialog({
   workspaceId,
-  workspaceName,
   channel,
   onClose,
   onReplaced,
@@ -63,11 +61,11 @@ export function ReplaceWebhookDialog({
     const requestId = ++testRequestRef.current
     setBusy(true)
     try {
+      // Never leak the workspace name or internal channel label to an unconfirmed webhook destination.
       const result = await notificationChannels.testCandidate(workspaceId, {
         provider: channel.provider,
         webhookUrl: testedUrl,
-        label: channel.label,
-        hideNames: channel.hideNames,
+        hideNames: true,
       })
       if (requestId !== testRequestRef.current) return
       if (!result.ok || !result.testToken) {
@@ -234,9 +232,7 @@ export function ReplaceWebhookDialog({
                       <time>{clock}</time>
                     </div>
                     <p>
-                      {channel.hideNames
-                        ? 'Test message from Zentra. Messages sent to this channel will appear here.'
-                        : `Test message from Zentra. This channel can now receive messages from the workspace ${workspaceName}.`}
+                      Test message from Zentra. Messages sent to this channel will appear here.
                     </p>
                   </div>
                 </div>

@@ -17,7 +17,6 @@ import '@/components/settings/settings-button.css'
 
 type Props = {
   workspaceId: string
-  workspaceName: string
   channel: NotificationChannel
   canManage: boolean
   backHref: string
@@ -38,7 +37,6 @@ type DraftState = {
 
 export function ChannelDetail({
   workspaceId,
-  workspaceName,
   channel,
   canManage,
   backHref,
@@ -332,7 +330,6 @@ export function ChannelDetail({
       {replaceOpen && (
         <ReplaceWebhookDialog
           workspaceId={workspaceId}
-          workspaceName={workspaceName}
           channel={channel}
           onClose={() => setReplaceOpen(false)}
           onReplaced={() => {
