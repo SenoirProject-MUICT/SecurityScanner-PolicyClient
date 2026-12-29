@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@/libs/i18n'
 import { ThemeProvider } from 'next-themes'
 import './harness.css'
 import '../../../../apps/client/src/App.css'
