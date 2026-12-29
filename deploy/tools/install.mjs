@@ -18,12 +18,12 @@ import {
   DEFAULT_BACKUP_DIR,
   createBackup,
   evaluateBackupHealth,
+  finalizeBackupRun,
   formatBackupWarnings,
   manageSchedule,
   parsePostgresMajor,
   pruneBackups,
   readOffsiteConfig,
-  runResticBackup,
   writeOffsiteConfig,
 } from './backup.mjs'
 import { formatBackupList, listBackups, restoreBackup } from './restore.mjs'
@@ -136,10 +136,17 @@ async function manageBackup(rest, release) {
   if (rest[0] === 'offsite') {
     const repoIdx = rest.indexOf('--repo')
     const pwIdx = rest.indexOf('--password-file')
+    const keyIdx = rest.indexOf('--ssh-key')
+    const hostsIdx = rest.indexOf('--known-hosts')
     if (repoIdx < 0 || pwIdx < 0 || !rest[repoIdx + 1] || !rest[pwIdx + 1]) {
-      stop('Use: sudo zentra backup offsite --repo <folder-or-sftp> --password-file <file>')
+      stop('Use: sudo zentra backup offsite --repo <folder-or-sftp> --password-file <file> [--ssh-key <file> --known-hosts <file>]')
     }
-    writeOffsiteConfig(etc, { repository: rest[repoIdx + 1], passwordFile: rest[pwIdx + 1] })
+    writeOffsiteConfig(etc, {
+      repository: rest[repoIdx + 1],
+      passwordFile: rest[pwIdx + 1],
+      sshKeyFile: keyIdx >= 0 ? rest[keyIdx + 1] : undefined,
+      knownHostsFile: hostsIdx >= 0 ? rest[hostsIdx + 1] : undefined,
+    })
     return print('Off-server backup location saved. Keep the backup password somewhere safe.')
   }
   if (rest.includes('--list')) return print(formatBackupList(listBackups({ backupsDir })))
@@ -158,15 +165,7 @@ async function manageBackup(rest, release) {
   const paused = rest.includes('--paused')
   const storageDir = fs.existsSync('/mnt/zentra-storage') ? '/mnt/zentra-storage' : undefined
   const created = createBackup({ etcDir: etc, backupsDir, storageDir, version: number, postgres: release.postgres, kind, paused, print })
-  if (readOffsiteConfig(etc)) {
-    runResticBackup({ etcDir: etc, backupDir: created.backupDir })
-    created.manifest.offsite = true
-    writeAtomic(path.join(created.backupDir, 'manifest.json'), JSON.stringify(created.manifest, null, 2) + '\n', { mode: 0o600 })
-    print('Off-server copy saved.')
-  }
-  if (['daily', 'weekly', 'pre-update'].includes(kind)) {
-    pruneBackups({ backupsDir })
-  }
+  finalizeBackupRun({ etcDir: etc, backupsDir, backupDir: created.backupDir, manifest: created.manifest, kind, print })
 }
 
 async function manageRestore(rest, release, compose, hasLiveData) {
@@ -337,7 +336,7 @@ try {
     'bad-command', 'damaged-backup', 'incompatible-backup', 'backup-failed', 'backup-db-failed',
     'backup-verify-failed', 'backup-copy-failed', 'restore-failed', 'restore-test-failed',
     'restore-volume-failed', 'restore-switch-failed', 'restore-rollback-failed', 'restore-cancelled',
-    'bad-offsite', 'no-offsite', 'offsite-failed', 'insecure-password-file']
+    'bad-offsite', 'no-offsite', 'offsite-failed', 'insecure-password-file', 'insecure-ssh-file']
   console.error(safe.includes(error.code) ? failureText(error, mode) :
     error.code === 'signature' || error.code === 'changed-file' ? 'Zentra could not verify the release. Download it again.' :
       'Check the Zentra files, network and free disk space, then try again.')

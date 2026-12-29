@@ -210,7 +210,156 @@ test('switch failure rolls back ALL live volumes and settings before restarting'
 
   assert.equal(rollbackSwapCount, 3)
   assert.equal(fs.readFileSync(path.join(fx.etcDir, 'settings.env'), 'utf8'), originalSettings)
+  assert.ok(events.indexOf('compose:stop') < events.indexOf('forward:1'))
   assert.ok(events.lastIndexOf('rollback:3') < events.lastIndexOf('compose:up'))
+})
+
+test('failed compose up stops partially started services and removes settings introduced by the failed restore', async t => {
+  const fx = makeEnv(t)
+  // Add backup.json only inside the backup's etc/ (original server has no backup.json).
+  const backupEtc = path.join(fx.created.backupDir, 'etc')
+  const extraFile = path.join(backupEtc, 'backup.json')
+  const extraBytes = Buffer.from('{"format":1,"repository":"sftp:u@h:/r","passwordFile":"/etc/zentra/pw"}\n')
+  fs.writeFileSync(extraFile, extraBytes, { mode: 0o600 })
+  const { createHash } = await import('node:crypto')
+  const manifestPath = path.join(fx.created.backupDir, 'manifest.json')
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  manifest.files.push({
+    path: 'etc/backup.json',
+    size: extraBytes.length,
+    sha256: createHash('sha256').update(extraBytes).digest('hex'),
+  })
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest), { mode: 0o600 })
+
+  const events = []
+  let upAttempts = 0
+  let rollbackStops = 0
+  let stopBeforeRollback = false
+
+  await assert.rejects(
+    () => restoreBackup({
+      backupId: fx.created.manifest.id,
+      backupsDir: fx.backupsDir,
+      etcDir: fx.etcDir,
+      storageDir: fx.storageDir,
+      dbConfigDir: fx.dbConfigDir,
+      version: '1.4.0',
+      postgres: '17.12.0.006',
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      hasLiveData: true,
+      yes: true,
+      compose: action => {
+        events.push(`compose:${action}`)
+        if (action === 'up') {
+          upAttempts++
+          if (upAttempts === 1) throw Object.assign(new Error('api failed to start'), { code: 'compose-failed' })
+        }
+        return ''
+      },
+      run: (file, args) => {
+        if (args[0] === 'cp' && args.length >= 3 && !args[2].includes(':')) {
+          fs.mkdirSync(args[2], { recursive: true })
+          fs.writeFileSync(path.join(args[2], 'PG_VERSION'), '17\n')
+          fs.writeFileSync(path.join(args[2], 'backup_manifest'), '{}')
+        }
+        const fromMount = args.find(arg => typeof arg === 'string' && arg.endsWith(':/from:ro'))
+        if (fromMount?.includes('_prev_')) {
+          if (events.includes('compose:up') && events.lastIndexOf('compose:stop') > events.indexOf('compose:up')) {
+            stopBeforeRollback = true
+          }
+          rollbackStops++
+        }
+        return { status: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }),
+    error => error.code === 'compose-failed',
+  )
+
+  assert.equal(rollbackStops, 3)
+  assert.equal(stopBeforeRollback, true, 'must stop partially started stack before rolling back live volumes')
+  assert.equal(fs.existsSync(path.join(fx.etcDir, 'backup.json')), false, 'must remove settings introduced by failed restore')
+})
+
+test('rollback aborts without touching live volumes if stopping partially started stack fails', async t => {
+  const fx = makeEnv(t)
+  let stopCalls = 0
+  let rollbackCopies = 0
+
+  await assert.rejects(
+    () => restoreBackup({
+      backupId: fx.created.manifest.id,
+      backupsDir: fx.backupsDir,
+      etcDir: fx.etcDir,
+      storageDir: fx.storageDir,
+      dbConfigDir: fx.dbConfigDir,
+      version: '1.4.0',
+      postgres: '17.12.0.006',
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      hasLiveData: true,
+      yes: true,
+      compose: action => {
+        if (action === 'stop') {
+          stopCalls++
+          if (stopCalls === 2) throw Object.assign(new Error('stop failed'), { code: 'compose-failed' })
+        }
+        if (action === 'up') throw Object.assign(new Error('start failed'), { code: 'compose-failed' })
+        return ''
+      },
+      run: (file, args) => {
+        if (args[0] === 'cp' && args.length >= 3 && !args[2].includes(':')) {
+          fs.mkdirSync(args[2], { recursive: true })
+          fs.writeFileSync(path.join(args[2], 'PG_VERSION'), '17\n')
+          fs.writeFileSync(path.join(args[2], 'backup_manifest'), '{}')
+        }
+        const fromMount = args.find(arg => typeof arg === 'string' && arg.endsWith(':/from:ro'))
+        if (fromMount?.includes('_prev_')) rollbackCopies++
+        return { status: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }),
+    error => error.code === 'restore-rollback-failed',
+  )
+
+  assert.equal(rollbackCopies, 0)
+})
+
+test('live stack is stopped before snapshotting rollback volumes and restarted if staging fails', async t => {
+  const fx = makeEnv(t)
+  const events = []
+
+  await assert.rejects(
+    () => restoreBackup({
+      backupId: fx.created.manifest.id,
+      backupsDir: fx.backupsDir,
+      etcDir: fx.etcDir,
+      storageDir: fx.storageDir,
+      dbConfigDir: fx.dbConfigDir,
+      version: '1.4.0',
+      postgres: '17.12.0.006',
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      hasLiveData: true,
+      yes: true,
+      compose: action => { events.push(`compose:${action}`); return '' },
+      run: (file, args) => {
+        if (args[0] === 'cp' && args.length >= 3 && !args[2].includes(':')) {
+          fs.mkdirSync(args[2], { recursive: true })
+          fs.writeFileSync(path.join(args[2], 'PG_VERSION'), '17\n')
+          fs.writeFileSync(path.join(args[2], 'backup_manifest'), '{}')
+        }
+        if (args[0] === 'volume' && args[1] === 'create' && args.at(-1).includes('_prev_')) {
+          events.push('stage:prev')
+          return { status: 1, stdout: '', stderr: 'no space left' }
+        }
+        return { status: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }),
+    error => error.code === 'restore-volume-failed',
+  )
+
+  assert.ok(events.indexOf('compose:stop') < events.indexOf('stage:prev'))
+  assert.ok(events.indexOf('stage:prev') < events.indexOf('compose:up'))
 })
 
 test('failed rollback does NOT restart Zentra on mixed volumes', async t => {

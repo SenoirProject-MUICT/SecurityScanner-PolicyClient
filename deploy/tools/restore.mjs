@@ -196,6 +196,46 @@ function copyEtcTree({ sourceDir, targetDir }) {
   }
 }
 
+function listRelativeEntries(rootDir) {
+  const files = new Set()
+  const dirs = new Set()
+  if (!fs.existsSync(rootDir)) return { files, dirs }
+  const stack = ['']
+  while (stack.length) {
+    const rel = stack.pop()
+    const abs = rel ? path.join(rootDir, rel) : rootDir
+    for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name
+      if (entry.isDirectory() && !entry.isSymbolicLink()) {
+        dirs.add(childRel)
+        stack.push(childRel)
+      } else {
+        files.add(childRel)
+      }
+    }
+  }
+  return { files, dirs }
+}
+
+// Restores snapshotDir into targetDir and removes files/dirs introduced after the snapshot.
+function reconcileEtcTree({ snapshotDir, targetDir }) {
+  copyEtcTree({ sourceDir: snapshotDir, targetDir })
+  if (!fs.existsSync(targetDir)) return
+  const expected = listRelativeEntries(snapshotDir)
+  const actual = listRelativeEntries(targetDir)
+  for (const rel of actual.files) {
+    if (!expected.files.has(rel)) {
+      fs.rmSync(path.join(targetDir, rel), { force: true })
+    }
+  }
+  const extraDirs = [...actual.dirs]
+    .filter(rel => !expected.dirs.has(rel))
+    .sort((a, b) => b.split('/').length - a.split('/').length)
+  for (const rel of extraDirs) {
+    fs.rmSync(path.join(targetDir, rel), { recursive: true, force: true })
+  }
+}
+
 function copyTreeToVolume({ sourceDir, volumeName, run, secrets, postgresImage = DB_IMAGE }) {
   if (!fs.existsSync(sourceDir)) return
   const helper = `zentra-copy-${randomBytes(4).toString('hex')}`
@@ -415,28 +455,34 @@ export async function restoreBackup({
 
     const emptyServer = Boolean(from && !hasLiveData)
 
-    // 5. On an existing server, stage a complete rollback copy of ALL live volumes and /etc/zentra
-    //    BEFORE stopping Zentra or modifying any live volume or setting.
+    // 5. On an existing server, stop PostgreSQL and all services FIRST so the rollback copy
+    //    captures a quiesced, consistent cluster with zero writes lost after copying.
     if (!emptyServer) {
-      prepareDirectory(backupsDir, 0o700)
-      copyEtcTree({ sourceDir: etcDir, targetDir: previousEtcDir })
-      for (const [key, liveVol] of LIVE_VOLUMES) {
-        const prevVol = prevVolumes[key]
-        runDocker(['volume', 'create', prevVol], {
-          run, secrets, code: 'restore-volume-failed', message: 'Could not create rollback volume.',
-        })
-        createdPrevVolumes.push(prevVol)
-        copyVolumeToVolume({
-          fromVolume: liveVol,
-          toVolume: prevVol,
-          run,
-          secrets,
-          postgresImage,
-          code: 'restore-volume-failed',
-          message: 'Could not save the current volume before switching.',
-        })
-      }
       compose('stop')
+      try {
+        prepareDirectory(backupsDir, 0o700)
+        copyEtcTree({ sourceDir: etcDir, targetDir: previousEtcDir })
+        for (const [key, liveVol] of LIVE_VOLUMES) {
+          const prevVol = prevVolumes[key]
+          runDocker(['volume', 'create', prevVol], {
+            run, secrets, code: 'restore-volume-failed', message: 'Could not create rollback volume.',
+          })
+          createdPrevVolumes.push(prevVol)
+          copyVolumeToVolume({
+            fromVolume: liveVol,
+            toVolume: prevVol,
+            run,
+            secrets,
+            postgresImage,
+            code: 'restore-volume-failed',
+            message: 'Could not save the current volume before switching.',
+          })
+        }
+      } catch (stageErr) {
+        // Nothing live was modified; restart the untouched original stack.
+        try { compose('up') } catch { /* best effort restart */ }
+        throw stageErr
+      }
     } else {
       for (const [key, liveVol] of LIVE_VOLUMES) {
         createLabeledLiveVolume({ key, volumeName: liveVol, run, secrets })
@@ -444,7 +490,8 @@ export async function restoreBackup({
     }
 
     // 6. Activate the verified restored volumes and settings. On any failure on an existing
-    //    server, roll back the ENTIRE set before attempting to restart.
+    //    server, stop any partially started services FIRST, then roll back the ENTIRE set
+    //    (including removing settings introduced only by the failed restore) before restarting.
     try {
       for (const [key, liveVol] of LIVE_VOLUMES) {
         copyVolumeToVolume({
@@ -462,6 +509,15 @@ export async function restoreBackup({
     } catch (switchErr) {
       if (!emptyServer) {
         try {
+          compose('stop')
+        } catch {
+          keepRollbackArtifacts = true
+          fail(
+            'restore-rollback-failed',
+            `Restore failed and services could not be stopped before rollback. Original data is kept in ${previousEtcDir} and *_prev_${suffix} volumes.`,
+          )
+        }
+        try {
           for (const [key, liveVol] of LIVE_VOLUMES) {
             copyVolumeToVolume({
               fromVolume: prevVolumes[key],
@@ -473,7 +529,7 @@ export async function restoreBackup({
               message: 'Could not roll back the live volume.',
             })
           }
-          copyEtcTree({ sourceDir: previousEtcDir, targetDir: etcDir })
+          reconcileEtcTree({ snapshotDir: previousEtcDir, targetDir: etcDir })
         } catch {
           keepRollbackArtifacts = true
           fail(

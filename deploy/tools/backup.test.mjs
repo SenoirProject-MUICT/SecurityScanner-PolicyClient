@@ -10,6 +10,7 @@ import {
   RETENTION,
   createBackup,
   evaluateBackupHealth,
+  finalizeBackupRun,
   formatBackupWarnings,
   pruneBackups,
   readOffsiteConfig,
@@ -374,18 +375,46 @@ test('evaluateBackupHealth warns when backup is older than 2 days or only on thi
   assert.deepEqual(freshOffsite.warnings, [])
 })
 
-test('restic offsite config enforces private password file and never puts password on argv', t => {
+test('restic offsite config enforces accessible repo, private password and SSH files, and env-only creds', t => {
   const fx = makeServerFixture(t)
   const pwFile = path.join(fx.etcDir, 'restic-password')
+  const sshKeyFile = path.join(fx.etcDir, 'id_ed25519')
+  const knownHostsFile = path.join(fx.etcDir, 'known_hosts')
   fs.writeFileSync(pwFile, 'super-secret-restic-pass\n', { mode: 0o644 })
+  fs.writeFileSync(sshKeyFile, 'fake-private-key\n', { mode: 0o644 })
+  fs.writeFileSync(knownHostsFile, 'backup.example ssh-ed25519 AAAAC3\n', { mode: 0o644 })
 
+  // Unmounted host local repository is rejected
+  fs.chmodSync(pwFile, 0o600)
   assert.throws(
-    () => writeOffsiteConfig(fx.etcDir, { repository: 'sftp:user@backup.example:/srv/zentra', passwordFile: pwFile }),
-    refused('insecure-password-file'),
+    () => writeOffsiteConfig(fx.etcDir, {
+      repository: '/mnt/offsite',
+      passwordFile: pwFile,
+      allowedLocalRoots: ['/var/lib/zentra', '/etc/zentra'],
+    }),
+    refused('bad-offsite'),
   )
 
+  // Password file permissions checked
+  fs.chmodSync(pwFile, 0o644)
+  assert.throws(
+    () => writeOffsiteConfig(fx.etcDir, { repository: 'sftp:user@backup.example:/srv/zentra', passwordFile: pwFile, sshKeyFile, knownHostsFile }),
+    refused('insecure-password-file'),
+  )
   fs.chmodSync(pwFile, 0o600)
-  writeOffsiteConfig(fx.etcDir, { repository: 'sftp:user@backup.example:/srv/zentra', passwordFile: pwFile })
+
+  // SFTP requires dedicated ssh key and known_hosts files
+  assert.throws(
+    () => writeOffsiteConfig(fx.etcDir, { repository: 'sftp:user@backup.example:/srv/zentra', passwordFile: pwFile }),
+    refused('bad-offsite'),
+  )
+  assert.throws(
+    () => writeOffsiteConfig(fx.etcDir, { repository: 'sftp:user@backup.example:/srv/zentra', passwordFile: pwFile, sshKeyFile, knownHostsFile }),
+    refused('insecure-ssh-file'),
+  )
+
+  fs.chmodSync(sshKeyFile, 0o600)
+  writeOffsiteConfig(fx.etcDir, { repository: 'sftp:user@backup.example:/srv/zentra', passwordFile: pwFile, sshKeyFile, knownHostsFile })
   const cfg = readOffsiteConfig(fx.etcDir)
   assert.equal(cfg.repository, 'sftp:user@backup.example:/srv/zentra')
   assert.equal(fs.statSync(path.join(fx.etcDir, 'backup.json')).mode & 0o777, 0o600)
@@ -405,6 +434,12 @@ test('restic offsite config enforces private password file and never puts passwo
   assert.equal(seen[0].options.env.RESTIC_PASSWORD_FILE, pwFile)
   assert.equal(seen[0].options.env.RESTIC_REPOSITORY, cfg.repository)
   assert.ok(!seen[0].args.join(' ').includes('super-secret-restic-pass'))
+  const sftpArg = seen[0].args.find(arg => arg.startsWith('sftp.args='))
+  assert.ok(sftpArg, 'must pass dedicated sftp.args')
+  assert.ok(sftpArg.includes(`-i ${sshKeyFile}`))
+  assert.ok(sftpArg.includes(`UserKnownHostsFile=${knownHostsFile}`))
+  assert.ok(sftpArg.includes('StrictHostKeyChecking=yes'))
+  assert.ok(sftpArg.includes('BatchMode=yes'))
   assert.equal(seen[0].options.shell, undefined)
 
   // Tools Dockerfile must package restic and openssh-client for SFTP offsite backups.
@@ -412,6 +447,57 @@ test('restic offsite config enforces private password file and never puts passwo
   assert.match(dockerfile, /apt-get install[^\n]*\brestic\b/)
   assert.match(dockerfile, /apt-get install[^\n]*\bopenssh-client\b/)
   assert.match(dockerfile, /restic version/)
+})
+
+test('pruneBackups selects weekly representatives from daily backups when no explicit weekly backups exist', t => {
+  const backupsDir = folder(t)
+  for (let i = 0; i < 35; i++) {
+    const date = new Date(Date.UTC(2026, 10, 25 + i, 1, 30, 0))
+    const id = `daily-${String(i + 1).padStart(2, '0')}`
+    const dir = path.join(backupsDir, id)
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
+      format: 1,
+      id,
+      kind: 'daily',
+      createdAt: date.toISOString(),
+      version: '1.4.0',
+      postgres: '17.12.0.006',
+      postgresMajor: 17,
+      arch: 'x64',
+      paused: false,
+      offsite: false,
+      changedFiles: [],
+      warnings: [],
+      verified: { pgVerifyBackup: true, checksums: true },
+      files: [],
+    }), { mode: 0o600 })
+  }
+
+  const pruned = pruneBackups({ backupsDir, retention: RETENTION })
+  // 7 newest daily backups + weekly representatives across 4 distinct ISO weeks (> 7 kept total).
+  assert.ok(pruned.kept.includes('daily-35'))
+  assert.ok(pruned.kept.includes('daily-29'))
+  assert.ok(pruned.kept.length >= 9 && pruned.kept.length <= 11, `kept=${pruned.kept.length}`)
+  assert.ok(pruned.removed.length >= 24)
+})
+
+test('finalizeBackupRun prunes local backups even when offsite upload fails', () => {
+  let pruned = false
+  assert.throws(
+    () => finalizeBackupRun({
+      etcDir: '/etc/zentra',
+      backupsDir: '/var/lib/zentra/backups',
+      backupDir: '/var/lib/zentra/backups/daily-1',
+      manifest: { offsite: false },
+      kind: 'daily',
+      readOffsite: () => ({ repository: 'sftp:u@h:/r', passwordFile: '/etc/zentra/pw' }),
+      uploadOffsite: () => { throw Object.assign(new Error('network down'), { code: 'offsite-failed' }) },
+      prune: () => { pruned = true },
+    }),
+    error => error.code === 'offsite-failed',
+  )
+  assert.equal(pruned, true)
 })
 
 test('pruneBackups skips symlinked and oversized manifests without throwing', t => {

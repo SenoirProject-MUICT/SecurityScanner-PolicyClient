@@ -559,11 +559,20 @@ export function pruneBackups({ backupsDir = DEFAULT_BACKUP_DIR, retention = RETE
     }
   }
 
-  // Keep newest N distinct ISO weeks of weekly backups.
+  // Keep newest N distinct ISO weeks of explicit weekly backups first; if fewer exist
+  // (e.g. when running only the nightly timer), fill remaining slots from daily backups.
   const keptWeeks = new Set()
   for (const rec of records.filter(r => r.manifest.kind === 'weekly')) {
     const week = isoWeekKey(rec.manifest.createdAt)
     if (!keptWeeks.has(week) && keptWeeks.size < retention.weekly) {
+      keptWeeks.add(week)
+      keep.add(rec.dir)
+    }
+  }
+  for (const rec of records.filter(r => r.manifest.kind === 'daily')) {
+    if (keptWeeks.size >= retention.weekly) break
+    const week = isoWeekKey(rec.manifest.createdAt)
+    if (!keptWeeks.has(week)) {
       keptWeeks.add(week)
       keep.add(rec.dir)
     }
@@ -628,64 +637,144 @@ export function formatBackupWarnings(health) {
   return health.warnings.map(warning => `Warning: ${warning}`).join('\n')
 }
 
-function validateRepository(repository) {
+const ACCESSIBLE_CONTAINER_ROOTS = Object.freeze(['/var/lib/zentra', '/etc/zentra'])
+
+function isInsideRoot(targetPath, root) {
+  const rel = path.relative(path.resolve(root), path.resolve(targetPath))
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
+
+function validateRepository(repository, { allowedLocalRoots = ACCESSIBLE_CONTAINER_ROOTS } = {}) {
   if (typeof repository !== 'string' || !repository.length || repository.startsWith('-') || /[\s\0]/.test(repository)) {
-    fail('bad-offsite', 'Use a local folder path or an SFTP address for off-server backups.')
+    fail('bad-offsite', 'Use a local folder under /var/lib/zentra or an SFTP address for off-server backups.')
   }
-  if (!repository.startsWith('/') && !repository.startsWith('sftp:')) {
-    fail('bad-offsite', 'Use a local folder path or an SFTP address for off-server backups.')
+  if (repository.startsWith('/')) {
+    const resolved = path.resolve(repository)
+    if (!allowedLocalRoots.some(root => isInsideRoot(resolved, root))) {
+      fail('bad-offsite', 'Local off-server repositories must be inside /var/lib/zentra or /etc/zentra so Zentra can reach them.')
+    }
+    return resolved
+  }
+  if (!repository.startsWith('sftp:')) {
+    fail('bad-offsite', 'Use a local folder under /var/lib/zentra or an SFTP address for off-server backups.')
   }
   return repository
 }
 
-function checkPasswordFile(passwordFile) {
-  if (typeof passwordFile !== 'string' || !path.isAbsolute(passwordFile)) {
-    fail('insecure-password-file', 'The backup password file must be an absolute path.')
+function checkPrivateFile(filePath, { code, label, allowedRoots, requirePrivateMode = true }) {
+  if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) {
+    fail(code, `${label} must be an absolute path.`)
+  }
+  const resolved = path.resolve(filePath)
+  if (allowedRoots && !allowedRoots.some(root => isInsideRoot(resolved, root))) {
+    fail(code, `${label} must be inside ${allowedRoots.join(' or ')} so Zentra can reach it.`)
   }
   let stat
   try {
-    stat = fs.lstatSync(passwordFile)
+    stat = fs.lstatSync(resolved)
   } catch {
-    fail('insecure-password-file', 'The backup password file could not be found.')
+    fail(code, `${label} could not be found.`)
   }
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0) {
-    fail('insecure-password-file', 'The backup password file must be owned by root with mode 0600.')
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== process.getuid()
+    || (requirePrivateMode && (stat.mode & 0o077) !== 0)) {
+    fail(code, requirePrivateMode
+      ? `${label} must be owned by root with mode 0600.`
+      : `${label} must be a regular file owned by root.`)
   }
-  return passwordFile
+  return resolved
 }
 
-export function writeOffsiteConfig(etcDir, { repository, passwordFile }) {
-  const validRepo = validateRepository(repository)
-  const validPasswordFile = checkPasswordFile(passwordFile)
-  prepareDirectory(etcDir, 0o700)
+function checkPasswordFile(passwordFile, allowedRoots) {
+  return checkPrivateFile(passwordFile, {
+    code: 'insecure-password-file',
+    label: 'The backup password file',
+    allowedRoots,
+    requirePrivateMode: true,
+  })
+}
+
+function checkSshFiles({ sshKeyFile, knownHostsFile }, allowedRoots) {
+  if (!sshKeyFile || !knownHostsFile) {
+    fail('bad-offsite', 'SFTP off-server backups need --ssh-key and --known-hosts files inside /etc/zentra.')
+  }
+  const validKey = checkPrivateFile(sshKeyFile, {
+    code: 'insecure-ssh-file',
+    label: 'The SSH key file',
+    allowedRoots,
+    requirePrivateMode: true,
+  })
+  const validKnownHosts = checkPrivateFile(knownHostsFile, {
+    code: 'insecure-ssh-file',
+    label: 'The SSH known_hosts file',
+    allowedRoots,
+    requirePrivateMode: false,
+  })
+  return { sshKeyFile: validKey, knownHostsFile: validKnownHosts }
+}
+
+function sanitizeSshPath(filePath) {
+  if (/[\s'"\\]/.test(filePath)) {
+    fail('insecure-ssh-file', 'SSH credential paths must not contain spaces or quotes.')
+  }
+  return filePath
+}
+
+export function writeOffsiteConfig(etcDir, { repository, passwordFile, sshKeyFile, knownHostsFile, allowedLocalRoots, allowedCredRoots }) {
+  const defaultCredRoots = etcDir === '/etc/zentra' ? ['/etc/zentra'] : [etcDir]
+  const repoRoots = allowedLocalRoots ?? (etcDir === '/etc/zentra' ? ACCESSIBLE_CONTAINER_ROOTS : [etcDir, path.dirname(etcDir)])
+  const credRoots = allowedCredRoots ?? defaultCredRoots
+  const validRepo = validateRepository(repository, { allowedLocalRoots: repoRoots })
+  const validPasswordFile = checkPasswordFile(passwordFile, credRoots)
   const data = { format: 1, repository: validRepo, passwordFile: validPasswordFile }
+  if (validRepo.startsWith('sftp:')) {
+    const ssh = checkSshFiles({ sshKeyFile, knownHostsFile }, credRoots)
+    data.sshKeyFile = sanitizeSshPath(ssh.sshKeyFile)
+    data.knownHostsFile = sanitizeSshPath(ssh.knownHostsFile)
+  }
+  prepareDirectory(etcDir, 0o700)
   writeAtomic(path.join(etcDir, OFFSITE_CONFIG_FILE), JSON.stringify(data), { mode: 0o600 })
   return data
 }
 
-export function readOffsiteConfig(etcDir) {
+export function readOffsiteConfig(etcDir, { allowedLocalRoots } = {}) {
   const bytes = readFile(path.join(etcDir, OFFSITE_CONFIG_FILE), 16384, 'bad-offsite', { privateFile: true })
   if (!bytes) return null
+  const repoRoots = allowedLocalRoots ?? (etcDir === '/etc/zentra' ? ACCESSIBLE_CONTAINER_ROOTS : [etcDir, path.dirname(etcDir)])
   try {
     const data = JSON.parse(bytes.toString())
     if (data && data.format === 1 && typeof data.repository === 'string' && typeof data.passwordFile === 'string') {
-      return { repository: validateRepository(data.repository), passwordFile: data.passwordFile }
+      const cfg = {
+        repository: validateRepository(data.repository, { allowedLocalRoots: repoRoots }),
+        passwordFile: data.passwordFile,
+      }
+      if (typeof data.sshKeyFile === 'string') cfg.sshKeyFile = data.sshKeyFile
+      if (typeof data.knownHostsFile === 'string') cfg.knownHostsFile = data.knownHostsFile
+      return cfg
     }
   } catch { /* fall through */ }
   fail('bad-offsite', 'The off-server backup settings could not be read.')
 }
 
-export function runResticBackup({ etcDir = '/etc/zentra', backupDir, run = spawnSync } = {}) {
+export function runResticBackup({ etcDir = '/etc/zentra', backupDir, run = spawnSync, allowedCredRoots } = {}) {
   const cfg = readOffsiteConfig(etcDir)
   if (!cfg) fail('no-offsite', 'Off-server backups are not configured.')
-  checkPasswordFile(cfg.passwordFile)
+  const credRoots = allowedCredRoots ?? (etcDir === '/etc/zentra' ? ['/etc/zentra'] : [etcDir])
+  checkPasswordFile(cfg.passwordFile, credRoots)
+  const args = ['backup', '--json']
+  if (cfg.repository.startsWith('sftp:')) {
+    const ssh = checkSshFiles({ sshKeyFile: cfg.sshKeyFile, knownHostsFile: cfg.knownHostsFile }, credRoots)
+    const keyPath = sanitizeSshPath(ssh.sshKeyFile)
+    const hostsPath = sanitizeSshPath(ssh.knownHostsFile)
+    args.push('-o', `sftp.args=-i ${keyPath} -o UserKnownHostsFile=${hostsPath} -o StrictHostKeyChecking=yes -o BatchMode=yes`)
+  }
+  args.push('--', backupDir)
   const secrets = loadSecretsSafe(etcDir)
   const env = {
     ...cleanEnv,
     RESTIC_REPOSITORY: cfg.repository,
     RESTIC_PASSWORD_FILE: cfg.passwordFile,
   }
-  const result = run('restic', ['backup', '--json', '--', backupDir], {
+  const result = run('restic', args, {
     env,
     encoding: 'utf8',
     maxBuffer: 8 * 1024 * 1024,
@@ -698,6 +787,31 @@ export function runResticBackup({ etcDir = '/etc/zentra', backupDir, run = spawn
     fail('offsite-failed', detail ? `Off-server backup failed (${detail.slice(0, 200)}).` : 'Off-server backup failed.')
   }
   return { ok: true, repository: cfg.repository }
+}
+
+export function finalizeBackupRun({
+  etcDir,
+  backupsDir,
+  backupDir,
+  manifest,
+  kind,
+  readOffsite = readOffsiteConfig,
+  uploadOffsite = runResticBackup,
+  prune = pruneBackups,
+  print = () => {},
+}) {
+  try {
+    if (readOffsite(etcDir)) {
+      uploadOffsite({ etcDir, backupDir })
+      manifest.offsite = true
+      writeAtomic(path.join(backupDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600 })
+      print('Off-server copy saved.')
+    }
+  } finally {
+    if (['daily', 'weekly', 'pre-update'].includes(kind)) {
+      prune({ backupsDir })
+    }
+  }
 }
 
 export function describeSchedule() {
