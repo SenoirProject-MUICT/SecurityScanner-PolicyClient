@@ -61,17 +61,22 @@ select case
   else '[]'::json
 end::text;`
 
-function verifyStorageObjectsMatch(storageObjects, storageFiles) {
-  if (!Array.isArray(storageObjects) || storageObjects.length === 0) return
-  const presentKeys = new Set()
+function normalizeStorageFiles(storageObjects, storageFiles) {
+  if (!Array.isArray(storageObjects) || storageObjects.length === 0) return []
+  const byLogicalKey = new Map()
   for (const file of storageFiles) {
     const rel = String(file.path ?? '')
-    presentKeys.add(rel)
-    const slashIdx = rel.indexOf('/')
-    if (slashIdx > 0 && slashIdx < rel.length - 1) {
-      presentKeys.add(rel.slice(slashIdx + 1))
+    const parts = rel.split('/')
+    // Match 0-prefix (bucket/name[/ver]), 1-prefix (tenant/bucket/name[/ver]),
+    // and 2-prefix (globalS3Bucket/tenant/bucket/name[/ver]) layouts.
+    for (const skip of [0, 1, 2]) {
+      if (parts.length <= skip) continue
+      const candidate = parts.slice(skip).join('/')
+      if (!byLogicalKey.has(candidate)) byLogicalKey.set(candidate, [])
+      byLogicalKey.get(candidate).push(file)
     }
   }
+  const normalized = []
   const missing = []
   for (const obj of storageObjects) {
     if (!obj || typeof obj.bucket_id !== 'string' || typeof obj.name !== 'string') {
@@ -82,15 +87,24 @@ function verifyStorageObjectsMatch(storageObjects, storageFiles) {
     const expectedKey = hasVersion
       ? `${obj.bucket_id}/${cleanName}/${obj.version}`
       : `${obj.bucket_id}/${cleanName}`
-    if (!presentKeys.has(expectedKey)) {
+    const matches = byLogicalKey.get(expectedKey) ?? []
+    if (matches.length === 0) {
       missing.push(expectedKey)
+      continue
     }
+    if (matches.length > 1) {
+      throw new Error(
+        `Multiple picture files matched ${expectedKey} during the export. Stop Zentra and run pnpm export-data again.`,
+      )
+    }
+    normalized.push({ path: expectedKey, data: matches[0].data })
   }
   if (missing.length > 0) {
     throw new Error(
       `One or more picture files (${missing.length}) changed or disappeared during the export. Stop Zentra and run pnpm export-data again.`,
     )
   }
+  return normalized.sort((a, b) => a.path.localeCompare(b.path))
 }
 
 function readProjectId() {
@@ -317,11 +331,11 @@ export async function exportData({
     }
   })
 
-  const storageFiles = storageDir !== undefined
+  const rawStorageFiles = storageDir !== undefined
     ? readStorageTree(storageDir, { required: true })
     : copyStorageReadOnly(run, effectiveStorage)
 
-  verifyStorageObjectsMatch(storageObjects, storageFiles)
+  const storageFiles = normalizeStorageFiles(storageObjects, rawStorageFiles)
 
   const manifest = {
     createdAt: now.toISOString(),
@@ -331,6 +345,8 @@ export async function exportData({
     migrations,
     openRegistration,
     sourceKeySource,
+    storageLayout: 'logical-v1',
+    storageObjects,
     counts,
   }
 

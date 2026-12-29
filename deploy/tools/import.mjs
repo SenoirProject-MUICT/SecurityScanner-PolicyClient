@@ -25,6 +25,54 @@ const IV_BYTES = 12
 const TAG_BYTES = 16
 const DB_CONTAINER = 'zentra-db-1'
 const STORAGE_CONTAINER = 'zentra-storage-1'
+const DEFAULT_TARGET_STORAGE_BUCKET = 'zentra'
+const DEFAULT_TARGET_STORAGE_TENANT = 'zentra'
+
+function mapStorageFilesToTarget(storageFiles, manifest, {
+  targetBucket = DEFAULT_TARGET_STORAGE_BUCKET,
+  targetTenant = DEFAULT_TARGET_STORAGE_TENANT,
+} = {}) {
+  const prefix = `${targetBucket}/${targetTenant}`
+  if (manifest?.storageLayout === 'logical-v1') {
+    return storageFiles.map(item => {
+      validateStorageFilePath(item.path)
+      return { path: `${prefix}/${item.path}`, data: item.data }
+    })
+  }
+  const objects = Array.isArray(manifest?.storageObjects) ? manifest.storageObjects : null
+  if (!objects) {
+    return storageFiles.map(item => {
+      validateStorageFilePath(item.path)
+      return { path: `${prefix}/${item.path}`, data: item.data }
+    })
+  }
+  const byLogicalKey = new Map()
+  for (const item of storageFiles) {
+    validateStorageFilePath(item.path)
+    const parts = item.path.split('/')
+    for (const skip of [0, 1, 2]) {
+      if (parts.length <= skip) continue
+      const candidate = parts.slice(skip).join('/')
+      if (!byLogicalKey.has(candidate)) byLogicalKey.set(candidate, [])
+      byLogicalKey.get(candidate).push(item)
+    }
+  }
+  return objects.map(obj => {
+    if (!obj || typeof obj.bucket_id !== 'string' || typeof obj.name !== 'string') {
+      fail('damaged-archive', 'The export file has invalid picture metadata.')
+    }
+    const cleanName = obj.name.replace(/^\/+/, '')
+    const hasVersion = typeof obj.version === 'string' && obj.version.length > 0
+    const expectedKey = hasVersion
+      ? `${obj.bucket_id}/${cleanName}/${obj.version}`
+      : `${obj.bucket_id}/${cleanName}`
+    const matches = byLogicalKey.get(expectedKey) ?? []
+    if (matches.length !== 1) {
+      fail('damaged-archive', 'The export file is missing or has ambiguous picture files.')
+    }
+    return { path: `${prefix}/${expectedKey}`, data: matches[0].data }
+  })
+}
 
 const SOURCE_KEY_FIELDS = Object.freeze([
   'join_code_encryption_key',
@@ -728,6 +776,8 @@ export async function importInstallation({
   archivePath,
   passphrase,
   storageDir,
+  targetStorageBucket = DEFAULT_TARGET_STORAGE_BUCKET,
+  targetStorageTenant = DEFAULT_TARGET_STORAGE_TENANT,
   etcDir = '/etc/zentra',
   releaseDir,
   release,
@@ -844,12 +894,17 @@ export async function importInstallation({
       records: staged.records ?? {},
     })
 
-    // 8. Copy pictures without overwriting existing files; roll back only newly created paths on failure.
-    storageHandle = storageFiles.length === 0
+    // 8. Map logical archive paths to destination storage layout (<bucket>/<tenant>/<bucket_id>/<name>[/<ver>])
+    //    and copy without overwriting existing files; roll back only newly created paths on failure.
+    const mappedStorageFiles = mapStorageFilesToTarget(storageFiles, manifest, {
+      targetBucket: targetStorageBucket,
+      targetTenant: targetStorageTenant,
+    })
+    storageHandle = mappedStorageFiles.length === 0
       ? { writtenFiles: [], createdFiles: [], createdDirs: [], containerUsed: false }
       : storageDir
-        ? { ...writeStorageFiles(storageDir, storageFiles), createdFiles: [], containerUsed: false }
-        : copyStorageToContainer(storageFiles, { secrets, run })
+        ? { ...writeStorageFiles(storageDir, mappedStorageFiles), createdFiles: [], containerUsed: false }
+        : copyStorageToContainer(mappedStorageFiles, { secrets, run })
 
     // 9. Phase 3: Commit data, re-encrypted secrets, deferred sequence restarts (BEFORE the
     //    audit insert so explicit imported IDs cannot collide), and queue/session cleanup

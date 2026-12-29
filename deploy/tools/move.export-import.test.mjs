@@ -243,8 +243,8 @@ test('happy-path import decrypts, checks counts, clears stale queues, re-encrypt
   assert.match(prompts[0], /Anyone who can reach this server can register\. Keep it that way\? \[y\/N\]/)
   assert.equal(result.openRegistration, false)
 
-  // Storage picture imported cleanly.
-  assert.equal(fs.readFileSync(path.join(storageDir, 'avatars', 'user-1.png'), 'utf8'), 'png-avatar-secret-bytes')
+  // Storage picture imported cleanly into Zentra's <GLOBAL_S3_BUCKET>/<TENANT_ID> layout.
+  assert.equal(fs.readFileSync(path.join(storageDir, 'zentra', 'zentra', 'avatars', 'user-1.png'), 'utf8'), 'png-avatar-secret-bytes')
 
   // App stopped before import and started after.
   assert.ok(env.calls.includes('compose:stopApp'))
@@ -429,7 +429,7 @@ test('import leaves target DB and storage untouched when reencrypt or commit fai
     refused('import-failed'),
   )
   // Storage files written before commit must be rolled back on commit failure.
-  assert.equal(fs.existsSync(path.join(storageDir, 'avatars', 'user-1.png')), false)
+  assert.equal(fs.existsSync(path.join(storageDir, 'zentra', 'zentra', 'avatars', 'user-1.png')), false)
   assert.ok(commitFail.calls.includes('compose:up'))
 
   // Count mismatch fails in staging before re-encrypt or commit and restores services.
@@ -553,21 +553,57 @@ test('exportData fails with retry message when a snapshot picture file is missin
   )
   assert.equal(fs.existsSync(outputPath), false)
 
-  // Exact prefixed version matches cleanly
+  // Exact prefixed version matches cleanly, normalizes to logical path on export, and lands under zentra/zentra on import.
   const ok = await exportData({
     outputPath, envFile, storageDir, dbContainer: 'db', version: '1.4.0', passphrase: 'pw',
     withSnapshot: work => work('00000003-00000010-1'),
     run: makeRun([{ bucket_id: 'avatars', name: 'old.webp', version: 'v2' }]),
+    print: () => {},
   })
   assert.equal(ok.ok, true)
   assert.equal(fs.existsSync(outputPath), true)
+  const unpacked = unpackEncryptedArchive(fs.readFileSync(outputPath), 'pw')
+  assert.equal(unpacked.manifest.storageLayout, 'logical-v1')
+  assert.deepEqual(unpacked.storageFiles.map(f => f.path), ['avatars/old.webp/v2'])
+
+  const destStorage = path.join(root, 'dest-storage')
+  fs.mkdirSync(destStorage, { recursive: true })
+  const importEnv = makeFakeImportEnv({ targetMigrations: ['20261019000000'] })
+  await importInstallation({
+    archivePath: outputPath, passphrase: 'pw', storageDir: destStorage, yes: true,
+    targetVersion: importEnv.targetVersion, targetPostgresMajor: importEnv.targetPostgresMajor,
+    targetKeys: importEnv.targetKeys, compose: importEnv.compose, runDb: importEnv.runDb, runReencrypt: importEnv.runReencrypt,
+  })
+  assert.equal(fs.readFileSync(path.join(destStorage, 'zentra', 'zentra', 'avatars', 'old.webp', 'v2'), 'utf8'), 'new-bytes')
+  assert.equal(fs.existsSync(path.join(destStorage, 'stub')), false)
+
+  // Two-prefix Supabase Storage layout (<GLOBAL_S3_BUCKET>/<TENANT_ID>/<bucket>/<name>/<version>) also normalizes & remaps cleanly.
+  const twoPrefixDir = path.join(root, 'two-prefix-src')
+  const twoPrefixOut = path.join(root, 'two-prefix.zexport')
+  fs.mkdirSync(path.join(twoPrefixDir, 'local-s3', 'stub', 'avatars', 'pic.webp'), { recursive: true })
+  fs.writeFileSync(path.join(twoPrefixDir, 'local-s3', 'stub', 'avatars', 'pic.webp', 'v9'), 'two-prefix-bytes')
+  await exportData({
+    outputPath: twoPrefixOut, envFile, storageDir: twoPrefixDir, dbContainer: 'db', version: '1.4.0', passphrase: 'pw',
+    withSnapshot: work => work('00000003-00000010-1'),
+    run: makeRun([{ bucket_id: 'avatars', name: 'pic.webp', version: 'v9' }]),
+    print: () => {},
+  })
+  const twoPrefixDest = path.join(root, 'two-prefix-dest')
+  fs.mkdirSync(twoPrefixDest, { recursive: true })
+  const twoPrefixEnv = makeFakeImportEnv({ targetMigrations: ['20261019000000'] })
+  await importInstallation({
+    archivePath: twoPrefixOut, passphrase: 'pw', storageDir: twoPrefixDest, yes: true,
+    targetVersion: twoPrefixEnv.targetVersion, targetPostgresMajor: twoPrefixEnv.targetPostgresMajor,
+    targetKeys: twoPrefixEnv.targetKeys, compose: twoPrefixEnv.compose, runDb: twoPrefixEnv.runDb, runReencrypt: twoPrefixEnv.runReencrypt,
+  })
+  assert.equal(fs.readFileSync(path.join(twoPrefixDest, 'zentra', 'zentra', 'avatars', 'pic.webp', 'v9'), 'utf8'), 'two-prefix-bytes')
 })
 
 test('storage import refuses overwrites and rolls back only newly created container paths on partial failure', async t => {
   const root = folder(t)
   const storageDir = path.join(root, 'storage')
-  fs.mkdirSync(path.join(storageDir, 'avatars'), { recursive: true })
-  const existingPath = path.join(storageDir, 'avatars', 'user-1.png')
+  fs.mkdirSync(path.join(storageDir, 'zentra', 'zentra', 'avatars'), { recursive: true })
+  const existingPath = path.join(storageDir, 'zentra', 'zentra', 'avatars', 'user-1.png')
   fs.writeFileSync(existingPath, 'EXISTING_BYTES')
 
   const archivePath = path.join(root, 'move.zexport')
