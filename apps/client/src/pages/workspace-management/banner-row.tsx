@@ -137,7 +137,7 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
       />
     </Suspense>}
     <AlertDialog open={asking} onOpenChange={setAsking}>
-      <AlertDialogContent nestedBackdrop finalFocus={() => removeRef.current ?? uploadRef.current}>
+      <AlertDialogContent finalFocus={() => removeRef.current ?? uploadRef.current}>
         <AlertDialogHeader><AlertDialogTitle>Remove the banner?</AlertDialogTitle><AlertDialogDescription>Everyone will see the workspace’s initials instead. To use it again, you need to upload it again.</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel className={phone ? 'h-11' : undefined}>Keep banner</AlertDialogCancel>

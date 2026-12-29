@@ -132,7 +132,7 @@ export function JoinCodes() {
     </div>
     {/* Keep the confirmation inside the dialog or sheet so Base UI can manage the modal stack. */}
     <AlertDialog open={Boolean(revokeTarget)} onOpenChange={(next) => { if (!next && !revoking) setRevokeTarget(null) }}>
-      <AlertDialogContent nestedBackdrop finalFocus={() => revokeFocusRef.current ?? true}>
+      <AlertDialogContent finalFocus={() => revokeFocusRef.current ?? true}>
         <AlertDialogHeader><AlertDialogTitle>Revoke this join code?</AlertDialogTitle><AlertDialogDescription>Anyone who hasn’t used this code will no longer be able to join with it.</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={revoking}>Cancel</AlertDialogCancel>

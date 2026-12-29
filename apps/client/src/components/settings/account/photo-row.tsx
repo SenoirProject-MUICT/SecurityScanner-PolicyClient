@@ -136,7 +136,7 @@ export function PhotoRow({ user }: { user: AuthUser }) {
       />
     </Suspense>}
     <AlertDialog open={asking} onOpenChange={setAsking}>
-      <AlertDialogContent nestedBackdrop finalFocus={() => removeRef.current ?? uploadRef.current}>
+      <AlertDialogContent finalFocus={() => removeRef.current ?? uploadRef.current}>
         <AlertDialogHeader><AlertDialogTitle>Remove your photo?</AlertDialogTitle><AlertDialogDescription>Teammates will see your initials instead. To use it again, you need to upload it again.</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel className={phone ? 'h-11' : undefined}>Keep photo</AlertDialogCancel>
