@@ -321,7 +321,10 @@
       "accessDeniedTitle": "Access is disabled",
       "accessDeniedLede": "A workspace admin needs to reactivate your membership. Once they do, check your access again.",
       "checkingAccess": "Checking access…",
-      "checkAccess": "Check access"
+      "checkAccess": "Check access",
+      "joinOptionTitle": "Join with a code",
+      "createOptionBody": "Start a new shared space and become its admin.",
+      "joinOptionBody": "Use a code shared by an existing workspace admin."
     },
     "invite": {
       "title": "Invite a member",

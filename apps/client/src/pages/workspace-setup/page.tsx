@@ -86,8 +86,8 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
         </form>
       </CardContent></Card> : <>
         <div className="workspace-setup-options">
-          <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'create'} onClick={() => setMode('create')}><span><strong>{t('workspaces.setup.createTitle')}</strong><small>{t('workspaces.setup.createBody')}</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
-          <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'join'} onClick={() => setMode('join')}><span><strong>{t('workspaces.joinWithCode')}</strong><small>{t('workspaces.joinDesc')}</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
+          <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'create'} onClick={() => setMode('create')}><span><strong>{t('workspaces.setup.createTitle')}</strong><small>{t('workspaces.setup.createOptionBody')}</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
+          <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'join'} onClick={() => setMode('join')}><span><strong>{t('workspaces.setup.joinOptionTitle')}</strong><small>{t('workspaces.setup.joinOptionBody')}</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
         </div>
       </>}
       <p className="workspace-setup-account">{t('workspaces.signedInAs', { email: user?.email ?? '' })} · <button type="button" className="workspace-setup-signout" disabled={isSigningOut} onClick={() => void handleSignOut()}>{isSigningOut ? t('workspaces.setup.signingOut') : t('workspaces.setup.signOut')}</button></p>
