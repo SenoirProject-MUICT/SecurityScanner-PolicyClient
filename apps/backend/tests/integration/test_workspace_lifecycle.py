@@ -5,7 +5,10 @@ import subprocess
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from fastapi.testclient import TestClient
+
 from policydesk_api.core.supabase import get_admin_client
+from policydesk_api.main import app
 from policydesk_api.services import workspace_images, workspace_lifecycle
 from tests.integration.conftest import API
 from tests.integration.test_disconnected_repositories import psql_command
@@ -108,10 +111,11 @@ def test_soft_delete_revokes_access_and_keeps_data_until_purge(team, person, db,
     assert owner.members("list-members", ws).status_code == 404
 
     # API key auth rejects the key, and find_api_key hides even an artificially unrevoked key.
-    api_resp = owner.client.get(
-        f"https://testserver{API}/workspaces/{ws}/policies",
-        headers={"Authorization": f"Bearer {key_plaintext}"},
-    )
+    with TestClient(app, base_url="https://testserver") as external:
+        api_resp = external.get(
+            f"{API}/workspaces/{ws}/policies",
+            headers={"Authorization": f"Bearer {key_plaintext}"},
+        )
     assert api_resp.status_code == 401
     sql(f"update public.api_keys set revoked_at = null where id = '{uuid.UUID(key_id)}';")
     still_denied = sql(
@@ -182,10 +186,11 @@ def test_restore_before_deadline_keeps_revoked_credentials_revoked(team, person,
     assert db.select("api_keys", id=key_id)[0]["revoked_at"] is not None
     assert db.select("workspace_join_codes", id=join_code["id"])[0]["revoked_at"] is not None
     assert db.select("workspace_email_invites", workspace_id=ws)[0]["cancelled_at"] is not None
-    api_resp = owner.client.get(
-        f"https://testserver{API}/workspaces/{ws}/policies",
-        headers={"Authorization": f"Bearer {key_plaintext}"},
-    )
+    with TestClient(app, base_url="https://testserver") as external:
+        api_resp = external.get(
+            f"{API}/workspaces/{ws}/policies",
+            headers={"Authorization": f"Bearer {key_plaintext}"},
+        )
     assert api_resp.status_code == 401
 
 
@@ -238,7 +243,14 @@ def test_purge_job_deletes_expired_workspace_files_and_keeps_audit_log(team, db,
     monkeypatch.setattr(workspace_images, "remove_all_files_checked", fail_once)
     assert workspace_lifecycle.purge_due() >= 1
     assert db.select("workspaces", id=ws) == []
-    job_rows = db.select("workspace_purge_jobs", workspace_id=ws)
+    job_rows = (
+        get_admin_client()
+        .table("workspace_purge_jobs")
+        .select("*")
+        .eq("workspace_id", ws)
+        .execute()
+        .data
+    )
     assert len(job_rows) == 1
     assert job_rows[0]["state"] == "db_deleted"
 
@@ -250,7 +262,15 @@ def test_purge_job_deletes_expired_workspace_files_and_keeps_audit_log(team, db,
     assert workspace_lifecycle.purge_due() == 0
 
     assert bucket.list(ws) == []
-    assert db.select("workspace_purge_jobs", workspace_id=ws)[0]["state"] == "completed"
+    final_rows = (
+        get_admin_client()
+        .table("workspace_purge_jobs")
+        .select("*")
+        .eq("workspace_id", ws)
+        .execute()
+        .data
+    )
+    assert final_rows[0]["state"] == "completed"
     actions = audit_actions(ws)
     assert actions.count("workspace.deleted") == 1
     assert "workspace.purge_requested" in actions
