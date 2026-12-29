@@ -118,23 +118,26 @@ export const usePreferencesStore = create<PreferencesState>()(persist((set, get)
     const startedLanguage = languageChanges
     const syncAtStart = languageSyncs.get(userId)
     const confirmedSeqAtStart = syncAtStart?.confirmedSeq ?? 0
+    // If a language write is already in flight (or waiting), this GET can read the value from
+    // before that write. Its language answer is stale; still apply checksLabel below.
+    const languageBusyAtStart = Boolean(
+      syncAtStart && (syncAtStart.writing || (syncAtStart.desired !== null && syncAtStart.desired !== syncAtStart.confirmed)),
+    )
     try {
       const saved = await getPreferences()
       if (get().ownerId !== userId) return
-      const serverLanguage: LanguagePreference = saved.language === 'th' ? 'th' : 'en'
+      if (checksChanges === startedChecks) set({ checksLabel: saved.checksLabel })
       const sync = languageSyncs.get(userId)
-      // A stale GET must not undo a language PUT that already succeeded while it was pending.
-      if (!sync || sync.confirmedSeq === confirmedSeqAtStart) {
+      const confirmedChanged = (sync?.confirmedSeq ?? 0) !== confirmedSeqAtStart
+      // Skip the language part when a write was active at the start, one was confirmed while
+      // waiting, or the person chose another language since this GET began.
+      if (!languageBusyAtStart && !confirmedChanged && languageChanges === startedLanguage) {
+        const serverLanguage: LanguagePreference = saved.language === 'th' ? 'th' : 'en'
         const target = sync ?? languageSyncFor(userId, serverLanguage)
         target.confirmed = serverLanguage
-        if (languageChanges === startedLanguage) {
-          target.desired = serverLanguage
-          set({ language: serverLanguage })
-        }
-      } else if (languageChanges === startedLanguage) {
+        target.desired = serverLanguage
         set({ language: serverLanguage })
       }
-      if (checksChanges === startedChecks) set({ checksLabel: saved.checksLabel })
     } catch { /* keep the local choices */ }
   },
 }), { name: 'zentra-preferences', partialize: (state) => ({ checksLabel: state.checksLabel, language: state.language, ownerId: state.ownerId }) }))
