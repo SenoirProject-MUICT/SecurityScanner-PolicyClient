@@ -62,7 +62,8 @@ export function mockScanAgain(request: ReviewRequest, scan: ScanRun): ScanAgainR
     url: mockRunUrl(request, scan.provider_run_id), startedBy: 'Alex Morgan',
   }
   const earlierAttempts = previous ? [{ ...previous, earlierAttempts: undefined }, ...(previous.earlierAttempts ?? [])] : []
-  window.sessionStorage.setItem(mockRerunKey(request), JSON.stringify({ ...result, at: Date.now(), earlierAttempts }))
+  // Simulates a re-run whose workflow_run webhook never imports a new attempt.
+  if (scenario !== 'never_imports') window.sessionStorage.setItem(mockRerunKey(request), JSON.stringify({ ...result, at: Date.now(), earlierAttempts }))
   if (scenario === 'no_answer_started') throw new ApiError(mockRerunRefusals.no_answer[1], 504, { code: 'no_answer' })
   return result
 }
@@ -81,15 +82,17 @@ export function mockScans(request: ReviewRequest): ScanRun[] {
     policy_version: null, policy_hash: null, content_hash: null, created_at: request.updatedAt,
     started_at: request.updatedAt, completed_at: request.updatedAt, superseded_at: null, is_current_trusted: true,
   }
-  if (mode === 'scanning' || mode === 'scanning-stalled') {
-    const age = mode === 'scanning-stalled' ? 31 * 60_000 : 60_000
+  if (mode === 'scanning' || mode === 'scanning-stalled' || mode === 'scanning-stalled-advisory') {
+    const age = mode === 'scanning' ? 60_000 : 31 * 60_000
+    const advisory = mode === 'scanning-stalled-advisory'
     const started = new Date(Date.now() - age).toISOString()
     const scanning: ScanRun = {
       ...trusted, id: 'mock-scanning-scan', status: 'scanning', verdict: null,
+      authority: advisory ? 'advisory' : 'trusted', advisory_reason: advisory ? 'fork' : null,
       reasons: [], severity_counts: {}, category_counts: {}, finding_count_total: 0,
       is_current_trusted: false, created_at: started, started_at: started, completed_at: null,
     }
-    const saved = window.sessionStorage.getItem(mockRerunKey(request))
+    const saved = advisory ? null : window.sessionStorage.getItem(mockRerunKey(request))
     if (!saved) return [scanning]
     const rerun: MockRerun = JSON.parse(saved)
     const done = Date.now() - rerun.at >= 4_000

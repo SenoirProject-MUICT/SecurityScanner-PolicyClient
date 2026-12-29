@@ -17,7 +17,7 @@ import {
   scanAfter, scanAgain, scanAgainFailure, scanRunUrl, useScanAgainCooldown, useScanAgainFollow, useScanFindings, useScanReviewPeople,
   useScanReviews, verdictLabels, visibleText, type CheckJob, type ScanAgainMessage, type ScanFinding, type ScanRun, type usePullRequestScans,
 } from '@/libs/repositories/scanner'
-import { SCAN_STALLED_NOTICE, scanCanBeRunAgain, scanIsStalled } from '@/libs/repositories/scan-stalled'
+import { SCAN_STALLED_AFTER_MS, SCAN_STALLED_NOTICE, scanCanBeRunAgain, scanIsStalled } from '@/libs/repositories/scan-stalled'
 import type { ReviewRequest } from '@/libs/repositories/types'
 import { useScannerStatus } from '@/libs/scanner/hooks'
 
@@ -91,7 +91,11 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   const candidate = newest?.head_sha === request.headSha ? newest : undefined
   const observed = follow ? scanAfter(runs, request.headSha, follow) : undefined
   const sameAttempt = observed?.provider_run_id === follow?.runId && observed?.run_attempt === follow?.attempt
-  const tracking = follow && (!observed || (sameAttempt && observed.status === 'scanning')) ? follow : undefined
+  // A press whose new attempt never imports stops being followed after the same 30-minute threshold.
+  const followExpiry = follow && !observed ? follow.at + SCAN_STALLED_AFTER_MS : undefined
+  const followWaiting = useDeadline(followExpiry)
+  const followExpired = followExpiry !== undefined && !followWaiting
+  const tracking = follow && !followExpired && (!observed || (sameAttempt && observed.status === 'scanning')) ? follow : undefined
   const waitingToCheck = useDeadline(tracking?.message ? tracking.at + 60_000 : undefined)
   const activeFailure = waitingToRetry ? cooldown : failure && (target ?? candidate)?.id === failure.id ? failure.message : undefined
   // A press being followed before its new attempt shows up proves the stalled row is no longer current.
@@ -110,6 +114,10 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   const earlier = rerun ? runs.find((run) => run.provider_run_id === rerun.runId
     && run.run_attempt < rerun.attempt && run.status === 'completed') : undefined
   const history = runs.filter((run) => run !== current && run !== earlier && run !== candidate && !advisory.includes(run))
+
+  useEffect(() => {
+    if (followExpired) track(null)
+  }, [followExpired, track])
 
   useEffect(() => {
     if (!follow || !observed || tracking) return
@@ -211,7 +219,7 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
       </span>}
       <PipelineGithubLink href={activeRerun.url}>Follow on GitHub</PipelineGithubLink>
     </div> : isScanning && !stalledRun && <div className="flex flex-wrap items-center gap-3 text-sm" role="status"><ScannerVerdict verdict="scanning" /> <span>Security scan in progress</span></div>}
-    {stalledRun && stalledRun !== current && <div className="rounded-lg border p-3 text-sm">
+    {stalledRun && stalledRun.authority === 'trusted' && stalledRun !== current && <div className="rounded-lg border p-3 text-sm">
       <p className="text-muted-foreground">{SCAN_STALLED_NOTICE}</p>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <PipelineGithubLink href={scanRunUrl(request, stalledRun.provider_run_id)}>View on GitHub</PipelineGithubLink>

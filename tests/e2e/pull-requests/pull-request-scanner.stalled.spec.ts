@@ -5,7 +5,9 @@ import { connectMock, openPullTab, setMockStorage } from '../support/mock-pull'
 const title = 'Redesign the policy library empty state'
 const notice = 'No result from GitHub yet. It has been over 30 minutes since this scan started.'
 
-async function openScan(page: Page, scans: 'scanning' | 'scanning-stalled') {
+type ScanMode = 'scanning' | 'scanning-stalled' | 'scanning-stalled-advisory'
+
+async function openScan(page: Page, scans: ScanMode) {
   await setMockStorage(page, { 'mock-scenario:scans': scans })
   await page.getByRole('link', { name: /policydesk-web/ }).click()
   await page.getByRole('link').filter({ hasText: title }).click()
@@ -47,4 +49,38 @@ test.describe('Stalled security scan', () => {
       await expect(scan.getByRole('link', { name: 'Follow on GitHub' })).toBeVisible()
     })
   }
+
+  test('a Scan again whose new attempt never imports stops following after 30 minutes @regression', async ({ page, team }) => {
+    await page.clock.install()
+    await team.as('admin')
+    await connectMock(page, team.workspaceId)
+    await setMockStorage(page, { 'mock-scenario:scan-again': 'never_imports' })
+    const scan = await openScan(page, 'scanning-stalled')
+
+    await scan.getByRole('button', { name: 'Scan again' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Scan again?' })
+    await dialog.getByRole('button', { name: 'Scan again' }).click()
+    await expect(scan.getByRole('link', { name: 'Follow on GitHub' })).toBeVisible({ timeout: 5_000 })
+    await expect(scan.getByText(notice)).toBeHidden()
+
+    // Still followed just before the 30-minute threshold.
+    await page.clock.fastForward(29 * 60_000)
+    await expect(scan.getByRole('link', { name: 'Follow on GitHub' })).toBeVisible()
+
+    await page.clock.fastForward(2 * 60_000)
+    await page.clock.runFor(500)
+    await expect(scan.getByRole('link', { name: 'Follow on GitHub' })).toBeHidden()
+    await expect(scan.getByText(notice, { exact: true })).toBeVisible()
+    await expect(scan.getByRole('button', { name: 'Scan again' })).toBeVisible()
+  })
+
+  test('a stalled advisory scan appears once with its reason @regression', async ({ page, team }) => {
+    await team.as('admin')
+    await connectMock(page, team.workspaceId)
+    const scan = await openScan(page, 'scanning-stalled-advisory')
+
+    await expect(scan.getByText(notice, { exact: true })).toHaveCount(1, { timeout: 5_000 })
+    await expect(scan.getByRole('link', { name: 'View on GitHub' })).toHaveCount(1)
+    await expect(scan.getByText(/comes from a fork/)).toBeVisible()
+  })
 })
