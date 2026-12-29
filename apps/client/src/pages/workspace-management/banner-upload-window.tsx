@@ -4,26 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { Check, ChevronsUpDown, Ellipsis } from 'lucide-react'
 import { toast } from 'sonner'
 import { BannerImage } from '@/components/banner-image'
-import { PictureUploadWindow, type PictureKind, type PreviewContext } from '@/components/picture-upload/picture-upload-window'
+import { PictureUploadWindow, type PreviewContext } from '@/components/picture-upload/picture-upload-window'
 import { Avatar, type AvatarSize } from '@/components/ui/avatar'
 import { bannerIcon } from '@/libs/picture'
 import { countLabel, displayWorkspaceName, type WorkspaceOption } from '@/libs/workspaces'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { workspaceBannerKind } from './banner-upload-kind'
 import './banner-upload.css'
-
-/** Zentra saves the wide picture up to 1200 wide and the small one at 192 × 192, so up to twice that is sent. */
-function workspaceBanner(t: (key: string) => string): PictureKind {
-  return {
-    title: t('workspace.bannerUpload.title'),
-    saveLabel: t('workspace.bannerUpload.saveLabel'),
-    minimum: { width: 600, height: 260 },
-    className: 'pic-banner',
-    frames: [
-      { key: 'wide', name: t('workspace.bannerUpload.wideName'), label: t('workspace.bannerUpload.wideLabel'), shownOn: t('workspace.bannerUpload.wideShown'), shape: 'rect', margin: { desktop: 20, phone: 8 }, output: { width: 2400, height: 1050 }, sharp: { width: 600, height: 260 } },
-      { key: 'icon', name: t('workspace.bannerUpload.smallName'), label: t('workspace.bannerUpload.smallLabel'), shownOn: t('workspace.bannerUpload.smallShown'), shape: 'square', follows: 'wide', margin: { desktop: 8, phone: 7 }, output: { width: 384, height: 384 }, sharp: { width: 192, height: 192 } },
-    ],
-  }
-}
 
 function Cover({ draw }: { draw: PreviewContext['draw'] }) {
   return <span className="pic-cover" aria-hidden="true">{draw(360, 158, 'wide')}</span>
@@ -93,7 +80,7 @@ export default function BannerUploadWindow({ workspace, open, initialFiles, onOp
   const { workspaces, uploadBanner } = useWorkspaces()
   const other = workspaces.find((item) => item.id !== workspace.id)
   return <PictureUploadWindow
-    kind={workspaceBanner(t as unknown as (key: string) => string)}
+    kind={workspaceBannerKind(t as unknown as (key: string) => string)}
     open={open}
     initialFiles={initialFiles}
     onOpenChange={onOpenChange}
