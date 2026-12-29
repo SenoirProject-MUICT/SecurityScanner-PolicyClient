@@ -7,6 +7,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { UpdateDialog } from '@/components/update-dialog'
 import { useOpenSettings } from '@/components/shell/open-settings'
+import { ApiError } from '@/libs/api/client'
+import { getPlatformUpdate } from '@/libs/platform/api'
 import { formatDateTime, formatLongDate, formatShortDate, formatTimeOnly } from '@/libs/platform/format'
 import { safeHttpsUrl } from '@/libs/platform/urls'
 import {
@@ -83,14 +85,33 @@ export default function AdminUpdateSection() {
         if (next.state === 'succeeded' || next.state === 'failed' || next.state === 'rollback-failed') {
           return
         }
-      } catch {
-        // Ignore transient errors while the updater starts writing status.json.
+      } catch (error) {
+        if (stopped) return
+        // If another tab cancelled the waiting request, reconcile with the platform summary and
+        // clear the local startedJob/progress state when this token is gone.
+        if (isServerInstall && error instanceof ApiError && error.status === 404) {
+          try {
+            const summary = await getPlatformUpdate()
+            if (stopped) return
+            queryClient.setQueryData(platformQueryKeys.update(), summary)
+            if (!summary.job || summary.job.token !== activeJob.token) {
+              stopWatching()
+              setStartedJob(null)
+              setProgress(null)
+              setSilentWaitKey(null)
+              setCancelError(null)
+              return
+            }
+          } catch {
+            // Transient outage while reconciling: keep retrying below.
+          }
+        }
       }
       if (!stopped) timer = window.setTimeout(() => void poll(), POLL_MS)
     }
     void poll()
     return () => { stopped = true; window.clearTimeout(timer) }
-  }, [activeJob, isFinished, beginUpdateGate])
+  }, [activeJob, isFinished, beginUpdateGate, isServerInstall, queryClient, stopWatching])
 
   useEffect(() => {
     if (!isWaiting || !isServerInstall || !waitKey) return

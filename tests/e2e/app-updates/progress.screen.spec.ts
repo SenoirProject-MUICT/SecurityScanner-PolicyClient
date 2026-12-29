@@ -228,6 +228,53 @@ test.describe('Server install progress screen (mock)', () => {
     await expect(page.getByRole('button', { name: 'Open Zentra' })).toBeVisible()
     await expect(page.getByText('sudo zentra update repair')).toHaveCount(0)
   })
+
+  test('superseded persisted server job returns 404, stops polling, and offers Open Zentra @regression', async ({ page }) => {
+    let oldTokenCalls = 0
+    await fakeUpdateOwner(page)
+    await page.route('**/api/v1/updates/progress', (route) => {
+      if (route.request().headers()['x-update-token'] === 'old-superseded-token') {
+        oldTokenCalls += 1
+        return route.fulfill({ status: 404, json: { detail: 'No update is running.' } })
+      }
+      return route.fulfill({
+        json: { state: 'running', from: installed, to: '99.1.0', installKind: 'server', paused: false, steps: [], message: '', log: [], rolledBack: false },
+      })
+    })
+    await page.route(/\/api\/v1\/platform\/update$/, (route) => route.fulfill({
+      json: {
+        installKind: 'server',
+        currentVersion: installed,
+        enabled: true,
+        latest: null,
+        releases: [],
+        releasesUrl: 'https://github.com/example/fork/releases',
+        updateAvailable: false,
+        canUpdate: false,
+        blockedReason: null,
+        manualSteps: [],
+        checkError: null,
+        releasesBehind: 0,
+        installedAt: null,
+        checkedAt: null,
+        job: { token: 'newer-job-token', to: '99.1.0', state: 'running' },
+      },
+    }))
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem('policy-desk.update-job.v1', JSON.stringify({
+        token: 'old-superseded-token',
+        from: '1.2.0',
+        to: '99.0.0',
+        installKind: 'server',
+      }))
+    })
+    await openMockWorkspace(page, { path: '/', shell: false })
+    await expect(page.getByRole('heading', { level: 1, name: 'This update has ended.' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open Zentra' })).toBeVisible()
+    const callsAfterMissing = oldTokenCalls
+    await page.waitForTimeout(2000)
+    expect(oldTokenCalls).toBe(callsAfterMissing)
+  })
 })
 
 test.describe('Trial install progress screen (stack)', () => {

@@ -137,17 +137,20 @@ export function UpdateGate({ children }: { children: ReactNode }) {
           job={job}
           overlay
           underlayRef={underlayRef}
-          onOpenZentra={(screenEl, succeeded) => {
+          onOpenZentra={(screenEl, succeeded, nextUrl) => {
             if (hasUnsavedTypedText(screenEl, dirtyElementsRef.current)) {
               clearJob()
               void queryClient.invalidateQueries({ queryKey: platformQueryKeys.update() })
               finishWithNotice(
                 succeeded
-                  ? 'Zentra was updated. Save your text, then reload.'
+                  ? (nextUrl
+                    ? 'Zentra was updated. Save your text, then reload to view What’s new.'
+                    : 'Zentra was updated. Save your text, then reload.')
                   : 'Zentra is back. Save your text, then reload.',
+                nextUrl ?? null,
               )
             } else {
-              leaveUpdateScreen()
+              leaveUpdateScreen(nextUrl)
             }
           }}
         />
@@ -167,16 +170,18 @@ function UpdateScreen({
   job: UpdateJob
   overlay: boolean
   underlayRef: RefObject<HTMLDivElement | null>
-  onOpenZentra: (screenEl: HTMLElement | null, succeeded: boolean) => void
+  onOpenZentra: (screenEl: HTMLElement | null, succeeded: boolean, nextUrl?: string) => void
 }) {
+  const queryClient = useQueryClient()
   const [progress, setProgress] = useState<UpdateProgress | null>(null)
   const [reachable, setReachable] = useState(true)
   const [silent, setSilent] = useState(false)
+  const [missing, setMissing] = useState(false)
   const [retryTick, setRetryTick] = useState(0)
   const screenRef = useRef<HTMLElement>(null)
   const logRef = useRef<HTMLPreElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const finished = progress?.state === 'succeeded' || progress?.state === 'failed' || progress?.state === 'rollback-failed'
+  const finished = missing || progress?.state === 'succeeded' || progress?.state === 'failed' || progress?.state === 'rollback-failed'
   const isServerJob = (progress?.installKind ?? job.installKind) === 'server'
     || (progress?.installKind === undefined && job.installKind === undefined && isCompanyServer)
 
@@ -203,9 +208,24 @@ function UpdateScreen({
         if (next.state === 'succeeded' || next.state === 'failed' || next.state === 'rollback-failed') {
           return
         }
-      } catch {
-        // Expected while the app restarts.
+      } catch (error) {
         if (stopped) return
+        // Reconcile a 404 against the platform summary so a superseded/cancelled persisted job
+        // lets the owner exit cleanly instead of leaving only Try again forever.
+        if (isServerJob && error instanceof ApiError && error.status === 404) {
+          try {
+            const summary = await getPlatformUpdate()
+            if (stopped) return
+            queryClient.setQueryData(platformQueryKeys.update(), summary)
+            if (!summary.job || summary.job.token !== job.token) {
+              setMissing(true)
+              setSilent(false)
+              return
+            }
+          } catch {
+            // Transient outage while reconciling: fall through and keep retrying.
+          }
+        }
         setReachable(false)
         setSilent(Date.now() - heard > SILENCE_LIMIT_MS)
       }
@@ -213,13 +233,13 @@ function UpdateScreen({
     }
     void poll()
     return () => { stopped = true; window.clearTimeout(timer) }
-  }, [job.token, finished, retryTick])
+  }, [job.token, finished, retryTick, isServerJob, queryClient])
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
   }, [progress?.log.length])
 
-  const phaseKey = silent && !finished ? 'silent' : (progress?.state ?? 'running')
+  const phaseKey = missing ? 'missing' : silent && !finished ? 'silent' : (progress?.state ?? 'running')
   useEffect(() => {
     headingRef.current?.focus()
   }, [phaseKey])
@@ -241,7 +261,9 @@ function UpdateScreen({
   const serverResumedWithoutRollback = isServerJob && progress?.state === 'failed' && !progress.rolledBack && progress.paused !== true
   const pauseDuration = formatPauseDuration(progress?.pausedAt, progress?.finishedAt)
 
-  const title = serverSilent
+  const title = missing
+    ? 'This update has ended.'
+    : serverSilent
     ? 'Zentra hasn’t answered for a while'
     : isServerJob
       ? progress?.state === 'succeeded'
@@ -261,7 +283,9 @@ function UpdateScreen({
             ? 'Update failed and needs your help'
             : `Updating v${job.from} → v${job.to}`
 
-  const note = serverSilent
+  const note = missing
+    ? 'Another update may have replaced it, or it was cancelled.'
+    : serverSilent
     ? 'The update may still be running. On the server, run:'
     : isServerJob
       ? progress?.state === 'succeeded'
@@ -322,16 +346,19 @@ function UpdateScreen({
         )}
         {(finished || silent) && (
           <div className="update-actions">
-            {serverSilent && (
+            {missing && (
+              <Button size="page" className="primary-action" onClick={() => onOpenZentra(screenRef.current, false)}>Open Zentra</Button>
+            )}
+            {!missing && serverSilent && (
               <Button size="page" className="primary-action" onClick={retryNow}>Try again</Button>
             )}
-            {isServerJob && progress?.state === 'succeeded' && (
+            {!missing && isServerJob && progress?.state === 'succeeded' && (
               <>
-                <Button size="page" variant="outline" onClick={() => leaveUpdateScreen('/?settings=whats-new')}>What’s new</Button>
+                <Button size="page" variant="outline" onClick={() => onOpenZentra(screenRef.current, true, '/?settings=whats-new')}>What’s new</Button>
                 <Button size="page" className="primary-action" onClick={() => onOpenZentra(screenRef.current, true)}>Open Zentra</Button>
               </>
             )}
-            {(serverRolledBack || serverResumedWithoutRollback) && (
+            {!missing && (serverRolledBack || serverResumedWithoutRollback) && (
               <Button size="page" className="primary-action" onClick={() => onOpenZentra(screenRef.current, false)}>Open Zentra</Button>
             )}
             {!isServerJob && (finished || silent) && (

@@ -34,9 +34,10 @@ type UpdatingStoreState = {
   message: string
   hasSavedNotice: boolean
   noticeMessage: string
+  reloadUrl: string | null
   activate: (detail?: UpdatingDetail) => void
   markUnavailable: (message?: string) => void
-  finishWithNotice: (message?: string) => void
+  finishWithNotice: (message?: string, reloadUrl?: string | null) => void
   dismissNotice: () => void
   clear: () => void
 }
@@ -49,6 +50,7 @@ export const useUpdatingStore = create<UpdatingStoreState>((set) => ({
   message: initial.unavailable ? DEFAULT_UNAVAILABLE_MESSAGE : DEFAULT_UPDATING_MESSAGE,
   hasSavedNotice: false,
   noticeMessage: DEFAULT_SAVED_NOTICE_MESSAGE,
+  reloadUrl: null,
   activate: (detail) =>
     set((state) => ({
       active: true,
@@ -64,13 +66,14 @@ export const useUpdatingStore = create<UpdatingStoreState>((set) => ({
       message: message?.trim() || DEFAULT_UNAVAILABLE_MESSAGE,
       hasSavedNotice: false,
     }),
-  finishWithNotice: (message) =>
+  finishWithNotice: (message, reloadUrl = null) =>
     set({
       active: false,
       unavailable: false,
       message: DEFAULT_UPDATING_MESSAGE,
       hasSavedNotice: true,
       noticeMessage: message?.trim() || DEFAULT_SAVED_NOTICE_MESSAGE,
+      reloadUrl,
     }),
   dismissNotice: () => set({ hasSavedNotice: false }),
   clear: () =>

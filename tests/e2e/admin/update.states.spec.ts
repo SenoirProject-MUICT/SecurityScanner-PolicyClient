@@ -463,4 +463,116 @@ test.describe('Administration: App update states', () => {
     await page.waitForTimeout(2000)
     expect(progressCalls).toBe(callsAfterClear)
   })
+
+  test('What’s new also preserves owner draft edited during download and defers navigation @regression', async ({ page }) => {
+    let phase: 'waiting' | 'paused' | 'succeeded' = 'waiting'
+    await fakePlatformAdmin(page, {
+      update: { installKind: 'server' },
+      email: {
+        services: [{
+          id: 'svc-1',
+          provider: 'brevo',
+          label: 'Primary Brevo',
+          host: 'smtp-relay.brevo.com',
+          port: 587,
+          tlsMode: 'starttls',
+          region: null,
+          fromEmail: 'alerts@acme.example',
+          fromName: 'Zentra',
+          hasSecret: true,
+          revision: 1,
+          createdAt: '2026-12-10T09:00:00Z',
+          updatedAt: '2026-12-10T09:00:00Z',
+        }],
+      },
+      progress: () => ({
+        status: 200,
+        body: {
+          state: phase === 'succeeded' ? 'succeeded' : phase === 'paused' ? 'running' : 'waiting',
+          from: '1.8.0',
+          to: '1.9.0',
+          installKind: 'server',
+          paused: phase === 'paused',
+          steps: [],
+          message: '',
+          log: [],
+          rolledBack: false,
+        },
+      }),
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+    await settingsDialog(page).getByRole('button', { name: 'Update to v1.9.0…' }).click()
+    const updateDialog = page.getByRole('dialog', { name: 'Update to v1.9.0' })
+    await updateDialog.getByRole('button', { name: 'Continue' }).click()
+    await updateDialog.getByRole('button', { name: 'Update', exact: true }).click()
+    await expect(settingsDialog(page).getByText('Starting the update…')).toBeVisible()
+
+    await settingsDialog(page).getByRole('tab', { name: /Email/ }).click()
+    await settingsDialog(page).getByRole('button', { name: 'Actions for Primary Brevo' }).click()
+    await page.getByRole('menuitem', { name: 'Edit details' }).click()
+    const editDialog = page.getByRole('dialog', { name: 'Edit Primary Brevo' })
+    await editDialog.getByLabel('Sender name').fill('Owner draft before whats new')
+
+    phase = 'paused'
+    await expect(page.getByRole('heading', { level: 1, name: 'Updating to v1.9.0' })).toBeVisible()
+
+    phase = 'succeeded'
+    await expect(page.getByRole('heading', { level: 1, name: 'Zentra is now v1.9.0' })).toBeVisible()
+    await page.getByRole('button', { name: 'What’s new' }).click()
+    await expect(editDialog.getByLabel('Sender name')).toHaveValue('Owner draft before whats new')
+    await expect(page).not.toHaveURL(/settings=whats-new/)
+    await expect(page.getByRole('status').filter({ hasText: 'Save your text, then reload to view What’s new.' })).toBeVisible()
+  })
+
+  test('open AdminUpdateSection clears local startedJob when cancelled in another tab @regression', async ({ page }) => {
+    let cancelled = false
+    let progressCalls = 0
+    await fakePlatformAdmin(page, {
+      update: () => ({
+        status: 200,
+        body: {
+          ...defaultUpdateData(),
+          installKind: 'server',
+          job: null,
+        },
+      }),
+      progress: () => {
+        if (cancelled) {
+          progressCalls += 1
+          return { status: 404, body: { detail: 'No update is running.' } }
+        }
+        return {
+          status: 200,
+          body: {
+            state: 'waiting',
+            from: '1.8.0',
+            to: '1.9.0',
+            installKind: 'server',
+            paused: false,
+            steps: [],
+            message: '',
+            log: [],
+            rolledBack: false,
+          },
+        }
+      },
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+    const dialog = settingsDialog(page)
+    await dialog.getByRole('button', { name: 'Update to v1.9.0…' }).click()
+    const updateDialog = page.getByRole('dialog', { name: 'Update to v1.9.0' })
+    await updateDialog.getByRole('button', { name: 'Continue' }).click()
+    await updateDialog.getByRole('button', { name: 'Update', exact: true }).click()
+    await expect(dialog.getByText('Starting the update…')).toBeVisible()
+
+    // Cancel in another tab: progress returns 404 and /platform/update returns job: null.
+    cancelled = true
+    await expect(dialog.getByText('v1.9.0 is ready to install')).toBeVisible()
+    const callsAfterClear = progressCalls
+    await page.waitForTimeout(2000)
+    expect(progressCalls).toBe(callsAfterClear)
+    await expect.poll(
+      () => page.evaluate(() => window.sessionStorage.getItem('policy-desk.update-watching.v1')),
+    ).toBeNull()
+  })
 })

@@ -133,11 +133,17 @@ export function UpdatingOverlay({
 export function UpdatedNoticeBar() {
   const hasSavedNotice = useUpdatingStore((state) => state.hasSavedNotice)
   const noticeMessage = useUpdatingStore((state) => state.noticeMessage)
+  const reloadUrl = useUpdatingStore((state) => state.reloadUrl)
   if (!hasSavedNotice) return null
   return createPortal(
     <div className="updating-notice is-floating" role="status" aria-live="polite">
       <span>{noticeMessage}</span>
-      <Button type="button" size="sm" variant="outline" onClick={() => window.location.reload()}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => (reloadUrl ? window.location.assign(reloadUrl) : window.location.reload())}
+      >
         Reload
       </Button>
     </div>,
