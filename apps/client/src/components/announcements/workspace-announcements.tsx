@@ -134,6 +134,7 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
 
   const error = receipt.error instanceof Error ? receipt.error.message : 'Try again in a moment.'
   const canAcknowledge = shown?.state === 'active' && Date.parse(shown.endsAt) > currentTime && shown.needsAcknowledgement
+  const expiredUnread = Boolean(shown && shown.level === 'important' && shown.state === 'active' && shown.needsAcknowledgement && !canAcknowledge)
   const shownPosition = shown && shown.level === 'important' ? important.findIndex((item) => item.id === shown.id) : -1
   const writerName = shown?.createdByName || (shown?.scope === 'platform' ? 'Platform owner' : 'Workspace owner')
   const lineMeta = `${line?.createdByName || (line ? announcementSource(line) : '')}, until ${line ? formatMonthDay(line.endsAt) : ''}${importantTotal > 1 && linePosition >= 0 ? ` · ${linePosition + 1} of ${importantTotal}` : ''}`
@@ -186,11 +187,15 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
             </div>
             <Button aria-disabled={receipt.isPending} onClick={() => { if (!receipt.isPending) receipt.mutate(shown) }}>{shown.level === 'important' ? 'I have read this' : 'Got it'}</Button>
           </footer>}
-          {!canAcknowledge && shown.level === 'important' && shown.state === 'active' && <footer className="announcement-reader-footer">
+          {!canAcknowledge && shown.level === 'important' && shown.state === 'active' && !shown.needsAcknowledgement && <footer className="announcement-reader-footer">
             <p className="announcement-quiet announcement-confirmed-note">
               <Check aria-hidden="true" />
               <span>{shown.acknowledgedAt ? `You confirmed on ${formatShortDateTime(shown.acknowledgedAt)}` : 'You confirmed.'}</span>
             </p>
+            <Button variant="outline" onClick={() => { receipt.reset(); close() }}>Close</Button>
+          </footer>}
+          {expiredUnread && <footer className="announcement-reader-footer">
+            <p className="announcement-quiet">This announcement has ended.</p>
             <Button variant="outline" onClick={() => { receipt.reset(); close() }}>Close</Button>
           </footer>}
         </> : <div className="announcement-reader-body">

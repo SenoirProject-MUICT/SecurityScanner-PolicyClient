@@ -1,5 +1,6 @@
 import type { AxiosRequestConfig } from 'axios'
 import { apiRequest, HttpMethod } from '@/libs/api/client'
+import { mergeAnnouncementLists } from './selection'
 import type { Announcement, AnnouncementInput, AnnouncementList, Confirmations, CurrentAnnouncements } from './types'
 
 const mockMode = import.meta.env.VITE_DATA_MODE === 'mock'
@@ -20,7 +21,7 @@ export const announcementKeys = {
   current: (workspaceId: string) => ['announcements', 'current', workspaceId] as const,
   list: (workspaceId: string) => ['announcements', 'list', workspaceId] as const,
   detail: (id: string) => ['announcements', 'detail', id] as const,
-  confirmations: (workspaceId: string, id: string) => ['announcements', 'confirmations', workspaceId, id] as const,
+  confirmations: (workspaceId: string, id: string, version: number) => ['announcements', 'confirmations', workspaceId, id, version] as const,
 }
 
 export const announcements = {
@@ -28,7 +29,13 @@ export const announcements = {
   read: (id: string, signal?: AbortSignal) => request<Announcement>(detail(me, id), { signal }),
   acknowledge: ({ id, version }: Announcement) =>
     request<{ version: number; acknowledgedAt?: string }>(detail(me, id) + '/acknowledge', { method: HttpMethod.Post, data: { version } }),
-  list: (id: string, signal?: AbortSignal) => request<AnnouncementList>(workspace(id), { signal, params: { limit: 200 } }),
+  list: async (id: string, signal?: AbortSignal) => {
+    const [live, history] = await Promise.all([
+      request<AnnouncementList>(workspace(id), { signal, params: { limit: 200, includeEnded: false } }),
+      request<AnnouncementList>(workspace(id), { signal, params: { limit: 200 } }),
+    ])
+    return mergeAnnouncementLists(live, history)
+  },
   create: (workspaceId: string, data: AnnouncementInput) =>
     request<Announcement>(workspace(workspaceId), { method: HttpMethod.Post, data }),
   update: (workspaceId: string, id: string, data: AnnouncementInput) =>

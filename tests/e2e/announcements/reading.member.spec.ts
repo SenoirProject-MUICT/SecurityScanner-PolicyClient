@@ -92,6 +92,26 @@ test('a failed confirmation keeps its action and focus for a keyboard retry @a11
   await expect(page.getByRole('region', { name: 'Important announcement' })).toContainText('Confirmed')
 })
 
+test('an unread important window that ends while open shows it has ended, not a confirmation @regression', async ({ team }) => {
+  const page = await team.as('reviewer')
+  await page.clock.install()
+  const now = Date.now()
+  await mockAnnouncements(page, [item('Ending soon', {
+    startsAt: new Date(now - 60_000).toISOString(),
+    endsAt: new Date(now + 60_000).toISOString(),
+  })])
+  await page.goto(`/${team.workspaceId}`)
+  const window = page.getByRole('dialog', { name: 'Ending soon' })
+  await expect(window).toBeVisible()
+  await expect(window.getByRole('button', { name: 'I have read this' })).toBeVisible()
+  await page.clock.fastForward(61_000)
+  await expect(window.getByRole('button', { name: 'I have read this' })).toHaveCount(0)
+  await expect(window.getByText('This announcement has ended.')).toBeVisible()
+  await expect(window.getByText(/You confirmed/)).toHaveCount(0)
+  await window.getByRole('button', { name: 'Close' }).last().click()
+  await expect(window).toHaveCount(0)
+})
+
 test('a version conflict reloads the latest announcement before confirming again @regression', async ({ team }) => {
   const page = await team.as('reviewer')
   await enableAnnouncementFeed(page)

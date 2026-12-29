@@ -86,13 +86,14 @@ export function AnnouncementsSection({ workspaceId }: { workspaceId: string }) {
   const showing = items.filter((item) => item.state === 'active')
   const confirmationQueries = useQueries({
     queries: showing.map((item) => ({
-      queryKey: announcementKeys.confirmations(workspaceId, item.id),
+      queryKey: announcementKeys.confirmations(workspaceId, item.id, item.version),
       queryFn: ({ signal }: { signal: AbortSignal }) => announcements.confirmations(workspaceId, item.id, signal),
       enabled: canManage,
       retry: false,
     })),
   })
   const countById = new Map(showing.map((item, index) => [item.id, confirmationQueries[index]?.data]))
+  const confirmationItem = confirmations ? items.find((item) => item.id === confirmations.id) ?? confirmations : null
 
   return <>
     <SettingsPageHeader title="Announcements" description="Tell everyone in this workspace something."
@@ -157,11 +158,11 @@ export function AnnouncementsSection({ workspaceId }: { workspaceId: string }) {
         showAnnouncementToast({ title: 'Your announcement is showing' })
       }
     }} />}
-    {canManage && confirmations && <ConfirmationList workspaceId={workspaceId} item={confirmations} onClose={() => setConfirmations(null)} />}
+    {canManage && confirmationItem && <ConfirmationList workspaceId={workspaceId} item={confirmationItem} onClose={() => setConfirmations(null)} />}
     {canManage && action && <Dialog open onOpenChange={(open) => { if (!open && !change.isPending) setAction(null) }}>
       <DialogContent className="announcement-dialog">
         <DialogTitle>{action.kind === 'delete' ? 'Delete this announcement?' : 'End announcement now?'}</DialogTitle>
-        <DialogDescription>{action.kind === 'delete' ? `“${action.item.headline}” disappears for everyone.` : `“${action.item.headline}” will stop showing and stay in the history.`}</DialogDescription>
+        <DialogDescription>{action.kind === 'delete' ? `“${action.item.headline}” disappears for everyone. The audit log keeps a note.` : `“${action.item.headline}” will stop showing and stay in the history.`}</DialogDescription>
         {change.isError && <p className="announcement-error" role="alert">{change.error.message}</p>}
         <div className="announcement-form-actions">
           <Button variant="outline" disabled={change.isPending} onClick={() => setAction(null)}>Cancel</Button>
@@ -174,7 +175,7 @@ export function AnnouncementsSection({ workspaceId }: { workspaceId: string }) {
 
 function ConfirmationList({ workspaceId, item, onClose }: { workspaceId: string; item: Announcement; onClose: () => void }) {
   const query = useQuery({
-    queryKey: announcementKeys.confirmations(workspaceId, item.id),
+    queryKey: announcementKeys.confirmations(workspaceId, item.id, item.version),
     queryFn: ({ signal }) => announcements.confirmations(workspaceId, item.id, signal),
     retry: false,
   })

@@ -196,3 +196,74 @@ test('the writer previews the line and window with counters and time in the foot
   expect(tablet.headlineBox.height).toBeLessThan(30)
   expect(tablet.readBox.y).toBeLessThan(tablet.headlineBox.y)
 })
+
+test('the owner list keeps live and scheduled items while merging ended history once @regression', async ({ team, mode }) => {
+  test.skip(mode !== 'mock', 'Mock announcement API')
+  const page = await team.as('owner')
+  const now = Date.now()
+  const base = {
+    scope: 'workspace', workspaceId: team.workspaceId, level: 'important', details: 'Read this.',
+    linkUrl: null, startsAt: new Date(now - 3_600_000).toISOString(), endsAt: new Date(now + 86_400_000).toISOString(),
+    endedAt: null, version: 1, createdByName: 'Alex Morgan', needsAcknowledgement: true, acknowledgedAt: null,
+  }
+  const active = { ...base, id: 'live', headline: 'Live announcement', state: 'active' }
+  const scheduled = { ...base, id: 'scheduled', headline: 'Scheduled announcement', state: 'scheduled', needsAcknowledgement: false, startsAt: new Date(now + 86_400_000).toISOString(), endsAt: new Date(now + 2 * 86_400_000).toISOString() }
+  const ended = { ...base, id: 'ended', headline: 'Older ended', state: 'ended', needsAcknowledgement: false }
+  const includeEndedRequests: Array<string | null> = []
+
+  await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.pathname.endsWith('/confirmations')) {
+      await route.fulfill({ json: { confirmedCount: 5, totalMembers: 7, confirmed: [], unconfirmed: [] } })
+      return
+    }
+    const includeEnded = url.searchParams.get('includeEnded')
+    includeEndedRequests.push(includeEnded)
+    await route.fulfill({ json: { canManage: true, items: includeEnded === 'false' ? [active, scheduled] : [active, scheduled, ended] } })
+  })
+
+  await page.goto(settingsPath(team.workspaceId, 'announcements'))
+  const showing = page.getByRole('region', { name: 'Showing' })
+  await expect(showing.getByRole('heading', { name: 'Live announcement' })).toBeVisible()
+  await expect(showing.getByRole('button', { name: 'Edit' })).toBeVisible()
+  await expect(showing.getByRole('button', { name: 'End now' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Scheduled' }).getByRole('heading', { name: 'Scheduled announcement' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Ended' }).getByRole('heading', { name: 'Older ended' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Live announcement' })).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Scheduled announcement' })).toHaveCount(1)
+  expect(includeEndedRequests).toContain('false')
+  expect(includeEndedRequests).toContain(null)
+})
+
+test('confirmation counts reload when an announcement gets a new version @regression', async ({ team, mode }) => {
+  test.skip(mode !== 'mock', 'Mock announcement API')
+  const page = await team.as('owner')
+  await page.clock.install()
+  const now = Date.now()
+  let version = 1
+  let confirmedCount = 5
+  const base = {
+    id: 'access', scope: 'workspace', workspaceId: team.workspaceId, level: 'important', headline: 'Access review',
+    details: 'Read this.', linkUrl: null, startsAt: new Date(now - 3_600_000).toISOString(),
+    endsAt: new Date(now + 86_400_000).toISOString(), endedAt: null, state: 'active',
+    createdByName: 'Alex Morgan', needsAcknowledgement: true, acknowledgedAt: null,
+  }
+  await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/confirmations')) {
+      await route.fulfill({ json: { confirmedCount, totalMembers: 7, confirmed: [], unconfirmed: [] } })
+      return
+    }
+    await route.fulfill({ json: { canManage: true, items: [{ ...base, version }] } })
+  })
+  await page.goto(settingsPath(team.workspaceId, 'announcements'))
+  await expect(page.getByText('5 of 7 confirmed')).toBeVisible()
+  version = 2
+  confirmedCount = 0
+  await page.clock.fastForward(31_000)
+  await expect(page.getByText('0 of 7 confirmed')).toBeVisible()
+  await page.getByRole('button', { name: /More actions for Access review/ }).click()
+  await page.getByRole('menuitem', { name: 'Who has confirmed' }).click()
+  await expect(page.getByRole('dialog', { name: '0 of 7 confirmed' })).toBeVisible()
+})

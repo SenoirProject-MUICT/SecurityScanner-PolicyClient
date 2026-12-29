@@ -1,5 +1,14 @@
 import { compareText } from '../format/sort.ts'
-import type { Announcement } from './types'
+import type { Announcement, AnnouncementList } from './types'
+
+/** Live and scheduled items keep their place; the bounded history adds ended items once. */
+export function mergeAnnouncementLists(live: AnnouncementList, history: AnnouncementList): AnnouncementList {
+  const byId = new Map(live.items.map((item) => [item.id, item]))
+  for (const item of history.items) {
+    if (!byId.has(item.id)) byId.set(item.id, item)
+  }
+  return { items: [...byId.values()], canManage: live.canManage }
+}
 
 function activeAnnouncements(items: readonly Announcement[], now: number) {
   const active = items.filter((item) => item.state === 'active' && Date.parse(item.startsAt) <= now && Date.parse(item.endsAt) > now)

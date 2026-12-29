@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { announcementLink, selectAnnouncements } from './selection.ts'
+import { announcementLink, mergeAnnouncementLists, selectAnnouncements } from './selection.ts'
 
 const item = (id, fields = {}) => ({
   id, scope: 'workspace', level: 'important', state: 'active',
@@ -26,6 +26,15 @@ test('skips future, expired, ended and dismissed notes', () => {
     item('seen', { level: 'normal', needsAcknowledgement: false }),
   ], now)
   assert.deepEqual(result, { line: undefined, note: undefined, next: undefined })
+})
+
+test('merges live and scheduled items with the bounded ended history once', () => {
+  const live = item('live')
+  const ended = item('ended', { state: 'ended' })
+  assert.deepEqual(
+    mergeAnnouncementLists({ items: [live], canManage: true }, { items: [ended, live], canManage: true }),
+    { items: [live, ended], canManage: true },
+  )
 })
 
 test('only accepts complete HTTPS links without credentials or control characters', () => {
