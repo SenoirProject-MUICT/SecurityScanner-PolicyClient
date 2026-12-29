@@ -17,11 +17,13 @@ export type Announcement = {
   createdByName: string
   needsAcknowledgement: boolean
   acknowledgedAt?: string | null
+  channelIds?: string[]
 }
 
 export type AnnouncementInput = Pick<Announcement, 'level' | 'headline' | 'details' | 'linkUrl' | 'endsAt'> & {
   startsAt: string | null
   requireReconfirm?: boolean
+  channelIds?: string[]
 }
 
 export type AnnouncementList = { items: Announcement[]; canManage: boolean }

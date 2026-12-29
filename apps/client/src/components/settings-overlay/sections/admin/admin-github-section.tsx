@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { CopyTextField } from '@/components/ui/copy-text-field'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConnectGithubDialog } from '@/components/github/connect-github-dialog'
@@ -25,9 +26,10 @@ import { safeHttpsUrl } from '@/libs/platform/urls'
 import {
   isForbiddenError,
   usePlatformGithub,
+  usePlatformServer,
   useStartPlatformGithubManifest,
 } from '@/libs/platform/hooks'
-import type { PlatformGithubInfo } from '@/libs/platform/types'
+import type { PlatformGithubInfo, PlatformServerGithubApp } from '@/libs/platform/types'
 import { useGithubAppVisibility } from '@/libs/repositories/hooks'
 import { PlainState } from '../../plain-state'
 import { SectionHeader } from '../../section-header'
@@ -41,6 +43,8 @@ export default function AdminGithubSection() {
   const { t } = useTranslation('settings')
   const section = sectionById('admin-github')
   const query = usePlatformGithub()
+  const serverQuery = usePlatformServer()
+  const addresses = serverQuery.data?.installKind === 'server' ? serverQuery.data.githubApp : undefined
   const manifestMutation = useStartPlatformGithubManifest()
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
@@ -169,7 +173,7 @@ export default function AdminGithubSection() {
         )}
 
         <div className={data.checkError ? 'adm-block adm-dimmed' : 'adm-block'}>
-          <ConnectionRows data={data} />
+          <ConnectionRows data={data} addresses={addresses} />
         </div>
 
         <SettingsSection
@@ -258,7 +262,7 @@ export default function AdminGithubSection() {
   </>
 }
 
-function ConnectionRows({ data }: { data: PlatformGithubInfo }) {
+function ConnectionRows({ data, addresses }: { data: PlatformGithubInfo; addresses?: PlatformServerGithubApp }) {
   const { t } = useTranslation('settings')
   const manageUrl = safeHttpsUrl(data.manageUrl) ?? safeHttpsUrl(data.app?.url)
   return <>
@@ -287,6 +291,16 @@ function ConnectionRows({ data }: { data: PlatformGithubInfo }) {
       <SettingsRow label={t('admin.github.connectedOn')}>
         <span className="so-tabular">{formatLongDate(data.app.createdAt)}</span>
       </SettingsRow>
+    )}
+    {addresses && (
+      <>
+        <SettingsRow rowId="github-homepage-address" label={t('admin.github.homepageAddress')} help={t('admin.github.addressHelp')}>
+          <CopyTextField value={addresses.homepageUrl} label="address" />
+        </SettingsRow>
+        <SettingsRow rowId="github-callback-address" label={t('admin.github.callbackAddress')}>
+          <CopyTextField value={addresses.callbackUrl} label="address" />
+        </SettingsRow>
+      </>
     )}
   </>
 }
