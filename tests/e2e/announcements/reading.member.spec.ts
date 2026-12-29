@@ -92,6 +92,40 @@ test('a failed confirmation keeps its action and focus for a keyboard retry @a11
   await expect(page.getByRole('region', { name: 'Important announcement' })).toContainText('Confirmed')
 })
 
+test('a version conflict reloads the latest announcement before confirming again @regression', async ({ team }) => {
+  const page = await team.as('reviewer')
+  await enableAnnouncementFeed(page)
+  const original = item('First version')
+  const updated = { ...original, headline: 'Second version', version: 2 }
+  let current: Announcement[] = [original]
+  let posts = 0
+  await page.route('**/api/v1/me/announcements**', async (route) => {
+    const request = route.request()
+    const [, rest] = new URL(request.url()).pathname.split('/announcements')
+    if (request.method() === 'POST') {
+      posts += 1
+      if (posts === 1) {
+        current = [updated]
+        await route.fulfill({ status: 409, json: { detail: 'This announcement was updated. Read the latest version and confirm again.' } })
+        return
+      }
+      await route.fulfill({ json: { version: 2, acknowledgedAt: new Date().toISOString() } })
+      return
+    }
+    const requestedId = rest?.split('/')[1]
+    await route.fulfill({ json: requestedId ? updated : { items: current } })
+  })
+  await page.goto(`/${team.workspaceId}`)
+  const window = page.getByRole('dialog', { name: 'First version' })
+  await expect(window).toBeVisible()
+  await window.getByRole('button', { name: 'I have read this' }).click()
+  const latest = page.getByRole('dialog', { name: 'Second version' })
+  await expect(latest).toBeVisible()
+  await latest.getByRole('button', { name: 'I have read this' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Important announcement' })).toContainText('Confirmed')
+})
+
 test('the line can arrive while editing and while the discard window is open @regression', async ({ team }) => {
   const page = await team.as('owner')
   await page.clock.install()

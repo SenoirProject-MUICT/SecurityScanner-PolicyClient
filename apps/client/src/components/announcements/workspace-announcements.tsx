@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ApiError } from '@/libs/api/client'
 import { announcementKeys, announcements, hasAnnouncementFeed } from '@/libs/announcements/api'
 import { announcementSource, importantAnnouncements, selectAnnouncements } from '@/libs/announcements/selection'
 import type { Announcement, CurrentAnnouncements } from '@/libs/announcements/types'
@@ -70,6 +71,12 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
 
   const receipt = useMutation({
     mutationFn: announcements.acknowledge,
+    onError(failure) {
+      if (!(failure instanceof ApiError) || failure.status !== 409) return
+      // A version conflict means the announcement changed; read the latest before another try.
+      void client.invalidateQueries({ queryKey: ['announcements', 'current'] })
+      if (requestedId) void client.invalidateQueries({ queryKey: announcementKeys.detail(requestedId) })
+    },
     async onSuccess(response, item) {
       const acknowledgedAt = response?.acknowledgedAt ?? new Date().toISOString()
       const confirm = (value: Announcement) => value.id === item.id && value.version === item.version
