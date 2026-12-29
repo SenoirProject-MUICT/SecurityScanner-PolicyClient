@@ -1,5 +1,5 @@
 /* Settings overlay. Editorial and flat: hairlines and type, no tiles, no boxed cards. */
-.so-scrim { position: fixed; inset: 0; z-index: var(--z-dialog); background: var(--settings-scrim); opacity: 1; transition: opacity 160ms var(--ease-out); }
+.so-scrim { position: fixed; inset: 0; z-index: var(--z-dialog); background: var(--overlay-scrim); opacity: 1; transition: opacity 160ms var(--ease-out); }
 .so-scrim[data-starting-style], .so-scrim[data-ending-style] { opacity: 0; }
 .so-panel { position: fixed; top: 50%; left: 50%; z-index: var(--z-dialog); width: min(1120px, calc(100vw - 64px)); height: min(780px, calc(100dvh - 64px)); overflow: hidden; color: var(--text-primary); background: var(--surface-panel); border-radius: calc(var(--radius) * 1.5); box-shadow: var(--settings-shadow); transform: translate(-50%, -50%) scale(1); opacity: 1; transition: transform 220ms var(--ease-out), opacity 220ms var(--ease-out); outline: none; }
 .so-panel[data-starting-style], .so-panel[data-ending-style] { transform: translate(-50%, -49%) scale(0.985); opacity: 0; }

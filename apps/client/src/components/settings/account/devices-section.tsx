@@ -145,7 +145,7 @@ function SignOutOthersDialog({ open, onOpenChange, count, onDone }: { open: bool
   const action = count === null ? 'Sign out other devices' : `Sign out ${count} ${count === 1 ? 'device' : 'devices'}`
 
   return <AlertDialog open={open} onOpenChange={(next) => { if (isPending) return; if (next) reset(); onOpenChange(next) }} onOpenChangeComplete={(next) => { if (!next) reset() }}>
-    <AlertDialogContent nestedBackdrop className="devices-confirm">
+    <AlertDialogContent className="devices-confirm">
       <span className="devices-confirm-handle" aria-hidden="true" />
       <AlertDialogCancel variant="ghost" size="icon-sm" className="devices-confirm-close" aria-label="Close" disabled={isPending}><X aria-hidden="true" /></AlertDialogCancel>
       <AlertDialogHeader className="devices-confirm-header">

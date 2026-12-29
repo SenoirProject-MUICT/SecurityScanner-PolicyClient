@@ -27,8 +27,9 @@ function AlertDialogOverlay({
   return (
     <AlertDialogPrimitive.Backdrop
       data-slot="alert-dialog-overlay"
+      forceRender
       className={cn(
-        "fixed inset-0 isolate z-(--z-alert) bg-black/10 dark:bg-(--overlay-scrim) duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-(--z-alert) bg-(--overlay-scrim) duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -39,16 +40,13 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   size = "default",
-  nestedBackdrop = false,
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
   size?: "default" | "sm"
-  /** Dim and blur the parent modal behind this confirmation. */
-  nestedBackdrop?: boolean
 }) {
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay forceRender={nestedBackdrop} className={nestedBackdrop ? "bg-black/30 dark:bg-(--overlay-scrim)" : undefined} />
+      <AlertDialogOverlay />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         data-size={size}
