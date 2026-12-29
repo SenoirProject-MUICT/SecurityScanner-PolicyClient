@@ -15,7 +15,12 @@ function item(id: string, fields: Partial<Announcement> = {}): Announcement {
   }
 }
 
+async function enableAnnouncementFeed(page: Page) {
+  await page.addInitScript(() => sessionStorage.setItem('e2e-announcement-api', '1'))
+}
+
 async function mockAnnouncements(page: Page, items: Announcement[], acknowledge?: () => number) {
+  await enableAnnouncementFeed(page)
   await page.route('**/api/v1/me/announcements**', async (route) => {
     const [, id] = new URL(route.request().url()).pathname.split('/announcements')
     const announcement = items.find((entry) => entry.id === decodeURIComponent(id.split('/')[1] ?? ''))
@@ -142,4 +147,23 @@ test('a note and line fit the page with the sidebar closed at 390 px @mobile', a
   await expect(page.getByRole('navigation', { name: 'Main' })).not.toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   await expect(page.getByRole('main')).toBeVisible()
+})
+
+test('the page starts loading while announcements are still being checked @regression', async ({ team }) => {
+  const page = await team.as('owner')
+  await enableAnnouncementFeed(page)
+  let complete!: () => void
+  const responseReady = new Promise<void>((resolve) => { complete = resolve })
+  await page.route('**/api/v1/me/announcements?*', async (route) => {
+    await responseReady
+    await route.fulfill({ json: { items: [] } })
+  })
+  try {
+    await page.goto(settingsPath(team.workspaceId), { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('heading', { level: 1, name: 'General', includeHidden: true })).toHaveCount(1)
+    await expect(page.getByRole('heading', { level: 1, name: 'General' })).toHaveCount(0)
+  } finally {
+    complete()
+  }
+  await expect(page.getByRole('heading', { level: 1, name: 'General' })).toBeVisible()
 })

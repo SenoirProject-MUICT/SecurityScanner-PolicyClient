@@ -2,9 +2,14 @@ import type { AxiosRequestConfig } from 'axios'
 import { apiRequest, HttpMethod } from '@/libs/api/client'
 import type { Announcement, AnnouncementInput, AnnouncementList, Confirmations, CurrentAnnouncements } from './types'
 
-// Mock Playwright exercises the same requests using same-origin route fixtures.
+const mockMode = import.meta.env.VITE_DATA_MODE === 'mock'
+
+// The standard mock app stays offline. Announcement specs opt into same-origin HTTP fixtures.
+export function hasAnnouncementFeed() {
+  return !mockMode || sessionStorage.getItem('e2e-announcement-api') === '1'
+}
 function request<T>(path: string, config: AxiosRequestConfig) {
-  return apiRequest<T>(path, import.meta.env.VITE_DATA_MODE === 'mock' ? { ...config, baseURL: '/api/v1' } : config)
+  return apiRequest<T>(path, mockMode ? { ...config, baseURL: '/api/v1' } : config)
 }
 
 const me = '/me/announcements'

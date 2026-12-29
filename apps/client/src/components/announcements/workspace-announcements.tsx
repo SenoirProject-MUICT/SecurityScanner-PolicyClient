@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
-import { announcementKeys, announcements } from '@/libs/announcements/api'
+import { announcementKeys, announcements, hasAnnouncementFeed } from '@/libs/announcements/api'
 import { announcementSource, selectAnnouncements } from '@/libs/announcements/selection'
 import type { Announcement, CurrentAnnouncements } from '@/libs/announcements/types'
 import { formatDayMonth } from '@/libs/format'
@@ -33,7 +33,7 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
     queryFn: ({ signal }) => announcements.current(workspaceId, signal),
     retry: false,
     refetchInterval: 30_000,
-    enabled: Boolean(workspaceId),
+    enabled: Boolean(workspaceId) && hasAnnouncementFeed(),
   })
   const detail = useQuery({
     queryKey: announcementKeys.detail(requestedId ?? ''),
