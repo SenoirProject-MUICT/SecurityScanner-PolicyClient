@@ -147,7 +147,9 @@ def get_features() -> dict[str, bool]:
             for spec in REGISTRY
         }
     except (APIError, httpx.HTTPError, RuntimeError):
-        return fallback
+        # Fail thaiLanguage closed on refresh failure so a stale cached True cannot keep
+        # advertising Thai or accepting language="th" writes after it is disabled elsewhere.
+        return fallback | {"thaiLanguage": False}
 
     with _lock:
         if _cache_gen == gen:

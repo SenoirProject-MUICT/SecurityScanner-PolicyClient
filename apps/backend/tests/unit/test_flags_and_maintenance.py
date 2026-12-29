@@ -843,13 +843,49 @@ def test_public_features_requires_no_auth_and_exposes_only_thai_language(owner_c
     assert after.json() == {"thaiLanguage": True}
 
 
-def test_public_features_fails_closed_on_cold_start_db_error(monkeypatch):
+def test_public_features_fails_closed_on_cold_start_and_expired_cache_db_error(monkeypatch):
     import httpx
 
-    def fail_overrides():
-        raise httpx.ConnectError("db unavailable")
+    clock = [100.0]
+    fail = [True]
 
-    monkeypatch.setattr(feature_flags.repository, "list_overrides", fail_overrides)
-    response = TestClient(app).get("/api/v1/features/public")
+    def read_overrides():
+        if fail[0]:
+            raise httpx.ConnectError("db unavailable")
+        return [
+            {"key": "draftWithAi", "enabled": False, "updated_at": "2026-12-29T12:00:00Z"},
+            {"key": "thaiLanguage", "enabled": True, "updated_at": "2026-12-29T12:00:00Z"},
+        ]
+
+    monkeypatch.setattr(feature_flags, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(feature_flags.repository, "list_overrides", read_overrides)
+
+    # Cold-start DB error fails closed to False.
+    anon = TestClient(app)
+    response = anon.get("/api/v1/features/public")
     assert response.status_code == 200
     assert response.json() == {"thaiLanguage": False}
+
+    # DB recovers: cache populates with draftWithAi=False, thaiLanguage=True.
+    fail[0] = False
+    assert feature_flags.get_features() == {
+        "draftWithAi": False,
+        "notifications": True,
+        "thaiLanguage": True,
+    }
+    assert anon.get("/api/v1/features/public").json() == {"thaiLanguage": True}
+
+    # Cache expires and DB refresh fails: preserve other cached flags, fail thaiLanguage closed.
+    clock[0] += feature_flags.CACHE_TTL_SECONDS + 0.1
+    fail[0] = True
+    assert feature_flags.get_features() == {
+        "draftWithAi": False,
+        "notifications": True,
+        "thaiLanguage": False,
+    }
+    assert feature_flags.is_thai_enabled() is False
+    assert anon.get("/api/v1/features/public").json() == {"thaiLanguage": False}
+
+    # Fallback was not cached; when DB recovers, fresh state is read immediately.
+    fail[0] = False
+    assert anon.get("/api/v1/features/public").json() == {"thaiLanguage": True}
