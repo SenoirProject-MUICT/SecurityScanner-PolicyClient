@@ -1,7 +1,7 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig, type AxiosResponse } from 'axios'
 import { ApiRoute, HttpStatus } from './routes'
 import { apiBaseUrl } from './config'
-import { clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession, type ApiSession } from '@/libs/auth/session'
+import { captureApiSession, checkDisplayedApiSession, clearApiSession, isSameApiSession, notifyApiAuthChange, readApiSession, saveApiSession, type ApiSession, type SessionSnapshot } from '@/libs/auth/session'
 import { BRAND } from '@/constants/brand'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
 import { queryClient } from './query-client'
@@ -93,7 +93,7 @@ const http: AxiosInstance = axios.create({
 // the login is kept; the server still accepts the old token if it renewed without us hearing.
 const REFRESH_TIME_LIMIT_MS = 10_000
 
-let refreshInFlight: Promise<{ accessToken: string; refreshToken: string; expiresAt: number } | null> | null = null
+let refreshInFlight: { snapshot: SessionSnapshot | null; promise: Promise<ApiSession | null> } | null = null
 
 function getAccessToken(accessToken: string | null | undefined) {
   return accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
@@ -182,6 +182,9 @@ type ApiRequestConfig = AxiosRequestConfig & { retryUnauthorized?: boolean }
 
 export async function apiResponse<T>(path: string, { retryUnauthorized = true, ...config }: ApiRequestConfig = {}, authenticate = true): Promise<{ data: T; headers: AxiosResponse['headers'] }> {
   const session: ApiSession | null = authenticate ? readApiSession() : null
+  if (authenticate && !checkDisplayedApiSession(session)) throw new Error('Your session ended. Sign in again.')
+  const captured = session ? captureApiSession() : null
+  const snapshot = captured?.accessToken === session?.accessToken ? captured : null
   const multipartUpload = config.data instanceof FormData
   const requestConfig: AxiosRequestConfig = {
     ...config,
@@ -199,10 +202,12 @@ export async function apiResponse<T>(path: string, { retryUnauthorized = true, .
     const response = await http.request<T>({ url: path, ...requestConfig })
     return { data: response.data, headers: response.headers }
   } catch (error) {
-    if (isUnauthorizedResponse(error, authenticate, path)) {
-      const refreshToken = session?.refreshToken
+    if (session && isUnauthorizedResponse(error, authenticate, path)) {
+      assertCurrentSession(snapshot)
+      const refreshToken = session.refreshToken
       if (refreshToken) {
-        const refreshed = await refreshSession(refreshToken)
+        const refreshed = await refreshSession(refreshToken, snapshot)
+        assertCurrentSession(snapshot)
         if (refreshed) {
           if (!retryUnauthorized) throw await normalizeError(error, isCredentialPath(path))
           const retryConfig: AxiosRequestConfig = {
@@ -213,7 +218,10 @@ export async function apiResponse<T>(path: string, { retryUnauthorized = true, .
             const retried = await http.request<T>({ url: path, ...retryConfig })
             return { data: retried.data, headers: retried.headers }
           } catch (retryError) {
-            if (isUnauthorizedResponse(retryError, authenticate, path)) expireSession()
+            if (isUnauthorizedResponse(retryError, authenticate, path)) {
+              assertCurrentSession(snapshot)
+              expireSession()
+            }
             const mappedRetry = await normalizeError(retryError, isCredentialPath(path))
             if (mappedRetry instanceof ApiError && mappedRetry.status === HttpStatus.Forbidden && path.startsWith('/platform/') && path !== ApiRoute.platform.me) {
               clearPlatformOwnerCache()
@@ -309,19 +317,32 @@ export function fileUploadForm(file: File) {
   return form
 }
 
-function refreshSession(refreshToken: string) {
-  if (!refreshInFlight) refreshInFlight = requestRefresh(refreshToken).finally(() => { refreshInFlight = null })
-  return refreshInFlight
+function assertCurrentSession(snapshot: SessionSnapshot | null) {
+  if (!isSameApiSession(snapshot)) throw new Error('Your session ended. Sign in again.')
 }
 
-async function requestRefresh(refreshToken: string) {
+function refreshSession(refreshToken: string, snapshot: SessionSnapshot | null) {
+  if (refreshInFlight && isSameApiSession(refreshInFlight.snapshot)) return refreshInFlight.promise
+
+  const promise = requestRefresh(refreshToken, snapshot).finally(() => {
+    if (refreshInFlight?.promise === promise) refreshInFlight = null
+  })
+  refreshInFlight = { snapshot, promise }
+  return promise
+}
+
+async function requestRefresh(refreshToken: string, snapshot: SessionSnapshot | null) {
+  let session: ApiSession
   try {
-    const { data } = await http.post<{ session: { accessToken: string; refreshToken: string; expiresAt: number } }>(ApiRoute.auth.refresh, { refreshToken }, { timeout: REFRESH_TIME_LIMIT_MS })
-    saveApiSession(data.session, { isRefresh: true })
-    return data.session
+    const { data } = await http.post<{ session: ApiSession }>(ApiRoute.auth.refresh, { refreshToken }, { timeout: REFRESH_TIME_LIMIT_MS })
+    session = data.session
   } catch (error) {
+    assertCurrentSession(snapshot)
     if (axios.isAxiosError(error) && error.response?.status === HttpStatus.Unauthorized) return null
     // Propagate temporary failures without exposing the refresh request body.
     throw toApiError(error, true)
   }
+  assertCurrentSession(snapshot)
+  saveApiSession(session, { isRefresh: true })
+  return session
 }

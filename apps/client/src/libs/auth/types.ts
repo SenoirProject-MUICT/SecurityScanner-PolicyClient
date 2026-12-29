@@ -33,5 +33,5 @@ export type AuthService = {
   listDevices(after: string | null): Promise<DevicePage>
   signOutDevice(sessionId: string): Promise<void>
   signOutOtherDevices(): Promise<void>
-  subscribe(listener: (user: AuthUser | null) => void): { unsubscribe: () => void }
+  subscribe(listener: (user: AuthUser | null, unavailable?: boolean) => void): { unsubscribe: () => void }
 }
