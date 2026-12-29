@@ -1,7 +1,7 @@
 import { channel } from 'node:diagnostics_channel'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
-import { complete, readSecrets, readSettings, writeImages } from './config.mjs'
+import { complete, parseAddress, readSecrets, readSettings, writeImages } from './config.mjs'
 import { checkFiles, fail } from './release.mjs'
 import { cleanEnv, isVerified } from './verify.mjs'
 
@@ -88,9 +88,15 @@ function directory(value) {
     && path.resolve(value) === value
 }
 
-export function runCompose({ etcDir, releaseDir, release, action, service, run = spawnSync }) {
+export function runCompose({ etcDir, releaseDir, release, action, service, candidateSni, run = spawnSync }) {
   if (!directory(etcDir) || !directory(releaseDir) || typeof action !== 'string' || !Object.hasOwn(actions, action)
     || (service !== undefined && (action !== 'logs' || !services.includes(service)))) fail('bad-command')
+  if (candidateSni !== undefined) {
+    if (action !== 'restartWeb') fail('bad-command')
+    let parsed
+    try { parsed = parseAddress(candidateSni) } catch { fail('bad-command') }
+    if (!parsed.isIp) fail('bad-command')
+  }
   const settings = readSettings(etcDir)
   const secrets = readSecrets(etcDir)
   if (!settings || !complete(secrets)) fail('not-set-up')
@@ -106,7 +112,11 @@ export function runCompose({ etcDir, releaseDir, release, action, service, run =
   // A pull can generate unbounded progress output even without a terminal.
   const capture = ['logs', 'status', 'code'].includes(action)
   const result = run('docker', args, {
-    env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
+    env: {
+      ...cleanEnv,
+      DOCKER_HOST: 'unix:///var/run/docker.sock',
+      ...(candidateSni ? { ZENTRA_DEFAULT_SNI: candidateSni } : {}),
+    },
     encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', capture || action === 'private' ? 'pipe' : 'ignore', action === 'private' ? 'pipe' : 'ignore'],
   })
   function redact(output) {

@@ -696,3 +696,107 @@ test('moving back to a forgotten or active old proxy host clears conflict during
   assert.equal(forgottenDuringProbe, '')
   assert.match(fs.readFileSync(path.join(certDir, 'forgotten.caddy'), 'utf8'), /a\.company\.com/)
 })
+
+test('moving from plain HTTP on IP A to own HTTPS on IP B passes temporary candidateSni to restartWeb', async t => {
+  const { etcDir } = setupEtc(t, { address: '192.168.1.20', connection: 'http' })
+  const restartOpts = []
+  const orig = recorder({
+    probeFn: async () => ({ ok: false, reason: 'probe failed' }),
+  })
+  const compose = (action, service, opts) => {
+    if (action === 'restartWeb') restartOpts.push(opts)
+    return orig.compose(action)
+  }
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', '192.168.1.30', '--https', 'own'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20', '192.168.1.30'], owner: me,
+    ...orig,
+    compose,
+  })
+  assert.equal(res.ok, false)
+  assert.deepEqual(restartOpts[0], { candidateSni: '192.168.1.30' })
+  assert.equal(restartOpts[1], undefined)
+  assert.equal(readSettings(etcDir).ZENTRA_DEFAULT_SNI, undefined)
+})
+
+test('unchanged rerun after undo preserves dual own TLS without ending links', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: '192.168.1.20', connection: 'own' })
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', '192.168.1.30', '--https', 'own'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20', '192.168.1.30'], owner: me,
+    ...recorder(),
+  })
+  const dualCertPem = fs.readFileSync(path.join(certDir, 'own-cert.pem'), 'utf8')
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'zentra.company.com', '--https', 'auto'],
+    ip: '192.168.1.30', addresses: ['192.168.1.30'], lookup: async () => ['192.168.1.30'], owner: me,
+    ...recorder(),
+  })
+  await undoAddress({ etcDir, ip: '192.168.1.30', owner: me, ...recorder() })
+  assert.equal(readAddressState(etcDir).old, null)
+  assert.equal(readSettings(etcDir).ZENTRA_OWN_TLS, 'dual')
+
+  const noop = recorder()
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes'],
+    ip: '192.168.1.30', addresses: ['192.168.1.30'], owner: me,
+    ...noop,
+  })
+  assert.deepEqual(res, { ok: true, unchanged: true })
+  assert.deepEqual(noop.calls, [])
+  assert.equal(readSettings(etcDir).ZENTRA_OWN_TLS, 'dual')
+  assert.equal(fs.readFileSync(path.join(certDir, 'own-cert.pem'), 'utf8'), dualCertPem)
+})
+
+test('forget-old keeps state.old when restartWeb fails so it can be retried', async t => {
+  const { etcDir } = setupEtc(t, { address: '192.168.1.20', connection: 'own' })
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'zentra.company.com', '--https', 'auto'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  await assert.rejects(
+    () => forgetOldAddress({ etcDir, owner: me, ...recorder({ failAction: 'restartWeb' }) }),
+    /failed restartWeb/,
+  )
+  assert.equal(readAddressState(etcDir).old.siteUrl, 'https://192.168.1.20')
+
+  const retry = recorder()
+  const res = await forgetOldAddress({ etcDir, owner: me, ...retry })
+  assert.equal(res.removed, true)
+  assert.deepEqual(retry.calls, ['restartWeb'])
+  assert.equal(readAddressState(etcDir).old, null)
+})
+
+test('cutover rolls back if persisting address.json fails before replacing previous backups', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: 'old.company.com', connection: 'files' })
+  const oldCert = makeCert(certDir, 'old.company.com')
+  const oldPem = fs.readFileSync(oldCert.certPath, 'utf8')
+  const newDir = folder(t)
+  const newCert = makeCert(newDir, 'new.company.com')
+
+  const origRename = fs.renameSync
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (String(to).endsWith('address.json')) {
+      throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    }
+    return origRename(from, to)
+  })
+  const rec = recorder()
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'new.company.com', '--https', 'files', '--cert', newCert.certPath, '--key', newCert.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...rec,
+  })
+  t.mock.restoreAll()
+  assert.equal(res.ok, false)
+  assert.equal(readSettings(etcDir).SITE_URL, 'https://old.company.com')
+  assert.equal(fs.readFileSync(path.join(certDir, 'cert.pem'), 'utf8'), oldPem)
+  assert.equal(rec.calls.includes('endLinks'), false)
+})

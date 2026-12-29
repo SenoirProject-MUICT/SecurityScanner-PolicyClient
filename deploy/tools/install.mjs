@@ -167,7 +167,7 @@ async function main() {
   if ((task === 'repair' || fs.existsSync(marked)) && !owned.includes('zentra_db')) stop('Restore the Zentra database before continuing.')
   const release = await getRelease(state?.installed)
   if (release.images.tools !== tools) stop('Download install.sh for this release.')
-  const compose = (action, service) => runCompose({ action, service, release, releaseDir, etcDir: etc })
+  const compose = (action, service, options) => runCompose({ action, service, ...options, release, releaseDir, etcDir: etc })
   if (mode === 'command') return manage(compose, settings, owned)
 
   const ip = args.shift()

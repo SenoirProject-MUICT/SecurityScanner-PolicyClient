@@ -201,3 +201,18 @@ test('address cutover actions restart single services and endLinks cleans old li
   assert.match(sql, /delete from auth\.sessions/)
   assert.doesNotMatch(sql, /workspace_join_codes/)
 })
+
+test('restartWeb accepts a validated IPv4 candidateSni override only for restartWeb', t => {
+  const where = server(t, 'http', '192.168.1.20')
+  const calls = []
+  runCompose({ ...where, action: 'restartWeb', candidateSni: '192.168.1.30', run: record(calls) })
+  assert.equal(calls[0].options.env.ZENTRA_DEFAULT_SNI, '192.168.1.30')
+  assert.throws(
+    () => runCompose({ ...where, action: 'restartApi', candidateSni: '192.168.1.30', run: () => assert.fail('ran') }),
+    refused('bad-command'),
+  )
+  assert.throws(
+    () => runCompose({ ...where, action: 'restartWeb', candidateSni: 'not-an-ip.company.com', run: () => assert.fail('ran') }),
+    refused('bad-command'),
+  )
+})

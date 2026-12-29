@@ -361,8 +361,7 @@ export async function changeAddress({
         : undefined
   const nextOwnTls = isDualOwnIp
     ? 'dual'
-    : sameHost && !overlayChanges && current.ZENTRA_OWN_TLS === 'dual'
-      && choice.connection === 'own' && priorState?.old?.hasDualCert
+    : sameHost && !overlayChanges && current.ZENTRA_OWN_TLS === 'dual' && choice.connection === 'own'
       ? 'dual'
       : undefined
   const nextSettings = buildSettings({
@@ -414,6 +413,9 @@ export async function changeAddress({
   }
 
   const nextForgotten = (priorState?.forgotten ?? []).filter(host => host !== newHost)
+  const isHttpToOwnIp = !sameHost && !isDualOwnIp
+    && choice.connection === 'own' && isIPv4(newHost)
+    && current.ZENTRA_CONNECTION === 'http'
   const stageCandidateDefaultSni = !sameHost && !isDualOwnIp
     && choice.connection === 'own' && isIPv4(newHost)
     && !['http', 'proxy'].includes(current.ZENTRA_CONNECTION)
@@ -506,7 +508,12 @@ export async function changeAddress({
           writeSettings(etcDir, { ...settingsToOptions(current), defaultSni: newHost })
         }
         writeCaddyFile(certDir, CANDIDATE_FILE, buildCandidateCaddy({ address: newHost, connection: choice.connection }), owner)
-        compose('restartWeb')
+        if (isHttpToOwnIp) {
+          // buildSettings rejects defaultSni for HTTP, so pass a temporary web-only override during staging.
+          compose('restartWeb', undefined, { candidateSni: newHost })
+        } else {
+          compose('restartWeb')
+        }
         const check = await probe({
           host: newHost, ip, bindAddress: nextSettings.ZENTRA_BIND_ADDRESS,
           connection: choice.connection, certPem: choice.certPem, staging: false,
@@ -549,7 +556,8 @@ export async function changeAddress({
     if (choice.connection === 'files' && choice.certPem && choice.keyPem) {
       installCertificateFiles({ certDir, prefix: '', certPem: choice.certPem, keyPem: choice.keyPem, owner })
     }
-    const retainDualOnSameHost = sameHost && !overlayChanges && Boolean(priorState?.old?.hasDualCert) && choice.connection === 'own'
+    const retainDualOnSameHost = sameHost && !overlayChanges && choice.connection === 'own'
+      && (Boolean(priorState?.old?.hasDualCert) || current.ZENTRA_OWN_TLS === 'dual')
     if (isDualOwnIp && stagedDualCert) {
       installCertificateFiles({ certDir, prefix: 'own-', certPem: stagedDualCert.certPem, keyPem: stagedDualCert.keyPem, owner })
     } else if (!nextOwnTls && !retainDualOnSameHost) {
@@ -603,6 +611,9 @@ export async function changeAddress({
         ? failAndKeepOld(finalProbe.reason)
         : reportIncompleteRollback(finalProbe.reason, rollback.errors)
     }
+
+    // Persist recoverable undo/old/pending state BEFORE overwriting previous-* backups.
+    writeAddressState(etcDir, { previous, old: oldInfo, forgotten: nextForgotten, pendingEndLinks: true })
   } catch (error) {
     const reason = error.message || 'could not apply the new address'
     const rollback = attemptRollback({
@@ -614,21 +625,24 @@ export async function changeAddress({
       : reportIncompleteRollback(reason, rollback.errors)
   }
 
-  // Promote staged undo certs only after cutover and verification succeed.
-  if (hadCerts) {
-    copyCertificateFiles({ certDir, fromPrefix: 'next-previous-', toPrefix: 'previous-', owner })
-  } else {
-    removeCertificateFiles(certDir, 'previous-')
+  // Promote staged undo certs only after address.json is durably written.
+  let promotionFailed = false
+  try {
+    if (hadCerts) {
+      copyCertificateFiles({ certDir, fromPrefix: 'next-previous-', toPrefix: 'previous-', owner })
+    } else {
+      removeCertificateFiles(certDir, 'previous-')
+    }
+    if (hadSavedOwnCerts) {
+      copyCertificateFiles({ certDir, fromPrefix: 'saved-own-', toPrefix: 'previous-own-', owner })
+    } else {
+      removeCertificateFiles(certDir, 'previous-own-')
+    }
+    cleanupStaging(certDir)
+  } catch (error) {
+    promotionFailed = true
+    print(`Warning: could not update the saved undo certificates (${error.message || 'failed'}). Keeping the staged backup files.`)
   }
-  if (hadSavedOwnCerts) {
-    copyCertificateFiles({ certDir, fromPrefix: 'saved-own-', toPrefix: 'previous-own-', owner })
-  } else {
-    removeCertificateFiles(certDir, 'previous-own-')
-  }
-  cleanupStaging(certDir)
-
-  // Persist undo/old state before step 8 so a step 8 failure can always be retried cleanly.
-  writeAddressState(etcDir, { previous, old: oldInfo, forgotten: nextForgotten, pendingEndLinks: true })
 
   // Step 8: end all open links and sessions and cancel waiting emails with old links.
   let pendingEndLinks = false
@@ -652,7 +666,7 @@ export async function changeAddress({
     print('\nTo stop serving the old address later:  sudo zentra address --forget-old')
   }
   print('To go back to the previous address:     sudo zentra address --undo')
-  return { ok: true, siteUrl: newSiteUrl, pendingEndLinks }
+  return { ok: true, siteUrl: newSiteUrl, pendingEndLinks, ...(promotionFailed ? { promotionFailed: true } : {}) }
 }
 
 export async function forgetOldAddress({ etcDir, print, compose, owner = API_IDS }) {
@@ -677,8 +691,9 @@ export async function forgetOldAddress({ etcDir, print, compose, owner = API_IDS
       syncForgottenCaddy(certDir, nextForgotten, current.ZENTRA_CONNECTION, owner)
     }
   }
-  writeAddressState(etcDir, { ...state, old: null, forgotten: nextForgotten })
+  // Commit state.old = null only after web restarts cleanly so failures stay retryable.
   compose('restartWeb')
+  writeAddressState(etcDir, { ...state, old: null, forgotten: nextForgotten })
   print(`The old address ${state.old.siteUrl} is no longer served.`)
   return { ok: true, removed: true }
 }
