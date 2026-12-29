@@ -453,6 +453,7 @@ def test_accept_returns_202_and_runs_storage_and_auth_cleanup(client, monkeypatc
     assert progress_calls == [
         ("avatar_removed", USER_1),
         ("storage_cleaned", USER_1, "lease-1", None),
+        ("avatar_removed", USER_1),
         ("completed", USER_1, "lease-1", None),
     ]
 
@@ -578,7 +579,7 @@ def test_purge_due_treats_auth_404_as_deleted_and_verifies_in_db(monkeypatch, au
     monkeypatch.setattr(
         account_deletion.profile_images,
         "remove_all_files_checked",
-        lambda *_args: calls.append(("storage_should_not_run",)),
+        lambda _admin, user_id: calls.append(("final_storage_sweep", user_id)),
     )
     monkeypatch.setattr(
         account_deletion.repo,
@@ -593,7 +594,7 @@ def test_purge_due_treats_auth_404_as_deleted_and_verifies_in_db(monkeypatch, au
         failures = account_deletion.purge_due()
 
     assert failures == 0
-    assert calls == [("completed", None)]
+    assert calls == [("final_storage_sweep", USER_1), ("completed", None)]
 
 
 def test_purge_due_retries_if_db_says_auth_user_still_exists(monkeypatch, auth_settings):
@@ -618,6 +619,11 @@ def test_purge_due_retries_if_db_says_auth_user_still_exists(monkeypatch, auth_s
         ),
     )
     monkeypatch.setattr(
+        account_deletion.profile_images,
+        "remove_all_files_checked",
+        lambda _admin, user_id: calls.append(("final_storage_sweep", user_id)),
+    )
+    monkeypatch.setattr(
         account_deletion.repo,
         "mark_progress",
         lambda _admin, user_id, lease_token, step, error_type=None: (
@@ -635,7 +641,11 @@ def test_purge_due_retries_if_db_says_auth_user_still_exists(monkeypatch, auth_s
         failures = account_deletion.purge_due()
 
     assert failures == 1
-    assert calls == [("completed", None), ("retry", "AuthUserStillExists")]
+    assert calls == [
+        ("final_storage_sweep", USER_1),
+        ("completed", None),
+        ("retry", "AuthUserStillExists"),
+    ]
 
 
 def test_account_deletion_migration_guards_and_privacy_invariants():

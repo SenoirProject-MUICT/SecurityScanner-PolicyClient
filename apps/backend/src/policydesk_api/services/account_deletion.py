@@ -150,6 +150,9 @@ def _process_claimed_job(admin: Any, job: dict[str, Any]) -> bool:
             if marked.get("result") == "lease_lost":
                 return True
         _delete_auth_user(user_id)
+        # Final sweep after Auth deletion (including retries after 404) so an avatar upload that
+        # raced the initial cleanup while the Auth row still existed cannot remain in storage.
+        profile_images.remove_all_files_checked(admin, user_id)
         finished = repo.mark_progress(admin, user_id, lease_token, "completed")
         if finished.get("result") == "lease_lost":
             return True
