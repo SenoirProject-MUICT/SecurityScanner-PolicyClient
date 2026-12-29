@@ -147,12 +147,20 @@ def _sign_proof(body_b64: bytes, key: bytes) -> str:
     return base64.urlsafe_b64encode(hmac.new(key, body_b64, hashlib.sha256).digest()).decode()
 
 
-def issue_test_token(workspace_id: str, provider: str, canonical_url: str) -> str:
-    """Issue a short-lived HMAC proof binding a successful test to workspace, provider, and URL."""
+def issue_test_token(
+    workspace_id: str,
+    provider: str,
+    canonical_url: str,
+    *,
+    tested_at: str | None = None,
+) -> str:
+    """Issue a short-lived HMAC proof binding a successful test to workspace, provider, URL, and time."""
+    stamp = tested_at or _now_iso()
     payload = {
         "w": workspace_id,
         "p": provider,
         "u": _url_digest(canonical_url),
+        "t": stamp,
         "e": int(_time()) + TEST_TOKEN_TTL_SECONDS,
     }
     body = base64.urlsafe_b64encode(
@@ -162,34 +170,52 @@ def issue_test_token(workspace_id: str, provider: str, canonical_url: str) -> st
     return f"{body.decode()}.{sig}"
 
 
-def verify_test_token(token: str, workspace_id: str, provider: str, canonical_url: str) -> bool:
-    """Verify a test proof token without revealing which check failed."""
+def verify_test_token_timestamp(
+    token: str, workspace_id: str, provider: str, canonical_url: str
+) -> str | None:
+    """Verify a test proof token and return its signed testedAt timestamp, or None."""
     if not token or not token.isascii() or "." not in token:
-        return False
+        return None
     body_str, _, sig = token.partition(".")
     if not body_str or not sig or "." in sig:
-        return False
+        return None
     body = body_str.encode()
     keys = _proof_keys()
     if not any(hmac.compare_digest(sig, _sign_proof(body, key)) for key in keys):
-        return False
+        return None
     try:
         payload = json.loads(base64.urlsafe_b64decode(body).decode())
     except (ValueError, UnicodeDecodeError):
-        return False
+        return None
     if not isinstance(payload, dict):
-        return False
+        return None
     expires = payload.get("e")
     if not isinstance(expires, int) or expires < int(_time()):
-        return False
+        return None
     digest = payload.get("u")
     if not isinstance(digest, str) or not digest.isascii():
-        return False
-    return (
+        return None
+    tested_at = payload.get("t")
+    if not isinstance(tested_at, str) or not tested_at.isascii():
+        return None
+    try:
+        parsed_time = datetime.fromisoformat(tested_at)
+    except ValueError:
+        return None
+    if parsed_time.tzinfo is None:
+        return None
+    if (
         payload.get("w") == workspace_id
         and payload.get("p") == provider
         and hmac.compare_digest(digest, _url_digest(canonical_url))
-    )
+    ):
+        return tested_at
+    return None
+
+
+def verify_test_token(token: str, workspace_id: str, provider: str, canonical_url: str) -> bool:
+    """Verify a test proof token without revealing which check failed."""
+    return verify_test_token_timestamp(token, workspace_id, provider, canonical_url) is not None
 
 
 def _reserve_test_slot(workspace_id: str, bucket_key: str) -> None:
@@ -314,7 +340,11 @@ def test_candidate_webhook(
     )
     result = send_webhook_json(target, body, transport=_http_transport())
     tested_at = _now_iso()
-    token = issue_test_token(workspace_id, target.provider, target.url) if result.ok else None
+    token = (
+        issue_test_token(workspace_id, target.provider, target.url, tested_at=tested_at)
+        if result.ok
+        else None
+    )
     return {
         "ok": result.ok,
         "status": result.status,
@@ -331,7 +361,10 @@ def test_candidate_webhook(
 def create_channel(user: AuthenticatedUser, workspace_id: str, payload: ChannelCreateInput) -> dict:
     _require_channel_owner(user, workspace_id)
     target = _validate_target(payload.provider, payload.webhook_url.get_secret_value())
-    if not verify_test_token(payload.test_token, workspace_id, target.provider, target.url):
+    tested_at = verify_test_token_timestamp(
+        payload.test_token, workspace_id, target.provider, target.url
+    )
+    if tested_at is None:
         raise CodedError(409, "successful_test_required", TEST_REQUIRED_DETAIL)
     enabled_events = (
         list(payload.enabled_events)
@@ -352,7 +385,7 @@ def create_channel(user: AuthenticatedUser, workspace_id: str, payload: ChannelC
             key_version=KEY_VERSION,
             hide_names=payload.hide_names,
             enabled_events=enabled_events,
-            last_test_at=_now_iso(),
+            last_test_at=tested_at,
             actor_id=user.id,
         )
     except ChannelLimitError:
@@ -388,6 +421,12 @@ def test_saved_channel(user: AuthenticatedUser, workspace_id: str, channel_id: s
     tested_at = _now_iso()
     webhook_version = row["webhook_version"]
     secret_row = _database(repo.get_secret, admin, channel_id)
+    # Recheck metadata after reading the secret so a concurrent edit or rotation aborts before sending.
+    fresh = _database(repo.get_channel, admin, workspace_id, channel_id)
+    if fresh is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    if fresh["revision"] != row["revision"] or fresh["webhook_version"] != webhook_version:
+        return _stale_test_response(admin, workspace_id, channel_id, tested_at)
     raw_url = decrypt_webhook_url(secret_row["webhook_url_ciphertext"]) if secret_row else None
     if raw_url is None:
         updated = _database(
@@ -569,7 +608,10 @@ def replace_webhook(
     if current is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     target = _validate_target(current["provider"], payload.webhook_url.get_secret_value())
-    if not verify_test_token(payload.test_token, workspace_id, target.provider, target.url):
+    tested_at = verify_test_token_timestamp(
+        payload.test_token, workspace_id, target.provider, target.url
+    )
+    if tested_at is None:
         raise CodedError(409, "successful_test_required", TEST_REQUIRED_DETAIL)
     ciphertext = encrypt_webhook_url(target.url)
     outcome = _database(
@@ -581,7 +623,7 @@ def replace_webhook(
         webhook_hint=target.hint,
         webhook_url_ciphertext=ciphertext,
         key_version=KEY_VERSION,
-        last_test_at=_now_iso(),
+        last_test_at=tested_at,
         actor_id=user.id,
     )
     result = outcome.get("result")

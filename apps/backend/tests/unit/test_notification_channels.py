@@ -761,3 +761,102 @@ def test_stale_unreadable_secret_test_does_not_overwrite_replaced_webhook(env, m
     assert body["errorCode"] == "stale_test"
     assert body["channel"]["status"] == "active"
     assert env.store.channels[cid]["status"] == "active"
+
+
+def test_saved_test_aborts_before_sending_if_channel_changed_during_secret_read(env, monkeypatch):
+    env.user["id"] = OWNER_ID
+    token1 = service.issue_test_token(WS_ID, "slack", SLACK_URL)
+    cid = env.client.post(
+        BASE,
+        json={
+            "provider": "slack",
+            "label": "secret-team-channel",
+            "webhookUrl": SLACK_URL,
+            "testToken": token1,
+            "hideNames": False,
+        },
+    ).json()["id"]
+    token2 = service.issue_test_token(WS_ID, "slack", SLACK_URL_2)
+
+    orig_get_secret = service.repo.get_secret
+    first_call = [True]
+
+    def _rotate_and_hide_during_secret_read(admin, channel_id):
+        if first_call[0]:
+            first_call[0] = False
+            env.client.patch(f"{BASE}/{cid}", json={"hideNames": True})
+            env.client.put(
+                f"{BASE}/{cid}/webhook",
+                json={"webhookUrl": SLACK_URL_2, "testToken": token2},
+            )
+        return orig_get_secret(admin, channel_id)
+
+    monkeypatch.setattr(service.repo, "get_secret", _rotate_and_hide_during_secret_read)
+
+    resp = env.client.post(f"{BASE}/{cid}/test")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ok"] is False
+    assert body["errorCode"] == "stale_test"
+    assert env.sent == []
+    assert body["channel"]["status"] == "active"
+    assert body["channel"]["hideNames"] is True
+    assert body["channel"]["webhookHint"] == "fedc"
+
+
+def test_create_and_replace_persist_signed_test_timestamp(env, monkeypatch):
+    env.user["id"] = OWNER_ID
+    tested_at_1 = "2026-12-29T04:00:00+00:00"
+    tested_at_2 = "2026-12-29T04:05:00+00:00"
+    now = [1_798_516_800.0]  # 2026-12-29T04:00:00Z
+    clock_iso = [tested_at_1]
+    monkeypatch.setattr(service, "_time", lambda: now[0])
+    monkeypatch.setattr(service, "_now_iso", lambda: clock_iso[0])
+
+    # Candidate test at 04:00:00Z.
+    t1 = env.client.post(
+        f"{BASE}/test",
+        json={"provider": "slack", "label": "alerts", "webhookUrl": SLACK_URL},
+    ).json()
+    assert t1["ok"] is True
+    assert t1["testedAt"] == tested_at_1
+
+    # Save 10 minutes later at 04:10:00Z -> lastTestAt must still be 04:00:00Z.
+    now[0] += 600
+    clock_iso[0] = "2026-12-29T04:10:00+00:00"
+    created = env.client.post(
+        BASE,
+        json={
+            "provider": "slack",
+            "label": "alerts",
+            "webhookUrl": SLACK_URL,
+            "testToken": t1["testToken"],
+        },
+    )
+    assert created.status_code == 201
+    cid = created.json()["id"]
+    assert created.json()["lastTestAt"] == tested_at_1
+
+    # Test replacement at 04:05:00Z (with its own clock stamp), then replace at 04:12:00Z.
+    clock_iso[0] = tested_at_2
+    t2 = env.client.post(
+        f"{BASE}/test",
+        json={"provider": "slack", "webhookUrl": SLACK_URL_2},
+    ).json()
+    assert t2["ok"] is True
+    clock_iso[0] = "2026-12-29T04:12:00+00:00"
+    replaced = env.client.put(
+        f"{BASE}/{cid}/webhook",
+        json={"webhookUrl": SLACK_URL_2, "testToken": t2["testToken"]},
+    )
+    assert replaced.status_code == 200
+    assert replaced.json()["lastTestAt"] == tested_at_2
+
+    # Reusing the same proof later at 04:14:00Z must NOT advance lastTestAt.
+    clock_iso[0] = "2026-12-29T04:14:00+00:00"
+    replaced_again = env.client.put(
+        f"{BASE}/{cid}/webhook",
+        json={"webhookUrl": SLACK_URL_2, "testToken": t2["testToken"]},
+    )
+    assert replaced_again.status_code == 200
+    assert replaced_again.json()["lastTestAt"] == tested_at_2
