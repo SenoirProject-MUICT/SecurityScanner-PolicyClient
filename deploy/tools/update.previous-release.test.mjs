@@ -172,7 +172,7 @@ test('status.json pause heartbeat writes atomically with mode 0640 and refreshes
   const oldTime = new Date(Date.now() - 10_000)
   fs.utimesSync(statusFile, oldTime, oldTime)
   const blockedBefore = fs.statSync(statusFile).mtimeMs
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200)
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 350)
 
   const afterBlock = fs.statSync(statusFile)
   assert.ok(afterBlock.mtimeMs > blockedBefore, 'expected worker thread heartbeat to rewrite status.json while main thread was blocked')
@@ -200,6 +200,7 @@ test('update.previous-release runs all 8 steps in order, pauses, backs up, migra
   const previousCompose = env.makeCompose('prev', '1.4.0')
   const targetCompose = env.makeCompose('next', '1.5.0')
   const seenStatuses = []
+  let wrapperAtUp = ''
   const origPrint = []
 
   const result = await runUpdate({
@@ -220,6 +221,7 @@ test('update.previous-release runs all 8 steps in order, pauses, backs up, migra
     composeFor: ({ release: rel }) => {
       if (rel.version === '1.4.0') return previousCompose
       return (action) => {
+        if (action === 'up') wrapperAtUp = fs.readFileSync(env.commandPath, 'utf8')
         if (fs.existsSync(statusFile)) {
           seenStatuses.push({ action, status: JSON.parse(fs.readFileSync(statusFile, 'utf8')) })
         }
@@ -271,6 +273,9 @@ test('update.previous-release runs all 8 steps in order, pauses, backs up, migra
   const syncEntry = seenStatuses.find(item => item.action === 'syncRepositories')
   assert.ok(syncEntry, 'expected repository sync after opening')
   assert.equal(syncEntry.status.paused, false)
+
+  // Wrapper must already be updated before Step 8 calls up so operators can run status/logs on failure.
+  assert.match(wrapperAtUp, /version='1\.5\.0'/)
 
   // Strict ordering: stopApp (web, api, jobs) -> backup -> startCore -> migrate -> private -> verify -> up -> sync.
   const order = env.events

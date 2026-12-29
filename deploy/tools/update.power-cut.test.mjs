@@ -334,6 +334,46 @@ test('update.power-cut finishes forward if interrupted during opening after step
   assert.match(fs.readFileSync(env.commandPath, 'utf8'), /version='1\.5\.0'/)
 })
 
+test('update.power-cut updates wrapper alongside state before up in opening repair so status and logs work on failure', async t => {
+  const env = setupPowerCutServer(t)
+  writeState(env.etcDir, { installed: '1.5.0', installing: null })
+  writeUpdateJournal(env.etcDir, {
+    format: 1,
+    phase: 'opening',
+    fromVersion: '1.4.0',
+    toVersion: '1.5.0',
+    backupId: env.backupId,
+    token: 't'.repeat(43),
+    startedAt: '2026-12-29T12:00:00.000Z',
+  })
+
+  await assert.rejects(
+    () => repairUpdate({
+      etcDir: env.etcDir,
+      updateDir: env.updateDir,
+      backupsDir: env.backupsDir,
+      releasesRoot: env.releasesRoot,
+      commandPath: env.commandPath,
+      owner: me,
+      verifyFn: ({ dir, tag }) => verifyRelease({ dir, tag, run: () => ({ status: 0 }) }),
+      composeFor: () => (action) => {
+        if (action === 'up') {
+          throw Object.assign(new Error('web port occupied'), { code: 'compose-failed' })
+        }
+        return ''
+      },
+      run: () => ({ status: 0, stdout: '', stderr: '' }),
+    }),
+    error => error.code === 'compose-failed',
+  )
+
+  const wrapper = fs.readFileSync(env.commandPath, 'utf8')
+  assert.match(wrapper, /version='1\.5\.0'/)
+  assert.ok(wrapper.includes(env.toRel.images.tools))
+  assert.deepEqual(readState(env.etcDir), { format: 1, installed: '1.5.0', installing: null })
+  assert.equal(readUpdateJournal(env.etcDir)?.phase, 'opening')
+})
+
 test('update.power-cut stops writers independently before previous-release verification when recovery fails in a rollback phase', async t => {
   const env = setupPowerCutServer(t)
   writeUpdateJournal(env.etcDir, {

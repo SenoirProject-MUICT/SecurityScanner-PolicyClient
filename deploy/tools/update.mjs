@@ -802,8 +802,8 @@ export async function runUpdate({
     ...(previousFailedVolumes.length ? { failedVolumes: previousFailedVolumes } : {}),
   })
   if (readState(etcDir)) writeState(etcDir, { installed: targetVersion, installing: null })
-  targetCompose('up')
   updateHostWrapper(commandPath, targetVersion, targetRelease.images.tools)
+  targetCompose('up')
   await heartbeat.stop()
   setStep(steps, 'open', 'done')
   currentState = 'succeeded'
@@ -922,10 +922,10 @@ export async function repairUpdate({
       const targetDir = path.join(releasesRoot, toVersion)
       const targetRelease = verifyFn({ dir: targetDir, tag: 'v' + toVersion })
       const targetCompose = composeFor({ release: targetRelease, releaseDir: targetDir })
-      targetCompose('up')
-      targetCompose('checkReady')
       if (readState(etcDir)) writeState(etcDir, { installed: toVersion, installing: null })
       updateHostWrapper(commandPath, toVersion, targetRelease.images.tools)
+      targetCompose('up')
+      targetCompose('checkReady')
       await heartbeat.stop()
       writeStatus(updateDir, {
         ...(token ? { token } : {}),
