@@ -31,9 +31,9 @@ export default function AppearanceSection() {
   const group = useId()
     return <>
     <SectionHeader section={sectionById('appearance')} />
-    <SettingsSection id="appearance-display" headingLevel="h3" title="Display" description="Pick how Zentra looks on this device.">
-      <SettingsRow rowId="theme" label="Theme" help="System follows your device.">
-        <div className="so-radio-row" role="radiogroup" aria-label="Theme">
+    <SettingsSection id="appearance-display" headingLevel="h3" title={t('appearance.displayTitle')} description={t('appearance.displayDescription')}>
+      <SettingsRow rowId="theme" label={t('appearance.themeLabel')} help={t('appearance.themeHelp')}>
+        <div className="so-radio-row" role="radiogroup" aria-label={t('appearance.themeLabel')}>
           {themes.map(({ value, Icon }) => <label key={value} className="so-radio-card">
             <input type="radio" name={`${group}-theme`} value={value} checked={(theme ?? 'system') === value} onChange={() => setTheme(value)} />
             <Icon aria-hidden="true" strokeWidth={1.75} />{t(value === 'light' ? 'theme.light' : value === 'dark' ? 'theme.dark' : 'theme.system')}
@@ -50,15 +50,15 @@ export default function AppearanceSection() {
       </SettingsRow>}
       {thai.isFetched && !thai.enabled && language === 'th' && <p className="so-preview" role="status">{t('appearance.languageOffNote')}</p>}
     </SettingsSection>
-    <SettingsSection id="appearance-naming" headingLevel="h3" title="Naming" description="Follows you to every device you sign in on.">
-      <SettingsRow rowId="checks-label" label="Name for pull request checks" help="Used for the checks section of a pull request.">
-        <div className="so-segmented" role="radiogroup" aria-label="Name for pull request checks">
+    <SettingsSection id="appearance-naming" headingLevel="h3" title={t('appearance.namingTitle')} description={t('appearance.namingDescription')}>
+      <SettingsRow rowId="checks-label" label={t('appearance.checksLabel')} help={t('appearance.checksHelp')}>
+        <div className="so-segmented" role="radiogroup" aria-label={t('appearance.checksLabel')}>
           {names.map((option) => <label key={option.value} className="so-segment">
             <input type="radio" name={`${group}-checks`} value={option.value} checked={label === option.value} onChange={() => setLabel(option.value)} />
             {option.label}
           </label>)}
         </div>
-        <p className="so-preview" aria-live="polite">{checksNoun(label)} · 4 passed</p>
+        <p className="so-preview" aria-live="polite">{t('appearance.checksPreview', { noun: checksNoun(label) })}</p>
       </SettingsRow>
     </SettingsSection>
   </>

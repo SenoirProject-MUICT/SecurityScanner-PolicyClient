@@ -1,13 +1,16 @@
+import { useTranslation } from 'react-i18next'
 import { formatCount } from './format'
 
 export type LegendItem = { key: string; label: string; tone: string; value?: number; previous?: number | null }
 
 function Change({ value, previous }: { value: number; previous: number }) {
+  const { t } = useTranslation('reviews')
   const change = value - previous
   if (change === 0) return null
+  const count = formatCount(Math.abs(change))
   return <span className="chart-change">
-    <span aria-hidden="true">{change > 0 ? '↑' : '↓'}{formatCount(Math.abs(change))}</span>
-    <span className="sr-only"> {formatCount(Math.abs(change))} {change > 0 ? 'more' : 'fewer'} than before</span>
+    <span aria-hidden="true">{change > 0 ? '↑' : '↓'}{count}</span>
+    <span className="sr-only"> {t(change > 0 ? 'charts.moreThanBefore' : 'charts.fewerThanBefore', { count })}</span>
   </span>
 }
 

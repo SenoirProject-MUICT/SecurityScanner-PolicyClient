@@ -8,13 +8,30 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Switch } from '@/components/ui/switch'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { SettingsSection } from '@/components/settings/settings-section'
-import { categoryCopy } from '@/libs/notifications/copy'
 import { useNotificationPreferences } from '@/libs/notifications/preferences-hooks'
 import type { PreferencesInput } from '@/libs/notifications/types'
 import { useReportDirty } from '../settings-context'
 import { SectionHeader } from '../section-header'
 import { sectionById } from '../sections'
 import '@/components/settings/settings-button.css'
+
+const CATEGORY_KEYS = {
+  app: {
+    label: 'notificationsSection.category.app.label',
+    help: 'notificationsSection.category.app.help',
+    tip: 'notificationsSection.category.app.tip',
+  },
+  workspace: {
+    label: 'notificationsSection.category.workspace.label',
+    help: 'notificationsSection.category.workspace.help',
+    tip: 'notificationsSection.category.workspace.tip',
+  },
+  account: {
+    label: 'notificationsSection.category.account.label',
+    help: 'notificationsSection.category.account.help',
+    tip: 'notificationsSection.category.account.tip',
+  },
+} as const
 
 export default function NotificationsSection() {
   const { t } = useTranslation('settings')
@@ -53,13 +70,17 @@ export default function NotificationsSection() {
   </>
 
   const saving = save.isPending
-  const category = (key: 'app' | 'workspace') => <SettingsRow rowId={key} label={categoryCopy[key].label} help={categoryCopy[key].help} htmlFor={ids[key]}>
-    <div className="nfs-switch-line" data-notification-row={key}>
-      <Switch id={ids[key]} aria-label={categoryCopy[key].label} checked={shown[key]} disabled={saving} onCheckedChange={(next) => setDraft((current) => ({ ...current, [key]: next }))} />
-      <span aria-hidden="true">{shown[key] ? t('notificationsSection.on') : t('notificationsSection.off')}</span>
-      <InfoTip name={t('notificationsSection.about', { name: categoryCopy[key].label })}>{categoryCopy[key].tip}</InfoTip>
-    </div>
-  </SettingsRow>
+  const category = (key: 'app' | 'workspace') => {
+    const keys = CATEGORY_KEYS[key]
+    const label = t(keys.label)
+    return <SettingsRow rowId={key} label={label} help={t(keys.help)} htmlFor={ids[key]}>
+      <div className="nfs-switch-line" data-notification-row={key}>
+        <Switch id={ids[key]} aria-label={label} checked={shown[key]} disabled={saving} onCheckedChange={(next) => setDraft((current) => ({ ...current, [key]: next }))} />
+        <span aria-hidden="true">{shown[key] ? t('notificationsSection.on') : t('notificationsSection.off')}</span>
+        <InfoTip name={t('notificationsSection.about', { name: label })}>{t(keys.tip)}</InfoTip>
+      </div>
+    </SettingsRow>
+  }
 
   return <>
     {header}
@@ -67,10 +88,10 @@ export default function NotificationsSection() {
       <SettingsSection id="notifications-categories" headingLevel="h3" title={t('notificationsSection.categoriesTitle')} description={t('notificationsSection.categoriesDescription')}>
         {category('app')}
         {category('workspace')}
-        <SettingsRow rowId="account" label={categoryCopy.account.label} help={categoryCopy.account.help}>
+        <SettingsRow rowId="account" label={t(CATEGORY_KEYS.account.label)} help={t(CATEGORY_KEYS.account.help)}>
           <div className="nfs-switch-line" data-notification-row="account">
             <span className="nfs-locked"><Lock aria-hidden="true" strokeWidth={1.75} />{t('notificationsSection.alwaysOn')}</span>
-            <InfoTip name={t('notificationsSection.about', { name: categoryCopy.account.label })}>{categoryCopy.account.tip}</InfoTip>
+            <InfoTip name={t('notificationsSection.about', { name: t(CATEGORY_KEYS.account.label) })}>{t(CATEGORY_KEYS.account.tip)}</InfoTip>
           </div>
         </SettingsRow>
       </SettingsSection>

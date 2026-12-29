@@ -69,7 +69,7 @@ export function relativeTimeAuto(value: DateInput, now: Date = new Date()): stri
   if (!date) return ''
   const seconds = (date.getTime() - now.getTime()) / 1000
   const days = Math.floor(-seconds / (DAY / 1000))
-  if (-seconds < 60) return 'Just now'
+  if (-seconds < 60) return tr('justNow', getLanguage())
   const relative = relativeFormat()
   if (-seconds < 3600) return relative.format(Math.round(seconds / 60), 'minute')
   if (-seconds < DAY / 1000) return relative.format(Math.round(seconds / 3600), 'hour')
@@ -81,10 +81,13 @@ export function relativeTimeAuto(value: DateInput, now: Date = new Date()): stri
 export function formatFriendlyDateTime(value: DateInput, now: Date = new Date()): string {
   const date = toDate(value)
   if (!date) return ''
-  if (sameLocalDay(date, now)) return `Today, ${formatTime(date)}`
+  const language = getLanguage()
+  const todayWord = language === 'th' ? tr('today', language) : 'Today'
+  const yesterdayWord = language === 'th' ? tr('yesterday', language) : 'Yesterday'
+  if (sameLocalDay(date, now)) return `${todayWord}, ${formatTime(date)}`
   const yesterday = new Date(now)
   yesterday.setDate(now.getDate() - 1)
-  if (sameLocalDay(date, yesterday)) return `Yesterday, ${formatTime(date)}`
+  if (sameLocalDay(date, yesterday)) return `${yesterdayWord}, ${formatTime(date)}`
   return formatShortDateTime(date)
 }
 

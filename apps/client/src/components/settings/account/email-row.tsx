@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { CheckCircle2, MailCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -13,12 +14,13 @@ import {
   nextCooldownWindow,
   rateLimitWaitText,
 } from '@/libs/auth/account-proofs'
-import { emailStatusTips, getProviderSpec, type EmailUnavailableReason } from '@/libs/platform/email'
+import { getProviderSpec, type EmailUnavailableReason } from '@/libs/platform/email'
 import { usePlatformEmail, usePlatformRole } from '@/libs/platform/hooks'
 import '@/components/settings/settings-button.css'
 import '@/pages/forgot-password/recovery.css'
 
 export function EmailRow({ user }: { user: AuthUser }) {
+  const { t } = useTranslation('settings')
   const navigate = useNavigate()
   const location = useLocation()
   const platformRole = usePlatformRole()
@@ -49,12 +51,12 @@ export function EmailRow({ user }: { user: AuthUser }) {
 
   if (user.emailVerified === true) {
     return (
-      <SettingsRow rowId="email" label="Email" help="Confirmed for password resets.">
+      <SettingsRow rowId="email" label={t('accountSettings.emailLabel')} help={t('accountSettings.emailConfirmedHelp')}>
         <div>
           <p className="account-email-value">{user.email}</p>
           <p className="account-email-meta is-confirmed">
             <CheckCircle2 aria-hidden="true" strokeWidth={2} />
-            <span>Confirmed</span>
+            <span>{t('accountSettings.confirmed')}</span>
           </p>
         </div>
       </SettingsRow>
@@ -63,7 +65,7 @@ export function EmailRow({ user }: { user: AuthUser }) {
 
   if (emailUnknown) {
     return (
-      <SettingsRow rowId="email" label="Email" help="Confirm it so you can reset your password.">
+      <SettingsRow rowId="email" label={t('accountSettings.emailLabel')} help={t('accountSettings.emailUnconfirmedHelp')}>
         <p className="account-email-value">{user.email}</p>
       </SettingsRow>
     )
@@ -90,12 +92,16 @@ export function EmailRow({ user }: { user: AuthUser }) {
     ? getProviderSpec(emailSettings.failing.provider).name
     : undefined
 
-  const tips = emailStatusTips(unavailableReason, isPlatformOwner ? 'owner' : 'member', serviceName)
+  const tip = unavailableReason === 'https_required'
+    ? t('accountSettings.emailTipHttps')
+    : ownerFailing
+      ? t('accountSettings.emailTipFailing', { name: serviceName ?? 'The email service' })
+      : t('accountSettings.emailTipOff')
   const ownerLinkLabel = unavailableReason === 'https_required'
-    ? 'See how to set up HTTPS'
+    ? t('accountSettings.emailSeeHttps')
     : unavailableReason === 'failing'
-      ? 'Check email settings'
-      : 'Connect email'
+      ? t('accountSettings.emailCheckSettings')
+      : t('accountSettings.emailConnect')
 
   function openEmailSettings() {
     const next = new URLSearchParams(location.search)
@@ -113,7 +119,7 @@ export function EmailRow({ user }: { user: AuthUser }) {
       setSent(true)
       setNowMs(window.now)
       setCooldownEnd(window.end)
-      setAnnouncement('A new confirmation email was sent.')
+      setAnnouncement(t('accountSettings.emailConfirmationSent'))
     } catch (cause) {
       const meta = getApiErrorMeta(cause)
       if (meta.code === 'email_unavailable' || meta.status === 409) {
@@ -124,20 +130,20 @@ export function EmailRow({ user }: { user: AuthUser }) {
         setError(rateLimitWaitText(meta.retryAfterSeconds))
         return
       }
-      setError(meta.message || 'Couldn’t send the confirmation email. Try again.')
+      setError(meta.message || t('accountSettings.emailSendFailed'))
     } finally {
       setSending(false)
     }
   }
 
   return (
-    <SettingsRow rowId="email" label="Email" help="Confirm it so you can reset your password.">
+    <SettingsRow rowId="email" label={t('accountSettings.emailLabel')} help={t('accountSettings.emailUnconfirmedHelp')}>
       <div>
         <p className="account-email-value">{user.email}</p>
         <span className="sr-only" role="status">{announcement}</span>
         {checkingStatus && !serverUnavailable ? (
           <div className="account-email-status-block" aria-busy="true">
-            <span className="sr-only">Checking email status</span>
+            <span className="sr-only">{t('accountSettings.checkingEmailStatus')}</span>
             <Skeleton className="h-4 w-40" />
           </div>
         ) : unavailable ? (
@@ -145,9 +151,9 @@ export function EmailRow({ user }: { user: AuthUser }) {
             <ul className="fsr-list">
               <FeatureStatusRow
                 icon={<MailCheck strokeWidth={1.75} />}
-                name="Confirmation emails"
+                name={t('accountSettings.emailConfirmationName')}
                 status={ownerFailing ? 'cant-send' : 'cant-use'}
-                tip={tips.confirmations}
+                tip={tip}
               />
             </ul>
             {isPlatformOwner && (
@@ -159,9 +165,7 @@ export function EmailRow({ user }: { user: AuthUser }) {
         ) : (
           <>
             <p className="account-email-meta">
-              {sent
-                ? 'We sent you a link. It works once, for 30 minutes. Check the spam folder too.'
-                : 'Not confirmed yet'}
+              {sent ? t('accountSettings.emailSentLink') : t('accountSettings.emailNotConfirmed')}
             </p>
             {error && <p role="alert" className="settings-field-error mt-1.5">{error}</p>}
             <div className="account-email-actions">
@@ -174,12 +178,12 @@ export function EmailRow({ user }: { user: AuthUser }) {
                 onClick={() => void handleSend()}
               >
                 {remainingSeconds > 0
-                  ? `Send again in ${formatCooldown(remainingSeconds)}`
+                  ? t('accountSettings.sendAgainIn', { time: formatCooldown(remainingSeconds) })
                   : sending
-                    ? 'Sending…'
+                    ? t('accountSettings.sending')
                     : sent
-                      ? 'Send again'
-                      : 'Send confirmation email'}
+                      ? t('accountSettings.sendAgain')
+                      : t('accountSettings.sendConfirmationEmail')}
               </Button>
             </div>
           </>

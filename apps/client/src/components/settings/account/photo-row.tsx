@@ -1,4 +1,5 @@
 import { lazy, Suspense, useRef, useState, type DragEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -14,6 +15,7 @@ const loadWindow = () => import('./avatar-upload-window')
 const AvatarUploadWindow = lazy(loadWindow)
 
 export function PhotoRow({ user }: { user: AuthUser }) {
+  const { t } = useTranslation('settings')
   const { deleteAvatar } = useAuthMutations()
   const phone = useIsMobile()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -46,10 +48,10 @@ export function PhotoRow({ user }: { user: AuthUser }) {
     setRemoving(true)
     try {
       await deleteAvatar()
-      toast.success('Photo removed')
+      toast.success(t('accountSettings.photoRemoved'))
       uploadRef.current?.focus()
     } catch (cause) {
-      setError(cause instanceof Error && cause.message ? cause.message : "Couldn't remove your photo. Try again.")
+      setError(cause instanceof Error && cause.message ? cause.message : t('accountSettings.photoRemoveFailed'))
     } finally {
       setRemoving(false)
     }
@@ -81,7 +83,7 @@ export function PhotoRow({ user }: { user: AuthUser }) {
     },
   }
 
-  return <SettingsRow rowId="photo" label="Photo" help="PNG, JPEG or WebP, up to 10 MB." helpId="account-photo-help">
+  return <SettingsRow rowId="photo" label={t('accountSettings.photoLabel')} help={t('accountSettings.photoHelp')} helpId="account-photo-help">
     <div className="settings-photo">
       <div className={`settings-photo-avatar${dragging ? ' is-dragging' : ''}`} {...drag}>
         <Avatar key={user.avatarUrl ?? 'initials'} name={user.name} src={user.avatarUrl} size={64} />
@@ -97,7 +99,7 @@ export function PhotoRow({ user }: { user: AuthUser }) {
           onPointerEnter={() => void loadWindow()}
           onFocus={() => void loadWindow()}
           onClick={start}
-        ><Upload aria-hidden="true" data-icon="inline-start" />{hasPhoto ? 'Change photo' : 'Upload photo'}</Button>
+        ><Upload aria-hidden="true" data-icon="inline-start" />{hasPhoto ? t('accountSettings.changePhoto') : t('accountSettings.uploadPhoto')}</Button>
         {hasPhoto && <Button
           ref={removeRef}
           type="button"
@@ -106,8 +108,8 @@ export function PhotoRow({ user }: { user: AuthUser }) {
           className="settings-button settings-button-ghost settings-button-sm settings-button-danger"
           disabled={removing}
           onClick={() => setAsking(true)}
-        >Remove</Button>}
-        {dragging && <span className="settings-drop-hint" aria-live="polite">Drop to start</span>}
+        >{t('accountSettings.remove')}</Button>}
+        {dragging && <span className="settings-drop-hint" aria-live="polite">{t('accountSettings.dropToStart')}</span>}
         <input
           ref={inputRef}
           id="account-photo-input"
@@ -137,10 +139,10 @@ export function PhotoRow({ user }: { user: AuthUser }) {
     </Suspense>}
     <AlertDialog open={asking} onOpenChange={setAsking}>
       <AlertDialogContent finalFocus={() => removeRef.current ?? uploadRef.current}>
-        <AlertDialogHeader><AlertDialogTitle>Remove your photo?</AlertDialogTitle><AlertDialogDescription>Teammates will see your initials instead. To use it again, you need to upload it again.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogHeader><AlertDialogTitle>{t('accountSettings.removePhotoTitle')}</AlertDialogTitle><AlertDialogDescription>{t('accountSettings.removePhotoBody')}</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className={phone ? 'h-11' : undefined}>Keep photo</AlertDialogCancel>
-          <AlertDialogAction className={phone ? 'h-11' : undefined} variant="destructive" onClick={() => void removePhoto()}>Remove photo</AlertDialogAction>
+          <AlertDialogCancel className={phone ? 'h-11' : undefined}>{t('accountSettings.keepPhoto')}</AlertDialogCancel>
+          <AlertDialogAction className={phone ? 'h-11' : undefined} variant="destructive" onClick={() => void removePhoto()}>{t('accountSettings.removePhoto')}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

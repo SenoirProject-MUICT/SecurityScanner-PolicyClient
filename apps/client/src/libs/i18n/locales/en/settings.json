@@ -209,7 +209,24 @@
     "categoriesTitle": "What reaches you",
     "categoriesDescription": "Applies to you in every workspace. Notifications you already have stay in your history.",
     "saveErrorTail": "Your changes are still here.",
-    "somethingWrong": "Something went wrong."
+    "somethingWrong": "Something went wrong.",
+    "category": {
+      "app": {
+        "label": "App notifications",
+        "help": "Zentra updates, maintenance and new releases.",
+        "tip": "Zentra itself: a new version is available, maintenance is scheduled, or release notes are published."
+      },
+      "workspace": {
+        "label": "Workspace notifications",
+        "help": "Invitations, role changes and what happens in your workspaces.",
+        "tip": "Everything about your workspaces: invitations, role changes, members joining or leaving, and the events your Owner chose to send you. Turning this off also stops those workspace events."
+      },
+      "account": {
+        "label": "Account & security",
+        "help": "Password and sign-in changes.",
+        "tip": "Security notices about your account. They stay on so you never miss a password or sign-in change."
+      }
+    }
   },
   "adminLostAccess": {
     "title": "You’re no longer the platform owner",
@@ -994,7 +1011,75 @@
       "notAvailable": "Not available for {{role}}",
       "chooseRole": "Choose at least one role, or turn this event off.",
       "sentTo": "Sent to {{roles}}",
-      "whyNot": "Why {{role}} cannot get {{event}}"
+      "whyNot": "Why {{role}} cannot get {{event}}",
+      "roles": {
+        "owner": {
+          "label": "Owner",
+          "tip": "The person who owns this workspace and manages its members, settings and GitHub connection."
+        },
+        "security_admin": {
+          "label": "Security admin",
+          "tip": "Manages policies, labels and pull request decisions, but not members or workspace settings."
+        },
+        "reviewer": {
+          "label": "Reviewer",
+          "tip": "Reads everything and changes nothing. Good for people who only need to stay informed."
+        }
+      },
+      "events": {
+        "workspace.member_joined": {
+          "label": "A member joins",
+          "tip": "Someone accepts an invitation or uses a join code and becomes a member of this workspace."
+        },
+        "workspace.member_left": {
+          "label": "A member leaves",
+          "tip": "A member leaves the workspace, or the Owner removes them."
+        },
+        "workspace.invitation_answered": {
+          "label": "An invitation is answered",
+          "tip": "Someone accepts or declines an invitation the Owner sent. Only the Owner can receive this."
+        },
+        "workspace.member_role_changed": {
+          "label": "A member’s role changes",
+          "tip": "The Owner moves someone between Security admin and Reviewer."
+        },
+        "workspace.github_sync_failed": {
+          "label": "GitHub sync fails",
+          "tip": "Zentra could not read a connected repository, so its pull requests may be out of date."
+        },
+        "workspace.github_connection_lost": {
+          "label": "GitHub connection is lost",
+          "tip": "The GitHub App was disconnected or lost access. Only the Owner can reconnect it, so only the Owner can receive this."
+        },
+        "workspace.scan_blocked": {
+          "label": "A scan blocks a pull request",
+          "tip": "A trusted scan blocked a pull request. Reported once until it passes and is blocked again, at most once a day."
+        },
+        "workspace.policy_changed": {
+          "label": "A policy is changed",
+          "tip": "Someone changes an active policy. Several edits within an hour count as one. Off by default."
+        },
+        "workspace.policy_ending_soon": {
+          "label": "A policy is about to end",
+          "tip": "Sent 14 days and 1 day before a policy ends. The person who wrote it always gets it, unless they turned off workspace notifications."
+        },
+        "workspace.policy_waiting_approval": {
+          "label": "A policy waits for approval",
+          "tip": "Sent to people who can approve policies, except the person who sent it in."
+        },
+        "workspace.policy_approved": {
+          "label": "Your policy is approved",
+          "tip": "Sent to the person who submitted the policy."
+        },
+        "workspace.policy_rejected": {
+          "label": "Your policy is rejected",
+          "tip": "Sent to the person who submitted the policy. The reason stays in Zentra."
+        },
+        "workspace.policy_read_required": {
+          "label": "A policy needs to be read",
+          "tip": "Sent when you are asked to read a policy and confirm it, and when an owner or security admin sends a reminder."
+        }
+      }
     },
     "announcementsSection": {
       "ownerFallback": "Workspace owner",
@@ -2072,5 +2157,117 @@
       "statusCompleted": "Completed",
       "statusFailed": "Failed"
     }
+  },
+  "accountSettings": {
+    "photoLabel": "Photo",
+    "photoHelp": "PNG, JPEG or WebP, up to 10 MB.",
+    "uploadPhoto": "Upload photo",
+    "changePhoto": "Change photo",
+    "remove": "Remove",
+    "dropToStart": "Drop to start",
+    "removePhotoTitle": "Remove your photo?",
+    "removePhotoBody": "Teammates will see your initials instead. To use it again, you need to upload it again.",
+    "keepPhoto": "Keep photo",
+    "removePhoto": "Remove photo",
+    "photoRemoved": "Photo removed",
+    "photoRemoveFailed": "Couldn't remove your photo. Try again.",
+    "nameLabel": "Name",
+    "nameHelp": "Shown beside policies you create.",
+    "nameEmpty": "Enter your name.",
+    "nameUpdated": "Name updated",
+    "nameSaveFailed": "Couldn't save your name. Try again.",
+    "save": "Save",
+    "saving": "Saving…",
+    "emailLabel": "Email",
+    "emailConfirmedHelp": "Confirmed for password resets.",
+    "emailUnconfirmedHelp": "Confirm it so you can reset your password.",
+    "confirmed": "Confirmed",
+    "checkingEmailStatus": "Checking email status",
+    "emailConfirmationName": "Confirmation emails",
+    "emailNotConfirmed": "Not confirmed yet",
+    "emailSentLink": "We sent you a link. It works once, for 30 minutes. Check the spam folder too.",
+    "sendConfirmationEmail": "Send confirmation email",
+    "sendAgain": "Send again",
+    "sending": "Sending…",
+    "sendAgainIn": "Send again in {{time}}",
+    "emailSendFailed": "Couldn’t send the confirmation email. Try again.",
+    "emailConfirmationSent": "A new confirmation email was sent.",
+    "emailSeeHttps": "See how to set up HTTPS",
+    "emailCheckSettings": "Check email settings",
+    "emailConnect": "Connect email",
+    "emailTipOff": "Email isn’t connected. Ask your platform owner to connect email. You can still sign in.",
+    "emailTipHttps": "Email needs encryption. Ask your platform owner to turn on encryption. You can still sign in.",
+    "emailTipFailing": "{{name}} can’t send right now. Ask your platform owner to check email settings. You can still sign in.",
+    "passwordLabel": "Password",
+    "passwordHelp": "Changing it keeps you signed in here and signs out your other devices.",
+    "changePassword": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password",
+    "passwordHint": "At least 8 characters.",
+    "updatePassword": "Update password",
+    "updating": "Updating…",
+    "cancel": "Cancel",
+    "showCurrentPassword": "Show current password",
+    "hideCurrentPassword": "Hide current password",
+    "showNewPassword": "Show new password",
+    "hideNewPassword": "Hide new password",
+    "showConfirmPassword": "Show confirm new password",
+    "hideConfirmPassword": "Hide confirm new password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "passwordUpdated": "Password updated",
+    "passwordCurrentRequired": "Enter your current password.",
+    "passwordNewMin": "Use at least 8 characters.",
+    "passwordConfirmRequired": "Re-enter your new password.",
+    "passwordReused": "Choose a password you haven't used here.",
+    "passwordsDontMatch": "Passwords don't match.",
+    "passwordTooManyTitle": "Too many attempts.",
+    "passwordTooManyBody": "{{retry}} Nothing was changed.",
+    "passwordCurrentWrongTitle": "Current password is wrong.",
+    "passwordCurrentWrongBody": "Check it and try again. Nothing was changed.",
+    "passwordNewDifferentTitle": "New password must be different.",
+    "passwordNewDifferentBody": "Choose a password you haven't used here.",
+    "passwordUpdateFailedTitle": "Couldn't update your password.",
+    "passwordUpdateFailedBody": "{{message}}",
+    "passwordUpdateFailedFallback": "Check your connection and try again. Nothing was changed.",
+    "devicesTitle": "Where you’re signed in",
+    "devicesDescription": "If you don’t know a device, sign it out and change your password.",
+    "devicesLoading": "Loading your devices",
+    "devicesLoadFailedTitle": "Couldn’t load your devices",
+    "devicesLoadFailedBody": "Check your connection and try again.",
+    "devicesTryAgain": "Try again",
+    "devicesSignOutHere": "Sign out here",
+    "devicesSignOutAll": "Sign out all other devices",
+    "devicesSignOutAllTitle": "Sign out all other devices?",
+    "devicesSignOutBodyUnknown": "You stay signed in here. Your other devices need your password to get back in.",
+    "devicesSignOutBodyOne": "You stay signed in here. The other device needs your password to get back in.",
+    "devicesSignOutBodyMany": "You stay signed in here. The other {{count}} devices need your password to get back in.",
+    "devicesSignOutActionUnknown": "Sign out other devices",
+    "devicesSignOutActionOne": "Sign out {{count}} device",
+    "devicesSignOutActionMany": "Sign out {{count}} devices",
+    "devicesSigningOut": "Signing out…",
+    "devicesSignOut": "Sign out",
+    "devicesSignOutDevice": "Sign out {{device}}",
+    "devicesSignOutFailed": "Couldn’t sign it out. Check your connection and try again.",
+    "devicesSignOutAllFailed": "Couldn’t sign them out. Check your connection and try again.",
+    "devicesThisDevice": "This device",
+    "devicesMeta": "{{activity}} · Signed in {{date}}",
+    "devicesActivityActiveNow": "Active now",
+    "devicesActivityMinutesOne": "Last active {{count}} minute ago",
+    "devicesActivityMinutesMany": "Last active {{count}} minutes ago",
+    "devicesActivityHoursOne": "Last active {{count}} hour ago",
+    "devicesActivityHoursMany": "Last active {{count}} hours ago",
+    "devicesActivityDate": "Last active {{date}}",
+    "devicesLoadingMore": "Loading…",
+    "devicesShowMore": "Show more",
+    "devicesLoadMoreFailed": "Couldn’t load more devices. Check your connection and try again.",
+    "devicesOnlyHere": "You’re not signed in anywhere else.",
+    "devicesNoticePassword": "Password changed. You’re still signed in here. Your other devices are signed out.",
+    "devicesNoticeSignedOut": "{{device}} is signed out.",
+    "devicesOthersSignedOut": "Your other devices are signed out.",
+    "devicesClose": "Close",
+    "devicesCancel": "Cancel",
+    "devicesSignedIn": "Signed in"
   }
 }

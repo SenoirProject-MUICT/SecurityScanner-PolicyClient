@@ -1,4 +1,5 @@
-import { MONTHS, dayStart, formatRangeWords, shortDay } from '@/libs/dates'
+import i18n from '@/libs/i18n'
+import { dayStart, formatRangeWords, monthName, monthShortName, shortDay } from '@/libs/dates'
 import { verdictLabels } from '@/libs/repositories/scanner'
 import type { ChartColumn, ChartSeries } from './column-chart'
 
@@ -23,13 +24,14 @@ export function scanColumns(unit: BucketUnit, buckets: readonly (Pick<ScanBucket
     const values = bucket.counts
     if (unit === 'hour') {
       const hour = bucket.hour ?? 0
-      return { key: `${bucket.start}:${hour}`, tick: clock(hour), label: `${clock(hour)} to ${clock(hour + 1)}`, tableLabel: clock(hour), values }
+      const label = (i18n.t as unknown as (key: string, options?: Record<string, unknown>) => string)('reviews:charts.hourRange', { from: clock(hour), to: clock(hour + 1), lng: i18n.language })
+      return { key: `${bucket.start}:${hour}`, tick: clock(hour), label, tableLabel: clock(hour), values }
     }
     const start = dayStart(bucket.start)
     if (unit === 'month') {
-      const month = MONTHS[start?.getMonth() ?? 0]
+      const month = monthName(start?.getMonth() ?? 0)
       const label = `${month} ${start?.getFullYear()}`
-      return { key: bucket.start, tick: month.slice(0, 3), label, tableLabel: label, values }
+      return { key: bucket.start, tick: monthShortName(start?.getMonth() ?? 0), label, tableLabel: label, values }
     }
     const day = start ? shortDay(start, now) : bucket.start
     return { key: bucket.start, tick: day, label: unit === 'day' ? day : formatRangeWords(bucket.start, bucket.end, now), tableLabel: day, values }

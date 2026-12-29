@@ -42,7 +42,16 @@
   "appearance": {
     "languageLabel": "ภาษา",
     "languageHelp": "ใช้ทั่วทั้ง Zentra สำหรับบัญชีนี้",
-    "languageOffNote": "เจ้าของแพลตฟอร์มปิดภาษาไทยอยู่ในขณะนี้ การตั้งค่าของคุณยังถูกบันทึกไว้"
+    "languageOffNote": "เจ้าของแพลตฟอร์มปิดภาษาไทยอยู่ในขณะนี้ การตั้งค่าของคุณยังถูกบันทึกไว้",
+    "displayTitle": "การแสดงผล",
+    "displayDescription": "เลือกว่าหน้า Zentra จะมีลักษณะอย่างไรบนอุปกรณ์นี้",
+    "themeLabel": "ธีม",
+    "themeHelp": "ตามระบบจะเป็นไปตามการตั้งค่าอุปกรณ์ของคุณ",
+    "namingTitle": "การตั้งชื่อ",
+    "namingDescription": "มีผลกับคุณบนทุกอุปกรณ์ที่คุณลงชื่อเข้าใช้",
+    "checksLabel": "ชื่อส่วนตรวจสอบของ Pull Request",
+    "checksHelp": "ใช้กับส่วน Checks ของ Pull Request",
+    "checksPreview": "{{noun}} · ผ่าน 4 รายการ"
   },
   "cards": {
     "keepIt": "เก็บไว้"
@@ -143,7 +152,12 @@
       "teamChecking": "กำลังตรวจสอบ…",
       "teamError": "ตรวจสอบว่าใครอยู่ที่นี่ไม่สำเร็จ",
       "teamOpenCode": "ยังไม่มีใครใช้รหัสเข้าร่วม",
-      "teamOnlyYou": "มีเพียงคุณเท่านั้น"
+      "teamOnlyYou": "มีเพียงคุณเท่านั้น",
+      "teamPeople": "{{count}} คนในพื้นที่ทำงานนี้",
+      "invitationOne": "คำเชิญ {{count}} รายการรออยู่",
+      "invitationMany": "คำเชิญ {{count}} รายการรออยู่",
+      "teamInviteTitle": "เชิญทีมของคุณ",
+      "teamMeetTitle": "รู้จักทีมของคุณ"
     },
     "update": {
       "hide": "ซ่อนการอัปเดตนี้",

@@ -23,7 +23,7 @@ async function settingsInThai(page: Page, phone: boolean) {
   if (phone) {
     await page.goto(`/${workspaceId}?settings=`)
     await switchLanguage(page, 'th')
-    const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const dialog = page.getByRole('dialog', { name: 'การตั้งค่า', exact: true })
     await expect(dialog.getByRole('heading', { level: 2, name: 'การตั้งค่า' }).first()).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'บัญชี', exact: true })).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'รูปลักษณ์', exact: true })).toBeVisible()
@@ -40,7 +40,7 @@ async function settingsInThai(page: Page, phone: boolean) {
   await page.goto(`/${workspaceId}?settings=account`)
   await switchLanguage(page, 'th')
 
-  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'การตั้งค่า', exact: true })
   await expect(dialog.getByRole('heading', { level: 2, name: 'บัญชี' })).toBeVisible()
   await expect(dialog.getByRole('tab', { name: 'บัญชี', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(dialog.getByRole('tab', { name: 'รูปลักษณ์', exact: true })).toBeVisible()

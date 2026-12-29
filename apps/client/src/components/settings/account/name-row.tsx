@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -10,6 +11,7 @@ import '@/components/settings/settings-button.css'
 const MAX_NAME_LENGTH = 60
 
 export function NameRow({ savedName, onDirtyChange }: { savedName: string; onDirtyChange: (dirty: boolean) => void }) {
+  const { t } = useTranslation('settings')
   const { updateProfile } = useAuthMutations()
   const [state, setState] = useState(() => ({ saved: savedName, value: savedName }))
   const [focused, setFocused] = useState(false)
@@ -25,7 +27,7 @@ export function NameRow({ savedName, onDirtyChange }: { savedName: string; onDir
   const trimmed = state.value.trim()
   const dirty = trimmed !== state.saved
   const empty = trimmed === ''
-  const inlineError = empty && dirty ? 'Enter your name.' : saveError
+  const inlineError = empty && dirty ? t('accountSettings.nameEmpty') : saveError
   const showCounter = focused || dirty
 
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
@@ -37,9 +39,9 @@ export function NameRow({ savedName, onDirtyChange }: { savedName: string; onDir
     setSaveError('')
     try {
       await updateProfile(trimmed)
-      toast.success('Name updated')
+      toast.success(t('accountSettings.nameUpdated'))
     } catch (cause) {
-      setSaveError(cause instanceof Error && cause.message ? cause.message : "Couldn't save your name. Try again.")
+      setSaveError(cause instanceof Error && cause.message ? cause.message : t('accountSettings.nameSaveFailed'))
     } finally {
       setSaving(false)
     }
@@ -54,7 +56,7 @@ export function NameRow({ savedName, onDirtyChange }: { savedName: string; onDir
     setSaveError('')
   }
 
-  return <SettingsRow rowId="name" label="Name" help="Shown beside policies you create." htmlFor="account-name">
+  return <SettingsRow rowId="name" label={t('accountSettings.nameLabel')} help={t('accountSettings.nameHelp')} htmlFor="account-name">
     <form className="settings-name-form" onSubmit={(event) => void save(event)} noValidate>
       <div className="settings-name-field">
         <Input
@@ -83,7 +85,7 @@ export function NameRow({ savedName, onDirtyChange }: { savedName: string; onDir
         className={`settings-button ${dirty && !empty ? 'settings-button-primary' : 'settings-button-secondary'}`}
         disabled={!dirty || empty || saving}
       >
-        {saving ? 'Saving…' : 'Save'}
+        {saving ? t('accountSettings.saving') : t('accountSettings.save')}
       </Button>
     </form>
   </SettingsRow>

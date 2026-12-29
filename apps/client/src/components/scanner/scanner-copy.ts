@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import i18n from '@/libs/i18n/index.ts'
 import type { RepositoryScannerStatus, ScannerProblem, ScannerStepState } from '@/libs/scanner'
 
@@ -23,16 +24,20 @@ const reasons: Record<string, string> = {
 }
 
 /** The one line a repository row shows: what the scanner is doing and, if it is broken, why. */
-export function rowStatus(status: RepositoryScannerStatus | 'checking' | 'failed'): { label: string; tone: ScannerTone } {
-  if (status === 'checking') return { label: tr('row.checking'), tone: 'none' }
-  if (status === 'failed') return { label: tr('row.checkFailed'), tone: 'none' }
+export function rowStatus(status: RepositoryScannerStatus | 'checking' | 'failed', translate?: TFunction<'reviews'>): { label: string; tone: ScannerTone } {
+  const trLocal = (key: string, opts?: Record<string, unknown>) =>
+    translate
+      ? (translate as unknown as (key: string, opts?: Record<string, unknown>) => string)(`scanner.${key}`, opts)
+      : tr(key, opts)
+  if (status === 'checking') return { label: trLocal('row.checking'), tone: 'none' }
+  if (status === 'failed') return { label: trLocal('row.checkFailed'), tone: 'none' }
   switch (status.status) {
-    case 'active': return { label: tr('row.active'), tone: 'ok' }
-    case 'detected_waiting': return { label: tr('row.waiting'), tone: 'waiting' }
-    case 'not_set_up': return { label: tr('row.none'), tone: 'none' }
+    case 'active': return { label: trLocal('row.active'), tone: 'ok' }
+    case 'detected_waiting': return { label: trLocal('row.waiting'), tone: 'waiting' }
+    case 'not_set_up': return { label: trLocal('row.none'), tone: 'none' }
     case 'needs_attention': {
       const reason = reasons[status.problems[0]?.code ?? '']
-      return { label: reason ? tr('row.needsAttentionReason', { reason: tr(reason) }) : tr('row.needsAttention'), tone: 'attention' }
+      return { label: reason ? trLocal('row.needsAttentionReason', { reason: trLocal(reason) }) : trLocal('row.needsAttention'), tone: 'attention' }
     }
   }
 }
