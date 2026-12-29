@@ -19,6 +19,7 @@ from policydesk_api.core.config import get_settings
 from policydesk_api.core.errors import CodedError
 from policydesk_api.core.maintenance_middleware import MaintenanceMiddleware
 from policydesk_api.core.update_pause import UpdatePauseMiddleware
+from policydesk_api.services.account_deletion import OwnerTransferRequiredError
 from policydesk_api.services.device_sessions import SessionError
 from policydesk_api.services.workspace_members import AlreadyMemberError
 
@@ -89,6 +90,11 @@ async def handle_already_member(request: Request, exc: AlreadyMemberError):
     return JSONResponse(
         status_code=409, content={"detail": exc.detail, "workspaceId": exc.workspace_id}
     )
+
+
+@app.exception_handler(OwnerTransferRequiredError)
+async def handle_owner_transfer_required(request: Request, exc: OwnerTransferRequiredError):
+    return exc.to_response()
 
 
 @app.exception_handler(CodedError)

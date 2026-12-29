@@ -19,6 +19,7 @@ from policydesk_api.services import picture_storage as pictures
 logger = logging.getLogger("policydesk.api.images")
 
 _LABEL = "Profile picture"
+FOLDER_PAGE_SIZE = 100
 
 
 def upload_avatar(user: AuthenticatedUser, data: bytes) -> dict:
@@ -56,6 +57,11 @@ def delete_avatar(user: AuthenticatedUser) -> dict:
         _remove_previous_object(admin, user.id, previous_url)
         logger.info("Avatar deleted user_id=%s", user.id)
     return {"avatarUrl": None}
+
+
+def remove_all_files_checked(admin: Any, user_id: str) -> None:
+    """Remove every avatar file for a deleted account and raise if cleanup is incomplete."""
+    pictures.remove_folder_checked(admin, AVATAR_BUCKET, user_id, FOLDER_PAGE_SIZE)
 
 
 def _remove_previous_object(admin: Any, user_id: str, stored: str | None) -> None:

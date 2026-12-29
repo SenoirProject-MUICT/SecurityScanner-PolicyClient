@@ -134,17 +134,40 @@ def test_the_owner_stays_until_ownership_is_transferred(team):
     assert team.admin.members("remove", team.workspace, memberId=me).status_code == 409
 
 
-def test_deleting_the_sole_admins_auth_user_is_allowed(person, db, stack):
+def test_deleting_the_sole_admins_auth_user_is_blocked_until_transferred(person, db, stack):
     sole_admin = person("SoleAdmin")
+    successor = person("Successor")
     workspace = sole_admin.new_workspace("Solo")
+    assert successor.join(sole_admin.join_code(workspace)["code"]).status_code == 200
+    successor_row = sole_admin.membership_in(workspace, successor)
+    assert (
+        sole_admin.members(
+            "set-role", workspace, memberId=successor_row["id"], role="security_admin"
+        ).status_code
+        == 200
+    )
 
     headers = {"apikey": stack.service_key, "Authorization": f"Bearer {stack.service_key}"}
-    deleted = httpx.delete(
+    blocked = httpx.delete(
         f"{stack.url}/auth/v1/admin/users/{sole_admin.id}", headers=headers, timeout=20
     )
 
+    assert blocked.status_code >= 400, blocked.text
+    rows = db.select("workspace_memberships", workspace_id=workspace, user_id=sole_admin.id)
+    assert len(rows) == 1 and rows[0]["role"] == "owner"
+
+    assert (
+        sole_admin.members(
+            "transfer-ownership", workspace, memberId=successor_row["id"]
+        ).status_code
+        == 200
+    )
+    deleted = httpx.delete(
+        f"{stack.url}/auth/v1/admin/users/{sole_admin.id}", headers=headers, timeout=20
+    )
     assert deleted.status_code == 200, deleted.text
-    assert db.select("workspace_memberships", workspace_id=workspace) == []
+    remaining = db.select("workspace_memberships", workspace_id=workspace)
+    assert len(remaining) == 1 and remaining[0]["user_id"] == successor.id
 
 
 def test_concurrent_attempts_on_the_owner_are_all_refused(person, db):
