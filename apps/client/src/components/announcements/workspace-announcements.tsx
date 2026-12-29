@@ -93,7 +93,6 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
       if (item.level === 'normal') {
         showAnnouncementToast({
           title: 'Closed',
-          description: 'Find it again in the bell.',
           actionLabel: 'Show again',
           onAction: () => {
             receipt.reset()
