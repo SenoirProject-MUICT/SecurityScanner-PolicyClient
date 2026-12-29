@@ -1,0 +1,12 @@
+[Unit]
+Description=Run a Zentra update requested from the app
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/zentra update --from-request
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=3600

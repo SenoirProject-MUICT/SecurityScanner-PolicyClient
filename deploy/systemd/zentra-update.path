@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for Zentra app update requests
+After=local-fs.target
+
+[Path]
+PathExists=/var/lib/zentra/update/request.json
+Unit=zentra-update.service
+
+[Install]
+WantedBy=multi-user.target

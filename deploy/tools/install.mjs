@@ -29,7 +29,7 @@ import {
 import { classifyRestoreTarget, formatBackupList, listBackups, restoreBackup } from './restore.mjs'
 import { COMMAND_HELP, isServerCommand, runServerCommand } from './commands.mjs'
 import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
-import { checkUpdate, installRecoveryUnit, repairUpdate, runUpdate, validateUpdateArgs } from './update.mjs'
+import { checkUpdate, installRecoveryUnit, repairUpdate, runUpdate, runUpdateFromRequest, validateUpdateArgs } from './update.mjs'
 
 const [number, tools, mode, ...args] = process.argv.slice(2)
 const etc = '/etc/zentra'
@@ -301,6 +301,18 @@ async function main() {
       return
     }
     const currentReleaseDir = path.join(releasesRoot, installed)
+    if (parsed.mode === 'from-request') {
+      const result = await runUpdateFromRequest({
+        etcDir: etc, updateDir: update, backupsDir: DEFAULT_BACKUP_DIR, releasesRoot, commandPath: command,
+        installed, getFromRelease: () => verifyRelease({ dir: currentReleaseDir, tag: 'v' + installed }), print,
+      })
+      if (result.skipped) return
+      if (!result.ok) {
+        if (result.error?.message) console.error(result.error.message)
+        process.exitCode = 1
+      }
+      return
+    }
     const fromRelease = verifyRelease({ dir: currentReleaseDir, tag: 'v' + installed })
     if (fs.existsSync('/host-systemd')) installRecoveryUnit({ targetDir: '/host-systemd' })
     const result = await runUpdate({

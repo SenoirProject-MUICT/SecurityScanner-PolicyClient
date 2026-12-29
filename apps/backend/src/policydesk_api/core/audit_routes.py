@@ -250,6 +250,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "DELETE /platform/rate-limits": _PLATFORM,
     "POST /platform/update/check": _PLATFORM,
     "POST /platform/update": _PLATFORM,
+    "DELETE /platform/update": _PLATFORM,
     "PUT /platform/flags/{key}": _PLATFORM,
     "PUT /platform/maintenance": _PLATFORM,
     "POST /platform/email/services": _PLATFORM,

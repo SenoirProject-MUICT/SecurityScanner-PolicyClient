@@ -15,7 +15,7 @@ import {
   rollbackUpdate,
   writeUpdateJournal,
 } from './rollback.mjs'
-import { API_IDS, prepareDirectory, prepareUpdateDir, readState, writeAtomic, writeState, writeStatus } from './state.mjs'
+import { API_IDS, prepareDirectory, prepareUpdateDir, readRequestFile, readState, writeAtomic, writeState, writeStatus } from './state.mjs'
 import { cleanEnv, verifyRelease } from './verify.mjs'
 
 export const UPDATE_REPOSITORY = 'SenoirProject-MUICT/SecurityScanner-PolicyClient'
@@ -27,6 +27,11 @@ export const DEFAULT_DRAIN_MS = 3000
 export const RECOVERY_UNIT = 'zentra-update-recover.service'
 export const PAUSE_GATE_UNIT = 'zentra-update-pause.service'
 export const RECOVERY_UNITS = Object.freeze([PAUSE_GATE_UNIT, RECOVERY_UNIT])
+export const REQUEST_PATH_UNIT = 'zentra-update.path'
+export const REQUEST_SERVICE_UNIT = 'zentra-update.service'
+export const REQUEST_UNITS = Object.freeze([REQUEST_PATH_UNIT, REQUEST_SERVICE_UNIT])
+export const UPDATE_UNITS = Object.freeze([...RECOVERY_UNITS, ...REQUEST_UNITS])
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
 export const RELEASE_ASSETS = Object.freeze([
   'release.json',
   'release.json.sigstore.json',
@@ -81,6 +86,10 @@ export function validateUpdateArgs(args = []) {
   if (args.length === 0) return { mode: 'update' }
   if (args.length === 1 && args[0] === '--check') return { mode: 'check' }
   if (args.length === 1 && args[0] === 'install-units') return { mode: 'install-units' }
+  if (args[0] === '--from-request') {
+    if (args.length !== 1) fail('bad-command', 'Use: sudo zentra update --from-request')
+    return { mode: 'from-request' }
+  }
   if (args[0] === 'repair') {
     if (args.length === 1) return { mode: 'repair', onBoot: false }
     if (args.length === 2 && args[1] === '--on-boot') return { mode: 'repair', onBoot: true }
@@ -323,14 +332,15 @@ function updateHostWrapper(commandPath, nextVersion, toolsImage) {
 export function installRecoveryUnit({
   sourceDir = path.resolve(import.meta.dirname, 'systemd'),
   targetDir = fs.existsSync('/host-systemd') ? '/host-systemd' : '/etc/systemd/system',
+  units = UPDATE_UNITS,
 } = {}) {
   prepareDirectory(targetDir, 0o755)
-  for (const unit of RECOVERY_UNITS) {
+  for (const unit of units) {
     const src = path.join(sourceDir, unit)
     if (!fs.existsSync(src)) fail('update-failed', `The startup unit ${unit} is missing from the tools image.`)
     writeAtomic(path.join(targetDir, unit), fs.readFileSync(src), { mode: 0o644 })
   }
-  return { ok: true, unit: RECOVERY_UNIT, units: [...RECOVERY_UNITS], targetDir }
+  return { ok: true, unit: RECOVERY_UNIT, units: [...units], targetDir }
 }
 
 function normalizeRegistration(value) {
@@ -461,6 +471,7 @@ export async function runUpdate({
   installed,
   fromRelease,
   targetTag,
+  requestToken,
   owner = API_IDS,
   minFreeBytes = DEFAULT_MIN_FREE_BYTES,
   drainMs = DEFAULT_DRAIN_MS,
@@ -475,12 +486,15 @@ export async function runUpdate({
   print = () => {},
   now = () => new Date(),
 } = {}) {
+  if (requestToken !== undefined && (typeof requestToken !== 'string' || !TOKEN_PATTERN.test(requestToken))) {
+    fail('bad-request', 'Invalid update request.')
+  }
   const existingJournal = readUpdateJournal(etcDir)
   if (existingJournal && existingJournal.phase !== 'idle') {
     fail('unfinished-update', 'A previous update did not finish. Run sudo zentra update repair first.')
   }
   const previousFailedVolumes = existingJournal?.failedVolumes ?? []
-  const token = makeToken()
+  const token = requestToken ?? makeToken()
   const startedAt = now().toISOString()
   const steps = makeSteps()
   let targetVersion = targetTag ? normalizeTag(targetTag).slice(1) : null
@@ -521,6 +535,9 @@ export async function runUpdate({
 
   // Step 1: Check the release (nothing changed on failure).
   setStep(steps, 'check', 'running')
+  if (requestToken) {
+    writeUnpaused()
+  }
   let resolvedTag
   try {
     resolvedTag = targetTag ? normalizeTag(targetTag) : await fetchLatestRelease({ fetchImpl })
@@ -830,6 +847,55 @@ export async function runUpdate({
     backupId,
     rolledBack: false,
   }
+}
+
+export async function runUpdateFromRequest({
+  updateDir = '/var/lib/zentra/update',
+  expectedUid = API_IDS.uid,
+  fromRelease,
+  getFromRelease,
+  ...options
+} = {}) {
+  let dirStat
+  try {
+    dirStat = fs.lstatSync(updateDir)
+  } catch (error) {
+    if (error.code === 'ENOENT') return { ok: true, skipped: true, reason: 'missing' }
+    fail('bad-request', 'Invalid update request.')
+  }
+  if (!dirStat.isDirectory()) fail('bad-request', 'Invalid update request.')
+
+  const reqPath = path.join(updateDir, 'request.json')
+  const processingPath = path.join(updateDir, '.request.processing')
+  fs.rmSync(processingPath, { force: true })
+
+  const entry = fs.lstatSync(reqPath, { throwIfNoEntry: false })
+  if (!entry) return { ok: true, skipped: true, reason: 'missing' }
+  if (entry.isDirectory()) fail('bad-request', 'Invalid update request.')
+
+  try {
+    fs.renameSync(reqPath, processingPath)
+  } catch (error) {
+    if (error.code === 'ENOENT') return { ok: true, skipped: true, reason: 'cancelled' }
+    fail('bad-request', 'Invalid update request.')
+  }
+
+  let request
+  try {
+    request = readRequestFile(processingPath, { expectedUid })
+    if (!request) return { ok: true, skipped: true, reason: 'cancelled' }
+  } finally {
+    try { fs.unlinkSync(processingPath) } catch { /* already gone */ }
+  }
+
+  const resolvedFromRelease = fromRelease ?? (typeof getFromRelease === 'function' ? getFromRelease() : undefined)
+  return runUpdate({
+    ...options,
+    updateDir,
+    fromRelease: resolvedFromRelease,
+    targetTag: request.version,
+    requestToken: request.token,
+  })
 }
 
 export async function repairUpdate({
