@@ -42,13 +42,41 @@ if { [ "${1:-}" = backup ] || [ "${1:-}" = restore ] || [ "${1:-}" = update ]; }
   storage_mount='-v zentra_storage:/mnt/zentra-storage:ro'
 fi
 
+import_mount=
+if [ "${1:-}" = import ] && [ "$#" -ge 2 ]; then
+  case "$2" in
+    -*) ;;
+    *)
+      import_src="$2"
+      case "$import_src" in
+        /*) ;;
+        *) import_src="$PWD/$import_src" ;;
+      esac
+      case "$import_src" in
+        *:*) echo 'The export file path cannot contain ":".' >&2; exit 1 ;;
+      esac
+      if [ -L "$import_src" ] || [ ! -f "$import_src" ]; then
+        echo 'Export file not found or is not a regular file.' >&2
+        exit 1
+      fi
+      import_mount="$import_src:/mnt/import-archive:ro"
+      shift 2
+      set -- import /mnt/import-archive "$@"
+      ;;
+  esac
+fi
+
 run_tools() {
+  set -- "$tools" install.mjs "$version" "$tools" command "$@"
+  if [ -n "$import_mount" ]; then
+    set -- -v "$import_mount" "$@"
+  fi
   docker run --rm --init -i $tty --log-driver none --network host \
     -v /var/run/docker.sock:/var/run/docker.sock \
     -v /etc/zentra:/etc/zentra -v /var/lib/zentra:/var/lib/zentra \
     -v /opt/zentra/releases:/opt/zentra/releases -v /usr/local/bin:/host-bin \
     $systemd_mount $storage_mount \
-    "$tools" install.mjs "$version" "$tools" command "$@"
+    "$@"
 }
 
 cleanup_backup_schedule() {
