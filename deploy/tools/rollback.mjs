@@ -196,7 +196,7 @@ function verifyRestoredDbIsolated({ dbVolume, dbConfigVolume, postgresImage, run
   }
 }
 
-function restoreConfigFromBackup({ backupEtcDir, etcDir }) {
+function restoreConfigFromBackup({ backupEtcDir, etcDir, owner = API_IDS }) {
   if (!fs.existsSync(backupEtcDir)) return
   for (const name of ['settings.env', 'secrets.env']) {
     const src = path.join(backupEtcDir, name)
@@ -207,10 +207,10 @@ function restoreConfigFromBackup({ backupEtcDir, etcDir }) {
   const srcCerts = path.join(backupEtcDir, 'certs')
   if (fs.existsSync(srcCerts) && fs.lstatSync(srcCerts).isDirectory()) {
     const destCerts = path.join(etcDir, 'certs')
-    prepareDirectory(destCerts, 0o750)
+    prepareDirectory(destCerts, 0o750, { uid: process.getuid(), gid: owner.gid })
     for (const entry of fs.readdirSync(srcCerts, { withFileTypes: true })) {
       if (!entry.isFile()) continue
-      writeAtomic(path.join(destCerts, entry.name), fs.readFileSync(path.join(srcCerts, entry.name)), { mode: 0o640 })
+      writeAtomic(path.join(destCerts, entry.name), fs.readFileSync(path.join(srcCerts, entry.name)), { mode: 0o640, owner })
     }
   }
 }
@@ -382,7 +382,7 @@ export async function rollbackUpdate({
     }
 
     // 7. Restore config files from backup while keeping state.json and update.json intact.
-    restoreConfigFromBackup({ backupEtcDir: path.join(backupDir, 'etc'), etcDir })
+    restoreConfigFromBackup({ backupEtcDir: path.join(backupDir, 'etc'), etcDir, owner })
 
     // 8. Refresh paused status BEFORE starting the previous release API.
     pushStatus({ state: 'running', paused: true, rolledBack: false, message: 'Starting the previous version.' })

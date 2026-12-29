@@ -293,8 +293,7 @@ export async function downloadReleaseAssets({
     const response = await fetchImpl(`${base}/${assetName}`, {
       signal: AbortSignal.timeout(60_000),
     })
-    if (response.status === 404) return null
-  if (!response.ok || (response.url && !response.url.startsWith('https:'))) {
+    if (!response.ok || (response.url && !response.url.startsWith('https:'))) {
       fail('update-failed', 'Could not download the release files from GitHub.')
     }
     const chunks = []
@@ -646,6 +645,12 @@ export async function runUpdate({
       run,
       print,
     })
+    if (Array.isArray(created?.manifest?.changedFiles) && created.manifest.changedFiles.length > 0) {
+      fail(
+        'backup-failed',
+        `The pre-update backup is incomplete (${created.manifest.changedFiles.length} file(s) changed during copy). Nothing was migrated.`,
+      )
+    }
     backupId = created.manifest.id
     writeUpdateJournal(etcDir, {
       format: 1,

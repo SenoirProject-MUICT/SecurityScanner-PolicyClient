@@ -8,7 +8,7 @@ import { readState, writeState } from './state.mjs'
 import { verifyRelease } from './verify.mjs'
 import { writeBackupFixture } from './update.test-helpers.mjs'
 import { readUpdateJournal } from './rollback.mjs'
-import { runUpdate } from './update.mjs'
+import { downloadReleaseAssets, runUpdate } from './update.mjs'
 
 function setupRollbackServer(t) {
   const root = folder(t)
@@ -161,6 +161,101 @@ test('update.goes-back fails cleanly before pausing when pulling the target tool
   const status = JSON.parse(fs.readFileSync(path.join(env.updateDir, 'status.json'), 'utf8'))
   assert.equal(status.paused, false)
   assert.equal(status.state, 'failed')
+})
+
+test('update.goes-back rejects incomplete pre-update backup with changedFiles before migration', async t => {
+  const env = setupRollbackServer(t)
+  const events = []
+  const result = await runUpdate({
+    etcDir: env.etcDir,
+    updateDir: env.updateDir,
+    backupsDir: env.backupsDir,
+    releasesRoot: env.releasesRoot,
+    installed: '1.4.0',
+    fromRelease: env.verifiedFrom,
+    targetTag: 'v1.5.0',
+    owner: me,
+    drainMs: 0,
+    statfs: () => ({ bavail: 1000, bsize: 10 * 1024 * 1024 }),
+    downloadFn: env.downloadFn,
+    createBackupFn: ({ version, kind, paused }) => {
+      events.push('backup-incomplete')
+      const backupDir = writeBackupFixture({
+        backupsDir: env.backupsDir,
+        id: env.backupId,
+        version,
+        postgres: env.fromRel.postgres,
+        kind,
+        paused,
+        etcDir: env.etcDir,
+      })
+      return {
+        ok: true,
+        backupDir,
+        manifest: { id: env.backupId, version, kind, paused, changedFiles: ['storage/missing.png'] },
+      }
+    },
+    composeFor: ({ release: rel }) => (action) => {
+      events.push(`${rel.version}:${action}`)
+      if (action === 'readOpenRegistration') return 'false\n'
+      return ''
+    },
+    run: env.dockerRun,
+  })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.phase, 'backup')
+  assert.equal(result.rolledBack, false)
+  assert.match(result.error.message, /incomplete/i)
+  assert.ok(events.includes('1.4.0:stopJobs'))
+  assert.ok(events.includes('1.4.0:startJobs'))
+  assert.ok(events.includes('1.4.0:syncRepositories'))
+  assert.equal(events.some(e => e.includes('migrate')), false)
+  assert.deepEqual(readState(env.etcDir), { format: 1, installed: '1.4.0', installing: null })
+  assert.equal(JSON.parse(fs.readFileSync(path.join(env.updateDir, 'status.json'), 'utf8')).paused, false)
+  assert.equal(readUpdateJournal(env.etcDir), null)
+})
+
+test('update.goes-back fails download on 404 asset and preserves existing cached release', async t => {
+  const env = setupRollbackServer(t)
+  const staging = path.join(env.releasesRoot, '.staging-test')
+  await assert.rejects(
+    () => downloadReleaseAssets({
+      tag: 'v1.5.0',
+      targetDir: staging,
+      installed: '1.4.0',
+      fetchImpl: async () => ({ ok: false, status: 404, url: 'https://github.com/example/release.json' }),
+      verifyFn: () => assert.fail('must not verify on 404'),
+    }),
+    error => error.code === 'update-failed',
+  )
+
+  const cachedDir = path.join(env.releasesRoot, '1.5.0')
+  fs.mkdirSync(cachedDir, { recursive: true })
+  fs.writeFileSync(path.join(cachedDir, 'sentinel.txt'), 'keep')
+
+  const result = await runUpdate({
+    etcDir: env.etcDir,
+    updateDir: env.updateDir,
+    backupsDir: env.backupsDir,
+    releasesRoot: env.releasesRoot,
+    installed: '1.4.0',
+    fromRelease: env.verifiedFrom,
+    targetTag: 'v1.5.0',
+    owner: me,
+    drainMs: 0,
+    statfs: () => ({ bavail: 1000, bsize: 10 * 1024 * 1024 }),
+    fetchImpl: async () => ({ ok: false, status: 404, url: 'https://github.com/example/release.json' }),
+    createBackupFn: () => assert.fail('must not back up after 404'),
+    composeFor: () => () => assert.fail('must not touch docker after 404'),
+    run: env.dockerRun,
+  })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.phase, 'download')
+  assert.equal(result.rolledBack, false)
+  assert.equal(fs.readFileSync(path.join(cachedDir, 'sentinel.txt'), 'utf8'), 'keep')
+  assert.equal(JSON.parse(fs.readFileSync(path.join(env.updateDir, 'status.json'), 'utf8')).paused, false)
 })
 
 test('update.goes-back reopens and restarts jobs when pre-update backup fails', async t => {

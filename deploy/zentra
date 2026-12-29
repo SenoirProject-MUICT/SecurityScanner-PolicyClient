@@ -7,6 +7,32 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export DOCKER_HOST=unix:///var/run/docker.sock
 unset DOCKER_CONTEXT
 [ "$(id -u)" = 0 ] || { echo 'Run sudo zentra help.' >&2; exit 1; }
+
+if [ "${1:-}" = update ] && [ "${2:-}" = gate ]; then
+  journal=/etc/zentra/update.json
+  if [ ! -e "$journal" ] && [ ! -L "$journal" ]; then
+    exit 0
+  fi
+  if [ ! -L "$journal" ] && [ -f "$journal" ] \
+    && grep -Eq '"phase"[[:space:]]*:[[:space:]]*"(idle|check|download)"' "$journal" \
+    && ! grep -Eq '"phase"[[:space:]]*:[[:space:]]*"(pause|backup|migrate|start|verify|opening)"' "$journal"; then
+    exit 0
+  fi
+  update_dir=/var/lib/zentra/update
+  mkdir -p "$update_dir"
+  chown 10001:10001 "$update_dir"
+  chmod 0750 "$update_dir"
+  tmp=$(mktemp "$update_dir/.status.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT INT TERM
+  printf '%s' '{"state":"running","paused":true,"rolledBack":false,"message":"Recovering from an interrupted update.","steps":[],"log":[]}' > "$tmp"
+  chown 10001:10001 "$tmp"
+  chmod 0640 "$tmp"
+  mv -f "$tmp" "$update_dir/status.json"
+  trap - EXIT INT TERM
+  if command -v sync >/dev/null 2>&1; then sync "$update_dir/status.json" "$update_dir" 2>/dev/null || sync; fi
+  exit 0
+fi
+
 tty=
 if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
 systemd_mount=
@@ -60,31 +86,6 @@ cleanup_update_recovery() {
     systemctl daemon-reload >/dev/null 2>&1 || true
   fi
 }
-
-if [ "${1:-}" = update ] && [ "${2:-}" = gate ]; then
-  journal=/etc/zentra/update.json
-  if [ ! -e "$journal" ] && [ ! -L "$journal" ]; then
-    exit 0
-  fi
-  if [ ! -L "$journal" ] && [ -f "$journal" ] \
-    && grep -Eq '"phase"[[:space:]]*:[[:space:]]*"(idle|check|download)"' "$journal" \
-    && ! grep -Eq '"phase"[[:space:]]*:[[:space:]]*"(pause|backup|migrate|start|verify|opening)"' "$journal"; then
-    exit 0
-  fi
-  update_dir=/var/lib/zentra/update
-  mkdir -p "$update_dir"
-  chown 10001:10001 "$update_dir"
-  chmod 0750 "$update_dir"
-  tmp=$(mktemp "$update_dir/.status.XXXXXX")
-  trap 'rm -f "$tmp"' EXIT INT TERM
-  printf '%s' '{"state":"running","paused":true,"rolledBack":false,"message":"Recovering from an interrupted update.","steps":[],"log":[]}' > "$tmp"
-  chown 10001:10001 "$tmp"
-  chmod 0640 "$tmp"
-  mv -f "$tmp" "$update_dir/status.json"
-  trap - EXIT INT TERM
-  if command -v sync >/dev/null 2>&1; then sync "$update_dir/status.json" "$update_dir" 2>/dev/null || sync; fi
-  exit 0
-fi
 
 if [ "${1:-}" = uninstall ]; then
   if run_tools "$@"; then

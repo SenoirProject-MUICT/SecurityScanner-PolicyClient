@@ -440,6 +440,61 @@ test('rollbackUpdate keeps failed volumes, restores backup into new volumes, and
   assert.doesNotMatch(isoCall.options.input, /backup\.restored/i)
 })
 
+test('rollbackUpdate restores certs directory group and certificate file ownership for web user 10001', async t => {
+  const env = setupServer(t)
+  const certsDir = path.join(env.etcDir, 'certs')
+  fs.mkdirSync(certsDir, { recursive: true, mode: 0o750 })
+  fs.writeFileSync(path.join(certsDir, 'cert.pem'), 'CERT')
+  fs.writeFileSync(path.join(certsDir, 'key.pem'), 'KEY')
+  const backupDir = writeBackupFixture({
+    backupsDir: env.backupsDir,
+    id: env.backupId,
+    version: '1.4.0',
+    postgres: env.fromRel.postgres,
+    kind: 'pre-update',
+    paused: true,
+    etcDir: env.etcDir,
+  })
+  // Add etc/certs/cert.pem and etc/certs/key.pem to the backup manifest.
+  const { sha256Hex, serializeManifest } = await import('./backup.mjs')
+  const manifestPath = path.join(backupDir, 'manifest.json')
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  fs.mkdirSync(path.join(backupDir, 'etc', 'certs'), { recursive: true, mode: 0o700 })
+  for (const [name, content] of [['cert.pem', 'CERT'], ['key.pem', 'KEY']]) {
+    const data = Buffer.from(content)
+    fs.writeFileSync(path.join(backupDir, 'etc', 'certs', name), data, { mode: 0o600 })
+    manifest.files.push({ path: `etc/certs/${name}`, size: data.length, sha256: sha256Hex(data) })
+  }
+  manifest.files.sort((a, b) => a.path.localeCompare(b.path))
+  fs.writeFileSync(manifestPath, serializeManifest(manifest))
+
+  const dirChowns = []
+  const fileChowns = []
+  t.mock.method(fs, 'chownSync', (target, uid, gid) => { dirChowns.push({ target, uid, gid }) })
+  t.mock.method(fs, 'fchownSync', (_fd, uid, gid) => { fileChowns.push({ uid, gid }) })
+
+  const prevCompose = env.makeCompose('prev', '1.4.0', ['20260101000000'])
+  const webOwner = { uid: 10001, gid: 10001 }
+  const result = await rollbackUpdate({
+    etcDir: env.etcDir,
+    updateDir: env.updateDir,
+    backupsDir: env.backupsDir,
+    backupId: path.basename(backupDir),
+    fromVersion: '1.4.0',
+    fromRelease: env.verifiedFrom,
+    toVersion: '1.5.0',
+    owner: webOwner,
+    composePrevious: prevCompose,
+    run: env.dockerRun,
+  })
+  assert.equal(result.ok, true)
+  const certsChown = dirChowns.find(call => call.target === certsDir)
+  assert.deepEqual(certsChown, { target: certsDir, uid: process.getuid(), gid: 10001 })
+  assert.ok(fileChowns.filter(call => call.uid === 10001 && call.gid === 10001).length >= 2)
+  assert.equal(fs.statSync(path.join(certsDir, 'cert.pem')).mode & 0o777, 0o640)
+  assert.equal(fs.statSync(path.join(certsDir, 'key.pem')).mode & 0o777, 0o640)
+})
+
 test('createBackup and restoreBackup exclude the active update.json journal', async t => {
   const root = folder(t)
   const etcDir = path.join(root, 'etc')

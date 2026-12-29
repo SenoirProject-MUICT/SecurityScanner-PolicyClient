@@ -93,13 +93,43 @@ test('systemd recovery units guard before Docker starts and run repair after Doc
   // and handles update gate before Docker is ever called.
   const wrapper = fs.readFileSync(path.resolve(import.meta.dirname, '../zentra'), 'utf8')
   const gatePos = wrapper.indexOf('if [ "${1:-}" = update ] && [ "${2:-}" = gate ]; then')
+  const probePos = wrapper.indexOf('docker volume inspect zentra_storage')
   const updatePos = wrapper.indexOf('if [ "${1:-}" = update ] && [ "${2:-}" != --check ]')
-  assert.ok(gatePos > 0 && updatePos > gatePos)
+  assert.ok(gatePos > 0 && probePos > gatePos && updatePos > probePos)
   const updateBlock = wrapper.slice(updatePos)
   assert.ok(updateBlock.indexOf('run_tools update install-units') < updateBlock.indexOf('run_tools "$@"'))
   assert.match(updateBlock, /systemctl enable zentra-update-pause\.service zentra-update-recover\.service\n/)
   assert.doesNotMatch(updateBlock, /systemctl enable[^\n]*\|\|/)
   assert.match(wrapper, /for unit in zentra-update-pause\.service zentra-update-recover\.service; do/)
+})
+
+test('update.power-cut real wrapper executes update gate without invoking docker', t => {
+  const wrapper = fs.readFileSync(path.resolve(import.meta.dirname, '../zentra'), 'utf8')
+  const root = folder(t)
+  const fakeBin = path.join(root, 'bin')
+  const marker = path.join(root, 'docker-was-called')
+  const journalPath = path.join(root, 'update.json')
+  const updateDir = path.join(root, 'update')
+  fs.mkdirSync(fakeBin, { recursive: true })
+  fs.writeFileSync(path.join(fakeBin, 'docker'), `#!/bin/sh\ntouch ${JSON.stringify(marker)}\nexit 99\n`, { mode: 0o755 })
+  fs.writeFileSync(journalPath, JSON.stringify({ format: 1, phase: 'migrate' }))
+
+  const patched = wrapper
+    .replace('export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', `export PATH=${JSON.stringify(fakeBin)}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`)
+    .replace('[ "$(id -u)" = 0 ]', 'true')
+    .replace('journal=/etc/zentra/update.json', `journal=${JSON.stringify(journalPath)}`)
+    .replace('update_dir=/var/lib/zentra/update', `update_dir=${JSON.stringify(updateDir)}`)
+    .replaceAll('chown 10001:10001 ', 'true ')
+  const wrapperPath = path.join(root, 'zentra')
+  fs.writeFileSync(wrapperPath, patched, { mode: 0o755 })
+
+  const res = spawnSync('sh', [wrapperPath, 'update', 'gate'], { encoding: 'utf8' })
+  assert.equal(res.status, 0, res.stderr)
+  assert.equal(fs.existsSync(marker), false, 'update gate must never call docker')
+  const statusPath = path.join(updateDir, 'status.json')
+  assert.equal(fs.existsSync(statusPath), true)
+  assert.equal(JSON.parse(fs.readFileSync(statusPath, 'utf8')).paused, true)
+  assert.equal(fs.statSync(statusPath).mode & 0o777, 0o640)
 })
 
 test('update.power-cut gate refreshes paused:true before Docker for active or corrupt journals', t => {
