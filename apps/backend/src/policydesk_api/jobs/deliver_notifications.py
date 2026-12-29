@@ -33,15 +33,24 @@ def dispatch_due_announcements(now: datetime | None = None) -> int:
     for row in due_rows:
         announcement_id = str(row["id"])
         version = int(row.get("version") or 1)
-        lease_token = repo.claim_announcement_dispatch(
+        claimed = repo.claim_announcement_dispatch(
             admin, announcement_id, version, lease_seconds=DISPATCH_LEASE_SECONDS
         )
-        if not lease_token:
+        if not claimed:
             continue
-        actor_id = str(row.get("created_by") or "")
+        lease_token = str(claimed["lease_token"])
+        live_row = claimed.get("announcement")
+        if not isinstance(live_row, dict):
+            repo.release_announcement_dispatch(admin, announcement_id, version, lease_token)
+            continue
+        raw_now = claimed.get("now")
+        claimed_now = datetime.fromisoformat(str(raw_now)) if raw_now else current
+        if claimed_now.tzinfo is None:
+            claimed_now = claimed_now.replace(tzinfo=UTC)
+        actor_id = str(live_row.get("created_by") or "")
         try:
             announcements._notify_announcement(
-                row, actor_id=actor_id, now=current, raise_on_error=True
+                live_row, actor_id=actor_id, now=claimed_now, raise_on_error=True
             )
         except Exception as error:
             logger.warning(

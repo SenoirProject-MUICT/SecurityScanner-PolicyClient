@@ -94,7 +94,7 @@ def list_due_announcements(admin: Any, now_iso: str, limit: int = 100) -> list[d
 
 def claim_announcement_dispatch(
     admin: Any, announcement_id: str, version: int, lease_seconds: int = 300
-) -> str | None:
+) -> dict | None:
     response = admin.rpc(
         "claim_announcement_dispatch",
         {
@@ -103,7 +103,7 @@ def claim_announcement_dispatch(
             "p_lease_seconds": lease_seconds,
         },
     ).execute()
-    return str(response.data) if response.data else None
+    return cast("dict | None", response.data) or None
 
 
 def complete_announcement_dispatch(
@@ -139,6 +139,15 @@ def list_overdue_reviews(admin: Any, cutoff_iso: str, limit: int = 200) -> list[
         {"p_cutoff": cutoff_iso, "p_limit": limit},
     ).execute()
     return list(response.data or [])
+
+
+def claim_overdue_review_reminder(admin: Any, review_id: str) -> str | None:
+    """Atomically insert the neutral overdue event and the assignee's bell reminder together."""
+    response = admin.rpc(
+        "claim_overdue_scan_review_reminder",
+        {"p_review_id": review_id},
+    ).execute()
+    return str(response.data) if response.data else None
 
 
 def get_review_state(admin: Any, review_id: str) -> dict | None:

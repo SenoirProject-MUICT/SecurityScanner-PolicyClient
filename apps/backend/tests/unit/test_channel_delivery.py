@@ -602,7 +602,12 @@ def test_scheduled_announcements_dispatch_bell_and_channel_event_idempotently(mo
     def fake_claim(admin, ann_id, version, lease_seconds=300):
         if (ann_id, version) in completed:
             return None
-        return f"lease-{ann_id}-v{version}"
+        row = platform_ann if ann_id == platform_ann["id"] else workspace_ann
+        return {
+            "lease_token": f"lease-{ann_id}-v{version}",
+            "announcement": {**row, "headline": f"Live {row['headline']}"},
+            "now": now.isoformat(),
+        }
 
     def fake_complete(admin, ann_id, version, lease_token):
         completed.add((ann_id, version))
@@ -611,13 +616,16 @@ def test_scheduled_announcements_dispatch_bell_and_channel_event_idempotently(mo
     def fake_release(admin, ann_id, version, lease_token):
         released.append((ann_id, version, lease_token))
 
+    seen_headlines: list[str] = []
     monkeypatch.setattr(repo, "claim_announcement_dispatch", fake_claim)
     monkeypatch.setattr(repo, "complete_announcement_dispatch", fake_complete)
     monkeypatch.setattr(repo, "release_announcement_dispatch", fake_release)
     monkeypatch.setattr(
         deliver_notifications.announcements,
         "_notify_announcement",
-        lambda row, actor_id, now=None, raise_on_error=False: bell_calls.append(row["id"]) or 5,
+        lambda row, actor_id, now=None, raise_on_error=False: (
+            seen_headlines.append(row["headline"]) or bell_calls.append(row["id"]) or 5
+        ),
     )
 
     first = deliver_notifications.dispatch_due_announcements(now=now)
@@ -625,6 +633,11 @@ def test_scheduled_announcements_dispatch_bell_and_channel_event_idempotently(mo
     assert first == 2
     assert second == 0
     assert bell_calls == [platform_ann["id"], workspace_ann["id"]]
+    # Dispatches from the live announcement row returned by claim, not the stale list snapshot.
+    assert seen_headlines == [
+        f"Live {platform_ann['headline']}",
+        f"Live {workspace_ann['headline']}",
+    ]
     assert released == []
 
 
@@ -660,7 +673,13 @@ def test_scheduled_announcement_releases_lease_on_failure_for_retry(monkeypatch)
         repo, "list_due_announcements", lambda admin, now_iso, limit=100: [platform_ann]
     )
     monkeypatch.setattr(
-        repo, "claim_announcement_dispatch", lambda admin, aid, ver, lease_seconds=300: "tok-1"
+        repo,
+        "claim_announcement_dispatch",
+        lambda admin, aid, ver, lease_seconds=300: {
+            "lease_token": "tok-1",
+            "announcement": platform_ann,
+            "now": now.isoformat(),
+        },
     )
     monkeypatch.setattr(
         repo,
@@ -682,21 +701,47 @@ def test_scheduled_announcement_releases_lease_on_failure_for_retry(monkeypatch)
     assert completed == [(ANN_ID, 1)]
 
 
+def test_scheduled_announcement_skips_rescheduled_or_deleted_row_at_claim(monkeypatch):
+    now = datetime(2026, 12, 29, 10, 0, tzinfo=UTC)
+    stale_ann = {
+        "id": ANN_ID,
+        "workspace_id": None,
+        "level": "normal",
+        "headline": "Rescheduled",
+        "details": "",
+        "starts_at": (now - timedelta(minutes=1)).isoformat(),
+        "ends_at": (now + timedelta(hours=2)).isoformat(),
+        "ended_at": None,
+        "version": 1,
+        "created_by": OWNER_ID,
+        "created_by_name": "Maya Chen",
+    }
+    bell_calls: list[str] = []
+    monkeypatch.setattr(deliver_notifications, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        repo, "list_due_announcements", lambda admin, now_iso, limit=100: [stale_ann]
+    )
+    # Claim returns None when the row was rescheduled, ended, deleted, or bumped to a new version.
+    monkeypatch.setattr(
+        repo, "claim_announcement_dispatch", lambda admin, aid, ver, lease_seconds=300: None
+    )
+    monkeypatch.setattr(
+        deliver_notifications.announcements,
+        "_notify_announcement",
+        lambda row, actor_id, now=None, raise_on_error=False: bell_calls.append(row["id"]) or 1,
+    )
+
+    assert deliver_notifications.dispatch_due_announcements(now=now) == 0
+    assert bell_calls == []
+
+
 def test_scan_review_reminders_notifies_overdue_open_reviews_once(monkeypatch):
     now = datetime(2026, 12, 29, 10, 0, tzinfo=UTC)
     reviews = [
-        {
-            "id": REVIEW_ID,
-            "workspace_id": WS_ID,
-            "repository_id": REPO_ID,
-            "repository": "northwind/web-store",
-            "pr_number": 209,
-            "assignee_id": OWNER_ID,
-            "created_at": (now - timedelta(hours=25)).isoformat(),
-        }
+        {"id": REVIEW_ID},
+        {"id": "00000000-0000-0000-0000-000000000041"},
     ]
-    recorded_events: list[dict] = []
-    bell_notices: list[dict] = []
+    claimed_ids: list[str] = []
 
     monkeypatch.setattr(scan_review_reminders, "get_admin_client", lambda: object())
     monkeypatch.setattr(
@@ -704,31 +749,17 @@ def test_scan_review_reminders_notifies_overdue_open_reviews_once(monkeypatch):
         "list_overdue_reviews",
         lambda admin, cutoff_iso, limit=200: reviews,
     )
-    monkeypatch.setattr(
-        scan_review_reminders.notifications,
-        "record_event",
-        lambda event_type, **kwargs: (
-            recorded_events.append({"type": event_type, **kwargs}) or "ev-1"
-        ),
-    )
-    monkeypatch.setattr(
-        scan_review_reminders.notifications,
-        "notify",
-        lambda user_id, event_type, data=None, **kwargs: (
-            bell_notices.append({"user_id": user_id, "type": event_type, "data": data, **kwargs})
-            or True
-        ),
-    )
+
+    def fake_atomic_claim(admin, review_id: str) -> str | None:
+        claimed_ids.append(review_id)
+        # Second review already claimed or no longer eligible.
+        return "ev-1" if review_id == REVIEW_ID else None
+
+    monkeypatch.setattr(repo, "claim_overdue_review_reminder", fake_atomic_claim)
 
     count = scan_review_reminders.send_reminders(now=now)
     assert count == 1
-    assert len(recorded_events) == 1
-    assert recorded_events[0]["type"] == "workspace.scan_review_overdue"
-    assert recorded_events[0]["dedupe_key"] == f"scan-review-overdue:{REVIEW_ID}"
-    assert len(bell_notices) == 1
-    assert bell_notices[0]["user_id"] == OWNER_ID
-    assert bell_notices[0]["type"] == "workspace.scan_review_overdue"
-    assert bell_notices[0]["dedupe_key"] == f"scan-review-overdue:{REVIEW_ID}"
+    assert claimed_ids == [REVIEW_ID, "00000000-0000-0000-0000-000000000041"]
 
 
 def test_jobs_are_registered_on_runner():

@@ -393,7 +393,8 @@ begin
         continue;
       end if;
 
-      -- Only use overflow summary mode for work actually deferred by the 10 messages/hour cap.
+      -- Only use overflow summary mode for rows actually deferred by the 10 messages/hour cap.
+      -- Unflagged fresh rows stay queued for normal single/group delivery with full details.
       if coalesce(v_has_deferred, false) then
         select array_agg(sub.id) into v_ids
         from (
@@ -402,6 +403,7 @@ begin
           where d.channel_id = v_channel.id
             and d.webhook_version = v_channel.webhook_version
             and not d.is_announcement
+            and d.deferred_by_cap
             and (
               (d.state = 'queued' and d.available_at <= now() and d.next_attempt_at <= now())
               or (d.state = 'sending' and d.lease_expires_at <= now())
@@ -417,6 +419,7 @@ begin
         where d.channel_id = v_channel.id
           and d.webhook_version = v_channel.webhook_version
           and not d.is_announcement
+          and not d.deferred_by_cap
           and (
             (d.state = 'queued' and d.available_at <= now() and d.next_attempt_at <= now())
             or (d.state = 'sending' and d.lease_expires_at <= now())
@@ -431,6 +434,7 @@ begin
           where d.channel_id = v_channel.id
             and d.webhook_version = v_channel.webhook_version
             and not d.is_announcement
+            and not d.deferred_by_cap
             and d.event_type = v_target_type
             and (
               (d.state = 'queued' and d.available_at <= now() and d.next_attempt_at <= now())
@@ -793,22 +797,36 @@ as $$
   limit least(greatest(coalesce(p_limit, 100), 1), 500);
 $$;
 
--- Atomically claim an expiring lease for one announcement version's start-time dispatch.
--- Completed versions return null; expired leases can be reclaimed for recovery.
+-- Atomically verify the live announcement version & active window and claim an expiring lease.
+-- Returns null if deleted, ended, rescheduled, expired, version changed, completed, or leased.
 create function public.claim_announcement_dispatch(
   p_announcement_id uuid,
   p_version integer,
   p_lease_seconds integer default 300
 )
-returns uuid
+returns jsonb
 language plpgsql
 security invoker
 set search_path = ''
 as $$
 declare
+  v_now timestamptz := now();
+  v_row public.announcements%rowtype;
   v_token uuid := gen_random_uuid();
   v_claimed uuid;
 begin
+  select * into v_row
+  from public.announcements
+  where id = p_announcement_id
+    and version = p_version
+    and ended_at is null
+    and starts_at <= v_now
+    and ends_at > v_now
+  for share;
+  if not found then
+    return null;
+  end if;
+
   insert into public.announcement_dispatches (
     announcement_id, version, state, lease_token, lease_expires_at
   )
@@ -817,15 +835,23 @@ begin
     p_version,
     'dispatching',
     v_token,
-    now() + make_interval(secs => greatest(coalesce(p_lease_seconds, 300), 30))
+    v_now + make_interval(secs => greatest(coalesce(p_lease_seconds, 300), 30))
   )
   on conflict (announcement_id, version) do update
     set lease_token = excluded.lease_token,
         lease_expires_at = excluded.lease_expires_at
     where announcement_dispatches.state = 'dispatching'
-      and announcement_dispatches.lease_expires_at <= now()
+      and announcement_dispatches.lease_expires_at <= v_now
   returning lease_token into v_claimed;
-  return v_claimed;
+  if v_claimed is null then
+    return null;
+  end if;
+
+  return jsonb_build_object(
+    'lease_token', v_claimed,
+    'announcement', to_jsonb(v_row),
+    'now', v_now
+  );
 end;
 $$;
 
@@ -923,6 +949,113 @@ as $$
   limit least(greatest(coalesce(p_limit, 200), 1), 1000);
 $$;
 
+-- Atomically record the neutral overdue-review event and the assignee's personal bell notice
+-- in one transaction so a worker crash or transient error can never drop the bell reminder.
+create function public.claim_overdue_scan_review_reminder(p_review_id uuid)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_review record;
+  v_dedupe text;
+  v_link text;
+  v_title text;
+  v_data jsonb;
+  v_event_id uuid;
+begin
+  select
+    sr.id,
+    sr.workspace_id,
+    sr.repository_id,
+    sr.pr_number,
+    sr.assignee_id,
+    repo.full_name as repository
+  into v_review
+  from public.scan_reviews as sr
+  join public.repositories as repo
+    on repo.id = sr.repository_id
+   and repo.workspace_id = sr.workspace_id
+  left join public.merge_requests as mr
+    on mr.repository_id = sr.repository_id
+   and mr.number = sr.pr_number
+  where sr.id = p_review_id
+    and sr.decision is null
+    and sr.superseded_at is null
+    and sr.created_at <= now() - interval '24 hours'
+    and repo.is_linked
+    and repo.connection_id is not null
+    and (mr.id is null or mr.state = 'open')
+  for share of sr;
+
+  if not found then
+    return null;
+  end if;
+
+  v_dedupe := 'scan-review-overdue:' || v_review.id::text;
+  v_link := format('/%s/security-reviews/%s', v_review.workspace_id, v_review.id);
+  v_data := jsonb_strip_nulls(jsonb_build_object(
+    'review_id', v_review.id,
+    'repository_id', v_review.repository_id,
+    'repository', v_review.repository,
+    'number', v_review.pr_number
+  ));
+
+  insert into public.notification_events (
+    workspace_id, category, type, subject_type, subject_id, link, data, dedupe_key
+  )
+  values (
+    v_review.workspace_id,
+    'workspace',
+    'workspace.scan_review_overdue',
+    'scan_review',
+    v_review.id::text,
+    v_link,
+    v_data,
+    v_dedupe
+  )
+  on conflict (type, dedupe_key) do nothing
+  returning id into v_event_id;
+
+  if v_event_id is null then
+    return null;
+  end if;
+
+  if v_review.assignee_id is not null and not exists (
+    select 1 from public.user_notification_preferences
+    where user_id = v_review.assignee_id and not workspace_enabled
+  ) then
+    v_title := left(
+      case
+        when v_review.pr_number is not null then
+          format('Still waiting for your review: #%s in %s', v_review.pr_number, v_review.repository)
+        else
+          format('Still waiting for your review in %s', v_review.repository)
+      end,
+      140
+    );
+    insert into public.notifications (
+      user_id, workspace_id, category, type, title, link, data, dedupe_key, event_id
+    )
+    values (
+      v_review.assignee_id,
+      v_review.workspace_id,
+      'workspace',
+      'workspace.scan_review_overdue',
+      v_title,
+      v_link,
+      v_data,
+      v_dedupe,
+      v_event_id
+    )
+    on conflict (user_id, dedupe_key) do nothing;
+  end if;
+
+  return v_event_id;
+end;
+$$;
+
 -- Keep finished delivery rows and dispatch markers for 30 days.
 create function public.purge_channel_deliveries()
 returns void
@@ -947,6 +1080,7 @@ revoke all on function
   public.complete_announcement_dispatch(uuid, integer, uuid),
   public.release_announcement_dispatch(uuid, integer, uuid),
   public.list_overdue_scan_reviews(timestamptz, integer),
+  public.claim_overdue_scan_review_reminder(uuid),
   public.purge_channel_deliveries()
 from public, anon, authenticated;
 
@@ -961,5 +1095,6 @@ grant execute on function
   public.complete_announcement_dispatch(uuid, integer, uuid),
   public.release_announcement_dispatch(uuid, integer, uuid),
   public.list_overdue_scan_reviews(timestamptz, integer),
+  public.claim_overdue_scan_review_reminder(uuid),
   public.purge_channel_deliveries()
 to service_role;
