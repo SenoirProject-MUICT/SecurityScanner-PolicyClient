@@ -3,6 +3,7 @@ import { horizontalOverflow } from '../support/app'
 import { expect, test } from '../support/fixtures'
 import { switchLanguage } from '../support/help'
 import { seedOverview, waitForLoaded, WORKSPACE_ID } from '../support/overview'
+import { buildMockSeed, MOCK_KEYS } from '../support/seed-mock'
 
 test.skip(({ mode }) => mode !== 'mock', 'Thai text comes from the client locale files in the mock client.')
 
@@ -48,3 +49,35 @@ for (const size of SIZES) {
     await policiesInThai(page)
   })
 }
+
+test('a Thai author-role search still matches after switching language @regression', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const seed = buildMockSeed('rich')
+  const policies = JSON.parse(seed.storage[MOCK_KEYS.policies]!) as Array<Record<string, unknown>>
+  policies[0] = { ...policies[0], createdBy: 'Riley Reviewer', createdByRole: 'reviewer' }
+  const policyName = String(policies[0].name)
+  await seedOverview(page, { storage: { [MOCK_KEYS.policies]: JSON.stringify(policies) } })
+
+  await page.getByRole('textbox', { name: 'Search policies' }).fill('ผู้รีวิว')
+  await expect(page.locator('.policy-entry')).toHaveCount(0)
+
+  await switchLanguage(page, 'th')
+  await expect(page.getByRole('heading', { level: 1, name: 'นโยบาย', exact: true })).toBeVisible()
+  await expect(page.locator('.policy-entry').filter({ hasText: policyName })).toBeVisible()
+})
+
+test('Policy Assistant builds a Thai draft from a Thai starter and free-form input @regression', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await seedOverview(page)
+  await page.goto(`/${WORKSPACE_ID}/assistant`)
+  await switchLanguage(page, 'th')
+
+  await page.getByRole('button', { name: 'วิธีจัดการข้อมูลลูกค้าอย่างปลอดภัย' }).click()
+  await expect(page.getByLabel('ชื่อนโยบาย', { exact: true })).toHaveValue('นโยบายการจัดการข้อมูลลูกค้า')
+  await expect(page.getByLabel('สรุป', { exact: true })).toHaveValue(/นโยบายนี้กำหนดแนวทางที่สอดคล้องกันสำหรับ/)
+
+  await page.getByLabel('อธิบายนโยบายที่คุณต้องการ', { exact: true }).fill('ช่วยร่างนโยบายสำหรับการตรวจสอบสิทธิ์การเข้าถึงระบบ')
+  await page.getByRole('button', { name: 'สร้างฉบับร่างนโยบาย' }).click()
+  await expect(page.getByLabel('ชื่อนโยบาย', { exact: true })).toHaveValue(/^นโยบาย/)
+  await expect(page.getByLabel('สรุป', { exact: true })).toHaveValue(/นโยบายนี้กำหนดแนวทางที่สอดคล้องกันสำหรับ/)
+})

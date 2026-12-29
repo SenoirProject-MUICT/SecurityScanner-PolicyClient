@@ -270,14 +270,14 @@ export function computeFacetCounts(policies: Policy[], workspaceLabels: string[]
     for (const label of policy.labels) {
       labels[label] = (labels[label] ?? 0) + 1
     }
-    const key = policy.ownerId || getAuthorDisplayName(policy)
+    const key = getAuthorKey(policy, language)
     const existing = authorMap.get(key)
     if (existing) {
       existing.count += 1
     } else {
       authorMap.set(key, {
         id: key,
-        name: getAuthorDisplayName(policy),
+        name: getAuthorDisplayName(policy, language),
         role: getAuthorShortRoleLabel(policy, language),
         isFormer: policy.createdByRole === null,
         avatarUrl: policy.createdByAvatarUrl,
@@ -290,8 +290,8 @@ export function computeFacetCounts(policies: Policy[], workspaceLabels: string[]
   return { total: policies.length, states, labels, severities, authors }
 }
 
-export function getAuthorKey(policy: Policy): string {
-  return policy.ownerId || getAuthorDisplayName(policy)
+export function getAuthorKey(policy: Policy, language?: string): string {
+  return policy.ownerId || getAuthorDisplayName(policy, language)
 }
 
 export function parsePolicySort(value: string | null): PolicySortKey {
@@ -311,10 +311,12 @@ export function filterAndSortPolicies(
     reviewEnabled: boolean
     canReview?: boolean
     now?: Date
+    language?: string
   },
 ): Policy[] {
   const now = options.now ?? new Date()
   const canReview = options.canReview ?? true
+  const language = options.language
   const search = options.query.trim().toLocaleLowerCase()
 
   const filtered = policies.filter((policy) => {
@@ -322,14 +324,14 @@ export function filterAndSortPolicies(
     if (options.status && getPolicyLifecycle(policy, now) !== options.status) return false
     if (options.labels.length > 0 && !options.labels.some((label) => policy.labels.includes(label))) return false
     if (options.severities.length > 0 && !options.severities.includes(policySeverity(policy))) return false
-    if (options.authors.length > 0 && !options.authors.includes(getAuthorKey(policy))) return false
+    if (options.authors.length > 0 && !options.authors.includes(getAuthorKey(policy, language))) return false
     if (search) {
       const haystack = [
         policy.name,
         policy.description,
         ...policy.labels,
-        getAuthorDisplayName(policy),
-        getAuthorRoleLabel(policy) ?? '',
+        getAuthorDisplayName(policy, language),
+        getAuthorRoleLabel(policy, language) ?? '',
       ]
         .join(' ')
         .toLocaleLowerCase()

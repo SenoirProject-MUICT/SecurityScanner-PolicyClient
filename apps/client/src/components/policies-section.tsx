@@ -209,8 +209,9 @@ export function PoliciesSection({
         reviewEnabled: reviewOn,
         canReview,
         now,
+        language: i18n.language,
       }),
-    [canReview, now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
+    [canReview, i18n.language, now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
   )
 
   // Keep rows in place after a toggle until the user reloads, sorts, or filters.

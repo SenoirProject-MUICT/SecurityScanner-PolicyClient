@@ -19,7 +19,7 @@ type PromptValues = { prompt: string }
 const SUGGESTIONS = ['assistant.suggestions.incidents', 'assistant.suggestions.accessibleUi', 'assistant.suggestions.customerData'] as const
 
 export function PolicyAssistant({ onSave }: { onSave: (input: PolicyDraftInput) => Promise<Policy> }) {
-  const { t } = useTranslation('policies')
+  const { t, i18n } = useTranslation('policies')
   const promptSchema = z.object({ prompt: z.string().trim().min(12, t('assistant.validation.min')).max(1200, t('assistant.validation.max')) })
   const [lastPrompt, setLastPrompt] = useState('')
   const [draft, setDraft] = useState<PolicyDraftInput | null>(null)
@@ -29,7 +29,7 @@ export function PolicyAssistant({ onSave }: { onSave: (input: PolicyDraftInput) 
 
   function generate(values: PromptValues) {
     setLastPrompt(values.prompt.trim())
-    setDraft(generateMockPolicy(values.prompt))
+    setDraft(generateMockPolicy(values.prompt, i18n.language))
     setSaved(false)
   }
 

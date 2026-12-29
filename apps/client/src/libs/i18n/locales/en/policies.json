@@ -589,6 +589,17 @@
       "incidents": "A process for reviewing security incidents",
       "accessibleUi": "Guidelines for accessible UI changes",
       "customerData": "How to handle customer data safely"
+    },
+    "draft": {
+      "nameTemplate": "{{topic}} policy",
+      "summaryTemplate": "This policy establishes a consistent approach to {{topic}}. It sets clear expectations, assigns ownership, and provides a consistent basis for review.",
+      "topics": {
+        "securityIncidents": "Security Incident Response",
+        "accessibility": "Accessibility Standards",
+        "customerData": "Customer Data Handling",
+        "secureCode": "Secure Code Review",
+        "releaseManagement": "Release Management"
+      }
     }
   },
   "overview": {
