@@ -77,6 +77,8 @@ const yearNumber = (year: number) => isThai() ? year + 543 : year
 
 export const monthName = (index: number) => (isThai() ? THAI_MONTHS : MONTHS)[index] ?? ''
 export const monthShortName = (index: number) => isThai() ? (THAI_SHORT_MONTHS[index] ?? '') : (MONTHS[index] ?? '').slice(0, 3)
+/** A month and year in the reader's calendar: `December 2025` in English, `ธันวาคม 2568` in Thai. */
+export const monthYearLabel = (year: number, monthIndex: number) => `${monthName(monthIndex)} ${yearNumber(year)}`
 
 const two = (value: number) => String(value).padStart(2, '0')
 const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/

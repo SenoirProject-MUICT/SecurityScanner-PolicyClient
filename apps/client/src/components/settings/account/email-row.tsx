@@ -92,11 +92,12 @@ export function EmailRow({ user }: { user: AuthUser }) {
     ? getProviderSpec(emailSettings.failing.provider).name
     : undefined
 
+  const tipName = serviceName ?? t('accountSettings.emailServiceFallback')
   const tip = unavailableReason === 'https_required'
-    ? t('accountSettings.emailTipHttps')
-    : ownerFailing
-      ? t('accountSettings.emailTipFailing', { name: serviceName ?? 'The email service' })
-      : t('accountSettings.emailTipOff')
+    ? t(isPlatformOwner ? 'accountSettings.emailTipHttpsOwner' : 'accountSettings.emailTipHttps')
+    : unavailableReason === 'failing'
+      ? t(isPlatformOwner ? 'accountSettings.emailTipFailingOwner' : 'accountSettings.emailTipFailing', { name: tipName })
+      : t(isPlatformOwner ? 'accountSettings.emailTipOffOwner' : 'accountSettings.emailTipOff')
   const ownerLinkLabel = unavailableReason === 'https_required'
     ? t('accountSettings.emailSeeHttps')
     : unavailableReason === 'failing'

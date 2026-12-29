@@ -1,5 +1,5 @@
 import i18n from '@/libs/i18n'
-import { dayStart, formatRangeWords, monthName, monthShortName, shortDay } from '@/libs/dates'
+import { dayStart, formatRangeWords, monthShortName, monthYearLabel, shortDay } from '@/libs/dates'
 import { verdictLabels } from '@/libs/repositories/scanner'
 import type { ChartColumn, ChartSeries } from './column-chart'
 
@@ -29,8 +29,7 @@ export function scanColumns(unit: BucketUnit, buckets: readonly (Pick<ScanBucket
     }
     const start = dayStart(bucket.start)
     if (unit === 'month') {
-      const month = monthName(start?.getMonth() ?? 0)
-      const label = `${month} ${start?.getFullYear()}`
+      const label = start ? monthYearLabel(start.getFullYear(), start.getMonth()) : bucket.start
       return { key: bucket.start, tick: monthShortName(start?.getMonth() ?? 0), label, tableLabel: label, values }
     }
     const day = start ? shortDay(start, now) : bucket.start

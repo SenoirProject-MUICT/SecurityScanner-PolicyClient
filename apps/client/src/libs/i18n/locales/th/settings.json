@@ -2268,6 +2268,10 @@
     "devicesOthersSignedOut": "ออกจากระบบอุปกรณ์อื่นของคุณแล้ว",
     "devicesClose": "ปิด",
     "devicesCancel": "ยกเลิก",
-    "devicesSignedIn": "ลงชื่อเข้าใช้"
+    "devicesSignedIn": "ลงชื่อเข้าใช้",
+    "emailTipOffOwner": "อีเมลไม่ได้เชื่อมต่อ เชื่อมต่อบริการเพื่อส่งอีเมล",
+    "emailTipHttpsOwner": "Zentra นี้ใช้ http อีเมลต้องใช้การเข้ารหัส",
+    "emailTipFailingOwner": "{{name}} ส่งไม่ได้ในขณะนี้",
+    "emailServiceFallback": "บริการอีเมล"
   }
 }

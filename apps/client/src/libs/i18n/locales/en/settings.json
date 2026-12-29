@@ -2268,6 +2268,10 @@
     "devicesOthersSignedOut": "Your other devices are signed out.",
     "devicesClose": "Close",
     "devicesCancel": "Cancel",
-    "devicesSignedIn": "Signed in"
+    "devicesSignedIn": "Signed in",
+    "emailTipOffOwner": "Email isn’t connected. Connect a service to send emails.",
+    "emailTipHttpsOwner": "This Zentra uses http. Email needs encryption.",
+    "emailTipFailingOwner": "{{name}} can’t send right now.",
+    "emailServiceFallback": "The email service"
   }
 }
