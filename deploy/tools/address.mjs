@@ -213,10 +213,10 @@ function cleanupCandidate(certDir) {
   removeCertificateFiles(certDir, 'candidate-')
 }
 
-function cleanupStaging(certDir) {
-  removeCertificateFiles(certDir, 'next-previous-')
-  removeCertificateFiles(certDir, 'saved-old-')
-  removeCertificateFiles(certDir, 'saved-own-')
+const ALL_STAGING_PREFIXES = ['next-previous-', 'alt-previous-', 'saved-own-', 'alt-own-', 'saved-old-']
+
+function cleanupStaging(certDir, prefixes = ALL_STAGING_PREFIXES) {
+  for (const prefix of prefixes) removeCertificateFiles(certDir, prefix)
 }
 
 function restorePrevious({
@@ -227,11 +227,14 @@ function restorePrevious({
   hadSavedOwnCerts,
   previousOldCaddy,
   previousForgottenCaddy,
+  stageCertPrefix,
+  stageOwnPrefix,
+  runPrefixes,
   owner,
 }) {
   writeSettings(etcDir, settingsToOptions(previous.settings))
   if (previous.hadCerts) {
-    copyCertificateFiles({ certDir, fromPrefix: 'next-previous-', toPrefix: '', owner })
+    copyCertificateFiles({ certDir, fromPrefix: stageCertPrefix, toPrefix: '', owner })
   } else {
     removeCertificateFiles(certDir, '')
   }
@@ -241,7 +244,7 @@ function restorePrevious({
     removeCertificateFiles(certDir, 'old-')
   }
   if (hadSavedOwnCerts) {
-    copyCertificateFiles({ certDir, fromPrefix: 'saved-own-', toPrefix: 'own-', owner })
+    copyCertificateFiles({ certDir, fromPrefix: stageOwnPrefix, toPrefix: 'own-', owner })
   } else {
     removeCertificateFiles(certDir, 'own-')
   }
@@ -258,7 +261,7 @@ function restorePrevious({
     fs.rmSync(forgottenPath, { force: true })
   }
   cleanupCandidate(certDir)
-  cleanupStaging(certDir)
+  cleanupStaging(certDir, runPrefixes)
 }
 
 function attemptRollback({ compose, ...restoreArgs }) {
@@ -421,21 +424,25 @@ export async function changeAddress({
   const conflictingForgotten = !sameHost && (priorState?.forgotten ?? []).includes(newHost)
 
   const hadSavedOldCerts = fs.existsSync(path.join(certDir, 'old-cert.pem')) && fs.existsSync(path.join(certDir, 'old-key.pem'))
+  // Never reuse a staging prefix still referenced by address.json from an earlier failed promotion.
+  const stageCertPrefix = priorState?.previous?.certPrefix === 'next-previous-' ? 'alt-previous-' : 'next-previous-'
+  const stageOwnPrefix = priorState?.previous?.ownCertPrefix === 'saved-own-' ? 'alt-own-' : 'saved-own-'
+  const runPrefixes = [stageCertPrefix, stageOwnPrefix, 'saved-old-']
   const previous = {
     settings: current,
     hadCerts,
     hadOwnCerts: hadSavedOwnCerts,
-    certPrefix: hadCerts ? 'next-previous-' : null,
-    ownCertPrefix: hadSavedOwnCerts ? 'saved-own-' : null,
+    certPrefix: hadCerts ? stageCertPrefix : null,
+    ownCertPrefix: hadSavedOwnCerts ? stageOwnPrefix : null,
   }
 
   // Prepare isolated backup copies BEFORE activating the candidate or touching old/forgotten rules.
   let stagedDualCert = null
   try {
     if (hadCerts) {
-      copyCertificateFiles({ certDir, fromPrefix: '', toPrefix: 'next-previous-', owner })
+      copyCertificateFiles({ certDir, fromPrefix: '', toPrefix: stageCertPrefix, owner })
     } else {
-      removeCertificateFiles(certDir, 'next-previous-')
+      removeCertificateFiles(certDir, stageCertPrefix)
     }
     if (hadSavedOldCerts) {
       copyCertificateFiles({ certDir, fromPrefix: 'old-', toPrefix: 'saved-old-', owner })
@@ -443,15 +450,15 @@ export async function changeAddress({
       removeCertificateFiles(certDir, 'saved-old-')
     }
     if (hadSavedOwnCerts) {
-      copyCertificateFiles({ certDir, fromPrefix: 'own-', toPrefix: 'saved-own-', owner })
+      copyCertificateFiles({ certDir, fromPrefix: 'own-', toPrefix: stageOwnPrefix, owner })
     } else {
-      removeCertificateFiles(certDir, 'saved-own-')
+      removeCertificateFiles(certDir, stageOwnPrefix)
     }
     if (isDualOwnIp) {
       stagedDualCert = dualCert({ ips: [currentHost, newHost] })
     }
   } catch (error) {
-    cleanupStaging(certDir)
+    cleanupStaging(certDir, runPrefixes)
     return failAndKeepOld(error.message || 'could not back up current certificates')
   }
 
@@ -469,13 +476,13 @@ export async function changeAddress({
       if (isDualOwnIp) {
         run('restore own certificate', () => {
           if (hadSavedOwnCerts) {
-            copyCertificateFiles({ certDir, fromPrefix: 'saved-own-', toPrefix: 'own-', owner })
+            copyCertificateFiles({ certDir, fromPrefix: stageOwnPrefix, toPrefix: 'own-', owner })
           } else {
             removeCertificateFiles(certDir, 'own-')
           }
-          removeCertificateFiles(certDir, 'saved-own-')
         })
       }
+      run('clean staging backups', () => cleanupStaging(certDir, runPrefixes))
       if (conflictingOld && previousOldCaddy !== null) {
         run('restore old address rule', () => writeCaddyFile(certDir, OLD_FILE, previousOldCaddy, owner))
       }
@@ -553,7 +560,7 @@ export async function changeAddress({
   try {
     const hasOldCerts = !sameHost && current.ZENTRA_CONNECTION === 'files' && hadCerts
     if (hasOldCerts) {
-      copyCertificateFiles({ certDir, fromPrefix: 'next-previous-', toPrefix: 'old-', owner })
+      copyCertificateFiles({ certDir, fromPrefix: stageCertPrefix, toPrefix: 'old-', owner })
     } else if (!sameHost) {
       removeCertificateFiles(certDir, 'old-')
     }
@@ -609,7 +616,7 @@ export async function changeAddress({
     if (!finalProbe.ok) {
       const rollback = attemptRollback({
         etcDir, certDir, previous, hadSavedOldCerts, hadSavedOwnCerts,
-        previousOldCaddy, previousForgottenCaddy, owner, compose,
+        previousOldCaddy, previousForgottenCaddy, stageCertPrefix, stageOwnPrefix, runPrefixes, owner, compose,
       })
       return rollback.ok
         ? failAndKeepOld(finalProbe.reason)
@@ -622,7 +629,7 @@ export async function changeAddress({
     const reason = error.message || 'could not apply the new address'
     const rollback = attemptRollback({
       etcDir, certDir, previous, hadSavedOldCerts, hadSavedOwnCerts,
-      previousOldCaddy, previousForgottenCaddy, owner, compose,
+      previousOldCaddy, previousForgottenCaddy, stageCertPrefix, stageOwnPrefix, runPrefixes, owner, compose,
     })
     return rollback.ok
       ? failAndKeepOld(reason)
@@ -630,17 +637,17 @@ export async function changeAddress({
   }
 
   // Promote staged undo certs only after address.json is durably written.
-  // Keep previous pointing at next-previous- / saved-own- until promotion finishes cleanly.
+  // Keep previous pointing at stageCertPrefix / stageOwnPrefix until promotion finishes cleanly.
   let committedPrevious = previous
   let promotionFailed = false
   try {
     if (hadCerts) {
-      copyCertificateFiles({ certDir, fromPrefix: 'next-previous-', toPrefix: 'previous-', owner })
+      copyCertificateFiles({ certDir, fromPrefix: stageCertPrefix, toPrefix: 'previous-', owner })
     } else {
       removeCertificateFiles(certDir, 'previous-')
     }
     if (hadSavedOwnCerts) {
-      copyCertificateFiles({ certDir, fromPrefix: 'saved-own-', toPrefix: 'previous-own-', owner })
+      copyCertificateFiles({ certDir, fromPrefix: stageOwnPrefix, toPrefix: 'previous-own-', owner })
     } else {
       removeCertificateFiles(certDir, 'previous-own-')
     }
@@ -747,12 +754,11 @@ export async function undoAddress({ etcDir, ip, print, compose, probe = probeAdd
   } else {
     removeCertificateFiles(certDir, 'own-')
   }
-  removeCertificateFiles(certDir, 'previous-own-')
   fs.rmSync(path.join(certDir, OLD_FILE), { force: true })
   removeCertificateFiles(certDir, 'old-')
   syncForgottenCaddy(certDir, nextForgotten, settings.ZENTRA_CONNECTION, owner)
   cleanupCandidate(certDir)
-  cleanupStaging(certDir)
+  // Keep referenced backup/staging files until restarts and state commit succeed so retries work.
   compose('restartApi')
   compose('restartJobs')
   compose('restartWeb')
@@ -764,6 +770,8 @@ export async function undoAddress({ etcDir, ip, print, compose, probe = probeAdd
     connection: settings.ZENTRA_CONNECTION, certPem, staging: false,
   })
   writeAddressState(etcDir, { previous: null, old: null, forgotten: nextForgotten, pendingEndLinks: state.pendingEndLinks })
+  removeCertificateFiles(certDir, 'previous-own-')
+  cleanupStaging(certDir)
   print(`Zentra is back at ${settings.SITE_URL}. Ended links and sessions stay ended.`)
   if (!check.ok) {
     print(`Warning: ${settings.SITE_URL} did not answer the check (${check.reason}).`)

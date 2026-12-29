@@ -911,3 +911,89 @@ test('undo clears stale old-IP default_sni when discarding old.caddy so rerun st
   assert.deepEqual(res, { ok: true, unchanged: true })
   assert.deepEqual(noop.calls, [])
 })
+
+test('failed move C->D after promotion failure does not overwrite B backup referenced by address.json', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: 'b.company.com', connection: 'files' })
+  const dirC = folder(t)
+  const dirD = folder(t)
+  const certB = makeCert(certDir, 'b.company.com')
+  const pemB = fs.readFileSync(certB.certPath, 'utf8')
+  const certC = makeCert(dirC, 'c.company.com')
+  const certD = makeCert(dirD, 'd.company.com')
+
+  // B -> C commits address.json with previous.certPrefix = 'next-previous-' because promotion fails.
+  const origRename = fs.renameSync
+  let addressWritten = false
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (String(to).endsWith('address.json')) addressWritten = true
+    if (addressWritten && String(to).endsWith('previous-cert.pem')) {
+      throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    }
+    return origRename(from, to)
+  })
+  const moveC = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'c.company.com', '--https', 'files', '--cert', certC.certPath, '--key', certC.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  t.mock.restoreAll()
+  assert.equal(moveC.promotionFailed, true)
+  assert.equal(readAddressState(etcDir).previous.certPrefix, 'next-previous-')
+
+  // Attempting C -> D that fails during probe must NOT overwrite or delete next-previous-* (B).
+  const moveD = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'd.company.com', '--https', 'files', '--cert', certD.certPath, '--key', certD.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder({ probeFn: async () => ({ ok: false, reason: 'probe failed' }) }),
+  })
+  assert.equal(moveD.ok, false)
+  assert.equal(fs.readFileSync(path.join(certDir, 'next-previous-cert.pem'), 'utf8'), pemB)
+
+  // Undo still restores B with B's certificate.
+  await undoAddress({ etcDir, ip: '192.168.1.20', owner: me, ...recorder() })
+  assert.equal(readSettings(etcDir).SITE_URL, 'https://b.company.com')
+  assert.equal(fs.readFileSync(path.join(certDir, 'cert.pem'), 'utf8'), pemB)
+})
+
+test('undo keeps backup files until all restarts succeed so a failed restart can be retried', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: 'a.company.com', connection: 'files' })
+  const dirB = folder(t)
+  const certA = makeCert(certDir, 'a.company.com')
+  const pemA = fs.readFileSync(certA.certPath, 'utf8')
+  const certB = makeCert(dirB, 'b.company.com')
+
+  const origRename = fs.renameSync
+  let addressWritten = false
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (String(to).endsWith('address.json')) addressWritten = true
+    if (addressWritten && String(to).endsWith('previous-cert.pem')) {
+      throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    }
+    return origRename(from, to)
+  })
+  const moveB = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'b.company.com', '--https', 'files', '--cert', certB.certPath, '--key', certB.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  t.mock.restoreAll()
+  assert.equal(moveB.promotionFailed, true)
+  assert.equal(readAddressState(etcDir).previous.certPrefix, 'next-previous-')
+
+  await assert.rejects(
+    () => undoAddress({ etcDir, ip: '192.168.1.20', owner: me, ...recorder({ failAction: 'restartWeb' }) }),
+    /failed restartWeb/,
+  )
+  // Backup and undo state are still intact for retry.
+  assert.equal(readAddressState(etcDir).previous.settings.SITE_URL, 'https://a.company.com')
+  assert.equal(fs.readFileSync(path.join(certDir, 'next-previous-cert.pem'), 'utf8'), pemA)
+
+  await undoAddress({ etcDir, ip: '192.168.1.20', owner: me, ...recorder() })
+  assert.equal(readSettings(etcDir).SITE_URL, 'https://a.company.com')
+  assert.equal(fs.readFileSync(path.join(certDir, 'cert.pem'), 'utf8'), pemA)
+  assert.equal(readAddressState(etcDir).previous, null)
+  assert.equal(fs.existsSync(path.join(certDir, 'next-previous-cert.pem')), false)
+})
