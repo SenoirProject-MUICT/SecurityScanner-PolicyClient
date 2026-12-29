@@ -19,6 +19,16 @@ test.describe('Account settings accessibility', () => {
   })
 
   test('follows the tab order and returns focus from the password form @a11y', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('zentra.mock.platform.email', JSON.stringify({
+        activeServiceId: 'svc-1',
+        generation: 1,
+        emailLinkState: 'available',
+        lastSentAt: null,
+        failing: null,
+        services: [{ id: 'svc-1', provider: 'brevo', label: 'Brevo', host: 'smtp-relay.brevo.com', port: 587, tlsMode: 'starttls', region: null, fromEmail: 'noreply@zentra.example', fromName: 'Zentra', hasSecret: true, revision: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }],
+      }))
+    })
     await openMockWorkspace(page, { path: '?settings=account', shell: false })
     const upload = page.getByRole('button', { name: 'Upload photo', exact: true })
     await upload.focus()

@@ -121,7 +121,7 @@ export default function AdminFlagsSection() {
               <div>
                 <label htmlFor={switchId} className="adm-flag-name">{flag.name}</label>
                 <p className="adm-flag-desc">{flag.description}</p>
-                <p className="adm-flag-effect">{flag.offEffect}</p>
+                <p className="adm-flag-effect">{alwaysOn ? 'Always on while open registration is on.' : flag.offEffect}</p>
               </div>
               <div className={`adm-flag-control${enabled ? ' is-on' : ''}${isSaving ? ' is-busy' : ''}`}>
                 <span aria-hidden="true">{isSaving ? 'Saving…' : enabled ? 'On' : 'Off'}</span>
