@@ -44,7 +44,9 @@ test.describe('Server install progress screen (mock)', () => {
             to: '99.0.0',
             installKind: 'server',
             paused: false,
-            startedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+            startedAt: new Date(Date.now() - 21 * 60_000).toISOString(),
+            pausedAt: new Date(Date.now() - 2 * 60_000).toISOString(),
+            finishedAt: new Date().toISOString(),
             steps: serverSteps(8, 'done'),
             message: '',
             log: ['Done'],
@@ -75,7 +77,7 @@ test.describe('Server install progress screen (mock)', () => {
 
     phase = 'succeeded'
     await expect(page.getByRole('heading', { level: 1, name: 'Zentra is now v99.0.0' })).toBeVisible()
-    await expect(page.getByRole('status')).toContainText('It was paused for')
+    await expect(page.getByRole('status')).toHaveText('It was paused for 2 minutes.')
     await expect(page.getByRole('button', { name: 'Open Zentra' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'What’s new' })).toBeVisible()
   })
@@ -145,7 +147,55 @@ test.describe('Server install progress screen (mock)', () => {
     await page.reload()
     await expect(page.getByRole('heading', { level: 1, name: 'Zentra needs help on the server.' })).toBeVisible()
     await expect(page.getByText('Your backup is safe. On the server, run:')).toBeVisible()
-    await expect(page.getByText('sudo zentra repair')).toBeVisible()
+    await expect(page.getByText('sudo zentra update repair')).toBeVisible()
+  })
+
+  test('failed still-paused server job with rolledBack=false routes to repair screen and omits unmeasured pause duration @regression', async ({ page }) => {
+    await fakeUpdateOwner(page)
+    await page.route('**/api/v1/updates/progress', (route) => route.fulfill({
+      json: {
+        state: 'failed',
+        from: installed,
+        to: '99.0.0',
+        installKind: 'server',
+        paused: true,
+        startedAt: new Date(Date.now() - 25 * 60_000).toISOString(),
+        steps: serverSteps(3, 'failed'),
+        message: 'Restarting Zentra 1.2.0 did not finish.',
+        log: ['resume failed'],
+        rolledBack: false,
+      },
+    }))
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem('policy-desk.update-job.v1', JSON.stringify({
+        token: 'paused-fail-job',
+        from: '1.2.0',
+        to: '99.0.0',
+        installKind: 'server',
+      }))
+    })
+    await openMockWorkspace(page, { path: '/', shell: false })
+    await expect(page.getByRole('heading', { level: 1, name: 'Zentra needs help on the server.' })).toBeVisible()
+    await expect(page.getByText('sudo zentra update repair')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open Zentra' })).toHaveCount(0)
+
+    await page.route('**/api/v1/updates/progress', (route) => route.fulfill({
+      json: {
+        state: 'succeeded',
+        from: installed,
+        to: '99.0.0',
+        installKind: 'server',
+        paused: false,
+        startedAt: new Date(Date.now() - 25 * 60_000).toISOString(),
+        steps: serverSteps(8, 'done'),
+        message: '',
+        log: ['done'],
+        rolledBack: false,
+      },
+    }))
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1, name: 'Zentra is now v99.0.0' })).toBeVisible()
+    await expect(page.getByRole('status')).toHaveText('The new version is running.')
   })
 })
 

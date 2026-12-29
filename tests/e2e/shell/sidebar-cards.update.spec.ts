@@ -246,5 +246,114 @@ test.describe('New-version card', () => {
       await expect(card.getByRole('heading', { name: 'Update didn’t start' })).toBeVisible()
       await expect(card.getByText(`You still have ${installed}. Zentra kept running.`)).toBeVisible()
     })
+
+    test('starting a server update from the sidebar dialog keeps the shell mounted until paused @regression', async ({ page }) => {
+      let paused = false
+      await fakeUpdateOwner(page)
+      await page.route('**/api/v1/updates/progress', async (route) => {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        return route.fulfill({
+          json: {
+            state: paused ? 'running' : 'waiting',
+            from: installed,
+            to: '99.0.0',
+            installKind: 'server',
+            paused,
+            steps: paused ? [{ id: 'pause', label: 'Pause Zentra', state: 'done' }] : [],
+            message: '',
+            log: [],
+            rolledBack: false,
+          },
+        })
+      })
+      await page.route(/\/api\/v1\/platform\/update$/, async (route) => {
+        const req = route.request()
+        if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        if (req.method() === 'POST') {
+          return route.fulfill({ status: 202, json: { token: 'sidebar-wait', from: installed, to: '99.0.0' } })
+        }
+        return route.fulfill({
+          json: {
+            installKind: 'server',
+            currentVersion: installed,
+            enabled: true,
+            latest: releases[0],
+            releases,
+            releasesUrl: 'https://github.com/example/fork/releases',
+            updateAvailable: true,
+            canUpdate: true,
+            blockedReason: null,
+            manualSteps: [],
+            checkError: null,
+            releasesBehind: releases.length,
+            installedAt: null,
+            checkedAt: null,
+            job: null,
+          },
+        })
+      })
+      await openCardsWorkspace(page, { setup: 'none' })
+      await updateCard(page).getByRole('button', { name: 'Update', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'Update to v99.0.0' })
+      await dialog.getByRole('button', { name: 'Continue' }).click()
+      await dialog.getByRole('button', { name: 'Update', exact: true }).click()
+
+      // Shell stays mounted while waiting (does not immediately lock into UpdateGate).
+      await expect(dialog).toBeHidden()
+      await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Updating to v99.0.0' })).toHaveCount(0)
+
+      paused = true
+      await expect(page.getByRole('heading', { level: 1, name: 'Updating to v99.0.0' })).toBeVisible()
+    })
+
+    test('cancel 409 shows the error on the card and refreshes update status @regression', async ({ page }) => {
+      await page.clock.install({ time: new Date('2026-12-30T09:00:00Z') })
+      let updateGets = 0
+      await fakeUpdateOwner(page)
+      await page.route('**/api/v1/updates/progress', async (route) => {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        return route.fulfill({
+          json: { state: 'waiting', from: installed, to: '99.0.0', installKind: 'server', paused: false, steps: [], message: '', log: [], rolledBack: false },
+        })
+      })
+      await page.route(/\/api\/v1\/platform\/update$/, async (route) => {
+        const req = route.request()
+        if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        if (req.method() === 'DELETE') {
+          return route.fulfill({ status: 409, json: { detail: 'The update has already started and can’t be cancelled.' } })
+        }
+        updateGets += 1
+        return route.fulfill({
+          json: {
+            installKind: 'server',
+            currentVersion: installed,
+            enabled: true,
+            latest: releases[0],
+            releases,
+            releasesUrl: 'https://github.com/example/fork/releases',
+            updateAvailable: true,
+            canUpdate: true,
+            blockedReason: null,
+            manualSteps: [],
+            checkError: null,
+            releasesBehind: releases.length,
+            installedAt: null,
+            checkedAt: null,
+            job: { token: 'cancel-409', to: '99.0.0', state: 'waiting' },
+          },
+        })
+      })
+      await openCardsWorkspace(page, { setup: 'none' })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Starting the update…' })).toBeVisible()
+      const getsBefore = updateGets
+
+      await page.clock.fastForward(61_000)
+      await expect(card.getByRole('heading', { name: 'The update hasn’t started.' })).toBeVisible()
+      await card.getByRole('button', { name: 'Cancel the update' }).click()
+      await expect(card.getByRole('alert')).toContainText('The update has already started and can’t be cancelled.')
+      await expect.poll(() => updateGets).toBeGreaterThan(getsBefore)
+    })
   })
 })

@@ -313,6 +313,67 @@ test.describe('Administration: App update states', () => {
     const dialog = settingsDialog(page)
     await expect(dialog.getByText('Zentra needs help on the server.')).toBeVisible()
     await expect(dialog.getByText('Your backup is safe. On the server, run:')).toBeVisible()
-    await expect(dialog.getByText('sudo zentra repair')).toBeVisible()
+    await expect(dialog.getByText('sudo zentra update repair')).toBeVisible()
+  })
+
+  test('failed still-paused server job in admin shows repair command instead of didn’t start @regression', async ({ page }) => {
+    await fakePlatformAdmin(page, {
+      update: {
+        installKind: 'server',
+        job: { token: 'pf-token', to: '1.9.0', state: 'failed' },
+      },
+      progress: {
+        state: 'failed',
+        from: '1.8.0',
+        to: '1.9.0',
+        installKind: 'server',
+        paused: true,
+        steps: [{ id: 'backup', label: 'Back up your data', state: 'failed' }],
+        message: 'Restarting failed.',
+        log: ['resume failed'],
+        rolledBack: false,
+      },
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+
+    // A failed, still-paused job transitions to the full-screen UpdateGate repair view rather than claiming rollback.
+    await expect(page.getByRole('heading', { level: 1, name: 'Zentra needs help on the server.' })).toBeVisible()
+    await expect(page.getByText('sudo zentra update repair')).toBeVisible()
+    await expect(page.getByText('The update didn’t start.')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open Zentra' })).toHaveCount(0)
+  })
+
+  test('closing Settings while waiting still transitions to UpdateGate once paused @regression', async ({ page }) => {
+    let paused = false
+    await fakePlatformAdmin(page, {
+      update: { installKind: 'server' },
+      progress: () => ({
+        status: 200,
+        body: {
+          state: paused ? 'running' : 'waiting',
+          from: '1.8.0',
+          to: '1.9.0',
+          installKind: 'server',
+          paused,
+          steps: [],
+          message: '',
+          log: [],
+          rolledBack: false,
+        },
+      }),
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+    await settingsDialog(page).getByRole('button', { name: 'Update to v1.9.0…' }).click()
+    const updateDialog = page.getByRole('dialog', { name: 'Update to v1.9.0' })
+    await updateDialog.getByRole('button', { name: 'Continue' }).click()
+    await updateDialog.getByRole('button', { name: 'Update', exact: true }).click()
+    await expect(settingsDialog(page).getByText('Starting the update…')).toBeVisible()
+
+    // Close Settings while the update is still waiting for the helper.
+    await page.keyboard.press('Escape')
+    await expect(settingsDialog(page)).toBeHidden()
+
+    paused = true
+    await expect(page.getByRole('heading', { level: 1, name: 'Updating to v1.9.0' })).toBeVisible()
   })
 })

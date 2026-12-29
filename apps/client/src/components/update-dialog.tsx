@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ReleaseList } from '@/components/release-list'
 import { BRAND } from '@/constants/brand'
+import { platformQueryKeys } from '@/libs/platform/hooks'
 import { safeHttpsUrl } from '@/libs/platform/urls'
 import { startUpdate, UpdateRefused, type UpdateInfo, type UpdateJob } from '@/libs/updates/api'
 import { useUpdateStore } from '@/stores/update-store'
@@ -25,7 +27,9 @@ type Props = {
 
 /** First what changes, then a confirmation with the Update button. */
 export function UpdateDialog({ info, workspaceId = '', open, onOpenChange, start, onStarted, releasesBehind, aboveSettings = false }: Props) {
+  const queryClient = useQueryClient()
   const begin = useUpdateStore((state) => state.begin)
+  const watch = useUpdateStore((state) => state.watch)
   const [confirming, setConfirming] = useState(false)
   const [starting, setStarting] = useState(false)
   const [problem, setProblem] = useState<{ message: string; manualSteps: string[] } | null>(null)
@@ -41,10 +45,17 @@ export function UpdateDialog({ info, workspaceId = '', open, onOpenChange, start
       const started = await (start ? start(version) : startUpdate(workspaceId, version))
       const job: UpdateJob = server ? { ...started, installKind: 'server' } : started
       if (onStarted) {
+        if (server) watch(job)
         setStarting(false)
         setConfirming(false)
         onOpenChange(false)
         onStarted(job)
+      } else if (server) {
+        watch(job)
+        void queryClient.invalidateQueries({ queryKey: platformQueryKeys.update() })
+        setStarting(false)
+        setConfirming(false)
+        onOpenChange(false)
       } else {
         begin(job)
       }

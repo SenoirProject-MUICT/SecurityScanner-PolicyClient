@@ -40,6 +40,7 @@ export default function AdminUpdateSection() {
   const cancelMutation = useCancelPlatformUpdate()
   const openSettings = useOpenSettings()
   const beginUpdateGate = useUpdateStore((state) => state.begin)
+  const stopWatching = useUpdateStore((state) => state.stopWatching)
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [startedJob, setStartedJob] = useState<UpdateJob | null>(null)
@@ -119,6 +120,7 @@ export default function AdminUpdateSection() {
     setCancelError(null)
     try {
       await cancelMutation.mutateAsync(activeJob.token)
+      stopWatching()
       setStartedJob(null)
       setProgress(null)
       setSilentWaitKey(null)
@@ -307,6 +309,29 @@ function UpdateStatusBlock({
     }
 
     if (progress?.state === 'failed') {
+      const needsRepair = isServerInstall && progress.paused === true && !progress.rolledBack
+      if (needsRepair) {
+        return (
+          <div className="adm-act">
+            <span className="adm-status is-danger" role="alert">
+              <i aria-hidden="true" />
+              Zentra needs help on the server.
+            </span>
+            <p className="adm-act-lead">Your backup is safe. On the server, run:</p>
+            <div className="mt-3">
+              <CopyTextField label="command" value="sudo zentra update repair" />
+            </div>
+            {progress.log.length > 0 && (
+              <div className="adm-act-btns">
+                <Button type="button" variant="outline" size="sm" onClick={onToggleLog}>
+                  {showLog ? 'Hide log' : 'Show log'}
+                </Button>
+              </div>
+            )}
+            {showLog && progress.log.length > 0 && <pre className="adm-log" tabIndex={0}>{progress.log.join('\n')}</pre>}
+          </div>
+        )
+      }
       const stoppedBeforePause = isServerInstall && !progress.rolledBack
       return (
         <div className="adm-act">
@@ -351,7 +376,7 @@ function UpdateStatusBlock({
           </p>
           {isServerInstall && (
             <div className="mt-3">
-              <CopyTextField label="command" value="sudo zentra repair" />
+              <CopyTextField label="command" value="sudo zentra update repair" />
             </div>
           )}
           {progress.log.length > 0 && (

@@ -90,6 +90,7 @@ export function UpdateCard({ model, onOpenDialog, onRemind, onSkip, bare }: Prop
       </p>
       {preparing && <p>{t('shellCards.update.canKeepWorking')}</p>}
       {waiting && model.waitingSilent && <div className="mt-2"><CopyTextField label="command" value="sudo zentra status" /></div>}
+      {waiting && model.waitingSilent && model.cancelError && <p className="is-bad" role="alert">{model.cancelError}</p>}
       {kind === 'blocked' && isServerInstall && <div className="mt-2"><CopyTextField label="command" value={model.info?.manualSteps[0] || 'sudo zentra update'} /></div>}
       {kind === 'available' && model.breaking && <p className="is-warn">{t('shellCards.update.breaking')}</p>}
       {kind === 'available' && current && <div className="shell-ticket-have"><span>{t('shellCards.update.youHave')}</span><b>{current}</b></div>}

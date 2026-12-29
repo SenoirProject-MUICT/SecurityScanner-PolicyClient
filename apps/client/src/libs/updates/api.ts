@@ -39,6 +39,8 @@ export type UpdateProgress = {
   installKind?: 'trial' | 'server'
   paused?: boolean
   startedAt?: string | null
+  pausedAt?: string | null
+  finishedAt?: string | null
 }
 
 /** The updater looked first and said no: local changes, not a git clone, and so on. Nothing was changed. */

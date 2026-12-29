@@ -12,10 +12,22 @@ const POLL_MS = 2500
 
 const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'email', 'url', 'tel', 'number'])
 
+function fieldHasText(el: Element): boolean {
+  if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+    return el.value.trim().length > 0
+  }
+  return (el.textContent ?? '').trim().length > 0
+}
+
 function hasUnsavedTypedText(
   overlayEl: HTMLElement | null,
-  dirtyEditors: Set<Element>,
+  dirtyElements: Set<Element>,
 ): boolean {
+  for (const el of dirtyElements) {
+    if (document.body.contains(el) && !overlayEl?.contains(el) && fieldHasText(el)) {
+      return true
+    }
+  }
   for (const field of document.body.querySelectorAll('textarea, input')) {
     if (overlayEl?.contains(field)) continue
     if (field instanceof HTMLTextAreaElement) {
@@ -27,20 +39,17 @@ function hasUnsavedTypedText(
       }
     }
   }
-  for (const editor of dirtyEditors) {
-    if (document.body.contains(editor) && !overlayEl?.contains(editor) && (editor.textContent ?? '').trim().length > 0) {
-      return true
-    }
-  }
   return false
 }
 
 export function UpdatingOverlay({
   variant,
   underlayRef,
+  dirtyElementsRef,
 }: {
   variant: 'overlay' | 'page'
   underlayRef: RefObject<HTMLDivElement | null>
+  dirtyElementsRef: RefObject<Set<Element>>
 }) {
   const unavailable = useUpdatingStore((state) => state.unavailable)
   const finishWithNotice = useUpdatingStore((state) => state.finishWithNotice)
@@ -48,24 +57,8 @@ export function UpdatingOverlay({
   const clear = useUpdatingStore((state) => state.clear)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
-  const dirtyEditorsRef = useRef<Set<Element>>(new Set())
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const [checking, setChecking] = useState(false)
-
-  // Track edits inside contenteditable editors (including inside portaled dialogs).
-  useEffect(() => {
-    const onInput = (event: Event) => {
-      const target = event.target
-      if (target instanceof HTMLElement) {
-        const editable = target.closest('[contenteditable="true"]')
-        if (editable && !overlayRef.current?.contains(editable)) {
-          dirtyEditorsRef.current.add(editable)
-        }
-      }
-    }
-    document.body.addEventListener('input', onInput, true)
-    return () => document.body.removeEventListener('input', onInput, true)
-  }, [])
 
   // Move focus to the overlay heading and keep the underlying page & portals inert without unmounting them.
   useEffect(() => {
@@ -112,7 +105,7 @@ export function UpdatingOverlay({
         window.location.reload()
         return
       }
-      if (hasUnsavedTypedText(overlayRef.current, dirtyEditorsRef.current)) {
+      if (hasUnsavedTypedText(overlayRef.current, dirtyElementsRef.current)) {
         finishWithNotice()
       } else {
         window.location.reload()
@@ -124,7 +117,7 @@ export function UpdatingOverlay({
     } finally {
       if (manual) setChecking(false)
     }
-  }, [variant, finishWithNotice, markUnavailable, clear])
+  }, [variant, dirtyElementsRef, finishWithNotice, markUnavailable, clear])
 
   useEffect(() => {
     if (unavailable) return

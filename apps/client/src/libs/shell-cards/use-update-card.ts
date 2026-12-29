@@ -5,6 +5,7 @@ import type { PlatformUpdateInfo } from '@/libs/platform/types'
 import { getUpdateProgress, type UpdateProgress } from '@/libs/updates/api'
 import { useUpdateInfo } from '@/libs/updates/hooks'
 import { useAuth } from '@/stores/auth-store'
+import { useUpdateStore } from '@/stores/update-store'
 import { isUpdateCardHidden, parseUpdateHide, remindAboutUpdateTomorrow, serializeUpdateHide, skipUpdate } from './snooze'
 import { updateHideKey, useStoredString, writeStored } from './storage'
 import { useNow } from './use-now'
@@ -22,6 +23,7 @@ export function useUpdateCard() {
   const { user } = useAuth()
   const { info } = useUpdateInfo()
   const cancelMutation = useCancelPlatformUpdate()
+  const stopWatching = useUpdateStore((state) => state.stopWatching)
   const hideKey = user ? updateHideKey(user.id) : undefined
   const hide = parseUpdateHide(useStoredString(hideKey))
   const now = useNow(hide?.until ?? undefined)
@@ -58,8 +60,10 @@ export function useUpdateCard() {
 
   const [silentWaitKey, setSilentWaitKey] = useState<string | null>(null)
   const [waitResetTick, setWaitResetTick] = useState(0)
+  const [cancelErrorState, setCancelErrorState] = useState<{ key: string; message: string } | null>(null)
   const waitKey = job ? `${job.token}:${waitResetTick}` : null
   const waitingSilent = Boolean(isWaiting && isServerInstall && waitKey && silentWaitKey === waitKey)
+  const cancelError = waitKey && cancelErrorState?.key === waitKey ? cancelErrorState.message : null
 
   useEffect(() => {
     if (!isWaiting || !isServerInstall || !waitKey) return
@@ -82,6 +86,7 @@ export function useUpdateCard() {
     jobState: effectiveState,
     waitingSilent,
     cancelling: cancelMutation.isPending,
+    cancelError,
     kind: hidden ? null : kind,
     /** Hidden by choice, though it would otherwise show. */
     hidden,
@@ -90,14 +95,27 @@ export function useUpdateCard() {
     needsDatabase: Boolean(info?.releases.some((release) => release.hasMigrations)),
     breaking: Boolean(info?.releases.some((release) => release.breaking)),
     progress: progress.data,
-    keepWaiting: () => { setSilentWaitKey(null); setWaitResetTick((tick) => tick + 1) },
+    keepWaiting: () => { setSilentWaitKey(null); setCancelErrorState(null); setWaitResetTick((tick) => tick + 1) },
     cancel: async () => {
       if (!job) return
-      await cancelMutation.mutateAsync(job.token)
-      setSilentWaitKey(null)
-      queryClient.setQueryData<PlatformUpdateInfo>(platformQueryKeys.update(), (current) =>
-        current ? { ...current, job: null } : current,
-      )
+      setCancelErrorState(null)
+      try {
+        await cancelMutation.mutateAsync(job.token)
+        stopWatching()
+        setSilentWaitKey(null)
+        queryClient.setQueryData<PlatformUpdateInfo>(platformQueryKeys.update(), (current) =>
+          current ? { ...current, job: null } : current,
+        )
+      } catch (error) {
+        if (waitKey) {
+          setCancelErrorState({
+            key: waitKey,
+            message: error instanceof Error ? error.message : 'Couldn’t cancel the update.',
+          })
+        }
+        void queryClient.invalidateQueries({ queryKey: platformQueryKeys.update() })
+        void queryClient.invalidateQueries({ queryKey: ['update-progress', job.token] })
+      }
     },
     remindTomorrow: () => { if (hideKey && latest) writeStored(hideKey, serializeUpdateHide(remindAboutUpdateTomorrow(latest.version, Date.now()))) },
     skip: () => { if (hideKey && latest) writeStored(hideKey, serializeUpdateHide(skipUpdate(latest.version))) },
