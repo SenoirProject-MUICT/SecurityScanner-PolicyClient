@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { CircleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,6 +23,7 @@ type Props = {
 }
 
 export function DisconnectChannelDialog({ channel, open, busy, error, onClose, onConfirm }: Props) {
+  const { t } = useTranslation('settings')
   if (!channel) return null
   const handle = formatChannelHandle(channel.label)
   const providerName = CHANNEL_PROVIDER_LABEL[channel.provider]
@@ -30,10 +32,9 @@ export function DisconnectChannelDialog({ channel, open, busy, error, onClose, o
     <AlertDialog open={open} onOpenChange={(next) => { if (!next && !busy) onClose() }}>
       <AlertDialogContent className="nc-confirm-dialog">
         <AlertDialogHeader>
-          <AlertDialogTitle>Disconnect {handle}?</AlertDialogTitle>
+          <AlertDialogTitle>{t('notificationChannels.disconnect.title', { handle })}</AlertDialogTitle>
           <AlertDialogDescription>
-            Zentra forgets the address and stops sending. Messages already in {providerName} stay there.
-            Remove the webhook in {providerName} too if you don’t need it.
+            {t('notificationChannels.disconnect.description', { provider: providerName })}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error && (
@@ -50,7 +51,7 @@ export function DisconnectChannelDialog({ channel, open, busy, error, onClose, o
             disabled={busy}
             onClick={onClose}
           >
-            Cancel
+            {t('notificationChannels.disconnect.cancel')}
           </Button>
           <Button
             type="button"
@@ -59,7 +60,7 @@ export function DisconnectChannelDialog({ channel, open, busy, error, onClose, o
             disabled={busy}
             onClick={onConfirm}
           >
-            {busy ? 'Disconnecting…' : 'Disconnect'}
+            {busy ? t('notificationChannels.disconnect.disconnecting') : t('notificationChannels.disconnect.disconnect')}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

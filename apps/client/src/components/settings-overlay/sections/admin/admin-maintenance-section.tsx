@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { ExternalLink } from 'lucide-react'
 import {
   AlertDialog,
@@ -27,7 +29,6 @@ import { readReturnTime, resolveReturnTime, type ReturnTimeDraft } from './maint
 import { RecentChanges } from './recent-changes'
 import './admin.css'
 
-const GENERIC_SAVE_ERROR = 'Couldn’t save. Check your connection and try again.'
 const MAX_MESSAGE = 280
 
 type DraftFields = {
@@ -36,14 +37,14 @@ type DraftFields = {
   note?: string
 }
 
-function formatStartedSince(iso: string | null): string {
-  if (!iso) return 'On. Only you can use Zentra.'
+function formatStartedSince(iso: string | null, t: TFunction<'settings'>): string {
+  if (!iso) return t('admin.maintenance.onOnlyYou')
   const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return 'On. Only you can use Zentra.'
+  if (Number.isNaN(date.getTime())) return t('admin.maintenance.onOnlyYou')
   const time = formatTime(date)
   const mins = Math.max(0, Math.round((Date.now() - date.getTime()) / 60_000))
-  const dur = mins < 1 ? 'just now' : mins === 1 ? '1 minute' : mins < 60 ? `${mins} minutes` : `${Math.floor(mins / 60)}h ${mins % 60}m`
-  return `On since ${time} (${dur}). Only you can use Zentra.`
+  const dur = mins < 1 ? t('admin.maintenance.justNow') : mins === 1 ? t('admin.maintenance.oneMinute') : mins < 60 ? t('admin.maintenance.minutes', { count: mins }) : t('admin.maintenance.hoursMinutes', { hours: Math.floor(mins / 60), minutes: mins % 60 })
+  return t('admin.maintenance.onSince', { time, duration: dur })
 }
 
 function formatBackAround(iso: string | null): string | null {
@@ -54,6 +55,7 @@ function formatBackAround(iso: string | null): string | null {
 }
 
 export default function AdminMaintenanceSection() {
+  const { t } = useTranslation('settings')
   const query = usePlatformMaintenance()
   const save = useSetPlatformMaintenance()
   const updateJob = useUpdateStore((state) => state.job)
@@ -108,7 +110,7 @@ export default function AdminMaintenanceSection() {
       <>
         {header}
         <div className="adm-skeleton" aria-busy="true">
-          <span className="sr-only">Loading maintenance settings</span>
+          <span className="sr-only">{t('admin.maintenance.loading')}</span>
           <i /><i /><i />
         </div>
       </>
@@ -120,10 +122,10 @@ export default function AdminMaintenanceSection() {
       <>
         {header}
         <div className="so-plain" role="alert">
-          <h3>Couldn’t load maintenance settings</h3>
-          <p>Check your connection and try again.</p>
+          <h3>{t('admin.maintenance.loadError')}</h3>
+          <p>{t('admin.maintenance.loadErrorBody')}</p>
           <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>
-            Try again
+            {t('admin.maintenance.tryAgain')}
           </Button>
         </div>
       </>
@@ -167,7 +169,7 @@ export default function AdminMaintenanceSection() {
             }
             if (cause.status === HttpStatus.Conflict) {
               setConflict(true)
-              setFormError(cause.message || 'Maintenance settings changed in another session. Reload and try again.')
+              setFormError(cause.message || t('admin.maintenance.changedElsewhere'))
               return
             }
             if (cause.status === HttpStatus.UnprocessableEntity && cause.fields) {
@@ -177,7 +179,7 @@ export default function AdminMaintenanceSection() {
               return
             }
           }
-          setFormError(GENERIC_SAVE_ERROR)
+          setFormError(t('admin.maintenance.genericError'))
         },
       },
     )
@@ -188,7 +190,7 @@ export default function AdminMaintenanceSection() {
     if (checked) {
       setConfirmOpen(true)
     } else {
-      submitState(false, 'Maintenance mode is off.')
+      submitState(false, t('admin.maintenance.offAnnounce'))
     }
   }
 
@@ -206,15 +208,15 @@ export default function AdminMaintenanceSection() {
       <div className="settings-section-rows">
         <SettingsRow
           rowId="maintenance-mode"
-          label="Maintenance mode"
-          help={saved.enabled ? formatStartedSince(saved.startedAt) : 'Off. Everyone can use Zentra.'}
+          label={t('admin.maintenance.modeLabel')}
+          help={saved.enabled ? formatStartedSince(saved.startedAt, t) : t('admin.maintenance.helpOff')}
           htmlFor={switchId}
         >
           <div>
             <div className="adm-switch-row">
               <Switch
                 id={switchId}
-                aria-label="Maintenance mode"
+                aria-label={t('admin.maintenance.modeLabel')}
                 checked={saved.enabled}
                 disabled={updateRunning || save.isPending}
                 onCheckedChange={handleSwitchChange}
@@ -222,15 +224,15 @@ export default function AdminMaintenanceSection() {
               {saved.enabled ? (
                 <span className="adm-status is-warning">
                   <span className="adm-status-dot" aria-hidden="true" />
-                  {save.isPending ? 'Saving…' : 'On'}
+                  {save.isPending ? t('admin.maintenance.saving') : t('admin.maintenance.on')}
                 </span>
               ) : (
-                <span className="adm-status-muted">{save.isPending ? 'Saving…' : 'Off'}</span>
+                <span className="adm-status-muted">{save.isPending ? t('admin.maintenance.saving') : t('admin.maintenance.off')}</span>
               )}
             </div>
             {updateRunning && (
               <p className="adm-disabled-note">
-                Maintenance mode is locked while an update is running.
+                {t('admin.maintenance.lockedWhileUpdate')}
               </p>
             )}
           </div>
@@ -240,19 +242,19 @@ export default function AdminMaintenanceSection() {
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          submitState(saved.enabled, 'Maintenance page saved.')
+          submitState(saved.enabled, t('admin.maintenance.savedAnnounce'))
         }}
       >
         <SettingsSection
           id="admin-maintenance-page"
           headingLevel="h3"
-          title="Maintenance page"
-          description="What everyone else sees while it’s on."
+          title={t('admin.maintenance.pageTitle')}
+          description={t('admin.maintenance.pageDescription')}
         >
           <SettingsRow
             rowId="maintenance-message"
-            label="Message"
-            help="Plain text, up to 280 characters."
+            label={t('admin.maintenance.messageLabel')}
+            help={t('admin.maintenance.messageHelp')}
             htmlFor={messageId}
             wide
           >
@@ -285,8 +287,8 @@ export default function AdminMaintenanceSection() {
 
           <SettingsRow
             rowId="maintenance-back-at"
-            label="Back around"
-            help="Optional. Use 24-hour time. Visitors see it in their own time zone."
+            label={t('admin.maintenance.backAtLabel')}
+            help={t('admin.maintenance.backAtHelp')}
             htmlFor={backAtId}
             wide
           >
@@ -304,8 +306,8 @@ export default function AdminMaintenanceSection() {
 
           <SettingsRow
             rowId="maintenance-note"
-            label="Note"
-            help="Optional. Only platform owners see it, in Recent changes."
+            label={t('admin.maintenance.noteLabel')}
+            help={t('admin.maintenance.noteHelp')}
             htmlFor={noteId}
             wide
           >
@@ -314,7 +316,7 @@ export default function AdminMaintenanceSection() {
                 id={noteId}
                 type="text"
                 maxLength={280}
-                placeholder="Why it’s on, for the record"
+                placeholder={t('admin.maintenance.notePlaceholder')}
                 className="adm-input"
                 value={note}
                 aria-invalid={Boolean(fieldErrors.note) || undefined}
@@ -336,17 +338,17 @@ export default function AdminMaintenanceSection() {
         <div className="adm-maint-actions">
           {(dirty || saved.enabled) && (
             <Button type="submit" size="sm" disabled={save.isPending}>
-              {save.isPending ? 'Saving…' : 'Save page'}
+              {save.isPending ? t('admin.maintenance.saving') : t('admin.maintenance.savePage')}
             </Button>
           )}
           {backAtError ? (
             <button type="button" className="adm-preview-link cursor-pointer" onClick={validateBackAt}>
-              Preview the maintenance page
+              {t('admin.maintenance.preview')}
               <ExternalLink aria-hidden="true" strokeWidth={1.75} />
             </button>
           ) : (
             <a className="adm-preview-link" href={previewHref} target="_blank" rel="noopener noreferrer">
-              Preview the maintenance page
+              {t('admin.maintenance.preview')}
               <ExternalLink aria-hidden="true" strokeWidth={1.75} />
             </a>
           )}
@@ -367,7 +369,7 @@ export default function AdminMaintenanceSection() {
                   void query.refetch()
                 }}
               >
-                Reload
+                {t('admin.maintenance.reload')}
               </Button>
             )}
           </div>
@@ -377,25 +379,24 @@ export default function AdminMaintenanceSection() {
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent initialFocus={cancelRef}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Turn on maintenance mode?</AlertDialogTitle>
+            <AlertDialogTitle>{t('admin.maintenance.confirmTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              Everyone except you sees the maintenance page within a minute and can’t use Zentra
-              until you turn it off. Pull request checks from GitHub keep running.
+              {t('admin.maintenance.confirmBody')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <p className="adm-confirm-quote">
             “{message.trim() || saved.message}”
             {backAroundText && (
-              <span className="adm-confirm-when"> Back around {backAroundText}.</span>
+              <span className="adm-confirm-when">{t('admin.maintenance.confirmQuoteBack', { time: backAroundText })}</span>
             )}
           </p>
           <AlertDialogFooter>
-            <AlertDialogCancel ref={cancelRef}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel ref={cancelRef}>{t('admin.maintenance.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               disabled={save.isPending}
-              onClick={() => submitState(true, 'Maintenance mode is on.')}
+              onClick={() => submitState(true, t('admin.maintenance.onAnnounce'))}
             >
-              {save.isPending ? 'Saving…' : 'Turn on maintenance mode'}
+              {save.isPending ? t('admin.maintenance.saving') : t('admin.maintenance.turnOn')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

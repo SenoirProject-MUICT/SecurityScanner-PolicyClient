@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,9 +38,9 @@ type FieldConfig = {
   key: RateLimitKey
   rowId: string
   inputId: string
-  label: string
-  help: string
-  unit: string
+  label: 'admin.limits.field.emailLabel' | 'admin.limits.field.addressLabel' | 'admin.limits.field.passwordLabel' | 'admin.limits.field.windowLabel'
+  help: 'admin.limits.field.emailHelp' | 'admin.limits.field.addressHelp' | 'admin.limits.field.passwordHelp' | 'admin.limits.field.windowHelp'
+  unit: 'admin.limits.field.attempts' | 'admin.limits.field.minutes'
 }
 
 const FIELDS: FieldConfig[] = [
@@ -46,40 +48,40 @@ const FIELDS: FieldConfig[] = [
     key: 'signInFailuresPerEmail',
     rowId: 'limit-email',
     inputId: 'adm-limit-email',
-    label: 'Failed sign-ins per email',
-    help: 'Then that email waits until the window ends.',
-    unit: 'attempts',
+    label: 'admin.limits.field.emailLabel',
+    help: 'admin.limits.field.emailHelp',
+    unit: 'admin.limits.field.attempts',
   },
   {
     key: 'signInFailuresPerAddress',
     rowId: 'limit-address',
     inputId: 'adm-limit-address',
-    label: 'Failed sign-ins per network address',
-    help: 'Covers many emails tried from one place.',
-    unit: 'attempts',
+    label: 'admin.limits.field.addressLabel',
+    help: 'admin.limits.field.addressHelp',
+    unit: 'admin.limits.field.attempts',
   },
   {
     key: 'passwordChangeFailuresPerUser',
     rowId: 'limit-password',
     inputId: 'adm-limit-password',
-    label: 'Failed password changes per account',
-    help: 'When someone signed in enters the wrong current password.',
-    unit: 'attempts',
+    label: 'admin.limits.field.passwordLabel',
+    help: 'admin.limits.field.passwordHelp',
+    unit: 'admin.limits.field.attempts',
   },
   {
     key: 'windowMinutes',
     rowId: 'limit-window',
     inputId: 'adm-limit-window',
-    label: 'Window',
-    help: 'How long failed attempts are counted.',
-    unit: 'minutes',
+    label: 'admin.limits.field.windowLabel',
+    help: 'admin.limits.field.windowHelp',
+    unit: 'admin.limits.field.minutes',
   },
 ]
 
-function validateField(raw: string, bound?: RateLimitBound): string | null {
+function validateField(raw: string, t: TFunction<'settings'>, bound?: RateLimitBound): string | null {
   const message = bound
-    ? `Enter a whole number from ${bound.min} to ${bound.max}.`
-    : 'Enter a whole number.'
+    ? t('admin.limits.errorRange', { min: bound.min, max: bound.max })
+    : t('admin.limits.errorWhole')
   if (!/^[0-9]+$/.test(raw)) return message
   const value = Number(raw)
   if (!Number.isSafeInteger(value) || (bound && (value < bound.min || value > bound.max))) {
@@ -88,16 +90,17 @@ function validateField(raw: string, bound?: RateLimitBound): string | null {
   return null
 }
 
-function buildResetDescription(data: PlatformRateLimits, hasPendingEdits: boolean): string {
+function buildResetDescription(data: PlatformRateLimits, hasPendingEdits: boolean, t: TFunction<'settings'>): string {
   const changed = FIELDS.filter((field) => data.values[field.key] !== data.defaults[field.key])
-  const list = changed.map((field) => `${field.label} goes back to ${data.defaults[field.key]}.`).join(' ')
+  const list = changed.map((field) => t('admin.limits.resetGoesBack', { label: t(field.label), value: data.defaults[field.key] })).join(' ')
   const result = changed.length === 0
-    ? 'The saved limits are already at their defaults.'
-    : `${list} Anyone who is waiting now keeps waiting until their window ends.`
-  return hasPendingEdits ? `${result} This will discard your unsaved edits.` : result
+    ? t('admin.limits.resetAlreadyDefault')
+    : `${list} ${t('admin.limits.resetWaiting')}`
+  return hasPendingEdits ? `${result} ${t('admin.limits.resetDiscard')}` : result
 }
 
 export default function AdminLimitsSection() {
+  const { t } = useTranslation('settings')
   const section = sectionById('admin-limits')
   const query = usePlatformRateLimits()
   const reportDirty = useReportDirty()
@@ -112,7 +115,7 @@ export default function AdminLimitsSection() {
     <SectionHeader section={section} />
     {query.isPending ? (
       <div className="adm-skeleton" aria-busy="true">
-        <span className="sr-only">Loading rate limits</span>
+        <span className="sr-only">{t('admin.limits.loading')}</span>
         <Skeleton className="adm-skeleton-bar" style={{ width: '34%' }} />
         <Skeleton className="adm-skeleton-bar" style={{ width: '58%' }} />
         <Skeleton className="adm-skeleton-bar" style={{ width: '30%' }} />
@@ -122,9 +125,9 @@ export default function AdminLimitsSection() {
     ) : query.isError || !query.data ? (
       <PlainState
         role="alert"
-        title="Couldn’t load rate limits"
-        body="Zentra keeps using the current limits."
-        action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button>}
+        title={t('admin.limits.loadError')}
+        body={t('admin.limits.loadErrorBody')}
+        action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>{t('admin.limits.tryAgain')}</Button>}
       />
     ) : (
       <RateLimitsForm data={query.data} onReload={() => query.refetch()} />
@@ -140,6 +143,7 @@ function RateLimitsForm({
   data: PlatformRateLimits
   onReload: () => Promise<unknown>
 }) {
+  const { t } = useTranslation('settings')
   const reportDirty = useReportDirty()
   const saveMutation = useSavePlatformRateLimits()
   const resetMutation = useResetPlatformRateLimits()
@@ -168,7 +172,7 @@ function RateLimitsForm({
   for (const field of FIELDS) {
     const raw = getValueText(field.key)
     const bound = data.bounds?.[field.key]
-    const clientError = validateField(raw, bound)
+    const clientError = validateField(raw, t, bound)
     const err = clientError ?? serverErrors[field.key] ?? null
     if (err) fieldErrors[field.key] = err
     const serverText = String(data.values[field.key])
@@ -230,7 +234,7 @@ function RateLimitsForm({
       await saveMutation.mutateAsync({ values: changedValues, version: data.version })
       setDrafts({})
       setServerErrors({})
-      showSavedNotice('Saved. New limits apply now.')
+      showSavedNotice(t('admin.limits.saved'))
     } catch (error) {
       if (isForbiddenError(error)) return
       if (error instanceof ApiError) {
@@ -249,7 +253,7 @@ function RateLimitsForm({
           return
         }
       }
-      setSaveError('Couldn’t save. Check your connection and try again.')
+      setSaveError(t('admin.limits.saveFailed'))
     }
   }
 
@@ -271,13 +275,13 @@ function RateLimitsForm({
       setConflict(false)
       setSaveError(null)
       setResetOpen(false)
-      showSavedNotice('Saved. Default limits apply now.')
+      showSavedNotice(t('admin.limits.savedDefaults'))
     } catch (error) {
       if (isForbiddenError(error)) {
         setResetOpen(false)
         return
       }
-      setResetError('Couldn’t reset limits. Check your connection and try again.')
+      setResetError(t('admin.limits.resetFailed'))
     }
   }
 
@@ -288,7 +292,7 @@ function RateLimitsForm({
 
   return <>
     <form onSubmit={handleSubmit} noValidate>
-      <SettingsSection id="adm-limits-signin" headingLevel="h3" title="Sign-in" description="">
+      <SettingsSection id="adm-limits-signin" headingLevel="h3" title={t('admin.limits.signInTitle')} description="">
         {FIELDS.map((field) => {
           const raw = getValueText(field.key)
           const bound = data.bounds?.[field.key]
@@ -299,7 +303,7 @@ function RateLimitsForm({
           const errId = `${field.inputId}-error`
           const describedBy = `${unitId} ${metaId}`
           return (
-            <SettingsRow key={field.key} rowId={field.rowId} label={field.label} help={field.help} htmlFor={field.inputId}>
+            <SettingsRow key={field.key} rowId={field.rowId} label={t(field.label)} help={t(field.help)} htmlFor={field.inputId}>
               <div className="adm-col">
                 <div className="adm-num-row">
                   <InputNumber
@@ -311,12 +315,12 @@ function RateLimitsForm({
                     aria-describedby={err ? `${errId} ${describedBy}` : describedBy}
                     onValueChange={(next) => handleFieldChange(field.key, next)}
                   />
-                  <span id={unitId} className="adm-unit">{field.unit}</span>
-                  {isChanged && !err && <span className="adm-dirty-mark">Changed</span>}
+                  <span id={unitId} className="adm-unit">{t(field.unit)}</span>
+                  {isChanged && !err && <span className="adm-dirty-mark">{t('admin.limits.changed')}</span>}
                 </div>
                 {err && <span id={errId} className="adm-field-error" role="alert">{err}</span>}
                 <span id={metaId} className="adm-bounds">
-                  Default {data.defaults[field.key]}{bound && ` · ${bound.min} to ${bound.max}`}
+                  {t('admin.limits.defaultValue', { value: data.defaults[field.key] })}{bound && t('admin.limits.bounds', { min: bound.min, max: bound.max })}
                 </span>
               </div>
             </SettingsRow>
@@ -334,22 +338,22 @@ function RateLimitsForm({
             aria-describedby={resetDisabled ? 'adm-limits-reset-reason' : undefined}
             onClick={() => { setResetError(null); setResetOpen(true) }}
           >
-            Reset to defaults…
+            {t('admin.limits.resetToDefaults')}
           </Button>
           {resetDisabled && (
             <p id="adm-limits-reset-reason" className="adm-limits-reset-note">
-              All editable limits are already at their defaults.
+              {t('admin.limits.resetDisabledNote')}
             </p>
           )}
         </div>
       </SettingsSection>
 
-      <SettingsSection id="adm-limits-setup" headingLevel="h3" title="Setup code" description="Fixed, because they protect the first-run claim.">
-        <SettingsRow label="Per network address">
-          <span className="so-tabular">{data.locked.setupCodeFailuresPerAddress} attempts per 15 minutes</span>
+      <SettingsSection id="adm-limits-setup" headingLevel="h3" title={t('admin.limits.setupTitle')} description={t('admin.limits.setupDescription')}>
+        <SettingsRow label={t('admin.limits.perAddress')}>
+          <span className="so-tabular">{t('admin.limits.attemptsPerWindow', { count: data.locked.setupCodeFailuresPerAddress })}</span>
         </SettingsRow>
-        <SettingsRow label="In total">
-          <span className="so-tabular">{data.locked.setupCodeFailuresTotal} attempts per 15 minutes</span>
+        <SettingsRow label={t('admin.limits.inTotal')}>
+          <span className="so-tabular">{t('admin.limits.attemptsPerWindow', { count: data.locked.setupCodeFailuresTotal })}</span>
         </SettingsRow>
       </SettingsSection>
 
@@ -368,18 +372,18 @@ function RateLimitsForm({
     <AlertDialog open={resetOpen} onOpenChange={(next) => { if (!resetMutation.isPending) setResetOpen(next) }}>
       <AlertDialogContent initialFocus={resetCancelRef} finalFocus={resetTriggerRef}>
         <AlertDialogHeader>
-          <AlertDialogTitle>Reset editable limits to their defaults?</AlertDialogTitle>
-          <AlertDialogDescription>{buildResetDescription(data, dirtyCount > 0)}</AlertDialogDescription>
+          <AlertDialogTitle>{t('admin.limits.resetTitle')}</AlertDialogTitle>
+          <AlertDialogDescription>{buildResetDescription(data, dirtyCount > 0, t)}</AlertDialogDescription>
         </AlertDialogHeader>
         {resetError && <p className="adm-field-error" role="alert">{resetError}</p>}
         <AlertDialogFooter>
-          <AlertDialogCancel ref={resetCancelRef} disabled={resetMutation.isPending}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel ref={resetCancelRef} disabled={resetMutation.isPending}>{t('admin.limits.cancel')}</AlertDialogCancel>
           <AlertDialogAction
             className="settings-button settings-button-primary"
             disabled={resetMutation.isPending}
             onClick={() => void handleReset()}
           >
-            {resetMutation.isPending ? 'Resetting…' : 'Reset limits'}
+            {resetMutation.isPending ? t('admin.limits.resetting') : t('admin.limits.resetLimits')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

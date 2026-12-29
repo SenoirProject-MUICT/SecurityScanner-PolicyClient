@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { LockKeyhole } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,7 @@ type IssuedLink = {
 }
 
 export default function AdminPasswordResetsSection() {
+  const { t } = useTranslation('settings')
   const section = sectionById('admin-password-resets')
   const { user } = useAuth()
   const queryClient = useQueryClient()
@@ -94,17 +96,17 @@ export default function AdminPasswordResetsSection() {
     setFormError(null)
 
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setEmailError('Enter a valid email address.')
+      setEmailError(t('admin.passwordResets.invalidEmail'))
       emailInputRef.current?.focus()
       return
     }
     if (user?.email && trimmedEmail === user.email.trim().toLowerCase()) {
-      setEmailError('You can’t make a link for your own account.')
+      setEmailError(t('admin.passwordResets.ownAccount'))
       emailInputRef.current?.focus()
       return
     }
     if (!currentPassword) {
-      setPasswordError('Enter your password.')
+      setPasswordError(t('admin.passwordResets.passwordRequired'))
       passwordInputRef.current?.focus()
       return
     }
@@ -130,35 +132,35 @@ export default function AdminPasswordResetsSection() {
       }
       if (meta.code === 'current_password_incorrect' || meta.status === 400) {
         idempotencyKeyRef.current = null
-        setPasswordError('That password isn’t right.')
+        setPasswordError(t('admin.passwordResets.wrongPassword'))
         passwordInputRef.current?.focus()
         return
       }
       if (meta.code === 'reset_target_forbidden') {
         idempotencyKeyRef.current = null
-        setEmailError('You can’t make a link for your own account.')
+        setEmailError(t('admin.passwordResets.ownAccount'))
         emailInputRef.current?.focus()
         return
       }
       if (meta.code === 'account_not_found' || meta.status === 404) {
         idempotencyKeyRef.current = null
-        setEmailError('No account uses this address.')
+        setEmailError(t('admin.passwordResets.noAccount'))
         emailInputRef.current?.focus()
         return
       }
       if (meta.code === 'use_email_recovery') {
         idempotencyKeyRef.current = null
-        setEmailError('This person can get a link by email. Ask them to use “Forgot password?” on the sign-in page.')
+        setEmailError(t('admin.passwordResets.useEmailRecovery'))
         emailInputRef.current?.focus()
         return
       }
       if (meta.code === 'idempotency_conflict') {
         idempotencyKeyRef.current = null
-        setFormError(meta.message || 'Start again and make a new link.')
+        setFormError(meta.message || t('admin.passwordResets.startAgain'))
         return
       }
       if (meta.code === 'recovery_in_progress' || meta.code === 'app_address_invalid') {
-        setFormError(meta.message || 'Couldn’t make a reset link right now.')
+        setFormError(meta.message || t('admin.passwordResets.cannotRightNow'))
         return
       }
       if (meta.code === 'rate_limited' || meta.status === 429) {
@@ -166,7 +168,7 @@ export default function AdminPasswordResetsSection() {
         return
       }
       // Keep the same Idempotency-Key so retrying a transient 5xx/network failure won't make a duplicate link.
-      setFormError(meta.message || 'Couldn’t make a reset link. Check your connection and try again.')
+      setFormError(meta.message || t('admin.passwordResets.failed'))
     } finally {
       setCurrentPassword('')
       setSubmitting(false)
@@ -184,14 +186,14 @@ export default function AdminPasswordResetsSection() {
     <SettingsSection
       id="adm-password-resets-form"
       headingLevel="h3"
-      title="Make a reset link"
-      description={emailAvailable ? 'Only for people who can’t get an email.' : 'Make sure you know who is asking.'}
+      title={t('admin.passwordResets.formTitle')}
+      description={emailAvailable ? t('admin.passwordResets.formDescAvailable') : t('admin.passwordResets.formDescKnow')}
     >
       <div className="pwreset-status-pad">
         <ul className="fsr-list">
           <FeatureStatusRow
             icon={<LockKeyhole strokeWidth={1.75} />}
-            name="Password reset emails"
+            name={t('admin.passwordResets.featureName')}
             status={emailAvailable ? 'on' : emailFailing ? 'cant-send' : 'cant-use'}
             tip={emailAvailable ? undefined : tips.resets}
           />
@@ -201,7 +203,7 @@ export default function AdminPasswordResetsSection() {
       <div className="pwreset-form-wrap">
         <form className="pwreset-form" onSubmit={handleSubmit} noValidate>
           <div className="pwreset-field">
-            <label htmlFor="pwreset-email">Email address of the account</label>
+            <label htmlFor="pwreset-email">{t('admin.passwordResets.emailLabel')}</label>
             <Input
               ref={emailInputRef}
               id="pwreset-email"
@@ -224,7 +226,7 @@ export default function AdminPasswordResetsSection() {
           </div>
 
           <div className="pwreset-field">
-            <label htmlFor="pwreset-owner-password">Your Zentra password</label>
+            <label htmlFor="pwreset-owner-password">{t('admin.passwordResets.passwordLabel')}</label>
             <Input
               ref={passwordInputRef}
               id="pwreset-owner-password"
@@ -253,7 +255,7 @@ export default function AdminPasswordResetsSection() {
               className="settings-button settings-button-sm settings-button-primary"
               disabled={submitting}
             >
-              {submitting ? 'Making link…' : 'Make reset link'}
+              {submitting ? t('admin.passwordResets.making') : t('admin.passwordResets.make')}
             </Button>
           </div>
         </form>
@@ -270,9 +272,9 @@ export default function AdminPasswordResetsSection() {
       >
         <span className="pwreset-sheet-handle" aria-hidden="true" />
         <DialogHeader>
-          <DialogTitle>Send this link to {issued?.targetEmail}</DialogTitle>
+          <DialogTitle>{t('admin.passwordResets.dialogTitle', { email: issued?.targetEmail ?? '' })}</DialogTitle>
           <DialogDescription>
-            Anyone with this link can choose a new password for the account. Send it only to that person.
+            {t('admin.passwordResets.dialogDesc')}
           </DialogDescription>
         </DialogHeader>
 
@@ -280,12 +282,12 @@ export default function AdminPasswordResetsSection() {
           <>
             <InviteLinkField key={issued.resetUrl} url={issued.resetUrl} />
             <p className="pwreset-dialog-note">
-              Works once, for 1 hour. You can’t see it again after you close this window.
+              {t('admin.passwordResets.worksOnce')}
             </p>
           </>
         ) : (
           <p className="pwreset-dialog-note">
-            This link was already made and can’t be shown again. Close this window to make a new one.
+            {t('admin.passwordResets.alreadyMade')}
           </p>
         )}
 
@@ -295,7 +297,7 @@ export default function AdminPasswordResetsSection() {
             className="settings-button settings-button-primary"
             onClick={closeIssuedDialog}
           >
-            Done
+            {t('admin.passwordResets.done')}
           </Button>
         </DialogFooter>
       </DialogContent>

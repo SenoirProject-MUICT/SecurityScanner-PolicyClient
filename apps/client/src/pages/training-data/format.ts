@@ -1,24 +1,44 @@
 import { ApiError } from '@/libs/api/client'
+import i18n from '@/libs/i18n'
 import { formatCount } from '@/libs/format'
 import type { DownloadFormat, TrainingFilters } from '@/libs/training-data/api'
+
+const tr = (key: string, opts?: Record<string, unknown>) =>
+  (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(`settings:trainingData.${key}`, { ...(opts ?? {}), lng: i18n.language })
+const exists = (key: string) => i18n.exists(`settings:trainingData.${key}`, { lng: i18n.language })
 
 export const severities = ['critical', 'high', 'medium', 'low', 'info'] as const
 const decisions = ['safe', 'risky'] as const
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
-export const disagreementLabels = {
-  'scanner-too-cautious': 'Scanner too cautious',
-  'scanner-missed': 'Scanner missed',
-  'severity-differs': 'Severity differs',
+export const disagreementLabels = new Proxy({} as Record<string, string>, {
+  get: (_target, property) => typeof property === 'string' ? tr(`disagreement.${property}`) : undefined,
+  ownKeys: () => ['scanner-too-cautious', 'scanner-missed', 'severity-differs'],
+  getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+})
+
+export const formats: { id: DownloadFormat; name: string; description: string }[] = [
+  { id: 'messages', get name() { return tr('formats.messages.name') }, get description() { return tr('formats.messages.description') } },
+  { id: 'sharegpt', get name() { return tr('formats.sharegpt.name') }, get description() { return tr('formats.sharegpt.description') } },
+  { id: 'alpaca', get name() { return tr('formats.alpaca.name') }, get description() { return tr('formats.alpaca.description') } },
+  { id: 'csv', get name() { return tr('formats.csv.name') }, get description() { return tr('formats.csv.description') } },
+  { id: 'full', get name() { return tr('formats.full.name') }, get description() { return tr('formats.full.description') } },
+]
+
+export function severityLabel(value: string) {
+  const key = `severity.${value.toLowerCase()}`
+  return exists(key) ? tr(key) : humanize(value)
 }
 
-export const formats = [
-  { id: 'messages', name: 'Chat messages (JSONL)', description: 'For Qwen, Llama, Mistral, Gemma, DeepSeek, OpenAI, Hugging Face TRL, Unsloth, LLaMA-Factory and ms-swift.' },
-  { id: 'sharegpt', name: 'ShareGPT conversations (JSONL)', description: 'For tools that read a ShareGPT conversations list.' },
-  { id: 'alpaca', name: 'Alpaca (JSONL)', description: 'For tools that expect instruction, input and output fields.' },
-  { id: 'csv', name: 'Spreadsheet (CSV)', description: 'For Excel or Sheets. Review labels and metadata without file text.' },
-  { id: 'full', name: 'Full records (JSONL)', description: 'For data pipelines that need file text, findings, history, versions and flags.' },
-] satisfies { id: DownloadFormat; name: string; description: string }[]
+export function decisionLabel(value: string) {
+  const key = `decision.${value.toLowerCase()}`
+  return exists(key) ? tr(key) : humanize(value)
+}
+
+export function statusLabel(value: string) {
+  const key = value === 'started' ? 'downloads.statusStarted' : value === 'completed' ? 'downloads.statusCompleted' : value === 'failed' ? 'downloads.statusFailed' : ''
+  return key ? tr(key) : humanize(value)
+}
 
 export function humanize(value: string) {
   const words = value.replace(/[_-]+/g, ' ')
@@ -27,33 +47,34 @@ export function humanize(value: string) {
 
 export function verdictLabel(value: string | null | undefined) {
   switch (value) {
-    case 'allow': return 'Allow'
+    case 'allow': return tr('verdict.allow')
     case 'review':
-    case 'needs_review': return 'Needs review'
-    case 'block': return 'Block'
-    case 'error': return 'Scan error'
-    case 'nothing_to_scan': return 'Nothing to scan'
-    default: return value ? humanize(value) : 'No verdict'
+    case 'needs_review': return tr('verdict.review')
+    case 'block': return tr('verdict.block')
+    case 'error': return tr('verdict.error')
+    case 'nothing_to_scan': return tr('verdict.nothing')
+    default: return value ? humanize(value) : tr('verdict.none')
   }
 }
 
 export function incompleteLabel(reason: string | null) {
   switch (reason) {
-    case 'pending': return 'File capture is pending'
-    case 'mismatch': return 'File changed after the scan'
-    case 'missing': return 'File could not be found'
-    case 'too_large': return 'File exceeds the capture size limit'
-    case 'not_text': return 'File does not contain plain text'
-    case 'skipped_limit': return 'Sample exceeds the file capture limit'
-    case 'purged': return 'File text expired'
-    case 'no_files': return 'No files captured'
-    case 'unavailable': return 'File text is unavailable'
+    case 'pending': return tr('incompleteReason.pending')
+    case 'mismatch': return tr('incompleteReason.mismatch')
+    case 'missing': return tr('incompleteReason.missing')
+    case 'too_large': return tr('incompleteReason.tooLarge')
+    case 'not_text': return tr('incompleteReason.notText')
+    case 'skipped_limit': return tr('incompleteReason.skippedLimit')
+    case 'purged': return tr('incompleteReason.purged')
+    case 'no_files': return tr('incompleteReason.noFiles')
+    case 'unavailable': return tr('incompleteReason.unavailable')
     default: return reason ? humanize(reason) : ''
   }
 }
 
-export function count(value: number, label: string, plural = `${label}s`) {
-  return `${formatCount(value)} ${value === 1 ? label : plural}`
+export function count(value: number, label: string) {
+  const base = label.replace(/[^a-z]+(.)?/gi, (_, letter?: string) => letter ? letter.toUpperCase() : '')
+  return tr(`count.${base}${value === 1 ? 'One' : 'Many'}`, { count: formatCount(value) })
 }
 
 export function readFilters(params: URLSearchParams): TrainingFilters {
@@ -94,23 +115,23 @@ export type FilterNames = { risk: Map<string, string>; repository: Map<string, s
 
 export function filterLabels(filters: TrainingFilters, names: FilterNames): [keyof TrainingFilters, string][] {
   const labels: [keyof TrainingFilters, string][] = []
-  if (filters.decision) labels.push(['decision', `Decision is ${humanize(filters.decision)}`])
+  if (filters.decision) labels.push(['decision', tr('filter.decision', { value: decisionLabel(filters.decision) })])
   if (filters.risk_type) labels.push(['risk_type', names.risk.get(filters.risk_type) ?? humanize(filters.risk_type)])
-  if (filters.severity) labels.push(['severity', `Severity is ${humanize(filters.severity)}`])
-  if (filters.disagreements_only) labels.push(['disagreements_only', 'Disagreements only'])
-  if (filters.repository_id) labels.push(['repository_id', names.repository.get(filters.repository_id) ?? `Repository ${filters.repository_id}`])
-  if (filters.reviewer_id) labels.push(['reviewer_id', names.reviewer.get(filters.reviewer_id) ?? `Reviewer ${filters.reviewer_id}`])
-  if (filters.from_date) labels.push(['from_date', `From ${filters.from_date}`])
-  if (filters.to_date) labels.push(['to_date', `Through ${filters.to_date}`])
+  if (filters.severity) labels.push(['severity', tr('filter.severity', { value: severityLabel(filters.severity) })])
+  if (filters.disagreements_only) labels.push(['disagreements_only', tr('filter.disagreementsOnly')])
+  if (filters.repository_id) labels.push(['repository_id', names.repository.get(filters.repository_id) ?? tr('filter.repository', { id: filters.repository_id })])
+  if (filters.reviewer_id) labels.push(['reviewer_id', names.reviewer.get(filters.reviewer_id) ?? tr('filter.reviewer', { id: filters.reviewer_id })])
+  if (filters.from_date) labels.push(['from_date', tr('filter.from', { date: filters.from_date })])
+  if (filters.to_date) labels.push(['to_date', tr('filter.through', { date: filters.to_date })])
   return labels
 }
 
 export function downloadError(error: unknown) {
-  if (error instanceof ApiError && error.status === 413) return 'This download is too large. Narrow the filters and try again.'
+  if (error instanceof ApiError && error.status === 413) return tr('downloadError.tooLarge')
   if (error instanceof ApiError && error.status === 429) {
     return error.retryAfterSeconds
-      ? `Download limit reached. Try again in ${count(error.retryAfterSeconds, 'second')}.`
-      : 'Download limit reached. Wait a few minutes and try again.'
+      ? tr('downloadError.rateTry', { wait: count(error.retryAfterSeconds, 'second') })
+      : tr('downloadError.rateWait')
   }
-  return 'The download could not finish. Try again.'
+  return tr('downloadError.failed')
 }

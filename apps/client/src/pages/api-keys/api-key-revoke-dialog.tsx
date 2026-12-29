@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { RefreshCw } from 'lucide-react'
 import {
   AlertDialog,
@@ -32,6 +33,7 @@ export function ApiKeyRevokeDialog({
   onRevoked,
   onForbidden,
 }: ApiKeyRevokeDialogProps) {
+  const { t } = useTranslation('settings')
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState('')
@@ -64,7 +66,7 @@ export function ApiKeyRevokeDialog({
       // Result unknown (network error, timeout, or 5xx): refresh before letting the user retry.
       setBusy(false)
       setChecking(true)
-      setError('We couldn’t confirm the revoke. Checking the key’s status before you try again…')
+      setError(t('apiKeys.revoke.checking'))
       try {
         const latest = await onRefreshKeys()
         const refreshed = latest?.find((row) => row.id === apiKey.id)
@@ -74,14 +76,14 @@ export function ApiKeyRevokeDialog({
           onClose()
           return
         }
-        setError('This key is still active. Check your connection, then try again.')
+        setError(t('apiKeys.revoke.stillActive'))
       } catch (refreshError) {
         if (refreshError instanceof ApiError && refreshError.status === 403) {
           onClose()
           onForbidden()
           return
         }
-        setError('We couldn’t confirm the revoke or refresh the list. Check your connection, then try again.')
+        setError(t('apiKeys.revoke.cantConfirm'))
       } finally {
         setChecking(false)
       }
@@ -95,11 +97,11 @@ export function ApiKeyRevokeDialog({
     <AlertDialog open={Boolean(apiKey)} onOpenChange={handleOpenChange}>
       <AlertDialogContent className="sm:max-w-[460px]">
         <AlertDialogHeader>
-          <AlertDialogTitle>Revoke this key?</AlertDialogTitle>
+          <AlertDialogTitle>{t('apiKeys.revoke.title')}</AlertDialogTitle>
           <AlertDialogDescription>
             {apiKey ? (
               <>
-                Revoke ‘{apiKey.name}’ (<code className="api-key-prefix">{apiKey.prefix}</code>) in {workspaceName}? Tools using this key will immediately lose access. This can’t be undone.
+                {t('apiKeys.revoke.descBefore', { name: apiKey.name })}<code className="api-key-prefix">{apiKey.prefix}</code>{t('apiKeys.revoke.descAfter', { workspace: workspaceName })}
               </>
             ) : null}
           </AlertDialogDescription>
@@ -111,13 +113,13 @@ export function ApiKeyRevokeDialog({
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy || checking}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy || checking}>{t('apiKeys.revoke.cancel')}</AlertDialogCancel>
           <AlertDialogAction
             disabled={busy || checking}
             className="bg-(--danger-strong) text-white hover:bg-(--danger-hover)"
             onClick={() => void handleConfirm()}
           >
-            {busy ? 'Revoking…' : 'Revoke key'}
+            {busy ? t('apiKeys.revoke.revoking') : t('apiKeys.revoke.revokeKey')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

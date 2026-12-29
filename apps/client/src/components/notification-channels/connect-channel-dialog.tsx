@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CircleAlert, LoaderCircle, X } from 'lucide-react'
 import { BrandMark } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
@@ -46,6 +47,7 @@ export function ConnectChannelDialog({
   onClose,
   onConnected,
 }: Props) {
+  const { t } = useTranslation('settings')
   const id = useId()
   const [step, setStep] = useState<Step>('details')
   const [provider, setProvider] = useState<ChannelProvider>(initialProvider)
@@ -65,11 +67,11 @@ export function ConnectChannelDialog({
   const testRequestRef = useRef(0)
   const { create } = useNotificationChannelActions(workspaceId)
 
-  const handle = formatChannelHandle(label) || '#channel'
+  const handle = formatChannelHandle(label) || t('notificationChannels.connect.defaultHandle')
   const providerName = CHANNEL_PROVIDER_LABEL[provider]
   const clock = testedAt
     ? formatHourMinute(testedAt)
-    : 'now'
+    : t('notificationChannels.connect.now')
 
   function switchProvider(next: ChannelProvider) {
     if (busy || next === provider) return
@@ -109,7 +111,7 @@ export function ConnectChannelDialog({
       })
       if (requestId !== testRequestRef.current) return
       if (!result.ok || !result.testToken) {
-        setUrlError(result.errorDetail || `${providerName} rejected the test message. Check the webhook address and try again.`)
+        setUrlError(result.errorDetail || t('notificationChannels.connect.rejected', { provider: providerName }))
         urlRef.current?.focus()
         return
       }
@@ -122,7 +124,7 @@ export function ConnectChannelDialog({
         setUrlError(error.message)
         urlRef.current?.focus()
       } else {
-        setFormError(errorMessage(error, 'Couldn’t send the test message. Try again in a minute.'))
+        setFormError(errorMessage(error, t('notificationChannels.connect.sendTestFailed')))
       }
     } finally {
       if (requestId === testRequestRef.current) setBusy(false)
@@ -147,9 +149,9 @@ export function ConnectChannelDialog({
       if (error instanceof ApiError && error.code === 'successful_test_required') {
         setTestToken(null)
         setStep('details')
-        setFormError('Your test expired. Send a new test message before turning this channel on.')
+        setFormError(t('notificationChannels.connect.testExpired'))
       } else {
-        setFormError(errorMessage(error, 'Couldn’t connect the channel. Try again.'))
+        setFormError(errorMessage(error, t('notificationChannels.connect.connectFailed')))
       }
     } finally {
       setBusy(false)
@@ -157,16 +159,16 @@ export function ConnectChannelDialog({
   }
 
   const title = step === 'details'
-    ? 'Connect a channel'
+    ? t('notificationChannels.connect.titleDetails')
     : step === 'confirm'
-      ? `Did the test message arrive in ${handle}?`
-      : `What should ${handle} receive?`
+      ? t('notificationChannels.connect.titleConfirm', { handle })
+      : t('notificationChannels.connect.titlePick', { handle })
 
   const description = step === 'details'
-    ? 'Zentra can post in this one channel. It can’t read anything.'
+    ? t('notificationChannels.connect.descDetails')
     : step === 'confirm'
-      ? `Look in ${providerName}. It says:`
-      : 'You can change this at any time.'
+      ? t('notificationChannels.connect.descConfirm', { provider: providerName })
+      : t('notificationChannels.connect.descPick')
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
@@ -181,7 +183,7 @@ export function ConnectChannelDialog({
           </div>
           <DialogClose
             render={<Button type="button" variant="ghost" size="icon-sm" className="nc-close" />}
-            aria-label="Close"
+            aria-label={t('notificationChannels.connect.close')}
             disabled={busy}
           >
             <X aria-hidden="true" />
@@ -194,7 +196,7 @@ export function ConnectChannelDialog({
               <div className="nc-two">
                 <div>
                   <fieldset className="nc-field nc-provider-pick">
-                    <legend className="nc-field-legend">Service</legend>
+                    <legend className="nc-field-legend">{t('notificationChannels.connect.service')}</legend>
                     {(['slack', 'discord'] as const).map((option) => (
                       <label
                         key={option}
@@ -214,7 +216,7 @@ export function ConnectChannelDialog({
                   </fieldset>
 
                   <div className="nc-field">
-                    <label htmlFor={`${id}-label`}>Channel name</label>
+                    <label htmlFor={`${id}-label`}>{t('notificationChannels.connect.channelName')}</label>
                     <input
                       ref={labelRef}
                       id={`${id}-label`}
@@ -238,12 +240,12 @@ export function ConnectChannelDialog({
                         <span>{labelError}</span>
                       </p>
                     ) : (
-                      <p id={`${id}-label-help`} className="nc-help">Only a label for people in Zentra.</p>
+                      <p id={`${id}-label-help`} className="nc-help">{t('notificationChannels.connect.labelHelp')}</p>
                     )}
                   </div>
 
                   <div className="nc-field">
-                    <label htmlFor={`${id}-url`}>Webhook address</label>
+                    <label htmlFor={`${id}-url`}>{t('notificationChannels.connect.webhookAddress')}</label>
                     <input
                       ref={urlRef}
                       id={`${id}-url`}
@@ -275,7 +277,7 @@ export function ConnectChannelDialog({
                       </p>
                     )}
                     <p id={`${id}-url-help`} className="nc-help">
-                      Keep it secret like a password. Zentra encrypts it and never shows it again.
+                      {t('notificationChannels.connect.secretHelp')}
                     </p>
                   </div>
 
@@ -299,7 +301,7 @@ export function ConnectChannelDialog({
                 disabled={busy}
                 onClick={onClose}
               >
-                Cancel
+                {t('notificationChannels.connect.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -307,7 +309,7 @@ export function ConnectChannelDialog({
                 disabled={busy}
               >
                 {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-                {busy ? 'Sending…' : 'Send test message'}
+                {busy ? t('notificationChannels.connect.sending') : t('notificationChannels.connect.sendTest')}
               </Button>
             </div>
           </form>
@@ -328,7 +330,7 @@ export function ConnectChannelDialog({
                       <time>{clock}</time>
                     </div>
                     <p>
-                      Test message from Zentra. Messages sent to this channel will appear here.
+                      {t('notificationChannels.connect.testMessage')}
                     </p>
                   </div>
                 </div>
@@ -343,10 +345,10 @@ export function ConnectChannelDialog({
                 onClick={() => {
                   setTestToken(null)
                   setStep('details')
-                  setFormError('No message was saved. Check the webhook address and try again.')
+                  setFormError(t('notificationChannels.connect.notSaved'))
                 }}
               >
-                It didn’t arrive
+                {t('notificationChannels.connect.didNotArrive')}
               </Button>
               <Button
                 type="button"
@@ -356,7 +358,7 @@ export function ConnectChannelDialog({
                   setStep('pick')
                 }}
               >
-                Yes, it arrived
+                {t('notificationChannels.connect.arrived')}
               </Button>
             </div>
           </>
@@ -379,7 +381,7 @@ export function ConnectChannelDialog({
                 onToggleHideNames={setHideNames}
               />
               <section className="nc-privacy" aria-labelledby={`${id}-leaves`}>
-                <h3 id={`${id}-leaves`}>What leaves Zentra</h3>
+                <h3 id={`${id}-leaves`}>{t('notificationChannels.connect.whatLeaves')}</h3>
                 <ChannelPrivacySummary />
               </section>
               {formError && (
@@ -398,7 +400,7 @@ export function ConnectChannelDialog({
                 disabled={busy}
                 onClick={onClose}
               >
-                Cancel
+                {t('notificationChannels.connect.cancel')}
               </Button>
               <Button
                 type="button"
@@ -407,7 +409,7 @@ export function ConnectChannelDialog({
                 onClick={() => void saveChannel()}
               >
                 {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-                {busy ? 'Turning on…' : 'Turn on channel'}
+                {busy ? t('notificationChannels.connect.turningOn') : t('notificationChannels.connect.turnOn')}
               </Button>
             </div>
           </>

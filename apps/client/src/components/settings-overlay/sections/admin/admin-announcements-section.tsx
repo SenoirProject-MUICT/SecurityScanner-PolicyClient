@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, CalendarClock, CalendarDays, Eye, Ellipsis, Megaphone, Pencil, Users, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,43 +23,44 @@ import { PlatformAnnouncementForm } from './platform-announcement-form'
 import './admin-announcements.css'
 
 const sections = [
-  { state: 'active', label: 'Showing', icon: Eye, tone: 'is-show' },
-  { state: 'scheduled', label: 'Scheduled', icon: CalendarClock, tone: 'is-plan' },
-  { state: 'ended', label: 'Ended', icon: Archive, tone: 'is-end' },
-] satisfies { state: AnnouncementState; label: string; icon: typeof Eye; tone: string }[]
+  { state: 'active', labelKey: 'admin.announcements.state.showing', icon: Eye, tone: 'is-show' },
+  { state: 'scheduled', labelKey: 'admin.announcements.state.scheduled', icon: CalendarClock, tone: 'is-plan' },
+  { state: 'ended', labelKey: 'admin.announcements.state.ended', icon: Archive, tone: 'is-end' },
+] satisfies { state: AnnouncementState; labelKey: 'admin.announcements.state.showing' | 'admin.announcements.state.scheduled' | 'admin.announcements.state.ended'; icon: typeof Eye; tone: string }[]
 
 type FormState = { item?: Announcement; reuse?: boolean }
 
-function dateRange(startIso: string, endIso: string, withTime: boolean) {
+function dateRange(startIso: string, endIso: string, withTime: boolean, t: TFunction<'settings'>) {
   const start = new Date(startIso)
   const end = new Date(endIso)
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return ''
   const sameMonth = start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()
   const range = sameMonth
-    ? `${formatMonthDay(start)} to ${formatMonthDay(end).split(' ').pop()}`
-    : `${formatMonthDay(start)} to ${formatMonthDay(end)}`
+    ? t('admin.announcements.dateRange', { start: formatMonthDay(start), end: formatMonthDay(end).split(' ').pop() ?? '' })
+    : t('admin.announcements.dateRange', { start: formatMonthDay(start), end: formatMonthDay(end) })
   if (!withTime) return range
   return formatTime(start) === formatTime(end)
     ? `${range}, ${formatTime(end)}`
-    : `${formatShortDateTime(start)} to ${formatShortDateTime(end)}`
+    : t('admin.announcements.dateRange', { start: formatShortDateTime(start), end: formatShortDateTime(end) })
 }
 
-function endedLabel(item: Announcement) {
+function endedLabel(item: Announcement, t: TFunction<'settings'>) {
   if (item.endedAt && Date.parse(item.endedAt) < Date.parse(item.startsAt)) {
-    return `Cancelled ${formatMonthDay(item.endedAt)}`
+    return t('admin.announcements.cancelled', { date: formatMonthDay(item.endedAt) })
   }
-  return dateRange(item.startsAt, item.endedAt ?? item.endsAt, false)
+  return dateRange(item.startsAt, item.endedAt ?? item.endsAt, false, t)
 }
 
-function countLabel(item: Announcement, data?: PlatformAnnouncementConfirmations) {
+function countLabel(item: Announcement, t: TFunction<'settings'>, data?: PlatformAnnouncementConfirmations) {
   if (data && typeof data.confirmedCount === 'number' && typeof data.totalUsers === 'number') {
-    return `${data.confirmedCount} of ${data.totalUsers} ${item.level === 'important' ? 'confirmed' : 'closed it'}`
+    return t(item.level === 'important' ? 'admin.announcements.countConfirmed' : 'admin.announcements.countClosed', { count: data.confirmedCount, total: data.totalUsers })
   }
-  return item.level === 'important' ? 'Who confirmed' : 'Who closed it'
+  return t(item.level === 'important' ? 'admin.announcements.whoConfirmed' : 'admin.announcements.whoClosed')
 }
 
 export default function AdminAnnouncementsSection() {
-  const author = useAuthStore((state) => state.user?.name) || 'Platform owner'
+  const { t } = useTranslation('settings')
+  const author = useAuthStore((state) => state.user?.name) || t('admin.announcements.ownerFallback')
   const { showSection } = useSettingsParam()
   const client = useQueryClient()
   const [form, setForm] = useState<FormState | null>(null)
@@ -107,20 +110,21 @@ export default function AdminAnnouncementsSection() {
 
   return <>
     {header}
-    {list.isLoading && <LoadingStatus label="Loading announcements"><div className="announcement-loading" aria-hidden="true">
+    {list.isLoading && <LoadingStatus label={t('admin.announcements.loading')}><div className="announcement-loading" aria-hidden="true">
       {[0, 1, 2].map((row) => <div key={row} className="announcement-loading-row">
         <Skeleton className="h-4 w-64 max-w-[70%]" />
         <Skeleton className="h-4 w-full max-w-[560px]" />
         <Skeleton className="h-3 w-28" />
       </div>)}
     </div></LoadingStatus>}
-    {list.isError && !list.data && <StateView kind="error" size="section" headingLevel={3} title="Couldn’t load announcements" description="Try loading the announcements for everyone again." action={{ label: 'Try again', onClick: () => void list.refetch() }} />}
-    {list.isError && list.data && <p role="status" className="announcement-error">Couldn’t refresh announcements. <button className="underline" onClick={() => void list.refetch()}>Try again</button></p>}
-    {canManage && !items.length && <StateView kind="empty" size="section" headingLevel={3} title="No announcements yet" description="Write a short message for everyone in every workspace." action={{ label: 'Write announcement', icon: Pencil, onClick: () => setForm({}) }} />}
+    {list.isError && !list.data && <StateView kind="error" size="section" headingLevel={3} title={t('admin.announcements.loadErrorTitle')} description={t('admin.announcements.loadErrorBody')} action={{ label: t('admin.announcements.tryAgain'), onClick: () => void list.refetch() }} />}
+    {list.isError && list.data && <p role="status" className="announcement-error">{t('admin.announcements.refreshError')} <button className="underline" onClick={() => void list.refetch()}>{t('admin.announcements.tryAgain')}</button></p>}
+    {canManage && !items.length && <StateView kind="empty" size="section" headingLevel={3} title={t('admin.announcements.emptyTitle')} description={t('admin.announcements.emptyBody')} action={{ label: t('admin.announcements.write'), icon: Pencil, onClick: () => setForm({}) }} />}
     {canManage && items.length > 0 && <div className="announcement-platform-write">
-      <Button onClick={() => setForm({})}><Pencil data-icon="inline-start" />Write announcement</Button>
+      <Button onClick={() => setForm({})}><Pencil data-icon="inline-start" />{t('admin.announcements.write')}</Button>
     </div>}
-    {canManage && sections.map(({ state, label, icon: Icon, tone }) => {
+    {canManage && sections.map(({ state, labelKey, icon: Icon, tone }) => {
+      const label = t(labelKey)
       const group = items.filter((item) => item.state === state)
       if (!group.length) return null
       return <section key={state} className="announcement-group" aria-label={label}>
@@ -130,27 +134,27 @@ export default function AdminAnnouncementsSection() {
             <h3>{item.headline}</h3>
             {item.details && <p className="announcement-excerpt">{item.details}</p>}
             <div className="announcement-meta">
-              {item.level === 'important' && <span><Megaphone aria-hidden="true" /><b>Important</b></span>}
+              {item.level === 'important' && <span><Megaphone aria-hidden="true" /><b>{t('admin.announcements.important')}</b></span>}
               {state === 'active' && <button type="button" className="announcement-count-link" onClick={() => setConfirmations(item)}>
-                <Users aria-hidden="true" />{countLabel(item, countById.get(item.id))}
+                <Users aria-hidden="true" />{countLabel(item, t, countById.get(item.id))}
               </button>}
-              {state === 'active' && <span><CalendarDays aria-hidden="true" />Until {formatShortDateTime(item.endsAt)}</span>}
-              {state === 'scheduled' && <span><CalendarDays aria-hidden="true" />{dateRange(item.startsAt, item.endsAt, true)}</span>}
-              {state === 'ended' && <span><CalendarDays aria-hidden="true" />{endedLabel(item)}</span>}
+              {state === 'active' && <span><CalendarDays aria-hidden="true" />{t('admin.announcements.until', { time: formatShortDateTime(item.endsAt) })}</span>}
+              {state === 'scheduled' && <span><CalendarDays aria-hidden="true" />{dateRange(item.startsAt, item.endsAt, true, t)}</span>}
+              {state === 'ended' && <span><CalendarDays aria-hidden="true" />{endedLabel(item, t)}</span>}
             </div>
           </div>
           <div className="announcement-actions">
-            {state === 'ended' ? <Button size="sm" variant="outline" onClick={() => setForm({ item, reuse: true })}>Use again</Button> : <>
-              <Button size="sm" variant="outline" onClick={() => setForm({ item })}>Edit</Button>
-              {state === 'active' && <Button size="sm" variant="outline" onClick={() => { change.reset(); setAction({ item, kind: 'end' }) }}>End now</Button>}
+            {state === 'ended' ? <Button size="sm" variant="outline" onClick={() => setForm({ item, reuse: true })}>{t('admin.announcements.useAgain')}</Button> : <>
+              <Button size="sm" variant="outline" onClick={() => setForm({ item })}>{t('admin.announcements.edit')}</Button>
+              {state === 'active' && <Button size="sm" variant="outline" onClick={() => { change.reset(); setAction({ item, kind: 'end' }) }}>{t('admin.announcements.endNow')}</Button>}
             </>}
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" className="announcement-more" aria-label={`More actions for ${item.headline}`} />}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
+              <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" className="announcement-more" aria-label={t('admin.announcements.moreActions', { headline: item.headline })} />}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setConfirmations(item)}>{item.level === 'important' ? 'Who has confirmed' : 'Who closed it'}</DropdownMenuItem>
-                {state === 'scheduled' && <DropdownMenuItem onClick={() => { change.reset(); setAction({ item, kind: 'end' }) }}>End now</DropdownMenuItem>}
+                <DropdownMenuItem onClick={() => setConfirmations(item)}>{t(item.level === 'important' ? 'admin.announcements.whoConfirmed' : 'admin.announcements.whoClosed')}</DropdownMenuItem>
+                {state === 'scheduled' && <DropdownMenuItem onClick={() => { change.reset(); setAction({ item, kind: 'end' }) }}>{t('admin.announcements.endNow')}</DropdownMenuItem>}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="announcement-danger-item" onClick={() => { change.reset(); setAction({ item, kind: 'delete' }) }}>Delete…</DropdownMenuItem>
+                <DropdownMenuItem className="announcement-danger-item" onClick={() => { change.reset(); setAction({ item, kind: 'delete' }) }}>{t('admin.announcements.delete')}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -158,7 +162,7 @@ export default function AdminAnnouncementsSection() {
       </section>
     })}
     {canManage && items.length > 0 && <p className="announcement-platform-note">
-      This only informs. To close Zentra, turn on <button type="button" className="announcement-platform-link" onClick={() => showSection('admin-maintenance')}>Maintenance mode</button>.
+      {t('admin.announcements.note')} <button type="button" className="announcement-platform-link" onClick={() => showSection('admin-maintenance')}>{t('admin.announcements.maintenanceMode')}</button>.
     </p>}
     {canManage && form && <PlatformAnnouncementForm existing={form.item} reuse={form.reuse} author={author} onClose={() => setForm(null)} onSave={async (value) => {
       const saved = form.item && !form.reuse
@@ -166,20 +170,18 @@ export default function AdminAnnouncementsSection() {
         : await platformAnnouncements.create(value)
       await refresh()
       if (!(form.item && !form.reuse) && saved?.state === 'active') {
-        showAnnouncementToast({ title: 'Your announcement is showing' })
+        showAnnouncementToast({ title: t('admin.announcements.showingToast') })
       }
     }} />}
     {canManage && confirmationItem && <PlatformConfirmationDialog item={confirmationItem} onClose={() => setConfirmations(null)} />}
     {canManage && action && <Dialog open onOpenChange={(open) => { if (!open && !change.isPending) setAction(null) }}>
       <DialogContent className="announcement-dialog" layer="nested">
-        <DialogTitle>{action.kind === 'delete' ? 'Delete this announcement?' : 'End announcement now?'}</DialogTitle>
-        <DialogDescription>{action.kind === 'delete'
-          ? `“${action.item.headline}” disappears for everyone in every workspace. The audit log keeps a note.`
-          : `“${action.item.headline}” will stop showing everywhere and stay in the history.`}</DialogDescription>
+        <DialogTitle>{t(action.kind === 'delete' ? 'admin.announcements.deleteTitle' : 'admin.announcements.endTitle')}</DialogTitle>
+        <DialogDescription>{t(action.kind === 'delete' ? 'admin.announcements.deleteBody' : 'admin.announcements.endBody', { headline: action.item.headline })}</DialogDescription>
         {change.isError && <p className="announcement-error" role="alert">{change.error.message}</p>}
         <div className="announcement-platform-actions">
-          <Button variant="outline" disabled={change.isPending} onClick={() => setAction(null)}>Cancel</Button>
-          <Button variant={action.kind === 'delete' ? 'destructive' : 'default'} aria-disabled={change.isPending} onClick={() => { if (!change.isPending) change.mutate(action) }}>{action.kind === 'delete' ? 'Delete announcement' : 'End now'}</Button>
+          <Button variant="outline" disabled={change.isPending} onClick={() => setAction(null)}>{t('admin.announcements.cancel')}</Button>
+          <Button variant={action.kind === 'delete' ? 'destructive' : 'default'} aria-disabled={change.isPending} onClick={() => { if (!change.isPending) change.mutate(action) }}>{t(action.kind === 'delete' ? 'admin.announcements.deleteAnnouncement' : 'admin.announcements.endNow')}</Button>
         </div>
       </DialogContent>
     </Dialog>}
@@ -187,17 +189,17 @@ export default function AdminAnnouncementsSection() {
 }
 
 function PlatformConfirmationDialog({ item, onClose }: { item: Announcement; onClose: () => void }) {
+  const { t } = useTranslation('settings')
   const query = useQuery({
     queryKey: platformAnnouncementKeys.confirmations(item.id, item.version),
     queryFn: ({ signal }) => platformAnnouncements.confirmations(item.id, signal),
     retry: false,
   })
   const important = item.level === 'important'
-  const label = important ? 'confirmed' : 'closed it'
-  const doneWord = important ? 'Confirmed' : 'Closed it'
+  const doneWord = t(important ? 'admin.announcements.doneConfirmed' : 'admin.announcements.doneClosed')
   const title = query.data
-    ? `${query.data.confirmedCount} of ${query.data.totalUsers} ${label}`
-    : important ? 'Who has confirmed' : 'Who closed it'
+    ? t(important ? 'admin.announcements.countConfirmed' : 'admin.announcements.countClosed', { count: query.data.confirmedCount, total: query.data.totalUsers })
+    : t(important ? 'admin.announcements.whoConfirmed' : 'admin.announcements.whoClosed')
   const remaining = query.data ? Math.max(0, query.data.totalUsers - query.data.confirmedCount) : 0
   return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
     <DialogContent className="announcement-dialog announcement-people-dialog" layer="nested" showCloseButton={false}>
@@ -206,21 +208,21 @@ function PlatformConfirmationDialog({ item, onClose }: { item: Announcement; onC
           <DialogTitle className="announcement-form-title">{title}</DialogTitle>
           <DialogDescription className="announcement-people-subtitle">{item.headline}</DialogDescription>
         </div>
-        <DialogClose render={<Button type="button" variant="ghost" size="icon-sm" className="announcement-close" />} aria-label="Close"><X aria-hidden="true" /></DialogClose>
+        <DialogClose render={<Button type="button" variant="ghost" size="icon-sm" className="announcement-close" />} aria-label={t('admin.announcements.close')}><X aria-hidden="true" /></DialogClose>
       </div>
       <div className="announcement-people-body">
-        {query.isLoading && <LoadingStatus label="Loading responses"><Skeleton className="h-28 w-full" /></LoadingStatus>}
-        {query.isError && <StateView kind="error" size="section" headingLevel={3} title="Couldn’t load responses" action={{ label: 'Try again', onClick: () => void query.refetch() }} />}
+        {query.isLoading && <LoadingStatus label={t('admin.announcements.loadingResponses')}><Skeleton className="h-28 w-full" /></LoadingStatus>}
+        {query.isError && <StateView kind="error" size="section" headingLevel={3} title={t('admin.announcements.responsesError')} action={{ label: t('admin.announcements.tryAgain'), onClick: () => void query.refetch() }} />}
         {query.data && <>
-          <p className="announcement-quiet">Only numbers are shown. You can’t see who {label}.</p>
+          <p className="announcement-quiet">{t(important ? 'admin.announcements.onlyNumbersConfirmed' : 'admin.announcements.onlyNumbersClosed')}</p>
           <ul className="announcement-people announcement-platform-counts">
             <li><b>{doneWord}</b><span>{query.data.confirmedCount}</span></li>
-            <li><b>Not yet</b><span>{remaining}</span></li>
+            <li><b>{t('admin.announcements.notYet')}</b><span>{remaining}</span></li>
           </ul>
         </>}
       </div>
       <div className="announcement-form-foot">
-        <Button type="button" variant="outline" className="announcement-foot-button" onClick={onClose}>Close</Button>
+        <Button type="button" variant="outline" className="announcement-foot-button" onClick={onClose}>{t('admin.announcements.close')}</Button>
       </div>
     </DialogContent>
   </Dialog>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -15,9 +16,9 @@ import { AdminLostAccess } from './admin-lost-access'
 import { RecentChanges } from './recent-changes'
 import './admin.css'
 
-const GENERIC_SAVE_ERROR = 'Couldn’t save. Check your connection and try again.'
-
 export default function AdminFlagsSection() {
+  const { t } = useTranslation('settings')
+  const GENERIC_SAVE_ERROR = t('admin.flags.genericError')
   const query = usePlatformFlags()
   const toggle = useSetPlatformFlag()
   const [savingKey, setSavingKey] = useState<PlatformFlagKey | null>(null)
@@ -48,7 +49,7 @@ export default function AdminFlagsSection() {
       <>
         {header}
         <div className="adm-skeleton" aria-busy="true">
-          <span className="sr-only">Loading feature flags</span>
+          <span className="sr-only">{t('admin.flags.loading')}</span>
           <i /><i /><i />
         </div>
       </>
@@ -60,10 +61,10 @@ export default function AdminFlagsSection() {
       <>
         {header}
         <div className="so-plain" role="alert">
-          <h3>Couldn’t load feature flags</h3>
-          <p>Check your connection and try again.</p>
+          <h3>{t('admin.flags.loadErrorTitle')}</h3>
+          <p>{t('admin.flags.loadErrorBody')}</p>
           <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>
-            Try again
+            {t('admin.flags.tryAgain')}
           </Button>
         </div>
       </>
@@ -83,7 +84,7 @@ export default function AdminFlagsSection() {
       { key: flag.key, enabled: nextEnabled },
       {
         onSuccess: (updated) => {
-          setStatusMessage(`${updated.name} is ${updated.enabled ? 'on' : 'off'} for everyone`)
+          setStatusMessage(t(updated.enabled ? 'admin.flags.statusOn' : 'admin.flags.statusOff', { name: updated.name }))
         },
         onError: (cause) => {
           if (cause instanceof ApiError && cause.status === HttpStatus.Forbidden) {
@@ -121,14 +122,14 @@ export default function AdminFlagsSection() {
               <div>
                 <label htmlFor={switchId} className="adm-flag-name">{flag.name}</label>
                 <p className="adm-flag-desc">{flag.description}</p>
-                <p className="adm-flag-effect">{alwaysOn ? 'Always on while open registration is on.' : flag.offEffect}</p>
+                <p className="adm-flag-effect">{alwaysOn ? t('admin.flags.alwaysOn') : flag.offEffect}</p>
               </div>
               <div className={`adm-flag-control${enabled ? ' is-on' : ''}${isSaving ? ' is-busy' : ''}`}>
-                <span aria-hidden="true">{isSaving ? 'Saving…' : enabled ? 'On' : 'Off'}</span>
+                <span aria-hidden="true">{isSaving ? t('admin.flags.saving') : enabled ? t('admin.flags.on') : t('admin.flags.off')}</span>
                 <Switch
                   id={switchId}
                   ref={flag === registration ? registrationSwitch : undefined}
-                  title={alwaysOn ? 'You can’t turn this off while Open registration is on.' : undefined}
+                  title={alwaysOn ? t('admin.flags.cannotTurnOff') : undefined}
                   aria-label={flag.name}
                   aria-describedby={error ? errorId : undefined}
                   checked={enabled}
@@ -149,7 +150,7 @@ export default function AdminFlagsSection() {
         })}
       </div>
       <p className="adm-flag-footnote">
-        Flags are defined in Zentra’s code. New ones appear here after an update.
+        {t('admin.flags.footnote')}
       </p>
       <p className="sr-only" role="status" aria-live="polite">
         {statusMessage}
@@ -158,20 +159,20 @@ export default function AdminFlagsSection() {
       <AlertDialog open={confirmOpen !== null} onOpenChange={(open) => { if (!open) setConfirmOpen(null) }}>
         <AlertDialogContent initialFocus={cancel} finalFocus={registrationSwitch}>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirmOpen ? 'Open registration to anyone?' : 'Only allow people with an invitation?'}</AlertDialogTitle>
+            <AlertDialogTitle>{confirmOpen ? t('admin.flags.openTitle') : t('admin.flags.closeTitle')}</AlertDialogTitle>
             <AlertDialogDescription>{confirmOpen
-              ? 'Anyone who can open this Zentra can create an account and their own workspace. They can’t see your workspaces until someone invites them or gives them a join code.'
-              : `New people will need an invite link or a join code.${workspaceCreation?.enabled ? '' : ' Only you can create workspaces.'} Everyone who already has an account keeps it.`}</AlertDialogDescription>
+              ? t('admin.flags.openBody')
+              : `${t('admin.flags.closeBody')}${workspaceCreation?.enabled ? '' : t('admin.flags.closeOnlyYou')}${t('admin.flags.closeKeeps')}`}</AlertDialogDescription>
           </AlertDialogHeader>
           {confirmOpen && email.data?.emailLinkState === 'off' && <p className="adm-flag-effect">
-            Email isn’t connected, so Zentra can’t check addresses. <Link to={{ pathname: location.pathname, search: emailParams.toString() }}>Connect email</Link>
+            {t('admin.flags.emailNotice')} <Link to={{ pathname: location.pathname, search: emailParams.toString() }}>{t('admin.flags.connectEmail')}</Link>
           </p>}
           <AlertDialogFooter>
-            <AlertDialogCancel ref={cancel}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel ref={cancel}>{t('admin.flags.cancel')}</AlertDialogCancel>
             <AlertDialogAction variant={confirmOpen ? 'default' : 'destructive'} onClick={() => {
               if (registration && confirmOpen !== null) handleToggle(registration, confirmOpen)
               setConfirmOpen(null)
-            }}>{confirmOpen ? 'Turn on' : 'Turn off open registration'}</AlertDialogAction>
+            }}>{confirmOpen ? t('admin.flags.turnOn') : t('admin.flags.turnOffOpen')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

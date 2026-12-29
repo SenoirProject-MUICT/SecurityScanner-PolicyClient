@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle, ListFilter, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -21,15 +22,16 @@ type Props = {
 }
 
 export function AuditFiltersSheet({ open, onOpenChange, active, ...form }: Props) {
+  const { t } = useTranslation('settings')
   const isPhone = useIsMobile()
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetTrigger render={<Button variant="outline" className="audit-action" />}>
-      <ListFilter aria-hidden="true" />Filters{active > 0 && <>{' '}<span className="audit-muted">{active}</span></>}
+      <ListFilter aria-hidden="true" />{t('auditLog.filters.button')}{active > 0 && <>{' '}<span className="audit-muted">{active}</span></>}
     </SheetTrigger>
     <SheetContent side={isPhone ? 'bottom' : 'right'} className="audit-sheet">
       <SheetHeader>
-        <SheetTitle>Filters</SheetTitle>
-        <SheetDescription className="sr-only">Choose which entries to show.</SheetDescription>
+        <SheetTitle>{t('auditLog.filters.button')}</SheetTitle>
+        <SheetDescription className="sr-only">{t('auditLog.filters.description')}</SheetDescription>
       </SheetHeader>
       {/* Mounted only while open, so the draft always starts from what is on. */}
       {open && <FilterForm {...form} onApply={(next) => { form.onApply(next); onOpenChange(false) }} />}
@@ -42,6 +44,7 @@ function Choice({ name, checked, onChange, children }: { name: string; checked: 
 }
 
 function FilterForm({ filters, people, peopleFailed, onApply }: Pick<Props, 'filters' | 'people' | 'peopleFailed' | 'onApply'>) {
+  const { t } = useTranslation('settings')
   const [draft, setDraft] = useState(filters)
   const [find, setFind] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -66,46 +69,46 @@ function FilterForm({ filters, people, peopleFailed, onApply }: Pick<Props, 'fil
   return <form className="audit-sheet-form" noValidate onSubmit={(event) => { event.preventDefault(); submit() }}>
     <div className="audit-sheet-body">
       <fieldset>
-        <legend>When</legend>
+        <legend>{t('auditLog.filters.when')}</legend>
         <div className="audit-choices">
-          {rangeOptions.map((option) => <Choice key={option.value} name="range" checked={draft.range === option.value} onChange={() => setDate({ range: option.value })}>{option.label}</Choice>)}
+          {rangeOptions.map((option) => <Choice key={option.value} name="range" checked={draft.range === option.value} onChange={() => setDate({ range: option.value })}>{t(`auditLog.filters.range.${option.value}` as 'auditLog.filters.range.any')}</Choice>)}
         </div>
         {draft.range === 'custom' && <>
           <div className="audit-dates">
-            <label>From<input type="date" value={draft.from} onChange={(event) => setDate({ from: event.target.value })} /></label>
-            <label>To<input ref={toRef} type="date" value={draft.to} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} onChange={(event) => setDate({ to: event.target.value })} /></label>
+            <label>{t('auditLog.filters.from')}<input type="date" value={draft.from} onChange={(event) => setDate({ from: event.target.value })} /></label>
+            <label>{t('auditLog.filters.to')}<input ref={toRef} type="date" value={draft.to} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} onChange={(event) => setDate({ to: event.target.value })} /></label>
           </div>
           {error
             ? <p id={errorId} role="alert" className="audit-date-error"><AlertCircle aria-hidden="true" />{error}</p>
-            : <p className="audit-hint">Both days are included. You can fill in only one.</p>}
+            : <p className="audit-hint">{t('auditLog.filters.bothIncluded')}</p>}
         </>}
       </fieldset>
       <fieldset>
-        <legend>Kind of action</legend>
+        <legend>{t('auditLog.filters.kind')}</legend>
         <div className="audit-choices">
-          <Choice name="category" checked={!draft.category} onChange={() => set({ category: '' })}>Any kind</Choice>
-          {auditCategories.map((item) => <Choice key={item.value} name="category" checked={draft.category === item.value} onChange={() => set({ category: item.value })}>{item.label}</Choice>)}
+          <Choice name="category" checked={!draft.category} onChange={() => set({ category: '' })}>{t('auditLog.filters.anyKind')}</Choice>
+          {auditCategories.map((item) => <Choice key={item.value} name="category" checked={draft.category === item.value} onChange={() => set({ category: item.value })}>{t(`auditLog.filters.categories.${item.value}` as 'auditLog.filters.categories.policies')}</Choice>)}
         </div>
       </fieldset>
       <fieldset>
-        <legend>Person</legend>
+        <legend>{t('auditLog.filters.person')}</legend>
         <label className="audit-search audit-find">
           <Search aria-hidden="true" />
-          <input type="search" aria-label="Find a person" placeholder="Find a person" autoComplete="off" value={find}
+          <input type="search" aria-label={t('auditLog.filters.findPerson')} placeholder={t('auditLog.filters.findPerson')} autoComplete="off" value={find}
             onChange={(event) => setFind(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }} />
         </label>
-        {peopleFailed && <p role="status" className="audit-hint">People couldn’t be loaded. Close the filters and open them to try again.</p>}
+        {peopleFailed && <p role="status" className="audit-hint">{t('auditLog.filters.peopleFailed')}</p>}
         <div className="audit-people">
-          <Choice name="person" checked={!draft.actorId} onChange={() => set({ actorId: '' })}>Anyone</Choice>
+          <Choice name="person" checked={!draft.actorId} onChange={() => set({ actorId: '' })}>{t('auditLog.filters.anyone')}</Choice>
           {shown.map((person) => <Choice key={person.id} name="person" checked={draft.actorId === person.id} onChange={() => set({ actorId: person.id })}>{person.name}</Choice>)}
         </div>
-        <p className="audit-hint">Includes people who have left the workspace.</p>
+        <p className="audit-hint">{t('auditLog.filters.includesLeft')}</p>
       </fieldset>
     </div>
     <SheetFooter className="audit-sheet-actions">
-      <Button type="button" variant="ghost" className="audit-action" onClick={() => { setDraft({ ...noFilters, q: draft.q }); setError(null) }}>Clear all</Button>
-      <Button type="submit" className="audit-action audit-apply">Apply filters</Button>
+      <Button type="button" variant="ghost" className="audit-action" onClick={() => { setDraft({ ...noFilters, q: draft.q }); setError(null) }}>{t('auditLog.filters.clearAll')}</Button>
+      <Button type="submit" className="audit-action audit-apply">{t('auditLog.filters.apply')}</Button>
     </SheetFooter>
   </form>
 }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import { InfoTip } from '@/components/notification-settings/info-tip'
 import { SaveBar } from '@/components/notification-settings/save-bar'
@@ -16,6 +17,7 @@ import { sectionById } from '../sections'
 import '@/components/settings/settings-button.css'
 
 export default function NotificationsSection() {
+  const { t } = useTranslation('settings')
   const { query, save } = useNotificationPreferences()
   const reportDirty = useReportDirty()
   // The draft holds only what was changed; everything else shows the saved value, so Cancel is just clearing it.
@@ -37,16 +39,16 @@ export default function NotificationsSection() {
   if (query.isPending) return <>
     {header}
     <div className="nfs-loading" aria-busy="true">
-      <p>Loading notification settings…</p>
+      <p>{t('notificationsSection.loading')}</p>
       <div className="settings-skeleton" /><div className="settings-skeleton" /><div className="settings-skeleton" />
     </div>
   </>
   if (query.isError || !saved || !shown) return <>
     {header}
     <Alert variant="destructive" className="nfs-alert">
-      <AlertTitle>Couldn’t load your notification settings</AlertTitle>
-      <AlertDescription>Check your connection and try again. Nothing was changed.</AlertDescription>
-      <button type="button" className="settings-button settings-button-secondary settings-button-sm nfs-retry" onClick={() => void query.refetch()}>Retry</button>
+      <AlertTitle>{t('notificationsSection.errorTitle')}</AlertTitle>
+      <AlertDescription>{t('notificationsSection.errorBody')}</AlertDescription>
+      <button type="button" className="settings-button settings-button-secondary settings-button-sm nfs-retry" onClick={() => void query.refetch()}>{t('notificationsSection.retry')}</button>
     </Alert>
   </>
 
@@ -54,21 +56,21 @@ export default function NotificationsSection() {
   const category = (key: 'app' | 'workspace') => <SettingsRow rowId={key} label={categoryCopy[key].label} help={categoryCopy[key].help} htmlFor={ids[key]}>
     <div className="nfs-switch-line" data-notification-row={key}>
       <Switch id={ids[key]} aria-label={categoryCopy[key].label} checked={shown[key]} disabled={saving} onCheckedChange={(next) => setDraft((current) => ({ ...current, [key]: next }))} />
-      <span aria-hidden="true">{shown[key] ? 'On' : 'Off'}</span>
-      <InfoTip name={`About ${categoryCopy[key].label}`}>{categoryCopy[key].tip}</InfoTip>
+      <span aria-hidden="true">{shown[key] ? t('notificationsSection.on') : t('notificationsSection.off')}</span>
+      <InfoTip name={t('notificationsSection.about', { name: categoryCopy[key].label })}>{categoryCopy[key].tip}</InfoTip>
     </div>
   </SettingsRow>
 
   return <>
     {header}
     <form onSubmit={(event) => { event.preventDefault(); submit() }}>
-      <SettingsSection id="notifications-categories" headingLevel="h3" title="What reaches you" description="Applies to you in every workspace. Notifications you already have stay in your history.">
+      <SettingsSection id="notifications-categories" headingLevel="h3" title={t('notificationsSection.categoriesTitle')} description={t('notificationsSection.categoriesDescription')}>
         {category('app')}
         {category('workspace')}
         <SettingsRow rowId="account" label={categoryCopy.account.label} help={categoryCopy.account.help}>
           <div className="nfs-switch-line" data-notification-row="account">
-            <span className="nfs-locked"><Lock aria-hidden="true" strokeWidth={1.75} />Always on</span>
-            <InfoTip name={`About ${categoryCopy.account.label}`}>{categoryCopy.account.tip}</InfoTip>
+            <span className="nfs-locked"><Lock aria-hidden="true" strokeWidth={1.75} />{t('notificationsSection.alwaysOn')}</span>
+            <InfoTip name={t('notificationsSection.about', { name: categoryCopy.account.label })}>{categoryCopy.account.tip}</InfoTip>
           </div>
         </SettingsRow>
       </SettingsSection>
@@ -76,7 +78,7 @@ export default function NotificationsSection() {
         dirty={dirty}
         saving={saving}
         saved={save.isSuccess}
-        error={save.isError ? `${save.error.message || 'Something went wrong.'} Your changes are still here.` : undefined}
+        error={save.isError ? `${save.error.message || t('notificationsSection.somethingWrong')} ${t('notificationsSection.saveErrorTail')}` : undefined}
         onCancel={() => { setDraft({}); save.reset() }}
         onRetry={submit}
       />

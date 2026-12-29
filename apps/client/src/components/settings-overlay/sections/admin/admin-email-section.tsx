@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Info, Mail, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -53,6 +54,7 @@ type ActiveDialog =
   | { kind: 'delete'; service: EmailServiceItem }
 
 export default function AdminEmailSection() {
+  const { t } = useTranslation('settings')
   const section = sectionById('admin-email')
   const query = usePlatformEmail()
   const { user } = useAuth()
@@ -68,7 +70,7 @@ export default function AdminEmailSection() {
 
   function handleActivated(label: string) {
     setDialog({ kind: 'none' })
-    setLiveNotice(`Emails now go through ${label}.`)
+    setLiveNotice(t('admin.email.activated', { label }))
     window.requestAnimationFrame(() => {
       inUseHeadingRef.current?.focus()
     })
@@ -87,7 +89,7 @@ export default function AdminEmailSection() {
 
       {query.isPending ? (
         <div className="adm-skeleton" aria-busy="true">
-          <span className="sr-only">Loading email settings</span>
+          <span className="sr-only">{t('admin.email.loading')}</span>
           <Skeleton className="adm-skeleton-bar" style={{ width: '36%' }} />
           <Skeleton className="adm-skeleton-bar" style={{ width: '62%' }} />
           <Skeleton className="adm-skeleton-bar" style={{ width: '54%' }} />
@@ -96,11 +98,11 @@ export default function AdminEmailSection() {
       ) : query.isError || !data ? (
         <PlainState
           role="alert"
-          title="Couldn’t load email settings"
-          body="Check your connection and try again."
+          title={t('admin.email.loadError')}
+          body={t('admin.email.loadErrorBody')}
           action={
             <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>
-              Try again
+              {t('admin.email.tryAgain')}
             </Button>
           }
         />
@@ -188,6 +190,7 @@ function EmailBody({
   onOpenTurnOff: () => void
   onOpenDelete: (service: EmailServiceItem) => void
 }) {
+  const { t } = useTranslation('settings')
   const activeService = data.services.find((s) => s.id === data.activeServiceId) ?? null
   const otherServices = data.services.filter((s) => s.id !== data.activeServiceId)
   const isHttp = data.emailLinkState === 'https_required' && !isLocalEmailHostname(window.location.hostname)
@@ -202,14 +205,14 @@ function EmailBody({
           <ul className="fsr-list">
             <FeatureStatusRow
               icon={<Mail strokeWidth={1.75} />}
-              name="Email"
+              name={t('admin.email.emailName')}
               status="cant-use"
               tip={tips.email}
             />
           </ul>
           <EmailFeatureRows available={false} reason="https_required" audience="owner" indented />
           <p className="em-http-note">
-            To turn on encryption, run <code className="adm-code">sudo zentra address</code> on the server.
+            {t('admin.email.encryptionPrefix')} <code className="adm-code">sudo zentra address</code> {t('admin.email.encryptionSuffix')}
           </p>
           {activeService && (
             <div className="em-actions">
@@ -219,7 +222,7 @@ function EmailBody({
                 className="settings-button settings-button-danger"
                 onClick={onOpenTurnOff}
               >
-                Turn off email
+                {t('admin.email.turnOffEmail')}
               </Button>
             </div>
           )}
@@ -227,7 +230,7 @@ function EmailBody({
 
         <div className="em-group is-plain">
           <div className="em-group-head">
-            <h3>Still works</h3>
+            <h3>{t('admin.email.stillWorks')}</h3>
           </div>
           <StillWorksRows />
         </div>
@@ -235,8 +238,8 @@ function EmailBody({
         {otherServices.length > 0 && (
           <div className="em-group">
             <div className="em-group-head">
-              <h3>Saved services</h3>
-              <p>Saved services can be deleted over http, but changing or testing them needs encryption.</p>
+              <h3>{t('admin.email.savedServices')}</h3>
+              <p>{t('admin.email.savedHttpDesc')}</p>
             </div>
             <ul className="em-saved-list">
               {otherServices.map((service) => (
@@ -245,8 +248,8 @@ function EmailBody({
                   <div className="em-service-head-main">
                     <span className="em-service-name">{service.label}</span>
                     <span className="em-service-meta">
-                      From {service.fromEmail}
-                      {service.createdAt ? ` · Added ${formatShortDate(service.createdAt)}` : ''}
+                      {t('admin.email.from', { email: service.fromEmail })}
+                      {service.createdAt ? t('admin.email.added', { date: formatShortDate(service.createdAt) }) : ''}
                     </span>
                   </div>
                   <div className="em-saved-actions">
@@ -255,11 +258,11 @@ function EmailBody({
                       variant="outline"
                       size="sm"
                       className="settings-button settings-button-danger"
-                      aria-label={`Delete ${service.label}…`}
+                      aria-label={t('admin.email.deleteAria', { name: service.label })}
                       onClick={() => onOpenDelete(service)}
                     >
                       <Trash2 aria-hidden="true" strokeWidth={1.75} />
-                      Delete…
+                      {t('admin.email.deleteMenu')}
                     </Button>
                   </div>
                 </li>
@@ -280,7 +283,7 @@ function EmailBody({
           <ul className="fsr-list">
             <FeatureStatusRow
               icon={<Mail strokeWidth={1.75} />}
-              name="Email"
+              name={t('admin.email.emailName')}
               status={hasSaved ? 'off' : 'not-connected'}
             />
           </ul>
@@ -292,7 +295,7 @@ function EmailBody({
                 className="settings-button settings-button-primary"
                 onClick={() => onOpenAdd()}
               >
-                Connect email
+                {t('admin.email.connectEmail')}
               </Button>
             </div>
           )}
@@ -300,7 +303,7 @@ function EmailBody({
 
         <div className="em-group is-plain">
           <div className="em-group-head">
-            <h3>Still works</h3>
+            <h3>{t('admin.email.stillWorks')}</h3>
           </div>
           <StillWorksRows />
         </div>
@@ -308,8 +311,8 @@ function EmailBody({
         {hasSaved && (
           <div className="em-group">
             <div className="em-group-head">
-              <h3>Saved services</h3>
-              <p>Choose one to turn email on again.</p>
+              <h3>{t('admin.email.savedServices')}</h3>
+              <p>{t('admin.email.chooseOne')}</p>
             </div>
             <SavedServicesList
               services={otherServices}
@@ -325,7 +328,7 @@ function EmailBody({
     )
   }
 
-  const lastSent = data.lastSentAt ? `Last sent ${formatDateTime(data.lastSentAt)}.` : null
+  const lastSent = data.lastSentAt ? t('admin.email.lastSent', { date: formatDateTime(data.lastSentAt) }) : null
   const failingTip = isFailing && data.failing
     ? emailFailureReason(data.failing.reason, activeService.label)
     : undefined
@@ -336,8 +339,8 @@ function EmailBody({
     <>
       <div className="em-group is-first">
         <div className="em-group-head">
-          <h3 ref={inUseHeadingRef} tabIndex={-1}>In use</h3>
-          <p>Sends every email from this Zentra.</p>
+          <h3 ref={inUseHeadingRef} tabIndex={-1}>{t('admin.email.inUse')}</h3>
+          <p>{t('admin.email.inUseDesc')}</p>
         </div>
 
         <div className="em-service-head">
@@ -345,7 +348,7 @@ function EmailBody({
           <div className="em-service-head-main">
             <span className="em-service-name">{activeService.label}</span>
             <span className="em-service-meta">
-              From {activeService.fromEmail}
+              {t('admin.email.from', { email: activeService.fromEmail })}
               {!isFailing && lastSent ? `. ${lastSent}` : ''}
             </span>
           </div>
@@ -373,7 +376,7 @@ function EmailBody({
               className="settings-button settings-button-primary"
               onClick={() => onOpenTest(firstOther, 'switch')}
             >
-              Switch to {firstOther.label}
+              {t('admin.email.switchTo', { label: firstOther.label })}
             </Button>
           )}
           {isFailing && (
@@ -383,7 +386,7 @@ function EmailBody({
               className="settings-button settings-button-secondary"
               onClick={() => onOpenAdd(activeService.provider)}
             >
-              Add {providerName} again
+              {t('admin.email.addAgain', { name: providerName })}
             </Button>
           )}
           <Button
@@ -392,7 +395,7 @@ function EmailBody({
             className="settings-button settings-button-secondary"
             onClick={() => onOpenTest(activeService, 'test')}
           >
-            Send a test email
+            {t('admin.email.sendTest')}
           </Button>
           <Button
             type="button"
@@ -400,13 +403,13 @@ function EmailBody({
             className="settings-button settings-button-danger"
             onClick={onOpenTurnOff}
           >
-            Turn off email
+            {t('admin.email.turnOffEmail')}
           </Button>
         </div>
 
         {!isFailing && (
           <p className="em-hint">
-            New key or address? Add {providerName} again, then switch.
+            {t('admin.email.newKeyHint', { name: providerName })}
           </p>
         )}
       </div>
@@ -414,8 +417,8 @@ function EmailBody({
       {isFailing && (
         <div className="em-group is-plain">
           <div className="em-group-head">
-            <h3>Still works</h3>
-            <p>These don’t need email.</p>
+            <h3>{t('admin.email.stillWorks')}</h3>
+            <p>{t('admin.email.stillWorksNoEmail')}</p>
           </div>
           <StillWorksRows />
         </div>
@@ -423,11 +426,11 @@ function EmailBody({
 
       <div className="em-group">
         <div className="em-group-head">
-          <h3>Other saved services</h3>
+          <h3>{t('admin.email.otherServices')}</h3>
           <p>
             {otherServices.length > 0
-              ? 'Zentra sends a test email before it switches.'
-              : 'A second service helps when the first one can’t send.'}
+              ? t('admin.email.otherTestBefore')
+              : t('admin.email.secondService')}
           </p>
         </div>
         {otherServices.length > 0 && (
@@ -458,6 +461,7 @@ function SavedServicesList({
   onEdit: (service: EmailServiceItem) => void
   onDelete: (service: EmailServiceItem) => void
 }) {
+  const { t } = useTranslation('settings')
   return (
     <ul className="em-saved-list">
       {services.map((service) => (
@@ -466,13 +470,13 @@ function SavedServicesList({
           <div className="em-service-head-main">
             <span className="em-service-name">{service.label}</span>
             <span className="em-service-meta">
-              From {service.fromEmail}
-              {service.createdAt ? ` · Added ${formatShortDate(service.createdAt)}` : ''}
+              {t('admin.email.from', { email: service.fromEmail })}
+              {service.createdAt ? t('admin.email.added', { date: formatShortDate(service.createdAt) }) : ''}
             </span>
           </div>
           <div className="em-saved-actions">
             <Button type="button" variant="outline" size="sm" onClick={() => onUse(service)}>
-              Use this one
+              {t('admin.email.useThis')}
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -481,7 +485,7 @@ function SavedServicesList({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`Actions for ${service.label}`}
+                    aria-label={t('admin.email.actionsFor', { name: service.label })}
                   />
                 }
               >
@@ -490,16 +494,16 @@ function SavedServicesList({
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => onTest(service)}>
                   <Mail aria-hidden="true" strokeWidth={1.75} />
-                  Send a test email
+                  {t('admin.email.sendTest')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onEdit(service)}>
                   <Pencil aria-hidden="true" strokeWidth={1.75} />
-                  Edit details
+                  {t('admin.email.editDetails')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="em-menu-danger" onClick={() => onDelete(service)}>
                   <Trash2 aria-hidden="true" strokeWidth={1.75} />
-                  Delete…
+                  {t('admin.email.deleteMenu')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -517,6 +521,7 @@ function AddServiceAction({
   atLimit: boolean
   onAdd: () => void
 }) {
+  const { t } = useTranslation('settings')
   return (
     <div className="em-add-wrap">
       <Button
@@ -528,24 +533,24 @@ function AddServiceAction({
         onClick={onAdd}
       >
         <Plus aria-hidden="true" strokeWidth={2} />
-        Add a service
+        {t('admin.email.addService')}
       </Button>
       {atLimit && (
         <span className="em-limit-wrap">
           <span id="em-limit-reason" className="adm-muted">
-            You reached the limit of 20 saved services.
+            {t('admin.email.limitReached')}
           </span>
           <TooltipProvider delay={200}>
             <Tooltip>
               <TooltipTrigger
                 render={
-                  <button type="button" className="fsr-status-btn" aria-label="Why Add a service is disabled">
+                  <button type="button" className="fsr-status-btn" aria-label={t('admin.email.whyDisabled')}>
                     <Info className="fsr-info-icon" aria-hidden="true" strokeWidth={1.8} />
                   </button>
                 }
               />
               <TooltipContent role="tooltip" side="top" className="fsr-tip-content">
-                Delete a saved service before adding another.
+                {t('admin.email.deleteFirst')}
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>

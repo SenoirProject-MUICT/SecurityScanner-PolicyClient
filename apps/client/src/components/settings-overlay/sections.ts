@@ -1,4 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
+import type { TFunction } from 'i18next'
+import i18n from '@/libs/i18n'
 import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, LockKeyhole, Mail, Megaphone, Server, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
 import { GithubIcon } from '@/components/github-icon'
 
@@ -223,4 +225,26 @@ export function getVisibleSections({ isPlatformOwner, hasOwnershipOffer }: { isP
 
 export function getVisibleGroups(sections: SectionDef[]): SectionGroup[] {
   return GROUPS.filter((group) => sections.some((section) => section.group === group))
+}
+
+const asText = (t: TFunction<'settings'>) => t as unknown as (key: string) => string
+
+/** The translatable nav name for a section. */
+export function sectionLabel(section: SectionDef, t: TFunction<'settings'>): string {
+  return asText(t)(`sections.${section.id}.label`)
+}
+
+/** The translatable one-line description under a section heading. */
+export function sectionDescription(section: SectionDef, t: TFunction<'settings'>): string {
+  return asText(t)(`sections.${section.id}.description`)
+}
+
+/** The translatable name of one row inside a section, falling back to the English definition. */
+export function sectionRowLabel(sectionId: SectionId, rowId: string, fallback: string, t: TFunction<'settings'>): string {
+  const key = `sections.${sectionId}.rows.${rowId}`
+  return i18n.exists(`settings:${key}`, { lng: i18n.language }) ? asText(t)(key) : fallback
+}
+
+export function groupLabel(group: SectionGroup, t: TFunction<'settings'>): string {
+  return asText(t)(`overlay.group.${group.toLowerCase()}`)
 }

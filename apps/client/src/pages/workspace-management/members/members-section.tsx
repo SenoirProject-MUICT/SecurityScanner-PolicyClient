@@ -1,4 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { AlertCircle, MailPlus, Search, UsersRound, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -13,6 +15,7 @@ import { isOpenInvite } from '@/libs/workspaces/email-invites'
 import { InviteDialog, type InviteDialogResult } from '@/components/workspace/invite-dialog'
 import { SettingsSection } from '@/components/settings/settings-section'
 import { SettingsPageHeader } from '../settings-page-header'
+import { sectionDescriptionText, sectionTitleText } from '../sections'
 import { InvitationsSection } from './invitations-section'
 import { JoinCodes } from './join-codes'
 import { MemberRow } from './member-row'
@@ -30,6 +33,7 @@ export function MembersSection(props: MembersSectionProps) {
 }
 
 function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersSectionProps) {
+  const { t } = useTranslation('settings')
   const { user } = useAuth()
   const { workspaces, selectedWorkspaceId, error: workspaceError } = useWorkspaces()
   const {
@@ -62,7 +66,7 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
   const dialogReturnFocusRef = useRef<HTMLElement | null>(null)
 
   const selectedName = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.name
-  const workspaceName = selectedName ? displayWorkspaceName(selectedName) : 'this workspace'
+  const workspaceName = selectedName ? displayWorkspaceName(selectedName) : t('workspace.members.workspaceFallback')
   // Invited people live in their own Invitations section, never in the People list.
   const peopleMembers = members.filter((member) => member.status !== 'invited')
   const openEmailInvites = emailInvites.filter(isOpenInvite)
@@ -101,8 +105,8 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
     }
   }
 
-  const setRole = (member: WorkspaceMember, role: AssignableRole) => run(() => changeRole(member.id, role), 'Member role updated', 'Could not update role')
-  const setStatus = (member: WorkspaceMember, status: 'active' | 'disabled') => run(() => changeStatus(member.id, status), status === 'active' ? 'Member reactivated' : 'Member deactivated', 'Could not update member')
+  const setRole = (member: WorkspaceMember, role: AssignableRole) => run(() => changeRole(member.id, role), t('workspace.members.roleUpdated'), t('workspace.members.roleFailed'))
+  const setStatus = (member: WorkspaceMember, status: 'active' | 'disabled') => run(() => changeStatus(member.id, status), status === 'active' ? t('workspace.members.reactivated') : t('workspace.members.deactivated'), t('workspace.members.statusFailed'))
 
   function ask(action: Confirmation['action'], member: WorkspaceMember, returnFocus: HTMLElement | null) {
     returnFocusRef.current = returnFocus
@@ -116,7 +120,7 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
     if (action === 'demote') await setRole(member, 'reviewer')
     else if (action === 'deactivate') await setStatus(member, 'disabled')
     else {
-      const removed = await run(() => remove(member.id), 'Member removed', 'Could not remove member')
+      const removed = await run(() => remove(member.id), t('workspace.members.removed'), t('workspace.members.removeFailed'))
       // The row that opened the dialog is gone, so focus moves to a control that is still there.
       if (removed) returnFocusRef.current = inviteButtonRef.current
       else return
@@ -124,34 +128,34 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
     setConfirmOpen(false)
   }
 
-  const copy = confirmation && confirmationCopy(confirmation, isSelf(confirmation.member), workspaceName)
+  const copy = confirmation && confirmationCopy(confirmation, isSelf(confirmation.member), workspaceName, t)
 
-  const people = `${activeCount} ${activeCount === 1 ? 'person' : 'people'}${openInviteCount ? `, ${openInviteCount} invited` : ''}`
+  const people = `${t(activeCount === 1 ? 'workspace.members.peopleOne' : 'workspace.members.peopleMany', { count: activeCount })}${openInviteCount ? t('workspace.members.invited', { count: openInviteCount }) : ''}`
   return <div className="members-section">
     <SettingsPageHeader
-      title="Members"
-      description="People who can open this workspace and what they can change."
+      title={sectionTitleText('members', t)}
+      description={sectionDescriptionText('members', t)}
       meta={<span aria-live="polite">{isLoading ? '' : people}</span>}
-      actions={canManage && <Button size="page" ref={inviteButtonRef} className="primary-action team-invite-button" onClick={() => { dialogReturnFocusRef.current = inviteButtonRef.current; setDialogResult(null); setInviteOpen(true) }}><MailPlus data-icon="inline-start" />Invite people</Button>}
+      actions={canManage && <Button size="page" ref={inviteButtonRef} className="primary-action team-invite-button" onClick={() => { dialogReturnFocusRef.current = inviteButtonRef.current; setDialogResult(null); setInviteOpen(true) }}><MailPlus data-icon="inline-start" />{t('workspace.members.invitePeople')}</Button>}
     />
 
     {error && <Alert variant="destructive" className="team-alert"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
     {workspaceError && <Alert variant="destructive" className="team-alert"><AlertCircle /><AlertDescription>{workspaceError}</AlertDescription></Alert>}
     {actionError && <Alert variant="destructive" className="team-alert"><AlertCircle /><AlertDescription>{actionError}</AlertDescription></Alert>}
 
-    <SettingsSection id="people" title="People" description="Change roles, or remove people who no longer need access." headingTabIndex={-1}>
+    <SettingsSection id="people" title={t('workspace.members.peopleTitle')} description={t('workspace.members.peopleDescription')} headingTabIndex={-1}>
     <div className="team-tools">
       <div className="team-filter">
         <Search aria-hidden="true" />
-        <input type="search" aria-label="Filter members" placeholder="Filter by name or email" value={filter} onChange={(event) => setFilter(event.target.value)} />
-        {filter && <button type="button" aria-label="Clear filter" onClick={() => setFilter('')}><X aria-hidden="true" /></button>}
+        <input type="search" aria-label={t('workspace.members.filterLabel')} placeholder={t('workspace.members.filterPlaceholder')} value={filter} onChange={(event) => setFilter(event.target.value)} />
+        {filter && <button type="button" aria-label={t('workspace.members.clearFilter')} onClick={() => setFilter('')}><X aria-hidden="true" /></button>}
       </div>
     </div>
 
     {isLoading
-      ? <LoadingStatus className="team-list" label="Loading team members">{[0, 1, 2].map((item) => <div className="team-row" key={item}><Skeleton className="team-avatar" /><div className="team-identity"><Skeleton className="h-3 w-36" /><Skeleton className="h-3 w-52 max-w-full" /></div></div>)}</LoadingStatus>
+      ? <LoadingStatus className="team-list" label={t('workspace.members.loading')}>{[0, 1, 2].map((item) => <div className="team-row" key={item}><Skeleton className="team-avatar" /><div className="team-identity"><Skeleton className="h-3 w-36" /><Skeleton className="h-3 w-52 max-w-full" /></div></div>)}</LoadingStatus>
       : shown.length
-        ? <ul className="team-list" aria-label="Workspace members">{shown.map((member) => <MemberRow
+        ? <ul className="team-list" aria-label={t('workspace.members.listLabel')}>{shown.map((member) => <MemberRow
             key={member.id}
             member={member}
             isSelf={isSelf(member)}
@@ -164,12 +168,12 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
           />)}</ul>
         : <div className="team-empty">
             {query
-              ? <><strong>No members match “{filter.trim()}”</strong><Button variant="outline" onClick={() => setFilter('')}>Clear filter</Button></>
-              : <><UsersRound aria-hidden="true" /><strong>No members found</strong><span>Invite a teammate to start sharing this workspace.</span>{canManage && <Button variant="outline" onClick={() => { dialogReturnFocusRef.current = inviteButtonRef.current; setDialogResult(null); setInviteOpen(true) }}>Invite a member</Button>}</>}
+              ? <><strong>{t('workspace.members.noMatch', { query: filter.trim() })}</strong><Button variant="outline" onClick={() => setFilter('')}>{t('workspace.members.clearFilter')}</Button></>
+              : <><UsersRound aria-hidden="true" /><strong>{t('workspace.members.noMembers')}</strong><span>{t('workspace.members.noMembersBody')}</span>{canManage && <Button variant="outline" onClick={() => { dialogReturnFocusRef.current = inviteButtonRef.current; setDialogResult(null); setInviteOpen(true) }}>{t('workspace.members.inviteMember')}</Button>}</>}
           </div>}
     </SettingsSection>
 
-    {canManage && <SettingsSection id="invitations" title="Invitations" description="People who haven’t joined yet. “Copy new link” ends the old link." headingTabIndex={-1}>
+    {canManage && <SettingsSection id="invitations" title={t('workspace.members.invitationsTitle')} description={t('workspace.members.invitationsDescription')} headingTabIndex={-1}>
       <InvitationsSection
         invites={emailInvites}
         retainedInvites={retainedInvites}
@@ -194,7 +198,7 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
       />
     </SettingsSection>}
 
-    {canManage && <SettingsSection id="join-codes" title="Join codes" description="Anyone with an active code can join as a Reviewer until it expires." headingTabIndex={-1}>
+    {canManage && <SettingsSection id="join-codes" title={t('workspace.members.joinCodesTitle')} description={t('workspace.members.joinCodesDescription')} headingTabIndex={-1}>
       <div className="members-join-codes"><JoinCodes /></div>
     </SettingsSection>}
 
@@ -225,18 +229,18 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
   </div>
 }
 
-function confirmationCopy({ action, member }: Confirmation, self: boolean, workspaceName: string) {
-  if (action === 'demote') return { title: 'Make yourself a Reviewer?', description: 'You will no longer be able to manage policies, labels or code review. The workspace owner has to promote you back.', cancel: 'Cancel', confirm: 'Become a Reviewer', busy: 'Updating…' }
-  if (action === 'deactivate') return { title: 'Deactivate yourself?', description: `You will lose access to ${workspaceName}. The workspace owner has to reactivate you.`, cancel: 'Cancel', confirm: 'Deactivate myself', busy: 'Deactivating…' }
+function confirmationCopy({ action, member }: Confirmation, self: boolean, workspaceName: string, t: TFunction<'settings'>) {
+  if (action === 'demote') return { title: t('workspace.members.demoteTitle'), description: t('workspace.members.demoteDescription'), cancel: t('workspace.members.cancel'), confirm: t('workspace.members.demoteConfirm'), busy: t('workspace.members.updating') }
+  if (action === 'deactivate') return { title: t('workspace.members.deactivateTitle'), description: t('workspace.members.deactivateDescription', { workspace: workspaceName }), cancel: t('workspace.members.cancel'), confirm: t('workspace.members.deactivateConfirm'), busy: t('workspace.members.deactivating') }
   return {
-    title: self ? 'Remove yourself?' : 'Remove this member?',
-    description: self ? `You will lose access to ${workspaceName}. The workspace owner has to invite you again.` : `${member.email} will lose access to ${workspaceName}. You can invite them again later.`,
-    warning: self
-      ? 'Removing yourself does not invalidate active join codes. Anyone with an active code can still join unless the workspace owner revokes or rotates it.'
-      : 'Removing a member does not invalidate active join codes. They can rejoin with an active code unless you revoke or rotate it. Deactivate the member instead to block rejoining.',
-    cancel: 'Cancel',
-    confirm: 'Remove member',
-    busy: 'Removing…',
+    title: self ? t('workspace.members.removeSelfTitle') : t('workspace.members.removeOtherTitle'),
+    description: self
+      ? t('workspace.members.removeSelfDescription', { workspace: workspaceName })
+      : t('workspace.members.removeOtherDescription', { email: member.email, workspace: workspaceName }),
+    warning: self ? t('workspace.members.removeSelfWarning') : t('workspace.members.removeOtherWarning'),
+    cancel: t('workspace.members.cancel'),
+    confirm: t('workspace.members.removeConfirm'),
+    busy: t('workspace.members.removing'),
   }
 }
 

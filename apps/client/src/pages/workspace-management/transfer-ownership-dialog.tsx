@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -30,6 +31,7 @@ export function TransferOwnershipDialog({ open, onOpenChange, workspaceName, mem
 }
 
 function TransferOwnershipForm({ onOpenChange, workspaceName, members, busy, transfer }: Omit<TransferOwnershipDialogProps, 'open'>) {
+  const { t } = useTranslation('settings')
   // Only an active Security admin can receive the workspace, the same rule the server re-verifies.
   const candidates = members.filter((member) => member.role === 'security_admin' && member.status === 'active')
   const [targetId, setTargetId] = useState('')
@@ -42,38 +44,38 @@ function TransferOwnershipForm({ onOpenChange, workspaceName, members, busy, tra
     setError('')
     try {
       await transfer(target.id)
-      toast.success('Ownership transferred', { description: `${target.name} now owns ${displayWorkspaceName(workspaceName)}. You are a Security admin.` })
+      toast.success(t('workspace.transfer.transferred'), { description: t('workspace.transfer.transferredDesc', { name: target.name, workspace: displayWorkspaceName(workspaceName) }) })
       onOpenChange(false)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not transfer ownership. Try again.')
+      setError(cause instanceof Error ? cause.message : t('workspace.transfer.failed'))
     }
   }
 
   return <>
       <DialogHeader>
-        <DialogTitle>Transfer ownership</DialogTitle>
-        <DialogDescription>Hand {displayWorkspaceName(workspaceName)} to one of its active Security admins. They become the Owner; you become a Security admin. Only they can hand it back.</DialogDescription>
+        <DialogTitle>{t('workspace.transfer.title')}</DialogTitle>
+        <DialogDescription>{t('workspace.transfer.description', { name: displayWorkspaceName(workspaceName) })}</DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-4">
         <Field>
-          <FieldLabel>New owner</FieldLabel>
+          <FieldLabel>{t('workspace.transfer.newOwner')}</FieldLabel>
           <Select value={targetId || undefined} onValueChange={(value) => { if (value) setTargetId(value) }}>
-            <SelectTrigger aria-label="New owner" className="w-full"><SelectValue placeholder="Choose a Security admin" /></SelectTrigger>
+            <SelectTrigger aria-label={t('workspace.transfer.newOwner')} className="w-full"><SelectValue placeholder={t('workspace.transfer.chooseAdmin')} /></SelectTrigger>
             <SelectContent alignItemWithTrigger={false}>
               {candidates.map((member) => <SelectItem key={member.id} value={member.id}>{member.name} · {member.email}</SelectItem>)}
             </SelectContent>
           </Select>
-          {target && <FieldDescription>{target.name} becomes the Owner of {displayWorkspaceName(workspaceName)}. You become a Security admin and keep managing policies, labels and code review.</FieldDescription>}
+          {target && <FieldDescription>{t('workspace.transfer.becomesOwner', { name: target.name, workspace: displayWorkspaceName(workspaceName) })}</FieldDescription>}
         </Field>
         <Field>
-          <FieldLabel htmlFor="confirm-transfer-name">Type the workspace name to confirm</FieldLabel>
+          <FieldLabel htmlFor="confirm-transfer-name">{t('workspace.transfer.confirmLabel')}</FieldLabel>
           <Input id="confirm-transfer-name" autoComplete="off" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder={workspaceName} />
         </Field>
         {error && <Alert variant="destructive"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
       </div>
       <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
-        <Button type="button" className="workspace-danger-confirm" disabled={busy || !target || confirmation !== workspaceName} onClick={() => void confirm()}>{busy ? 'Transferring…' : 'Transfer ownership'}</Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>{t('workspace.transfer.cancel')}</Button>
+        <Button type="button" className="workspace-danger-confirm" disabled={busy || !target || confirmation !== workspaceName} onClick={() => void confirm()}>{busy ? t('workspace.transfer.transferring') : t('workspace.transfer.transferButton')}</Button>
       </DialogFooter>
   </>
 }

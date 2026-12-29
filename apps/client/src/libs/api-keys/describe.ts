@@ -1,3 +1,4 @@
+import i18n from '../i18n/index.ts'
 import { compareNames, formatDayMonthYearUtc, formatFullDateTime as fullDateTime, formatTime } from '../format/index.ts'
 import {
   API_KEY_EXPIRING_DANGER_DAYS,
@@ -8,6 +9,9 @@ import {
   type ApiKey,
   type ApiKeyScope,
 } from './types.ts'
+
+const tr = (key: string, opts?: Record<string, unknown>) =>
+  (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(`settings:${key}`, { ...(opts ?? {}), lng: i18n.language })
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -40,13 +44,13 @@ export interface ApiKeyCounts {
 
 export function formatShortDate(iso: string): string {
   const time = Date.parse(iso)
-  if (!Number.isFinite(time)) return 'Unknown date'
+  if (!Number.isFinite(time)) return tr('apiKeys.describe.unknownDate')
   return formatDayMonthYearUtc(time)
 }
 
 export function formatFullDateTime(iso: string): string {
   const time = Date.parse(iso)
-  if (!Number.isFinite(time)) return 'Unknown date'
+  if (!Number.isFinite(time)) return tr('apiKeys.describe.unknownDate')
   return fullDateTime(time)
 }
 
@@ -56,19 +60,22 @@ export function formatClockTime(timeMs: number): string {
 
 export function formatRelativePast(iso: string, now: Date, prefix: 'Used' | 'Created'): string {
   const time = Date.parse(iso)
-  if (!Number.isFinite(time)) return prefix === 'Used' ? 'No use recorded' : 'Unknown date'
+  if (!Number.isFinite(time)) return tr(prefix === 'Used' ? 'apiKeys.describe.noUseRecorded' : 'apiKeys.describe.unknownDate')
   const diffMs = Math.max(0, now.getTime() - time)
-  if (diffMs < MINUTE_MS) return prefix === 'Used' ? 'Used just now' : 'Created just now'
+  if (diffMs < MINUTE_MS) return tr(prefix === 'Used' ? 'apiKeys.describe.usedJustNow' : 'apiKeys.describe.createdJustNow')
   if (diffMs < HOUR_MS) {
     const minutes = Math.floor(diffMs / MINUTE_MS)
-    return `${prefix} ${minutes} min ago`
+    return tr(prefix === 'Used' ? 'apiKeys.describe.usedMinutes' : 'apiKeys.describe.createdMinutes', { count: minutes })
   }
   if (diffMs < DAY_MS) {
     const hours = Math.floor(diffMs / HOUR_MS)
-    return `${prefix} ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
+    const key = prefix === 'Used'
+      ? (hours === 1 ? 'apiKeys.describe.usedHourOne' : 'apiKeys.describe.usedHourMany')
+      : (hours === 1 ? 'apiKeys.describe.createdHourOne' : 'apiKeys.describe.createdHourMany')
+    return tr(key, { count: hours })
   }
   const dateLabel = formatShortDate(iso)
-  return prefix === 'Used' ? `Last used ${dateLabel}` : `Created ${dateLabel}`
+  return tr(prefix === 'Used' ? 'apiKeys.describe.lastUsedDate' : 'apiKeys.describe.createdDate', { date: dateLabel })
 }
 
 export function describeApiKey(key: ApiKey, now: Date = new Date()): ApiKeyDescription {
@@ -100,22 +107,22 @@ export function describeApiKey(key: ApiKey, now: Date = new Date()): ApiKeyDescr
   const staleMessage = !isStale
     ? null
     : key.lastUsedAt
-      ? `Not used in ${staleDays} days. If no tool needs it, revoke it.`
-      : `No use recorded in the ${staleDays} days since it was created. If no tool needs it, revoke it.`
+      ? tr('apiKeys.describe.staleWithUse', { days: staleDays })
+      : tr('apiKeys.describe.staleSinceCreated', { days: staleDays })
 
-  const lastUsedLabel = key.lastUsedAt ? formatRelativePast(key.lastUsedAt, now, 'Used') : 'No use recorded'
+  const lastUsedLabel = key.lastUsedAt ? formatRelativePast(key.lastUsedAt, now, 'Used') : tr('apiKeys.describe.noUseRecorded')
   const expiresDate = formatShortDate(key.expiresAt)
   let expiryLabel: string
   if (status === 'expired') {
-    expiryLabel = `Expired ${expiresDate}`
+    expiryLabel = tr('apiKeys.describe.expiredDate', { date: expiresDate })
   } else if (isActive && daysUntilExpiry === 0) {
-    expiryLabel = `Expires ${expiresDate} · today`
+    expiryLabel = tr('apiKeys.describe.expiresToday', { date: expiresDate })
   } else if (isActive && daysUntilExpiry === 1) {
-    expiryLabel = `Expires ${expiresDate} · tomorrow`
+    expiryLabel = tr('apiKeys.describe.expiresTomorrow', { date: expiresDate })
   } else if (isActive && daysUntilExpiry <= API_KEY_EXPIRING_WARN_DAYS) {
-    expiryLabel = `Expires ${expiresDate} · in ${daysUntilExpiry} days`
+    expiryLabel = tr('apiKeys.describe.expiresInDays', { date: expiresDate, days: daysUntilExpiry })
   } else {
-    expiryLabel = `Expires ${expiresDate}`
+    expiryLabel = tr('apiKeys.describe.expiresDate', { date: expiresDate })
   }
 
   return {
@@ -129,7 +136,7 @@ export function describeApiKey(key: ApiKey, now: Date = new Date()): ApiKeyDescr
     lastUsedLabel,
     expiryLabel,
     createdDateLabel: formatRelativePast(key.createdAt, now, 'Created'),
-    revokedDateLabel: key.revokedAt ? `Revoked ${formatShortDate(key.revokedAt)}` : null,
+    revokedDateLabel: key.revokedAt ? tr('apiKeys.describe.revokedDate', { date: formatShortDate(key.revokedAt) }) : null,
   }
 }
 
@@ -201,9 +208,9 @@ export function resolveCreatorName(
   createdBy: string | null | undefined,
   memberNames: ReadonlyMap<string, string>,
 ): { name: string; unavailable: boolean } {
-  if (!createdBy) return { name: 'Unavailable', unavailable: true }
+  if (!createdBy) return { name: tr('apiKeys.describe.unavailable'), unavailable: true }
   const found = memberNames.get(createdBy)?.trim()
-  if (!found) return { name: 'Unavailable', unavailable: true }
+  if (!found) return { name: tr('apiKeys.describe.unavailable'), unavailable: true }
   return { name: found, unavailable: false }
 }
 
@@ -226,15 +233,15 @@ export interface ApiKeyType {
 export const API_KEY_TYPES: readonly ApiKeyType[] = [
   {
     scope: API_KEY_DEFAULT_SCOPE,
-    label: 'Regular',
-    description: 'Reads policies a page at a time, with filters. Pick it for scripts and dashboards that look some up.',
+    get label() { return tr('apiKeys.types.regular.label') },
+    get description() { return tr('apiKeys.types.regular.description') },
     guidePath: '/help/api/list',
     tryPath: '/help/api/try?endpoint=list',
   },
   {
     scope: API_KEY_SCANNER_SCOPE,
-    label: 'Scanner',
-    description: 'Reads every active and inactive policy in one call. Pick it for a scanner or CI job that checks code.',
+    get label() { return tr('apiKeys.types.scanner.label') },
+    get description() { return tr('apiKeys.types.scanner.description') },
     guidePath: '/help/api',
     tryPath: '/help/api/try',
   },

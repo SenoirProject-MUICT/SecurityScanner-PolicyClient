@@ -1,4 +1,5 @@
 import { useId, useState, type MouseEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -14,15 +15,16 @@ import { displayWorkspaceName } from '@/libs/workspaces'
 
 /** Transfer ownership and delete: one bordered group, two rows. */
 export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
+  const { t } = useTranslation('settings')
   const navigate = useNavigate()
   const { selectedWorkspaceId, deleteWorkspace, isMutating } = useWorkspaces()
   const { members, canManage, isLoading, error: membersError, transferOwnership, isMutating: isMemberMutating } = useWorkspaceMembers()
   // Ownership can only move to an active Security admin; without one there is nothing to hand over.
   const hasSecurityAdmin = members.some((member) => member.role === 'security_admin' && member.status === 'active')
   const transferHintId = useId()
-  const transferHint = isLoading ? 'Checking who can receive ownership…'
-    : membersError ? 'Couldn’t check who can receive ownership.'
-    : !hasSecurityAdmin ? 'No active Security admin can receive ownership. Promote someone in Members first.'
+  const transferHint = isLoading ? t('workspace.danger.checkingReceiver')
+    : membersError ? t('workspace.danger.checkFailed')
+    : !hasSecurityAdmin ? t('workspace.danger.noSecurityAdmin')
     : undefined
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -36,10 +38,10 @@ export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
     try {
       await deleteWorkspace(workspace.id)
       setDeleteOpen(false)
-      toast.success('Workspace deleted', { description: `${displayWorkspaceName(workspace.name)} and its data were removed.` })
+      toast.success(t('workspace.danger.deleted'), { description: t('workspace.danger.deletedDesc', { name: displayWorkspaceName(workspace.name) }) })
       navigate('/', { replace: true })
     } catch (cause) {
-      setDeleteError(cause instanceof Error ? cause.message : 'Could not delete the workspace. Try again.')
+      setDeleteError(cause instanceof Error ? cause.message : t('workspace.danger.deleteFailed'))
     }
   }
 
@@ -54,8 +56,8 @@ export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
     <div className="ws-danger-group">
       <div className="ws-danger-row">
         <div>
-          <strong>Transfer ownership</strong>
-          <p>Hand {displayWorkspaceName(workspace.name)} to one of its active Security admins. They become the Owner; you become a Security admin.</p>
+          <strong>{t('workspace.danger.transferTitle')}</strong>
+          <p>{t('workspace.danger.transferDesc', { name: displayWorkspaceName(workspace.name) })}</p>
         </div>
         <div className="ws-danger-control">
           <Button
@@ -67,27 +69,27 @@ export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
             aria-describedby={transferHint ? transferHintId : undefined}
             onClick={() => { if (!transferHint) setTransferOpen(true) }}
           >
-            Transfer ownership
+            {t('workspace.danger.transferButton')}
           </Button>
           {transferHint && <p id={transferHintId}>{transferHint}</p>}
-          {!isLoading && !membersError && !hasSecurityAdmin && canManage && <Link to={{ search: '?section=members' }} className="ws-danger-members">Go to Members</Link>}
+          {!isLoading && !membersError && !hasSecurityAdmin && canManage && <Link to={{ search: '?section=members' }} className="ws-danger-members">{t('workspace.danger.goToMembers')}</Link>}
         </div>
       </div>
       <div className="ws-danger-row">
-        <div><strong>Delete this workspace</strong><p>Permanently deletes {workspace.name}, its policies, labels, join codes and member access.</p></div>
-        <Button type="button" variant="outline" className="workspace-danger-button" onClick={() => { setDeleteError(''); setDeleteNameConfirmation(''); setDeleteOpen(true) }}>Delete workspace</Button>
+        <div><strong>{t('workspace.danger.deleteTitle')}</strong><p>{t('workspace.danger.deleteDesc', { name: workspace.name })}</p></div>
+        <Button type="button" variant="outline" className="workspace-danger-button" onClick={() => { setDeleteError(''); setDeleteNameConfirmation(''); setDeleteOpen(true) }}>{t('workspace.danger.deleteButton')}</Button>
       </div>
     </div>
 
     <AlertDialog open={deleteOpen} onOpenChange={(open) => { if (!isMutating) { setDeleteOpen(open); if (!open) { setDeleteError(''); setDeleteNameConfirmation('') } } }}>
       <AlertDialogContent className="workspace-delete-dialog">
-        <AlertDialogHeader><AlertDialogTitle>Delete workspace</AlertDialogTitle><AlertDialogDescription>This permanently deletes <strong>{workspace.name}</strong> and all of its policies, labels, join codes, and member access. This action cannot be undone. The audit log entries are kept on the server, but nobody can open them in Zentra.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogHeader><AlertDialogTitle>{t('workspace.danger.dialogTitle')}</AlertDialogTitle><AlertDialogDescription>{t('workspace.danger.dialogDescBefore')} <strong>{workspace.name}</strong>{t('workspace.danger.dialogDescAfter')}</AlertDialogDescription></AlertDialogHeader>
         <Field>
-          <FieldLabel htmlFor="confirm-workspace-name">Type the workspace name to confirm</FieldLabel>
+          <FieldLabel htmlFor="confirm-workspace-name">{t('workspace.danger.confirmLabel')}</FieldLabel>
           <Input id="confirm-workspace-name" autoComplete="off" value={deleteNameConfirmation} onChange={(event) => setDeleteNameConfirmation(event.target.value)} placeholder={workspace.name} />
         </Field>
         {deleteError && <Alert variant="destructive"><AlertDescription>{deleteError}</AlertDescription></Alert>}
-        <AlertDialogFooter><AlertDialogCancel disabled={isMutating}>Cancel</AlertDialogCancel><AlertDialogAction className="workspace-danger-confirm" disabled={isMutating || deleteNameConfirmation !== workspace.name} onClick={(event) => void confirmDelete(event)}>{isMutating ? 'Deleting…' : 'Delete workspace'}</AlertDialogAction></AlertDialogFooter>
+        <AlertDialogFooter><AlertDialogCancel disabled={isMutating}>{t('workspace.danger.cancel')}</AlertDialogCancel><AlertDialogAction className="workspace-danger-confirm" disabled={isMutating || deleteNameConfirmation !== workspace.name} onClick={(event) => void confirmDelete(event)}>{isMutating ? t('workspace.danger.deleting') : t('workspace.danger.deleteButton')}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
 

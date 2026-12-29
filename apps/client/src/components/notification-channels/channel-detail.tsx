@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ChevronLeft, CircleAlert, LoaderCircle, Lock, Pause, Play } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -43,6 +44,7 @@ export function ChannelDetail({
   backHref,
   onDeleted,
 }: Props) {
+  const { t } = useTranslation('settings')
   const [draft, setDraft] = useState<DraftState | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
@@ -64,9 +66,9 @@ export function ChannelDetail({
 
   const metaParts: string[] = [providerName]
   if (channel.lastDeliveryAt) {
-    metaParts.push(`Last sent ${formatShortDateTime(channel.lastDeliveryAt)}`)
+    metaParts.push(t('notificationChannels.detail.lastSent', { date: formatShortDateTime(channel.lastDeliveryAt) }))
   } else if (channel.lastTestAt) {
-    metaParts.push(`Last tested ${formatShortDateTime(channel.lastTestAt)}`)
+    metaParts.push(t('notificationChannels.detail.lastTested', { date: formatShortDateTime(channel.lastTestAt) }))
   }
 
   async function handleSave() {
@@ -83,9 +85,9 @@ export function ChannelDetail({
         },
       })
       setDraft(null)
-      setActionNotice('Channel saved.')
+      setActionNotice(t('notificationChannels.detail.saved'))
     } catch (error) {
-      setSaveError(apiErrorMessage(error, { fallback: 'Couldn’t save your changes. They are still here. Check your connection and try again.' }))
+      setSaveError(apiErrorMessage(error, { fallback: t('notificationChannels.detail.saveFailed') }))
     }
   }
 
@@ -96,13 +98,13 @@ export function ChannelDetail({
     try {
       const result = await testSaved.mutateAsync(channel.id)
       if (result.ok) {
-        toast.success(`Test message sent to ${handle}`)
-        setActionNotice(`Test message sent to ${handle}.`)
+        toast.success(t('notificationChannels.detail.testSentToast', { handle }))
+        setActionNotice(t('notificationChannels.detail.testSent', { handle }))
       } else {
-        setSaveError(result.errorDetail || `Test message failed in ${providerName}.`)
+        setSaveError(result.errorDetail || t('notificationChannels.detail.testFailed', { provider: providerName }))
       }
     } catch (error) {
-      setSaveError(apiErrorMessage(error, { fallback: 'Couldn’t send a test message.' }))
+      setSaveError(apiErrorMessage(error, { fallback: t('notificationChannels.detail.testSendFailed') }))
     }
   }
 
@@ -113,15 +115,15 @@ export function ChannelDetail({
     try {
       if (channel.paused) {
         await resume.mutateAsync(channel.id)
-        toast.success(`${handle} resumed`)
-        setActionNotice(`${handle} is on again.`)
+        toast.success(t('notificationChannels.detail.resumedToast', { handle }))
+        setActionNotice(t('notificationChannels.detail.resumed', { handle }))
       } else {
         await pause.mutateAsync(channel.id)
-        toast.success(`${handle} is paused`)
-        setActionNotice(`${handle} is paused.`)
+        toast.success(t('notificationChannels.detail.pausedToast', { handle }))
+        setActionNotice(t('notificationChannels.detail.paused', { handle }))
       }
     } catch (error) {
-      setSaveError(apiErrorMessage(error, { fallback: 'Couldn’t update the channel.' }))
+      setSaveError(apiErrorMessage(error, { fallback: t('notificationChannels.detail.updateFailed') }))
     }
   }
 
@@ -130,10 +132,10 @@ export function ChannelDetail({
     try {
       await remove.mutateAsync(channel.id)
       setDisconnectOpen(false)
-      toast.success(`${handle} disconnected`)
+      toast.success(t('notificationChannels.detail.disconnectedToast', { handle }))
       onDeleted()
     } catch (error) {
-      setDisconnectError(apiErrorMessage(error, { fallback: 'Couldn’t disconnect this channel. Try again.' }))
+      setDisconnectError(apiErrorMessage(error, { fallback: t('notificationChannels.detail.disconnectFailed') }))
     }
   }
 
@@ -141,7 +143,7 @@ export function ChannelDetail({
     <div className="nc-detail">
       <Link to={backHref} className="nc-back">
         <ChevronLeft aria-hidden="true" />
-        <span>Integrations</span>
+        <span>{t('notificationChannels.detail.back')}</span>
       </Link>
 
       <div className="nc-detail-head">
@@ -164,7 +166,7 @@ export function ChannelDetail({
                 className="settings-button settings-button-primary settings-button-sm"
                 onClick={() => setReplaceOpen(true)}
               >
-                Replace address
+                {t('notificationChannels.detail.replaceAddress')}
               </Button>
             ) : (
               <>
@@ -176,7 +178,7 @@ export function ChannelDetail({
                   onClick={() => void handleTest()}
                 >
                   {testSaved.isPending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-                  Send test message
+                  {t('notificationChannels.detail.sendTest')}
                 </Button>
                 <Button
                   type="button"
@@ -186,7 +188,7 @@ export function ChannelDetail({
                   onClick={() => void handleTogglePause()}
                 >
                   {channel.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-                  {channel.paused ? 'Resume' : 'Pause'}
+                  {channel.paused ? t('notificationChannels.detail.resume') : t('notificationChannels.detail.pause')}
                 </Button>
               </>
             )}
@@ -197,14 +199,14 @@ export function ChannelDetail({
       {!canManage && (
         <p className="nc-readonly" style={{ marginBottom: 20 }}>
           <Lock aria-hidden="true" />
-          <span>Only the workspace owner can change this</span>
+          <span>{t('notificationChannels.detail.ownerOnly')}</span>
         </p>
       )}
 
       {broken && (
         <p className="nc-broken-note" role="alert">
           <CircleAlert aria-hidden="true" />
-          <span>{channel.brokenReason || `This ${providerName} webhook stopped working. Replace the address to resume sending.`}</span>
+          <span>{channel.brokenReason || t('notificationChannels.detail.brokenWebhook', { provider: providerName })}</span>
         </p>
       )}
 
@@ -259,7 +261,7 @@ export function ChannelDetail({
             onClick={() => void handleSave()}
           >
             {update.isPending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-            {update.isPending ? 'Saving…' : 'Save changes'}
+            {update.isPending ? t('notificationChannels.detail.saving') : t('notificationChannels.detail.saveChanges')}
           </Button>
           <Button
             type="button"
@@ -271,20 +273,20 @@ export function ChannelDetail({
               setSaveError(null)
             }}
           >
-            Cancel
+            {t('notificationChannels.detail.cancel')}
           </Button>
-          {channel.paused && <p>Messages that happen while paused are not sent later.</p>}
+          {channel.paused && <p>{t('notificationChannels.detail.pausedNote')}</p>}
         </div>
       )}
 
       <section className="nc-connection" aria-labelledby="nc-connection-heading">
-        <h3 id="nc-connection-heading">Connection</h3>
+        <h3 id="nc-connection-heading">{t('notificationChannels.detail.connection')}</h3>
         <div className="nc-conn-row">
           <div className="nc-conn-copy">
-            <b>Webhook address</b>
+            <b>{t('notificationChannels.detail.webhookAddress')}</b>
             <span>
               <Lock aria-hidden="true" />
-              Saved and hidden{channel.webhookHint ? ` (ends in ${channel.webhookHint})` : ''}
+              {t('notificationChannels.detail.savedHidden')}{channel.webhookHint ? t('notificationChannels.detail.endsIn', { hint: channel.webhookHint }) : ''}
             </span>
           </div>
           {canManage && (
@@ -294,15 +296,15 @@ export function ChannelDetail({
               className="settings-button settings-button-secondary settings-button-sm"
               onClick={() => setReplaceOpen(true)}
             >
-              Replace…
+              {t('notificationChannels.detail.replace')}
             </Button>
           )}
         </div>
         {canManage && (
           <div className="nc-conn-row">
             <div className="nc-conn-copy">
-              <b>Disconnect this channel</b>
-              <span>Zentra forgets the address and stops sending.</span>
+              <b>{t('notificationChannels.detail.disconnectTitle')}</b>
+              <span>{t('notificationChannels.detail.disconnectDesc')}</span>
             </div>
             <Button
               type="button"
@@ -313,14 +315,14 @@ export function ChannelDetail({
                 setDisconnectOpen(true)
               }}
             >
-              Disconnect…
+              {t('notificationChannels.detail.disconnectButton')}
             </Button>
           </div>
         )}
       </section>
 
       <section className="nc-privacy" aria-labelledby="nc-leaves-heading">
-        <h3 id="nc-leaves-heading">What leaves Zentra</h3>
+        <h3 id="nc-leaves-heading">{t('notificationChannels.detail.whatLeaves')}</h3>
         <ChannelPrivacySummary />
       </section>
 
@@ -331,8 +333,8 @@ export function ChannelDetail({
           onClose={() => setReplaceOpen(false)}
           onReplaced={() => {
             setReplaceOpen(false)
-            toast.success(`Address updated for ${handle}`)
-            setActionNotice(`Address updated for ${handle}.`)
+            toast.success(t('notificationChannels.detail.addressUpdatedToast', { handle }))
+            setActionNotice(t('notificationChannels.detail.addressUpdated', { handle }))
           }}
         />
       )}

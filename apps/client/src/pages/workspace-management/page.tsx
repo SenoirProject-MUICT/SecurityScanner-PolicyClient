@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ArrowLeft, ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -15,12 +16,13 @@ import { NotificationsSection } from './notifications-section'
 import { TrainingRetentionSection } from './training-retention-section'
 import { SettingsNav } from './settings-nav'
 import { SettingsPageHeader } from './settings-page-header'
-import { isOpenableSection, sectionTitles, type SectionId } from './sections'
+import { isOpenableSection, sectionDescriptionText, sectionTitleText, type SectionId } from './sections'
 import './page.css'
 import { displayWorkspaceName } from '@/libs/workspaces'
 
 /** One settings area for the workspace. The open section lives in `?section=`, so reload, Back and shared links all land on it. */
 export function WorkspaceManagementPage() {
+  const { t } = useTranslation('settings')
   const navigate = useNavigate()
   const isPhone = useIsMobile()
   const [params, setParams] = useSearchParams()
@@ -62,23 +64,23 @@ export function WorkspaceManagementPage() {
   useEffect(() => {
     if (!workspace || !section) return
     const previousTitle = document.title
-    document.title = `${sectionTitles[section].title} · Settings · ${displayWorkspaceName(workspace.name)} · Zentra`
+    document.title = `${sectionTitleText(section, t)} · ${t('workspace.settings')} · ${displayWorkspaceName(workspace.name)} · Zentra`
     return () => { document.title = previousTitle }
-  }, [workspace, section])
+  }, [workspace, section, t])
 
   if (!workspace) return <div className="settings-page ws-page">
-    <SettingsPageHeader title="Workspace unavailable" description="Choose an active workspace to manage its settings." />
-    <Button variant="outline" onClick={() => navigate('/', { replace: true })}><ArrowLeft data-icon="inline-start" />Choose workspace</Button>
+    <SettingsPageHeader title={t('workspace.unavailableTitle')} description={t('workspace.unavailableDesc')} />
+    <Button variant="outline" onClick={() => navigate('/', { replace: true })}><ArrowLeft data-icon="inline-start" />{t('workspace.chooseWorkspace')}</Button>
   </div>
 
   const listView = isPhone && section === null
   return <div className={`ws-page${listView ? ' is-list' : ''}`}>
     {isAdmin && (!isPhone || listView) && <div className="ws-nav-column">
-      {listView && <div className="ws-list-head"><h1 tabIndex={-1} data-settings-heading>Settings</h1><p title={displayWorkspaceName(workspace.name)}>{displayWorkspaceName(workspace.name)}</p></div>}
+      {listView && <div className="ws-list-head"><h1 tabIndex={-1} data-settings-heading>{t('workspace.settings')}</h1><p title={displayWorkspaceName(workspace.name)}>{displayWorkspaceName(workspace.name)}</p></div>}
       <SettingsNav current={section} canAdminister={isAdmin} phone={isPhone} />
     </div>}
     {!listView && <div className="ws-content" key={section ?? 'general'}>
-      {isPhone && isAdmin && <Link to={{ search: '' }} className="ws-back"><ChevronLeft aria-hidden="true" />Settings</Link>}
+      {isPhone && isAdmin && <Link to={{ search: '' }} className="ws-back"><ChevronLeft aria-hidden="true" />{t('workspace.settings')}</Link>}
       {section === 'general' && <GeneralSection key={workspace.id} workspace={workspace} canEdit={isAdmin} />}
       {section === 'members' && <MembersSection inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />}
       {section === 'policy-review' && <ApprovalsSection key={workspace.id} />}
@@ -87,7 +89,7 @@ export function WorkspaceManagementPage() {
       {section === 'notifications' && <NotificationsSection key={workspace.id} workspaceId={workspace.id} />}
       {section === 'training-data' && <TrainingRetentionSection key={workspace.id} workspaceId={workspace.id} canEdit={isAdmin} />}
       {section === 'danger' && isAdmin && <>
-        <SettingsPageHeader title={sectionTitles.danger.title} description={sectionTitles.danger.description} />
+        <SettingsPageHeader title={sectionTitleText('danger', t)} description={sectionDescriptionText('danger', t)} />
         <DangerSection workspace={workspace} />
       </>}
     </div>}

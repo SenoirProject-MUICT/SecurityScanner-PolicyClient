@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { ChevronRight, CircleAlert, Lock, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -25,18 +27,19 @@ type Props = {
   channelLink: (channelId: string) => string
 }
 
-function channelSummary(channel: NotificationChannel): string {
+function channelSummary(channel: NotificationChannel, t: TFunction<'settings'>): string {
   if (channel.status === 'broken') {
-    return channel.brokenReason || 'Replace the webhook address'
+    return channel.brokenReason || t('notificationChannels.section.summaryBroken')
   }
   if (channel.paused) {
-    return channel.updatedAt ? `since ${formatMonthDay(channel.updatedAt)}` : 'Paused'
+    return channel.updatedAt ? t('notificationChannels.section.summaryPausedSince', { date: formatMonthDay(channel.updatedAt) }) : t('notificationChannels.section.summaryPaused')
   }
   const enabled = countEnabledKnownEvents(channel.enabledEvents)
-  return `${enabled} of ${CHANNEL_EVENTS.length} messages`
+  return t('notificationChannels.section.summaryMessages', { enabled, total: CHANNEL_EVENTS.length })
 }
 
 export function NotificationChannelsSection({ workspaceId, channelLink }: Props) {
+  const { t } = useTranslation('settings')
   const query = useNotificationChannels(workspaceId)
   const [connectProvider, setConnectProvider] = useState<ChannelProvider | null>(null)
 
@@ -50,22 +53,22 @@ export function NotificationChannelsSection({ workspaceId, channelLink }: Props)
       <h2 id="slack-discord" className="settings-section-heading nc-section-heading">
         <span className="nc-heading-brand">
           <SlackLogo size={18} />
-          <span>Slack</span>
+          <span>{t('notificationChannels.section.slack')}</span>
         </span>
-        <span>and</span>
+        <span>{t('notificationChannels.section.and')}</span>
         <span className="nc-heading-brand">
           <DiscordLogo width={20} />
-          <span>Discord</span>
+          <span>{t('notificationChannels.section.discord')}</span>
         </span>
       </h2>
       <p className="settings-section-description">
-        Send workspace messages to your team’s channels.
+        {t('notificationChannels.section.description')}
       </p>
 
       <div className="settings-section-rows">
         {query.isPending ? (
           <div className="nc-skel-list" aria-busy="true">
-            <span className="sr-only">Loading channels</span>
+            <span className="sr-only">{t('notificationChannels.section.loading')}</span>
             <div className="nc-skel-row">
               <Skeleton style={{ width: '34%', height: 14 }} />
               <Skeleton style={{ width: '56%', height: 12 }} />
@@ -78,14 +81,14 @@ export function NotificationChannelsSection({ workspaceId, channelLink }: Props)
         ) : query.isError ? (
           <div className="nc-note is-bad" role="alert">
             <CircleAlert aria-hidden="true" />
-            <span>Couldn’t load the channels. Messages are still being sent.</span>
+            <span>{t('notificationChannels.section.loadError')}</span>
             <Button
               type="button"
               variant="outline"
               className="settings-button settings-button-secondary settings-button-sm"
               onClick={() => void query.refetch()}
             >
-              Try again
+              {t('notificationChannels.section.tryAgain')}
             </Button>
           </div>
         ) : items.length === 0 ? (
@@ -98,7 +101,7 @@ export function NotificationChannelsSection({ workspaceId, channelLink }: Props)
                 onClick={() => setConnectProvider('slack')}
               >
                 <SlackLogo size={18} />
-                <span>Connect Slack</span>
+                <span>{t('notificationChannels.section.connectSlack')}</span>
               </Button>
               <Button
                 type="button"
@@ -107,11 +110,11 @@ export function NotificationChannelsSection({ workspaceId, channelLink }: Props)
                 onClick={() => setConnectProvider('discord')}
               >
                 <DiscordLogo width={20} />
-                <span>Connect Discord</span>
+                <span>{t('notificationChannels.section.connectDiscord')}</span>
               </Button>
             </div>
           ) : (
-            <p className="nc-note">No Slack or Discord channels connected yet.</p>
+            <p className="nc-note">{t('notificationChannels.section.none')}</p>
           )
         ) : (
           <>
@@ -124,13 +127,13 @@ export function NotificationChannelsSection({ workspaceId, channelLink }: Props)
                   onClick={() => setConnectProvider('slack')}
                 >
                   <Plus aria-hidden="true" />
-                  <span>Connect a channel</span>
+                  <span>{t('notificationChannels.section.connectChannel')}</span>
                 </Button>
-                <span className="nc-help">{items.length} of {limit} channels</span>
+                <span className="nc-help">{t('notificationChannels.section.count', { count: items.length, limit })}</span>
               </div>
             )}
 
-            <ul className="nc-list" aria-label="Connected Slack and Discord channels">
+            <ul className="nc-list" aria-label={t('notificationChannels.section.listLabel')}>
               {items.map((channel) => (
                 <li key={channel.id}>
                   <Link to={channelLink(channel.id)} className="nc-ch">
@@ -143,7 +146,7 @@ export function NotificationChannelsSection({ workspaceId, channelLink }: Props)
                     </span>
                     <span className="nc-ch-state">
                       <ChannelStatusLabel channel={channel} />
-                      <span className="nc-ch-meta">{channelSummary(channel)}</span>
+                      <span className="nc-ch-meta">{channelSummary(channel, t)}</span>
                     </span>
                     <ChevronRight className="nc-ch-chevron" aria-hidden="true" />
                   </Link>
@@ -154,11 +157,11 @@ export function NotificationChannelsSection({ workspaceId, channelLink }: Props)
         )}
 
         <div className="nc-section-foot">
-          <Link to="/help/channels" className="nc-inline-link">What Zentra sends</Link>
+          <Link to="/help/channels" className="nc-inline-link">{t('notificationChannels.section.whatZentraSends')}</Link>
           {query.data && !canManage && (
             <p className="nc-readonly">
               <Lock aria-hidden="true" />
-              <span>Only the workspace owner can change this</span>
+              <span>{t('notificationChannels.section.ownerOnly')}</span>
             </p>
           )}
         </div>
@@ -171,7 +174,7 @@ export function NotificationChannelsSection({ workspaceId, channelLink }: Props)
           onClose={() => setConnectProvider(null)}
           onConnected={(created) => {
             setConnectProvider(null)
-            toast.success(`${formatChannelHandle(created.label)} is connected`)
+            toast.success(t('notificationChannels.section.connectedToast', { handle: formatChannelHandle(created.label) }))
           }}
         />
       )}

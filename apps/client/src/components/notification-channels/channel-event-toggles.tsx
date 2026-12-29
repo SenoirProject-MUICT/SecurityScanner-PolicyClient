@@ -1,4 +1,6 @@
 import { useId } from 'react'
+import { useTranslation } from 'react-i18next'
+import { eventExample, eventGroupTitle, eventLabel } from './channel-copy'
 import { Switch } from '@/components/ui/switch'
 import { CHANNEL_EVENT_GROUPS, CHANNEL_EVENTS } from '@/libs/notification-channels/events'
 
@@ -19,6 +21,7 @@ export function ChannelEventToggles({
   onToggleEvent,
   onToggleHideNames,
 }: Props) {
+  const { t } = useTranslation('settings')
   const id = useId()
   const enabledSet = new Set(enabledEvents)
 
@@ -28,17 +31,17 @@ export function ChannelEventToggles({
         const events = CHANNEL_EVENTS.filter((event) => event.group === group.id)
         return (
           <section key={group.id} className="nc-group" aria-labelledby={`${id}-${group.id}`}>
-            <h3 id={`${id}-${group.id}`}>{group.title}</h3>
+            <h3 id={`${id}-${group.id}`}>{eventGroupTitle(group.id, t)}</h3>
             {events.map((event) => {
               const checked = enabledSet.has(event.key)
               const switchId = `${id}-${event.key}`
               const exampleId = `${switchId}-example`
-              const example = hideNames ? event.exampleWithoutNames : event.exampleWithNames
-              const stateWord = checked ? (broken ? 'Not sent' : 'On') : 'Off'
+              const example = eventExample(event, hideNames, t)
+              const stateWord = checked ? (broken ? t('notificationChannels.toggles.notSent') : t('notificationChannels.toggles.on')) : t('notificationChannels.toggles.off')
               return (
                 <div key={event.key} className={`nc-msg${checked ? '' : ' is-off'}`}>
                   <label htmlFor={switchId} className="nc-msg-label">
-                    <b>{event.label}</b>
+                    <b>{eventLabel(event, t)}</b>
                   </label>
                   <p id={exampleId} className="nc-msg-example">{example}</p>
                   <div className="nc-sw">
@@ -61,17 +64,17 @@ export function ChannelEventToggles({
       })}
 
       <section className="nc-group" aria-labelledby={`${id}-privacy`}>
-        <h3 id={`${id}-privacy`}>What messages contain</h3>
+        <h3 id={`${id}-privacy`}>{t('notificationChannels.toggles.whatContains')}</h3>
         <div className={`nc-msg${hideNames ? ' is-off' : ''}`}>
           <label htmlFor={`${id}-include-names`} className="nc-msg-label">
-            <b>Include names</b>
+            <b>{t('notificationChannels.toggles.includeNames')}</b>
           </label>
           <p id={`${id}-include-names-help`} className="nc-msg-example">
-            Policies, repositories, people and pull request numbers
+            {t('notificationChannels.toggles.includeNamesHelp')}
           </p>
           <div className="nc-sw">
             <span className={`nc-sw-word${hideNames ? ' is-muted' : ' is-on'}`}>
-              {hideNames ? 'Off' : 'On'}
+              {hideNames ? t('notificationChannels.toggles.off') : t('notificationChannels.toggles.on')}
             </span>
             <Switch
               id={`${id}-include-names`}
