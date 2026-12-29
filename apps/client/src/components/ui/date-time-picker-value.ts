@@ -1,6 +1,7 @@
 import { formatMonthDayYear } from '../../libs/format/dates.ts'
 
 export type DateTimeValue = { day?: Date; time: string }
+export type RequiredDateTimeValue = { day: Date; time: string }
 
 export const DEFAULT_PICKER_TIME = '09:00'
 

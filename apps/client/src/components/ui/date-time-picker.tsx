@@ -19,23 +19,19 @@ import {
   formatDateTimeLabel,
   parseClockTime,
   type DateTimeValue,
+  type RequiredDateTimeValue,
 } from './date-time-picker-value'
 import './date-time-picker.css'
 
-export type { DateTimeValue }
+export type { DateTimeValue, RequiredDateTimeValue }
 
-export type DateTimePickerProps = {
+type DateTimePickerBaseProps = {
   id?: string
-  value: DateTimeValue
-  onChange: (value: DateTimeValue) => void
   placeholder?: string
-  /** Prefix for the trigger button's accessible name (e.g. "Back around"). */
+  /** Prefix for the trigger button's accessible name (e.g. "Back around" or "Starts"). */
   label?: string
   /** Accessible title for the desktop popover and mobile bottom sheet. */
   dialogTitle?: string
-  /** Show a clear button beside the trigger when a date or time is set. */
-  clearable?: boolean
-  clearLabel?: string
   /** Default HH:MM applied when picking a date while the time is blank. */
   defaultTime?: string
   minDate?: Date
@@ -49,6 +45,24 @@ export type DateTimePickerProps = {
   sheetLayer?: 'sheet' | 'dialog'
   className?: string
 }
+
+export type DateTimePickerProps =
+  | (DateTimePickerBaseProps & {
+      /** Required date & time (non-clearable): narrows `value` and `onChange` so `day` is always a `Date`. */
+      required: true
+      value: RequiredDateTimeValue
+      onChange: (value: RequiredDateTimeValue) => void
+      clearable?: false
+      clearLabel?: never
+    })
+  | (DateTimePickerBaseProps & {
+      required?: false
+      value: DateTimeValue
+      onChange: (value: DateTimeValue) => void
+      /** Show a clear button beside the trigger when a date or time is set. */
+      clearable?: boolean
+      clearLabel?: string
+    })
 
 function CalendarChevron({ orientation }: { orientation?: 'up' | 'down' | 'left' | 'right' }) {
   const Icon = orientation === 'left' ? ChevronLeft : ChevronRight
@@ -302,6 +316,7 @@ export function DateTimePicker({
   placeholder = 'Choose date & time',
   label,
   dialogTitle = 'Choose date and time',
+  required = false,
   clearable = false,
   clearLabel = 'Clear date and time',
   defaultTime = DEFAULT_PICKER_TIME,
@@ -323,6 +338,15 @@ export function DateTimePicker({
   const displayLabel = formatDateTimeLabel(value, placeholder)
   const ariaLabel = label ? `${label}: ${displayLabel}` : undefined
 
+  const handlePanelChange = (next: DateTimeValue) => {
+    if (required) {
+      if (!next.day) return
+      ;(onChange as (v: RequiredDateTimeValue) => void)({ day: next.day, time: next.time })
+    } else {
+      ;(onChange as (v: DateTimeValue) => void)(next)
+    }
+  }
+
   const trigger = (
     <button
       ref={activeRef}
@@ -342,7 +366,7 @@ export function DateTimePicker({
     </button>
   )
 
-  const clearButton = clearable && hasValue && !disabled ? (
+  const clearButton = !required && clearable && hasValue && !disabled ? (
     <Button
       type="button"
       variant="ghost"
@@ -351,7 +375,7 @@ export function DateTimePicker({
       aria-label={clearLabel}
       title={clearLabel}
       onClick={() => {
-        onChange({ time: '' })
+        ;(onChange as (v: DateTimeValue) => void)({ time: '' })
         activeRef.current?.focus()
       }}
     >
@@ -362,7 +386,7 @@ export function DateTimePicker({
   const panel = open ? (
     <DateTimePanel
       value={value}
-      onChange={onChange}
+      onChange={handlePanelChange}
       onClose={() => setOpen(false)}
       dialogTitle={dialogTitle}
       defaultTime={defaultTime}
