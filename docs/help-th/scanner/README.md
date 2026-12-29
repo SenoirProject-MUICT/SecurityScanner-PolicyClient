@@ -51,8 +51,8 @@ TYPESAFE_API_KEY
 | --- | --- |
 | Allow หรือไม่มีอะไรให้สแกน | ผ่าน |
 | Review | รอการตัดสินใจใน Zentra |
-| Block | ไม่ผ่าน และไม่ส่งไป review |
-| สแกนไม่เสร็จ | ไม่ผ่าน |
+| Block | ไม่ผ่าน และไม่เข้าสู่การตรวจสอบความปลอดภัย |
+| สแกนไม่สำเร็จ | ไม่ผ่าน |
 
 สำหรับผล Review เจ้าของหรือผู้ดูแลความปลอดภัยจะเปิด **Security reviews** แล้วเลือก **Safe** หรือ **Risky** พร้อมเหตุผล **Safe** ทำให้ Checks ผ่าน ส่วน **Risky** ทำให้ Checks ไม่ผ่าน ถ้ามี commit ใหม่ต้องสแกนใหม่
 
@@ -82,9 +82,9 @@ TYPESAFE_API_KEY
 > [!WARNING]
 > อย่าปล่อยแหล่งที่มาไว้ที่ **any source** เพราะ Workflow ใดก็ได้ใน Repository จะปลอม Checks นี้ได้
 
-<details><summary>สาขาอื่น fork และการแก้ Workflow</summary>
+<details><summary>branch อื่น fork และการแก้ Workflow</summary>
 
-`Zentra security review` ครอบคลุมเฉพาะ default branch เท่านั้น บนสาขาอื่นที่มีการป้องกัน ให้บังคับ `Zentra security review (<branch>)`
+`Zentra security review` ครอบคลุมเฉพาะ default branch เท่านั้น บน branch อื่นที่มีการป้องกัน ให้บังคับ `Zentra security review (<branch>)`
 
 Pull Request จาก fork หรือ Pull Request ที่แก้ Workflow ของตัวสแกนจะผ่านไม่ได้ ผู้ดูแล Repository ต้องอ่าน diff แล้ว merge แบบ bypass เอง
 
@@ -118,7 +118,7 @@ Zentra เขียนไฟล์ให้บัญชีนั้นยัง�
 
 <details><summary>Zentra ต้องได้สิทธิ์เพิ่มอีกหนึ่งอย่างใน GitHub</summary>
 
-เจ้าของบัญชี GitHub อนุมัติได้ที่ **Settings → Installations** เจ้าของเซิร์ฟเวอร์อาจต้องเพิ่มสิทธิ์ให้แอปก่อน จากนั้นกลับมากด **Open pull request** อีกครั้ง
+เจ้าของบัญชี GitHub อนุมัติได้ที่ **Settings → Installations** เจ้าของแพลตฟอร์มอาจต้องเพิ่มสิทธิ์ให้แอปก่อน จากนั้นกลับมากด **Open pull request** อีกครั้ง
 
 </details>
 
@@ -142,7 +142,7 @@ Zentra เขียนไฟล์ให้บัญชีนั้นยัง�
 
 <details><summary>การตัดสินใจของคุณไม่เปลี่ยน Checks บน GitHub</summary>
 
-หน้า review บอกเหตุผลไว้ กด **Try again** แอปที่สร้างไว้นานแล้วอาจต้องตั้ง **Actions: Read and write** เจ้าของเซิร์ฟเวอร์เป็นคนแก้ แล้วเจ้าของบัญชี GitHub เป็นคนอนุมัติ
+หน้าการตรวจสอบความปลอดภัยบอกเหตุผลไว้ กด **Try again** แอปที่สร้างไว้นานแล้วอาจต้องตั้ง **Actions: Read and write** เจ้าของแพลตฟอร์มเป็นคนแก้ แล้วเจ้าของบัญชี GitHub เป็นคนอนุมัติ
 
 </details>
 

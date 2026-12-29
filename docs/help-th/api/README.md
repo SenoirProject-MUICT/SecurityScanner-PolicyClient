@@ -6,7 +6,7 @@ order: 2
 
 # ดึงนโยบายทั้งหมดในครั้งเดียว
 
-ส่งคำขอ GET หนึ่งครั้งด้วย API Key ของตัวสแกน คุณจะได้นโยบายทั้งหมดกลับมาเป็น JSON
+ส่ง request GET หนึ่งครั้งด้วย API Key ของตัวสแกน คุณจะได้นโยบายทั้งหมดกลับมาเป็น JSON
 
 ## เรียกครั้งแรก
 
@@ -23,7 +23,7 @@ GET https://policy.example.com/api/v1/scanner/policies
     "https://policy.example.com/api/v1/scanner/policies"
   ```
 - **Postman**
-  1. สร้างคำขอใหม่ แล้วเลือก **GET**
+  1. สร้าง request ใหม่ แล้วเลือก **GET**
   2. วางที่อยู่ด้านบนลงไป
   3. ในหัวข้อ **Authorization** เลือก **Bearer Token** แล้วใส่ `{{apiKey}}`
   4. บันทึก API Key เป็น `apiKey` ใน environment ของ Postman ไม่ใช่ใน collection
@@ -132,7 +132,7 @@ GET https://policy.example.com/api/v1/scanner/policies
 - `413` **นโยบายมากเกินไปสำหรับคำตอบเดียว** อ่านแบบ[ทีละหน้า](list.md)
 
   คุณมีนโยบายเกิน 5,000 รายการ หรือคำตอบมีขนาดเกิน 1.5 MiB ระบบจะไม่ตัดรายการให้สั้นลง และ `enabled=true` ก็ไม่ช่วยให้ข้ามขีดจำกัดนี้ได้
-- `422` **พารามิเตอร์ผิด** แก้ค่าที่ข้อความระบุ
+- `422` **ค่า parameter ผิด** แก้ค่าที่ข้อความระบุ
 
   `on` ไม่ใช่วันที่จริง หรือคุณส่ง `enabled=false` มา
 - `429` **เรียกถี่เกินไป** รอแล้วลองใหม่
@@ -196,7 +196,7 @@ API Key ทุกอันมีวันหมดอายุ `expiresInDays` �
 
 ถ้าจะเปลี่ยน API Key: ในหน้า **API keys** เปิดเมนู **More** ของ API Key นั้น แล้วเลือก **Replace with a new key** API Key ใหม่จะได้ชนิดเดิม เอาไปใส่ในเครื่องมือ ตรวจว่าทำงานได้ แล้วค่อยเพิกถอนอันเก่า
 
-เพิกถอน API Key ได้ด้วย **Revoke** ในหน้า **API keys** หรือด้วยการเรียกนี้ API Key จะหยุดทำงานตั้งแต่คำขอถัดไป ถ้าอาจรั่วไหลให้เพิกถอนทันที
+เพิกถอน API Key ได้ด้วย **Revoke** ในหน้า **API keys** หรือด้วยการเรียกนี้ API Key จะหยุดทำงานตั้งแต่ request ถัดไป ถ้าอาจรั่วไหลให้เพิกถอนทันที
 
 ```sh
 curl -sS --fail-with-body -X POST \
@@ -206,9 +206,9 @@ curl -sS --fail-with-body -X POST \
 
 </details>
 
-<details><summary>พารามิเตอร์</summary>
+<details><summary>Parameters</summary>
 
-| พารามิเตอร์ | หน้าที่ |
+| Parameter | หน้าที่ |
 | --- | --- |
 | `enabled=true` | เฉพาะนโยบายที่มีผลในวันนั้น ค่า `false` ถูกปฏิเสธ |
 | `on=YYYY-MM-DD` | วันที่ใช้ตัดสิน “มีผลอยู่” ถ้าไม่ใส่: วันนี้ตามเวลา UTC |
