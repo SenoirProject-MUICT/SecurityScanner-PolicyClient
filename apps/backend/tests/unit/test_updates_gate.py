@@ -45,6 +45,29 @@ def test_platform_update_supplies_changelog_without_the_legacy_endpoint(monkeypa
     assert info["releasesBehind"] == 1
 
 
+def test_release_headings_are_scanned_beyond_the_displayed_notes_prefix():
+    from policydesk_api.services import updates
+
+    prefix = "x" * 20000
+    body = (
+        prefix
+        + "\n\n## Database changes\n\n- 20260101000000_more.sql\n\n## Breaking changes\n\n- old\n"
+    )
+    release = updates._map_release(
+        {
+            "tag_name": "v1.9.0",
+            "draft": False,
+            "prerelease": False,
+            "body": body,
+            "published_at": "2026-12-29T00:00:00Z",
+        }
+    )
+    assert release is not None
+    assert release["hasMigrations"] is True
+    assert release["breaking"] is True
+    assert release["notes"] == prefix
+
+
 def test_platform_update_checks_preflight_and_preserves_supervisor_protocol(
     monkeypatch, settings_env, tmp_path
 ):

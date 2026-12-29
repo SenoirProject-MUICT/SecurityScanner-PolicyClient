@@ -33,6 +33,7 @@ jobs:
       - name: Keep the release as a pre-release first
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
           is_prerelease=$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)
@@ -214,13 +215,9 @@ jobs:
           done
           sudo apt-get update -qq
           sudo apt-get install -y -qq skopeo
-          node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            const manifest = JSON.parse(readFileSync("deploy/licenses/manifest.json", "utf8"));
-            for (const entry of manifest.copied) console.log(entry.image + " " + entry.pinned);
-          ' > "$RUNNER_TEMP/copied.txt"
-          while read -r image pinned; do
-            skopeo copy --all "docker://$pinned" "docker://$prefix-$image:$VERSION"
+          node scripts/release/licenses.mjs --copied-sources > "$RUNNER_TEMP/copied.txt"
+          while read -r image source; do
+            skopeo copy --all "docker://$source" "docker://$prefix-$image:$VERSION"
           done < "$RUNNER_TEMP/copied.txt"
 
           mkdir -p release-artifacts

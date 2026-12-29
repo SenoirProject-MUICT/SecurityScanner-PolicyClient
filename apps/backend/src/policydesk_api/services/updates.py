@@ -324,7 +324,8 @@ def _map_release(data: dict) -> dict | None:
     if not TAG.fullmatch(tag) or data.get("draft") or data.get("prerelease"):
         return None
     url = data.get("html_url") or ""
-    notes = (data.get("body") or "")[:20000]
+    full_notes = data.get("body") or ""
+    notes = full_notes[:20000]
     return {
         "tag": tag,
         "version": tag[1:],
@@ -332,8 +333,9 @@ def _map_release(data: dict) -> dict | None:
         "notes": notes,
         "url": url if url.startswith("https://") else "",
         "publishedAt": data.get("published_at"),
-        "hasMigrations": bool(MIGRATIONS_HEADING.search(notes)),
-        "breaking": bool(BREAKING_HEADING.search(notes)),
+        # Scan the full description: the heading can sit past the displayed prefix.
+        "hasMigrations": bool(MIGRATIONS_HEADING.search(full_notes)),
+        "breaking": bool(BREAKING_HEADING.search(full_notes)),
     }
 
 

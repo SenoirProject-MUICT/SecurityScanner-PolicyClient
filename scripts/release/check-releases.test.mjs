@@ -4,9 +4,20 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { buildAlarm, checkRelease } from './check-releases.mjs'
+import { buildAlarm, checkRelease, finishedTags } from './check-releases.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+
+test('only finished releases are checked, so pre-releases without assets do not alarm', () => {
+  assert.deepEqual(finishedTags([
+    { tagName: 'v1.0.0', isDraft: false, isPrerelease: false },
+    { tagName: 'v1.1.0', isDraft: false, isPrerelease: true },
+    { tagName: 'v1.2.0', isDraft: true, isPrerelease: false },
+    { tag: 'v1.3.0', draft: false, prerelease: false },
+    { tag_name: 'bad-tag', draft: false, prerelease: false },
+  ]), ['v1.0.0', 'v1.3.0'])
+  assert.deepEqual(finishedTags([]), [])
+})
 
 test('the alarm payload keeps mentions quiet and links only GitHub', () => {
   const payload = buildAlarm({

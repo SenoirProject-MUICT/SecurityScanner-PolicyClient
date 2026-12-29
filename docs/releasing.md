@@ -55,7 +55,7 @@ Instead of a locked release, three protections apply:
 
 1. **Tag rule for `v*`**: only the people from question 3 of the plan can create tags, and nobody can move or delete them.
 2. **`release` environment** with required reviewers. Do not turn on "prevent self-review" while one person releases.
-3. **Daily check**: [`release-files-check.yml`](../.github/workflows/release-files-check.yml) runs `scripts/release/check-releases.mjs`. It verifies each published release's signature, its files against the signed fingerprints, its migrations and `install.sh`, and raises a Discord alarm in the `DISCORD_WEBHOOK_URL` channel when something differs.
+3. **Daily check**: [`release-files-check.yml`](../.github/workflows/release-files-check.yml) runs `scripts/release/check-releases.mjs`. It verifies each finished release's signature, its files against the signed fingerprints, its migrations and `install.sh`, and raises a Discord alarm in the `DISCORD_WEBHOOK_URL` channel when something differs. Pre-releases still waiting for approval or left by a failed build are skipped.
 
 Renaming the repository makes old servers refuse new releases because its name is part of the signature check. A bridge release is needed first.
 

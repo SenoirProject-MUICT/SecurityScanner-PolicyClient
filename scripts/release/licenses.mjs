@@ -6,13 +6,20 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { pinnedImages } from './compose-images.mjs'
+import { digestReference, pinnedImages } from './compose-images.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const LICENSES_DIR = 'deploy/licenses'
 export const NOTICE_FILE = 'NOTICE.txt'
 
 const text = (value) => typeof value === 'string' && value.trim().length > 0
+
+// The copied pinned images as lines of "<image name> <repository>@sha256:<digest>" for `skopeo copy`.
+export function copiedSources({ root = ROOT } = {}) {
+  const manifest = JSON.parse(readFileSync(path.join(root, 'deploy', 'licenses', 'manifest.json'), 'utf8'))
+  if (!manifest || !Array.isArray(manifest.copied)) throw new Error('deploy/licenses/manifest.json has no copied images.')
+  return manifest.copied.map((entry) => `${entry.image} ${digestReference(entry.pinned)}`)
+}
 
 export function verifyLicenses({ root = ROOT } = {}) {
   const errors = []
@@ -132,12 +139,24 @@ export function verifyLicenses({ root = ROOT } = {}) {
 function main() {
   let values
   try {
-    ({ values } = parseArgs({ options: { root: { type: 'string' } } }))
+    ({ values } = parseArgs({ options: {
+      root: { type: 'string' },
+      'copied-sources': { type: 'boolean', default: false },
+    } }))
   } catch (error) {
     console.error(`::error::${error.message}`)
     process.exit(1)
   }
   const root = path.resolve(values.root ?? ROOT)
+  if (values['copied-sources']) {
+    try {
+      for (const line of copiedSources({ root })) console.log(line)
+    } catch (error) {
+      console.error(`::error::${error.message}`)
+      process.exit(1)
+    }
+    return
+  }
   const result = verifyLicenses({ root })
   if (!result.ok) {
     for (const error of result.errors) console.error(`::error::${error}`)

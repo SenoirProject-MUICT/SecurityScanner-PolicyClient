@@ -1,4 +1,4 @@
-# Daily check: every published release must still match its signed fingerprints. If a file, a
+# Daily check: every finished release must still match its signed fingerprints. If a file, a
 # migration or install.sh of a release changed, this fails and raises a Discord alarm.
 name: Release files check
 
@@ -37,7 +37,7 @@ jobs:
           install-dir: /usr/local/bin
           use-sudo: true
 
-      - name: Check every published release against its signed fingerprints
+      - name: Check every finished release against its signed fingerprints
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}

@@ -13,8 +13,7 @@ import { parseArgs } from 'node:util'
 import { verifyRelease } from '../../deploy/tools/verify.mjs'
 import { verifyReleaseFiles } from './check-files.mjs'
 import { MANIFEST_FILES, MIGRATIONS_DIR, sha256 } from './manifest.mjs'
-import { normalizeRelease } from './order.mjs'
-import { parseTag } from './tag.mjs'
+import { finishedReleases } from './order.mjs'
 
 const WEBHOOK = /^https:\/\/(discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/
 
@@ -59,14 +58,17 @@ function run(command, args, options = {}) {
   return result.stdout
 }
 
+// Only finished releases have signed files to check. Pre-releases waiting for approval (or left
+// behind by a failed build) have no signed assets yet.
+export function finishedTags(releases = []) {
+  return finishedReleases(releases).map((item) => item.tag)
+}
+
 function releaseTags() {
   const text = run('gh', ['release', 'list', '--limit', '500', '--json', 'tagName,isDraft,isPrerelease'], {
     env: { ...process.env },
   })
-  const list = JSON.parse(text)
-  return list.map(normalizeRelease)
-    .filter((item) => item && !item.draft && parseTag(item.tag))
-    .map((item) => item.tag)
+  return finishedTags(JSON.parse(text))
 }
 
 function migrationFiles(dir) {
@@ -146,7 +148,7 @@ async function main() {
   let tags
   try {
     tags = values.releases
-      ? JSON.parse(readFileSync(values.releases, 'utf8')).map(normalizeRelease).filter((item) => item && !item.draft && parseTag(item.tag)).map((item) => item.tag)
+      ? finishedTags(JSON.parse(readFileSync(values.releases, 'utf8')))
       : releaseTags()
   } catch (error) {
     console.error(`::error::Could not list releases: ${error.message}`)
