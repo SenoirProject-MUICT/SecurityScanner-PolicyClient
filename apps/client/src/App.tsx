@@ -12,6 +12,7 @@ import { AppRouter } from './app/router'
 import { ThemeProvider, useTheme } from 'next-themes'
 import { BRAND } from '@/constants/brand'
 import { UpdateGate } from '@/components/update-gate'
+import { LanguageSync } from '@/components/language-sync'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 
 // Above a phone's home indicator, so a bottom toast stays readable and tappable.
@@ -36,5 +37,5 @@ export default function App() {
 
   // The device decides until someone picks Light or Dark; index.html sets the same theme before
   // the first paint, so the app never starts on the wrong one.
-  return <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey={BRAND.themeStorageKey} scriptProps={{ type: 'application/json' }}><ThemeColorMeta /><QueryClientProvider client={queryClient}><UpdateGate><AppRouter /></UpdateGate><Toaster position={isMobile ? 'bottom-center' : 'top-right'} closeButton={isMobile} offset={isMobile ? MOBILE_TOAST_OFFSET : undefined} mobileOffset={isMobile ? MOBILE_TOAST_OFFSET : undefined} /></QueryClientProvider></ThemeProvider>
+  return <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey={BRAND.themeStorageKey} scriptProps={{ type: 'application/json' }}><ThemeColorMeta /><QueryClientProvider client={queryClient}><LanguageSync /><UpdateGate><AppRouter /></UpdateGate><Toaster position={isMobile ? 'bottom-center' : 'top-right'} closeButton={isMobile} offset={isMobile ? MOBILE_TOAST_OFFSET : undefined} mobileOffset={isMobile ? MOBILE_TOAST_OFFSET : undefined} /></QueryClientProvider></ThemeProvider>
 }

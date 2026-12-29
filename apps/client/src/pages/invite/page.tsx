@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
@@ -32,8 +33,8 @@ import {
 import './invite.css'
 
 const signInSchema = z.object({
-  email: z.email('Enter a valid email address.'),
-  password: z.string().min(1, 'Enter your password.'),
+  email: z.email('auth.login.errors.validEmail'),
+  password: z.string().min(1, 'auth.login.errors.enterPassword'),
 })
 type SignInValues = z.infer<typeof signInSchema>
 
@@ -76,6 +77,7 @@ export function InvitePage() {
 }
 
 function InvitePageInner() {
+  const { t } = useTranslation()
   const { user, isLoading: authLoading } = useAuth()
   const { signIn, signOut, isPending: authBusy } = useAuthMutations()
   const queryClient = useQueryClient()
@@ -109,11 +111,11 @@ function InvitePageInner() {
         }
         setInspectState({
           kind: 'error',
-          message: cause instanceof Error && cause.message ? cause.message : 'Couldn’t check this invitation. Try again.',
+          message: cause instanceof Error && cause.message ? cause.message : t('auth.invite.errorFallback'),
         })
       })
     return () => { cancelled = true }
-  }, [token, retryCount])
+  }, [token, retryCount, t])
 
   const viewKey = inspectState.kind === 'valid'
     ? (!user ? 'signed-out' : disabledError ? 'disabled' : (mismatchFromServer || isMaskedEmailMismatch(user.email, inspectState.info.maskedEmail)) ? 'mismatch' : 'ready')
@@ -144,7 +146,7 @@ function InvitePageInner() {
       }
       if (code === 'membership_disabled') {
         clearPendingInviteToken()
-        setDisabledError('Your access to this workspace was turned off. Ask the workspace owner.')
+        setDisabledError(t('auth.invite.accessOffError'))
         return
       }
       if (status === 404 || status === 422 || code === 'invite_unavailable' || code === 'validation_error') {
@@ -152,7 +154,7 @@ function InvitePageInner() {
         setInspectState({ kind: 'invalid' })
         return
       }
-      setAcceptError(cause instanceof Error && cause.message ? cause.message : 'Could not accept invitation. Try again.')
+      setAcceptError(cause instanceof Error && cause.message ? cause.message : t('auth.invite.acceptError'))
     } finally {
       setAccepting(false)
     }
@@ -174,7 +176,7 @@ function InvitePageInner() {
   if (authLoading || inspectState.kind === 'loading') {
     return (
       <AuthSplitLayout>
-        <LoadingStatus className="invite-page-skeleton" label="Checking invitation">
+        <LoadingStatus className="invite-page-skeleton" label={t('auth.invite.checking')}>
           <Skeleton className="h-7 w-56 max-w-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-4/5" />
@@ -190,11 +192,11 @@ function InvitePageInner() {
         <div className="invite-state">
           <StateView
             kind="error"
-            title="Couldn’t check this link"
+            title={t('auth.invite.errorTitle')}
             description={inspectState.message}
             headingRef={headingRef}
-            action={{ label: 'Try again', onClick: () => { setInspectState({ kind: 'loading' }); setRetryCount((count) => count + 1) } }}
-            secondaryAction={{ label: 'Go home', href: '/', onClick: clearPendingInviteToken }}
+            action={{ label: t('auth.invite.tryAgain'), onClick: () => { setInspectState({ kind: 'loading' }); setRetryCount((count) => count + 1) } }}
+            secondaryAction={{ label: t('auth.invite.goHome'), href: '/', onClick: clearPendingInviteToken }}
           />
         </div>
       </AuthSplitLayout>
@@ -208,11 +210,11 @@ function InvitePageInner() {
           <StateView
             kind="not-found"
             illustration={<LostPageIllustration />}
-            title="This invite link doesn’t work"
-            description="Each link works once, for 7 days, and stops when a newer one is made. If you already joined, sign in. If not, ask the person who invited you for a new link."
+            title={t('auth.invite.invalidTitle')}
+            description={t('auth.invite.invalidDesc')}
             headingRef={headingRef}
-            action={{ label: 'Sign in', onClick: () => navigate('/login') }}
-            secondaryAction={{ label: 'I have a join code', href: '/' }}
+            action={{ label: t('auth.invite.signIn'), onClick: () => navigate('/login') }}
+            secondaryAction={{ label: t('auth.invite.haveJoinCode'), href: '/' }}
           />
         </div>
       </AuthSplitLayout>
@@ -221,7 +223,7 @@ function InvitePageInner() {
 
   const { info } = inspectState
   const workspaceName = displayWorkspaceName(info.workspaceName)
-  const inviterName = info.inviterName || 'Workspace owner'
+  const inviterName = info.inviterName || t('auth.invite.inviterFallback')
   const maskedEmail = formatMaskedEmail(info.maskedEmail)
 
   if (!user) {
@@ -245,10 +247,10 @@ function InvitePageInner() {
           <StateView
             kind="no-access"
             illustration={<LockedIllustration />}
-            title="Access turned off"
+            title={t('auth.invite.accessOffTitle')}
             description={disabledError}
             headingRef={headingRef}
-            action={{ label: 'Go home', onClick: handleDismissToHome }}
+            action={{ label: t('auth.invite.goHome'), onClick: handleDismissToHome }}
           />
         </div>
       </AuthSplitLayout>
@@ -263,11 +265,11 @@ function InvitePageInner() {
           <StateView
             kind="no-access"
             illustration={<LockedIllustration />}
-            title="This invitation is for another address"
-            description={`It’s for ${maskedEmail}, but you’re signed in as ${user.email}. Sign out, then sign in or create an account with that address.`}
+            title={t('auth.invite.wrongTitle')}
+            description={t('auth.invite.wrongDesc', { masked: maskedEmail, email: user.email })}
             headingRef={headingRef}
-            action={{ label: authBusy ? 'Signing out…' : 'Sign out and continue', busy: authBusy, onClick: () => void handleSignOutAndContinue() }}
-            secondaryAction={{ label: 'Stay signed in', onClick: handleDismissToHome }}
+            action={{ label: authBusy ? t('auth.invite.signingOut') : t('auth.invite.signOutContinue'), busy: authBusy, onClick: () => void handleSignOutAndContinue() }}
+            secondaryAction={{ label: t('auth.invite.staySignedIn'), onClick: handleDismissToHome }}
           />
         </div>
       </AuthSplitLayout>
@@ -281,11 +283,11 @@ function InvitePageInner() {
         <StateView
           kind="done"
           illustration={<WaitingIllustration />}
-          title={`Join ${workspaceName}?`}
-          description={`${inviterName} invited you. You’re signed in as ${user.email}. You’ll join as a Reviewer: you can read its policies and pull requests but not change them.`}
+          title={t('auth.invite.joinTitle', { name: workspaceName })}
+          description={t('auth.invite.joinDesc', { inviter: inviterName, email: user.email })}
           headingRef={headingRef}
-          action={{ label: accepting ? 'Accepting…' : 'Accept invitation', busy: accepting, onClick: () => void handleAccept() }}
-          secondaryAction={{ label: 'Not now', disabled: accepting, onClick: handleDismissToHome }}
+          action={{ label: accepting ? t('auth.invite.accepting') : t('auth.invite.accept'), busy: accepting, onClick: () => void handleAccept() }}
+          secondaryAction={{ label: t('auth.invite.notNow'), disabled: accepting, onClick: handleDismissToHome }}
         />
       </div>
     </AuthSplitLayout>
@@ -305,6 +307,7 @@ function InviteSignInForm({
   signIn: (email: string, password: string) => Promise<unknown>
   onCreateAccount: () => void
 }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [error, setError] = useState('')
   const form = useForm<SignInValues>({
@@ -312,6 +315,7 @@ function InviteSignInForm({
     defaultValues: { email: '', password: '' },
   })
   const { errors, isSubmitting } = useFormState({ control: form.control })
+  const errorText = (message?: string): string | undefined => message ? String(t(message as never)) : undefined
 
   async function submit(values: SignInValues) {
     setError('')
@@ -319,60 +323,60 @@ function InviteSignInForm({
       await signIn(values.email, values.password)
     } catch (cause) {
       const limited = signInRateLimitMessage(cause)
-      const raw = cause instanceof Error ? cause.message : 'Could not sign in. Please try again.'
-      setError(limited ?? (raw === 'Invalid login credentials' ? 'That email and password don’t match. Check them and try again.' : raw))
+      const raw = cause instanceof Error ? cause.message : t('auth.invite.signInError')
+      setError(limited ?? (raw === 'Invalid login credentials' ? t('auth.login.errors.invalidCredentials') : raw))
     }
   }
 
   return (
     <>
       <div className="login-welcome">
-        <h2>Sign in to join {workspaceName}</h2>
-        <p>{inviterName} invited you. Use your account for {maskedEmail}. You’ll see the invitation next.</p>
+        <h2>{t('auth.invite.signInJoinTitle', { name: workspaceName })}</h2>
+        <p>{t('auth.invite.signInJoinBody', { inviter: inviterName, email: maskedEmail })}</p>
       </div>
       {error && <div role="alert" className="login-alert">{error}</div>}
       <form className="login-form" onSubmit={form.handleSubmit(submit)} noValidate>
         <Field className="login-field" data-invalid={Boolean(errors.email) || undefined}>
-          <FieldLabel htmlFor="invite-login-email">Email address</FieldLabel>
+          <FieldLabel htmlFor="invite-login-email">{t('auth.login.emailLabel')}</FieldLabel>
           <Input
             id="invite-login-email"
             {...form.register('email')}
             type="email"
             autoComplete="email"
             autoFocus
-            placeholder="you@company.com"
+            placeholder={t('auth.login.emailPlaceholder')}
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? 'invite-login-email-error' : undefined}
           />
-          {errors.email && <FieldError id="invite-login-email-error">{errors.email.message}</FieldError>}
+          {errors.email && <FieldError id="invite-login-email-error">{errorText(errors.email.message)}</FieldError>}
         </Field>
         <Field className="login-field" data-invalid={Boolean(errors.password) || undefined}>
-          <FieldLabel htmlFor="invite-login-password">Password</FieldLabel>
+          <FieldLabel htmlFor="invite-login-password">{t('auth.login.passwordLabel')}</FieldLabel>
           <Input
             id="invite-login-password"
             {...form.register('password')}
             type="password"
             autoComplete="current-password"
-            placeholder="Your password"
+            placeholder={t('auth.login.passwordPlaceholder')}
             aria-invalid={Boolean(errors.password)}
             aria-describedby={errors.password ? 'invite-login-password-error' : undefined}
           />
-          {errors.password && <FieldError id="invite-login-password-error">{errors.password.message}</FieldError>}
+          {errors.password && <FieldError id="invite-login-password-error">{errorText(errors.password.message)}</FieldError>}
         </Field>
         <button
           type="button"
           className="forgot-link"
           onClick={() => navigate('/forgot-password', { state: { email: form.getValues('email').trim() } })}
         >
-          Forgot password?
+          {t('auth.login.forgot')}
         </button>
         <Button type="submit" className="login-submit" disabled={isSubmitting}>
-          {isSubmitting ? 'One moment…' : 'Sign in'}
+          {isSubmitting ? t('auth.login.submitting') : t('auth.login.signIn')}
           <ArrowRight size={15} />
         </Button>
       </form>
       <div className="login-switch">
-        No account yet? <button type="button" onClick={onCreateAccount}>Create one</button>
+        {t('auth.invite.noAccount')} <button type="button" onClick={onCreateAccount}>{t('auth.invite.createOne')}</button>
       </div>
     </>
   )

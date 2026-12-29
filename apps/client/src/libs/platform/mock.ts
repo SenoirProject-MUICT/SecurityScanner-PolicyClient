@@ -16,6 +16,7 @@ import type {
   PlatformFlag,
   PlatformMaintenance,
   PlatformService,
+  PublicFeatures,
   PublicMaintenance,
   SetActiveEmailInput,
   SetMaintenanceInput,
@@ -275,6 +276,12 @@ export const mockPlatformService: PlatformService = {
       notifications: stored.notifications ? stored.notifications.enabled : true,
       thaiLanguage: stored.thaiLanguage ? stored.thaiLanguage.enabled : false,
     }
+  },
+
+  async getPublicFeatures(): Promise<PublicFeatures> {
+    await simulateMockLoading()
+    const stored = readFlagsMap()
+    return { thaiLanguage: stored.thaiLanguage ? stored.thaiLanguage.enabled : false }
   },
 
   async getPublicMaintenance(): Promise<PublicMaintenance> {

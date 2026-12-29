@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useLocation, useNavigate } from 'react-router'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from '@/components/ui/sidebar'
@@ -28,6 +29,7 @@ type AppSidebarProps = {
  * in that order. Each block is its own file so page work does not collide with it.
  */
 export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWorkspace, onSearch, onSearchIntent }: AppSidebarProps) {
+  const { t } = useTranslation()
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const { isMobile, openMobile, setOpenMobile, state } = useSidebar()
@@ -69,7 +71,7 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
       <SidebarTools onSearch={openSearch} onSearchIntent={onSearchIntent} onCreatePolicy={canCreate ? createPolicy : undefined} />
     </SidebarHeader>
     <SidebarContent className="app-sidebar-content">
-      <nav aria-label="Main">
+      <nav aria-label={t('nav.main')}>
         <SidebarNav workspaceId={workspaceId} />
       </nav>
     </SidebarContent>

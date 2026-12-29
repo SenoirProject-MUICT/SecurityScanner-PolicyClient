@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { clearFinishFlag, writeFinishFlag, type FinishFlag } from '@/libs/setup/finish-flag'
@@ -56,11 +57,13 @@ type SetupWizardProps = {
 }
 
 export function SetupWizard({ finishing = false, initialStep = 'registration', githubResult = null, onGone }: SetupWizardProps) {
+  const { t } = useTranslation()
   const [state, dispatch] = useReducer(reducer, { step: finishing ? initialStep : 'code', code: '', hasAccounts: false, finishing, notice: null, limitedUntil: null, leftCode: finishing })
   const { user } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const title = STEPS.find((item) => item.id === state.step)?.title ?? ''
+  const stepDef = STEPS.find((item) => item.id === state.step)
+  const title = stepDef ? t(stepDef.title) : ''
   const number = STEPS.findIndex((item) => item.id === state.step) + 1
 
   // Setup finished elsewhere: the code in memory goes with this screen.
@@ -79,7 +82,7 @@ export function SetupWizard({ finishing = false, initialStep = 'registration', g
   useEffect(() => { if (window.location.pathname !== '/setup') navigate('/setup', { replace: true }) }, [navigate])
 
   return <SetupFrame step={state.step} finishing={state.finishing}>
-    <p className="sr-only" role="status" key={state.step}>Step {number} of {STEPS.length}: {title}</p>
+    <p className="sr-only" role="status" key={state.step}>{t('setup.stepStatus', { number, total: STEPS.length, title })}</p>
     {state.step === 'code' && <CodeStep code={state.code} onCodeChange={(code) => dispatch({ type: 'code', code })} notice={state.notice} limitedUntil={state.limitedUntil} onLimited={(until) => dispatch({ type: 'limited', until })} focusInput={!state.leftCode && !state.notice} onVerified={(hasAccounts) => dispatch({ type: 'verified', hasAccounts })} onGone={gone} />}
     {state.step === 'account' && <AccountStep code={state.code} hasAccounts={state.hasAccounts} onBack={() => dispatch({ type: 'back' })} onClaimed={() => dispatch({ type: 'claimed' })} onCodeChanged={(email) => dispatch({ type: 'codeChanged', email })} onGone={gone} />}
     {state.step === 'registration' && <RegistrationStep onContinue={() => advance('email')} />}

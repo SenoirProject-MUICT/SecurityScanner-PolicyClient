@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { AddEmailServiceDialog } from '@/components/settings-overlay/sections/admin/admin-email-dialogs'
 import { EmailProviderLogo } from '@/components/settings-overlay/sections/admin/email-logos'
@@ -8,7 +9,12 @@ import type { EmailProvider } from '@/libs/platform/types'
 import { usePlatformEmail } from '@/libs/platform/hooks'
 import { useAuth } from '@/stores/auth-store'
 
+function providerSubtitleKey(id: EmailProvider) {
+  return id === 'ses' ? 'setup.email.providers.ses' : id === 'other' ? 'setup.email.providers.other' : 'setup.email.providers.filled'
+}
+
 export function EmailStep({ onContinue }: { onContinue: () => void }) {
+  const { t } = useTranslation()
   const heading = useRef<HTMLHeadingElement>(null)
   const { user } = useAuth()
   const settings = usePlatformEmail()
@@ -24,39 +30,39 @@ export function EmailStep({ onContinue }: { onContinue: () => void }) {
   if (unavailable) {
     return <>
       <header className="setup-head">
-        <h1 ref={heading} tabIndex={-1}>{requiresEncryption ? 'Email needs encryption' : 'Continue without email?'}</h1>
-        <p>{requiresEncryption ? 'This Zentra uses http.' : 'You can connect it later in Settings.'}</p>
+        <h1 ref={heading} tabIndex={-1}>{requiresEncryption ? t('setup.email.needsEncryptionTitle') : t('setup.email.skipTitle')}</h1>
+        <p>{requiresEncryption ? t('setup.email.needsEncryptionLede') : t('setup.email.skipLede')}</p>
       </header>
       <div className="setup-stack">
-        <div><h2>Can’t use without email</h2><EmailFeatureRows available={false} reason={requiresEncryption ? 'https_required' : 'off'} /></div>
-        <div><h2>Still works</h2><StillWorksRows /></div>
-        {requiresEncryption && <p className="setup-hint">To turn on encryption, run <code>sudo zentra address</code> on the server.</p>}
-        <Button type="button" className="setup-btn primary block" onClick={onContinue}>Continue without email</Button>
-        {!requiresEncryption && <Button type="button" variant="outline" className="setup-btn" onClick={() => setSkipping(false)}>Connect email</Button>}
+        <div><h2>{t('setup.email.cantUse')}</h2><EmailFeatureRows available={false} reason={requiresEncryption ? 'https_required' : 'off'} /></div>
+        <div><h2>{t('setup.email.stillWorks')}</h2><StillWorksRows /></div>
+        {requiresEncryption && <p className="setup-hint">{t('setup.email.encryptHintBefore')}<code>sudo zentra address</code>{t('setup.email.encryptHintAfter')}</p>}
+        <Button type="button" className="setup-btn primary block" onClick={onContinue}>{t('setup.email.continueWithout')}</Button>
+        {!requiresEncryption && <Button type="button" variant="outline" className="setup-btn" onClick={() => setSkipping(false)}>{t('setup.email.connect')}</Button>}
       </div>
     </>
   }
 
   return <>
     <header className="setup-head">
-      <h1 ref={heading} tabIndex={-1}>Connect email</h1>
-      <p>Which service sends Zentra’s emails?</p>
+      <h1 ref={heading} tabIndex={-1}>{t('setup.email.title')}</h1>
+      <p>{t('setup.email.lede')}</p>
     </header>
     <div className="setup-stack">
-      {settings.isError && <p role="alert">Couldn’t load email settings. <button type="button" onClick={() => void settings.refetch()}>Try again</button></p>}
+      {settings.isError && <p role="alert">{t('setup.email.loadError')} <button type="button" onClick={() => void settings.refetch()}>{t('setup.email.tryAgain')}</button></p>}
       {connected
-        ? <Button type="button" className="setup-btn primary block" onClick={onContinue}>Continue</Button>
+        ? <Button type="button" className="setup-btn primary block" onClick={onContinue}>{t('setup.code.continue')}</Button>
         : <>
           <fieldset className="setup-choices">
-            <legend className="sr-only">Email service</legend>
+            <legend className="sr-only">{t('setup.email.legend')}</legend>
             {EMAIL_PROVIDERS.map((service) => <label key={service.id} className={provider === service.id ? 'setup-choice on' : 'setup-choice'}>
               <input type="radio" name="email-provider" checked={provider === service.id} onChange={() => setProvider(service.id)} />
-              <span><EmailProviderLogo provider={service.id} size={20} /><strong>{service.name}</strong><span>{service.subtitle}</span></span>
+              <span><EmailProviderLogo provider={service.id} size={20} /><strong>{service.name}</strong><span>{t(providerSubtitleKey(service.id))}</span></span>
             </label>)}
           </fieldset>
-          <p className="setup-hint">You need an account there. You can switch later.</p>
-          <Button type="button" className="setup-btn primary block" disabled={!settings.data} onClick={() => setAdding(true)}>Continue with {getProviderSpec(provider).name}</Button>
-          <Button type="button" variant="outline" className="setup-btn" onClick={() => setSkipping(true)}>Skip for now</Button>
+          <p className="setup-hint">{t('setup.email.hint')}</p>
+          <Button type="button" className="setup-btn primary block" disabled={!settings.data} onClick={() => setAdding(true)}>{t('setup.email.continueWith', { service: getProviderSpec(provider).name })}</Button>
+          <Button type="button" variant="outline" className="setup-btn" onClick={() => setSkipping(true)}>{t('setup.email.skip')}</Button>
         </>}
     </div>
     {adding && settings.data && user && <AddEmailServiceDialog

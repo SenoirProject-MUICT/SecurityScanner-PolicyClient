@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation } from 'react-router'
 import { ChevronDown } from 'lucide-react'
 import {
@@ -59,23 +60,26 @@ export function SidebarNav({ workspaceId }: { workspaceId: string }) {
 }
 
 function Section({ group, workspaceId, dates, iconOnly, open, onOpenChange }: { group: NavigationGroup; workspaceId: string; dates: string; iconOnly: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useTranslation()
   const { setOpenMobile } = useSidebar()
   const { data: features } = useFeatures()
+  const groupLabel = group.labelKey ? t(group.labelKey) : undefined
   const items = <SidebarGroupContent>
-    <SidebarMenu aria-label={group.label}>
-      {group.items.map(({ to, label, end, icon: Icon, flag }) => {
+    <SidebarMenu aria-label={groupLabel}>
+      {group.items.map(({ to, labelKey, end, icon: Icon, flag }) => {
+        const label = t(labelKey)
         const target = withWorkspaceId(dates && (to === '/' || to === '/scan-trends') ? `${to}?${dates}` : to, workspaceId)
         const disabledByFlag = Boolean(flag && features && features[flag] === false)
         return <SidebarMenuItem key={to}>
           {disabledByFlag ? (
             <SidebarMenuButton
-              tooltip={`${label} (Soon)`}
+              tooltip={`${label} (${t('nav.soon')})`}
               className="sidebar-item-soon is-soon"
               render={<span role="link" aria-disabled="true" tabIndex={0} />}
             >
               <Icon aria-hidden="true" strokeWidth={1.75} />
               <span>{label}</span>
-              {!iconOnly && <small>Soon</small>}
+              {!iconOnly && <small>{t('nav.soon')}</small>}
             </SidebarMenuButton>
           ) : (
             <SidebarMenuButton tooltip={label} render={<NavLink to={target} end={end} onClick={() => setOpenMobile(false)} />}>
@@ -87,9 +91,9 @@ function Section({ group, workspaceId, dates, iconOnly, open, onOpenChange }: { 
     </SidebarMenu>
   </SidebarGroupContent>
 
-  if (!group.label) return <SidebarGroup className="app-sidebar-group">{items}</SidebarGroup>
+  if (!group.labelKey) return <SidebarGroup className="app-sidebar-group">{items}</SidebarGroup>
   return <Collapsible open={open} onOpenChange={onOpenChange} render={<SidebarGroup className="app-sidebar-group" />}>
-    {!iconOnly && <SidebarGroupLabel render={<CollapsibleTrigger />}>{group.label}<ChevronDown aria-hidden="true" /></SidebarGroupLabel>}
+    {!iconOnly && <SidebarGroupLabel render={<CollapsibleTrigger />}>{groupLabel}<ChevronDown aria-hidden="true" /></SidebarGroupLabel>}
     <CollapsibleContent>{items}</CollapsibleContent>
   </Collapsible>
 }

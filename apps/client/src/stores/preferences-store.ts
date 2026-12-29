@@ -1,34 +1,41 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { getPreferences, putChecksLabel, type ChecksLabel } from '@/libs/releases/api'
+import { getPreferences, putChecksLabel, putLanguage, type ChecksLabel, type LanguagePreference } from '@/libs/releases/api'
 
 type PreferencesState = {
   checksLabel: ChecksLabel
-  /** Whose choice `checksLabel` is, so it never carries over to another person on the same browser. */
+  /** The person's saved language preference, kept even while thaiLanguage is off. */
+  language: LanguagePreference
+  /** Whose choices these are, so they never carry over to another person on the same browser. */
   ownerId: string | null
   /** Saves locally at once (so a reload keeps it) and on the person's account in the background. */
   setChecksLabel: (label: ChecksLabel) => void
-  /** Adopts the account's saved choice after sign-in. A failed request keeps the local one. */
+  setLanguage: (language: LanguagePreference) => void
+  /** Adopts the account's saved choices after sign-in. A failed request keeps the local ones. */
   load: (userId: string) => Promise<void>
 }
 
 // Bumped by every local change; a slower GET that started earlier must not overwrite it.
 let changes = 0
 
-/** "Checks" or "Pipeline": the person's naming for pull request checks, kept per user on the backend. */
+/** "Checks" or "Pipeline" naming and the interface language, kept per user on the backend. */
 export const usePreferencesStore = create<PreferencesState>()(persist((set, get) => ({
   checksLabel: 'pipeline',
+  language: 'en',
   ownerId: null,
   setChecksLabel: (checksLabel) => { changes += 1; set({ checksLabel }); void putChecksLabel(checksLabel).catch(() => undefined) },
+  setLanguage: (language) => { changes += 1; set({ language }); void putLanguage(language).catch(() => undefined) },
   load: async (userId) => {
-    // Someone else's saved choice is not this person's: start from the default until the server answers.
-    if (get().ownerId !== userId) set({ ownerId: userId, checksLabel: 'pipeline' })
+    // Someone else's saved choices are not this person's: start from the defaults until the server answers.
+    if (get().ownerId !== userId) set({ ownerId: userId, checksLabel: 'pipeline', language: 'en' })
     const started = changes
     try {
-      const saved = (await getPreferences()).checksLabel
-      if (changes === started && get().ownerId === userId) set({ checksLabel: saved })
-    } catch { /* keep the local choice */ }
+      const saved = await getPreferences()
+      if (changes === started && get().ownerId === userId) {
+        set({ checksLabel: saved.checksLabel, language: saved.language === 'th' ? 'th' : 'en' })
+      }
+    } catch { /* keep the local choices */ }
   },
-}), { name: 'zentra-preferences', partialize: (state) => ({ checksLabel: state.checksLabel, ownerId: state.ownerId }) }))
+}), { name: 'zentra-preferences', partialize: (state) => ({ checksLabel: state.checksLabel, language: state.language, ownerId: state.ownerId }) }))
 
 export const checksNoun = (label: ChecksLabel) => label === 'pipeline' ? 'Pipeline' : 'Checks'

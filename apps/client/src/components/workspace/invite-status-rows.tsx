@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Link2, Mail } from 'lucide-react'
 import { FeatureStatusRow } from '@/components/settings/feature-status-row'
 
@@ -14,34 +15,37 @@ export function InviteDialogStatusRows({
   failureTip?: string
   onOpenEmailSettings?: () => void
 }) {
+  const { t } = useTranslation()
   const status = mode === 'failing' ? 'cant-send' : 'cant-use'
   const tip = mode === 'failing'
-    ? (failureTip ?? 'The email service didn’t take this email. Your platform owner can check why.')
+    ? (failureTip ?? t('workspaces.invite.failureFallback'))
     : mode === 'https_required'
       ? (isPlatformOwner
-          ? 'Email needs encryption. Make an invite link and send it yourself.'
-          : 'Email needs encryption. Ask your platform owner to turn on encryption.')
+          ? t('workspaces.invite.tipHttpsOwner')
+          : t('workspaces.invite.tipHttpsOther'))
       : (isPlatformOwner
-          ? 'Email isn’t connected. Make an invite link and send it yourself.'
-          : 'Email isn’t connected. Ask your platform owner to connect it.')
+          ? t('workspaces.invite.tipOffOwner')
+          : t('workspaces.invite.tipOffOther'))
 
   const actionLabel = mode === 'https_required'
-    ? 'See how to turn on encryption'
-    : 'Connect email'
+    ? t('workspaces.invite.seeEncryption')
+    : t('workspaces.invite.connectEmail')
 
   return (
     <div className="invite-status-block">
       <ul className="fsr-list">
         <FeatureStatusRow
           icon={<Mail strokeWidth={1.75} />}
-          name="Invitation emails"
+          name={t('workspaces.invite.invitationEmails')}
           status={status}
+          statusLabel={t(status === 'cant-send' ? 'workspaces.invite.statusCantSend' : 'workspaces.invite.statusCantUse')}
           tip={tip}
         />
         <FeatureStatusRow
           icon={<Link2 strokeWidth={1.75} />}
-          name="Invite link"
+          name={t('workspaces.invite.inviteLink')}
           status="on"
+          statusLabel={t('workspaces.invite.statusOn')}
         />
       </ul>
       {mode !== 'failing' && isPlatformOwner && onOpenEmailSettings && (
@@ -66,25 +70,27 @@ export function InviteListEmailNotice({
   isPlatformOwner: boolean
   onOpenEmailSettings?: () => void
 }) {
+  const { t } = useTranslation()
   const tip = mode === 'https_required'
     ? (isPlatformOwner
-        ? 'Email needs encryption. Copy a link and send it yourself.'
-        : 'Email needs encryption. Ask your platform owner to turn on encryption.')
+        ? t('workspaces.invite.tipHttpsOwner')
+        : t('workspaces.invite.tipHttpsOther'))
     : (isPlatformOwner
-        ? 'Email isn’t connected. Copy a link and send it yourself.'
-        : 'Email isn’t connected. Ask your platform owner to connect it.')
+        ? t('workspaces.invite.tipOffOwner')
+        : t('workspaces.invite.tipOffOther'))
 
   const actionLabel = mode === 'https_required'
-    ? 'See how to turn on encryption'
-    : 'Connect email'
+    ? t('workspaces.invite.seeEncryption')
+    : t('workspaces.invite.connectEmail')
 
   return (
     <div className="invite-list-notice">
       <ul className="fsr-list">
         <FeatureStatusRow
           icon={<Mail strokeWidth={1.75} />}
-          name="Invitation emails"
+          name={t('workspaces.invite.invitationEmails')}
           status="cant-use"
+          statusLabel={t('workspaces.invite.statusCantUse')}
           tip={tip}
           tipSide="bottom"
         />

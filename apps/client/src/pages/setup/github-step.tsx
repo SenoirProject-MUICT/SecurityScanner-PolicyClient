@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +14,7 @@ import type { GithubSource } from '@/libs/setup'
 export type GithubResult = 'connected' | 'already_connected' | 'cancelled' | 'github_error' | 'expired'
 
 export function GithubStep({ result, onContinue, onSkip, onGone }: { result: GithubResult | null; onContinue: () => void; onSkip: () => void; onGone: () => void }) {
+  const { t } = useTranslation()
   const status = useGithubSetupStatus()
   const start = useStartPlatformGithub()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -36,7 +38,7 @@ export function GithubStep({ result, onContinue, onSkip, onGone }: { result: Git
     setProblem(null)
     if (underOrganization) {
       const invalid = organizationError(organization)
-      setFieldError(invalid)
+      setFieldError(invalid ? t(organization.trim() ? 'setup.github.orgInvalid' : 'setup.github.orgRequired') : null)
       if (invalid) return
     }
     setReturned(null)
@@ -45,74 +47,74 @@ export function GithubStep({ result, onContinue, onSkip, onGone }: { result: Git
       if (outcome.kind === 'form') { setLeaving(true); postManifestToGithub(outcome.postUrl, outcome.manifest) }
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 403) return onGone()
-      setProblem("GitHub setup couldn't start. Try again.")
+      setProblem(t('setup.github.startError'))
     }
   }
 
   if (view === 'connected') {
     return <>
-      <header className="setup-head"><h1 ref={heading} tabIndex={-1}>GitHub is connected</h1><p>Workspaces can now link their repositories.</p></header>
+      <header className="setup-head"><h1 ref={heading} tabIndex={-1}>{t('setup.github.connectedTitle')}</h1><p>{t('setup.github.connectedLede')}</p></header>
       <div className="setup-stack">
         <div className="setup-status">
-          <span><strong>{source === 'server_settings' ? 'Connected through server settings' : 'GitHub App'}</strong><span>{source === 'server_settings' ? "This server's environment provides the GitHub App. Change it there." : 'Created for this install'}</span></span>
-          <span className="setup-badge"><Check aria-hidden="true" />Connected</span>
+          <span><strong>{source === 'server_settings' ? t('setup.github.serverSettings') : t('setup.github.appName')}</strong><span>{source === 'server_settings' ? t('setup.github.serverEnv') : t('setup.github.installApp')}</span></span>
+          <span className="setup-badge"><Check aria-hidden="true" />{t('setup.github.connectedBadge')}</span>
         </div>
-        <Button type="button" className="setup-btn primary block" onClick={onContinue}>Continue</Button>
+        <Button type="button" className="setup-btn primary block" onClick={onContinue}>{t('setup.code.continue')}</Button>
       </div>
     </>
   }
 
   if (view === 'checking') {
     return <>
-      <header className="setup-head"><h1 ref={heading} tabIndex={-1}>{cameBack ? 'Finishing the connection…' : 'Connect GitHub'}</h1></header>
-      <p role="status" className="sr-only">Checking GitHub…</p>
+      <header className="setup-head"><h1 ref={heading} tabIndex={-1}>{cameBack ? t('setup.github.finishing') : t('setup.github.connectTitle')}</h1></header>
+      <p role="status" className="sr-only">{t('setup.github.checkingGithub')}</p>
       <div className="setup-stack" aria-hidden="true"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-11 w-full" /></div>
     </>
   }
 
   if (view === 'unconfirmed') {
     return <>
-      <header className="setup-head"><h1 ref={heading} tabIndex={-1}>Finishing the connection…</h1><p>GitHub said the app was created, but it isn&apos;t showing here yet.</p></header>
+      <header className="setup-head"><h1 ref={heading} tabIndex={-1}>{t('setup.github.finishing')}</h1><p>{t('setup.github.unconfirmedLede')}</p></header>
       <div className="setup-actions">
-        <Button type="button" className="setup-btn primary" aria-busy={status.isFetching || undefined} aria-disabled={status.isFetching || undefined} onClick={() => void status.refetch()}>{status.isFetching ? 'Checking…' : 'Check again'}</Button>
-        <Button type="button" variant="outline" className="setup-btn" onClick={onSkip}>Skip for now</Button>
+        <Button type="button" className="setup-btn primary" aria-busy={status.isFetching || undefined} aria-disabled={status.isFetching || undefined} onClick={() => void status.refetch()}>{status.isFetching ? t('setup.github.checking') : t('setup.github.checkAgain')}</Button>
+        <Button type="button" variant="outline" className="setup-btn" onClick={onSkip}>{t('setup.github.skip')}</Button>
       </div>
     </>
   }
 
   if (view === 'returned') {
     return <>
-      <header className="setup-head"><h1 ref={heading} tabIndex={-1}>GitHub didn&apos;t create the app</h1><p>{returned === 'cancelled' ? 'You cancelled on GitHub. Nothing was changed.' : returned === 'expired' ? 'The GitHub page was open too long. Nothing was changed.' : 'Try again in a moment.'}</p></header>
+      <header className="setup-head"><h1 ref={heading} tabIndex={-1}>{t('setup.github.failedTitle')}</h1><p>{returned === 'cancelled' ? t('setup.github.cancelled') : returned === 'expired' ? t('setup.github.expired') : t('setup.github.tryLater')}</p></header>
       <div className="setup-actions">
-        <Button type="button" className="setup-btn primary" onClick={() => setReturned(null)}>Try again</Button>
-        <Button type="button" variant="outline" className="setup-btn" onClick={onSkip}>Skip for now</Button>
+        <Button type="button" className="setup-btn primary" onClick={() => setReturned(null)}>{t('setup.github.tryAgain')}</Button>
+        <Button type="button" variant="outline" className="setup-btn" onClick={onSkip}>{t('setup.github.skip')}</Button>
       </div>
     </>
   }
 
   const failed = Boolean(problem)
   return <>
-    <header className="setup-head"><h1 ref={heading} tabIndex={-1}>Connect GitHub</h1><p>Zentra reviews pull requests through a GitHub App made for this install. GitHub takes about a minute.</p></header>
+    <header className="setup-head"><h1 ref={heading} tabIndex={-1}>{t('setup.github.connectTitle')}</h1><p>{t('setup.github.lede')}</p></header>
     <form className="setup-stack" noValidate onSubmit={(event) => { event.preventDefault(); void connect() }}>
-      {status.isError && <p className="setup-hint">Couldn&apos;t check GitHub. You can still connect it.</p>}
+      {status.isError && <p className="setup-hint">{t('setup.github.cantCheck')}</p>}
       {problem && <p className="setup-message solo setup-tone-danger" role="alert">{problem}</p>}
-      <p className="setup-bare-text">This only registers the app. Each workspace owner picks their own account and repositories.</p>
+      <p className="setup-bare-text">{t('setup.github.registersOnly')}</p>
       <div className="setup-field">
         <button type="button" className="setup-link justify-self-start" aria-expanded={underOrganization} onClick={() => { setUnderOrganization((open) => !open); setFieldError(null) }}>
-          {underOrganization ? 'Register it under my own account instead' : 'Register it under an organization instead'}
+          {underOrganization ? t('setup.github.registerPersonal') : t('setup.github.registerOrg')}
         </button>
         {underOrganization && <>
-          <label htmlFor="setup-github-org">Organization name</label>
+          <label htmlFor="setup-github-org">{t('setup.github.orgLabel')}</label>
           <Input id="setup-github-org" autoFocus className="setup-input" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="acme-security" value={organization} aria-invalid={fieldError ? true : undefined} aria-describedby={fieldError ? 'setup-github-org-error' : undefined} onChange={(event) => { setOrganization(event.target.value); setFieldError(null) }} />
           {fieldError && <p id="setup-github-org-error" className="setup-err">{fieldError}</p>}
         </>}
       </div>
-      <p className="setup-hint">You can connect GitHub later. Zentra works without it; pull request reviews start once it&apos;s connected.</p>
+      <p className="setup-hint">{t('setup.github.laterHint')}</p>
       <div className="setup-actions">
         <Button type="submit" className="setup-btn primary" aria-busy={start.isPending || leaving || undefined} aria-disabled={start.isPending || leaving || undefined}>
-          {start.isPending || leaving ? <><LoaderCircle className="setup-spin" aria-hidden="true" />Opening GitHub…</> : failed ? 'Try again' : 'Continue to GitHub'}
+          {start.isPending || leaving ? <><LoaderCircle className="setup-spin" aria-hidden="true" />{t('setup.github.opening')}</> : failed ? t('setup.github.tryAgain') : t('setup.github.toGithub')}
         </Button>
-        <Button type="button" variant="outline" className="setup-btn" onClick={onSkip}>Skip for now</Button>
+        <Button type="button" variant="outline" className="setup-btn" onClick={onSkip}>{t('setup.github.skip')}</Button>
       </div>
     </form>
   </>

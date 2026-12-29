@@ -1,13 +1,12 @@
 import { isCompanyServer } from '@/libs/setup/install'
 
 export type SetupStep = 'code' | 'account' | 'registration' | 'email' | 'github' | 'done'
-export const STEPS: ReadonlyArray<{ id: SetupStep; title: string; hint: string }> = [
-  { id: 'code', title: 'Setup code', hint: isCompanyServer ? 'From the server' : 'From your terminal' },
-  { id: 'account', title: 'Owner account', hint: 'Create or sign in' },
-  { id: 'registration', title: 'Who can register?', hint: 'You can change it later' },
-  { id: 'email', title: 'Email', hint: 'Optional' },
-  { id: 'github', title: 'GitHub', hint: 'Optional' },
-  { id: 'done', title: 'Done', hint: '' },
-]
+export const STEPS = [
+  { id: 'code', title: 'setup.steps.codeTitle', hint: isCompanyServer ? 'setup.steps.codeHintCompany' : 'setup.steps.codeHintTerminal' },
+  { id: 'account', title: 'setup.steps.accountTitle', hint: 'setup.steps.accountHint' },
+  { id: 'registration', title: 'setup.steps.registrationTitle', hint: 'setup.steps.registrationHint' },
+  { id: 'email', title: 'setup.steps.emailTitle', hint: 'setup.steps.emailHint' },
+  { id: 'github', title: 'setup.steps.githubTitle', hint: 'setup.steps.githubHint' },
+  { id: 'done', title: 'setup.steps.doneTitle', hint: '' },
+] as const satisfies ReadonlyArray<{ id: SetupStep; title: string; hint: string }>
 export const indexOf = (step: SetupStep) => STEPS.findIndex((item) => item.id === step)
-

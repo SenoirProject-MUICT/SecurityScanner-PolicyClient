@@ -1,7 +1,8 @@
 import { ConnectionNotice } from '@/components/connection-notice'
 import { CopyTextField } from '@/components/ui/copy-text-field'
-import { isCompanyServer, setupNoAnswer, setupWrongCode } from '@/libs/setup/install'
+import { isCompanyServer } from '@/libs/setup/install'
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -11,13 +12,11 @@ import { useVerifySetupCode } from '@/libs/setup/hooks'
 import { SetupCodeInput } from './setup-code-input'
 import { deadlineIn, formatCountdown, useCountdown, type Deadline } from './use-countdown'
 
-const HINT = '16 letters and numbers. Paste it as it is; spaces and dashes don\'t matter.'
-const LOOK_ALIKE_HINT = 'Codes never use 0, 1, I, L or O.'
 const FALLBACK_PAUSE_SECONDS = 15 * 60
-const MESSAGES = {
-  short: 'Enter all 16 characters.',
-  wrong: setupWrongCode,
-  network: setupNoAnswer,
+const MESSAGE_KEYS = {
+  short: 'setup.code.short',
+  wrong: isCompanyServer ? 'setup.lib.wrongCodeCompany' : 'setup.lib.wrongCodeTerminal',
+  network: isCompanyServer ? 'setup.lib.noAnswerCompany' : 'setup.lib.noAnswerTerminal',
 } as const
 
 type CodeStepProps = {
@@ -33,8 +32,9 @@ type CodeStepProps = {
 }
 
 export function CodeStep({ code, onCodeChange, notice, limitedUntil, onLimited, focusInput, onVerified, onGone }: CodeStepProps) {
+  const { t } = useTranslation()
   const heading = useRef<HTMLHeadingElement>(null)
-  const [problem, setProblem] = useState<keyof typeof MESSAGES | null>(null)
+  const [problem, setProblem] = useState<keyof typeof MESSAGE_KEYS | null>(null)
   const [lookAlike, setLookAlike] = useState(false)
   const [focusSignal, setFocusSignal] = useState(0)
   const verify = useVerifySetupCode()
@@ -61,35 +61,35 @@ export function CodeStep({ code, onCodeChange, notice, limitedUntil, onLimited, 
 
   return <>
     <header className="setup-head">
-      <h1 ref={heading} tabIndex={-1}>Enter your setup code</h1>
-      <p>{isCompanyServer ? 'The installer showed a one-time code on the server.' : 'Zentra printed a one-time code in the terminal running pnpm start.'}</p>
+      <h1 ref={heading} tabIndex={-1}>{t('setup.code.title')}</h1>
+      <p>{isCompanyServer ? t('setup.code.companyLede') : t('setup.code.terminalLede')}</p>
     </header>
     <form className="setup-stack" noValidate onSubmit={(event) => { event.preventDefault(); void submit() }}>
       <ConnectionNotice before="code" />
-      {notice && <p className="setup-message" role="status"><b className="setup-tone-warning">The setup code changed</b>The old code stopped working. Enter the new code from the {isCompanyServer ? 'server' : 'terminal'}. You&apos;re still signed in as {notice.email}.</p>}
+      {notice && <p className="setup-message" role="status"><b className="setup-tone-warning">{t('setup.code.changedTitle')}</b>{t('setup.code.changedBody', { source: isCompanyServer ? t('setup.code.sourceServer') : t('setup.code.sourceTerminal'), email: notice.email })}</p>}
       <div className="setup-term" aria-hidden="true">
-        <div className="setup-term-bar">{isCompanyServer ? 'On the server' : 'Terminal · pnpm start'}</div>
-        <pre><span className="dim">{isCompanyServer ? 'Zentra is ready.' : 'Setup needed: this installation has no Platform owner yet.'}</span>{'\n'}<span className="hi">{isCompanyServer ? 'Setup code   ' : 'Setup code:  '}XXXX-XXXX-XXXX-XXXX</span></pre>
+        <div className="setup-term-bar">{isCompanyServer ? t('setup.code.termBarServer') : t('setup.code.termBarTerminal')}</div>
+        <pre><span className="dim">{isCompanyServer ? t('setup.code.termReady') : t('setup.code.termNeeded')}</span>{'\n'}<span className="hi">{isCompanyServer ? t('setup.code.termCodeServer') : t('setup.code.termCodeTerminal')}XXXX-XXXX-XXXX-XXXX</span></pre>
       </div>
-      {paused && <p className="setup-message" role="alert"><b className="setup-tone-danger">Too many wrong codes</b>Setup is paused for safety. Try again in <span aria-hidden="true" className="tnum">{formatCountdown(seconds)}</span><span className="sr-only">about {Math.max(1, Math.ceil(seconds / 60))} minutes</span>.</p>}
-      {pauseEnded && <p className="setup-message" role="status">You can try again now.</p>}
-      {problem && <p id="setup-code-error" className="setup-message solo setup-tone-danger" role="alert">{MESSAGES[problem]}</p>}
+      {paused && <p className="setup-message" role="alert"><b className="setup-tone-danger">{t('setup.code.pausedTitle')}</b>{t('setup.code.pausedPrefix')}<span aria-hidden="true" className="tnum">{formatCountdown(seconds)}</span><span className="sr-only">{t('setup.code.pausedMinutes', { minutes: Math.max(1, Math.ceil(seconds / 60)) })}</span>{t('setup.code.pausedSuffix')}</p>}
+      {pauseEnded && <p className="setup-message" role="status">{t('setup.code.tryNow')}</p>}
+      {problem && <p id="setup-code-error" className="setup-message solo setup-tone-danger" role="alert">{t(MESSAGE_KEYS[problem])}</p>}
       <div className="setup-field">
-        <label htmlFor="setup-code">Setup code</label>
-        <SetupCodeInput value={code} disabled={paused} autoFocus={focusInput} focusSignal={focusSignal + (pauseEnded ? 1 : 0)} error={problem === 'short' || problem === 'wrong' ? MESSAGES[problem] : undefined} onSubmit={() => void submit()} onChange={(value, hadLookAlike) => { onCodeChange(value); setLookAlike(hadLookAlike); if (problem) setProblem(null) }} />
-        <p id="setup-code-hint" className="setup-hint" role={lookAlike ? 'status' : undefined}>{lookAlike ? LOOK_ALIKE_HINT : HINT}</p>
+        <label htmlFor="setup-code">{t('setup.code.label')}</label>
+        <SetupCodeInput value={code} disabled={paused} autoFocus={focusInput} focusSignal={focusSignal + (pauseEnded ? 1 : 0)} error={problem === 'short' || problem === 'wrong' ? t(MESSAGE_KEYS[problem]) : undefined} onSubmit={() => void submit()} onChange={(value, hadLookAlike) => { onCodeChange(value); setLookAlike(hadLookAlike); if (problem) setProblem(null) }} />
+        <p id="setup-code-hint" className="setup-hint" role={lookAlike ? 'status' : undefined}>{lookAlike ? t('setup.code.lookAlike') : t('setup.code.hint')}</p>
       </div>
       <Button type="submit" className="setup-btn primary block" aria-disabled={paused || undefined} aria-busy={verify.isPending || undefined} onClick={(event) => { if (paused) event.preventDefault() }}>
-        {paused ? `Try again in ${formatCountdown(seconds)}` : verify.isPending ? 'Checking…' : 'Continue'}
+        {paused ? t('setup.code.tryIn', { time: formatCountdown(seconds) }) : verify.isPending ? t('setup.code.checking') : t('setup.code.continue')}
       </Button>
       <Collapsible>
-        <CollapsibleTrigger className="setup-link">I don&apos;t have a code<ChevronDown className="size-3.5" aria-hidden="true" /></CollapsibleTrigger>
+        <CollapsibleTrigger className="setup-link">{t('setup.code.noCode')}<ChevronDown className="size-3.5" aria-hidden="true" /></CollapsibleTrigger>
         <CollapsibleContent>
           <div className="setup-help">
-            <p>{isCompanyServer ? 'Only someone with access to the server can finish setup.' : 'Only someone with access to the server can finish setup, so there is no way around this screen.'}</p>
+            <p>{isCompanyServer ? t('setup.code.helpCompany') : t('setup.code.helpTerminal')}</p>
             <ul>
-              <li>Ask the person who installed Zentra for the code.</li>
-              {isCompanyServer ? <li>A code works for 24 hours. To make a new one, run this on the server:</li> : <li>Codes expire after 24 hours. Restarting pnpm start prints a new one.</li>}
+              <li>{t('setup.code.askInstaller')}</li>
+              {isCompanyServer ? <li>{t('setup.code.code24')}</li> : <li>{t('setup.code.codeExpire')}</li>}
             </ul>
             {isCompanyServer && <div className="mt-2"><CopyTextField value="sudo zentra setup-code" label="command" /></div>}
           </div>

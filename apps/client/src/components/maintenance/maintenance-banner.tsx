@@ -1,8 +1,10 @@
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useIsPlatformOwner, usePlatformMaintenance, useSetPlatformMaintenance } from '@/libs/platform/hooks'
 import './maintenance.css'
 
 export function MaintenanceBanner() {
+  const { t } = useTranslation()
   const { isPlatformOwner } = useIsPlatformOwner()
   const query = usePlatformMaintenance(isPlatformOwner)
   const save = useSetPlatformMaintenance()
@@ -11,9 +13,9 @@ export function MaintenanceBanner() {
   if (!isPlatformOwner || !data?.enabled) return null
 
   return (
-    <div className="maint-banner" role="region" aria-label="Maintenance mode is on">
+    <div className="maint-banner" role="region" aria-label={t('maintenance.bannerAria')}>
       <span>
-        <strong>Maintenance mode is on.</strong> Only you can use Zentra right now.
+        <strong>{t('maintenance.bannerStrong')}</strong>{t('maintenance.bannerRest')}
       </span>
       <Button
         type="button"
@@ -31,7 +33,7 @@ export function MaintenanceBanner() {
           })
         }
       >
-        {save.isPending ? 'Turning off…' : 'Turn off'}
+        {save.isPending ? t('maintenance.turningOff') : t('maintenance.turnOff')}
       </Button>
     </div>
   )

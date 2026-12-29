@@ -56,6 +56,7 @@ export const platformQueryKeys = {
   ownershipOffer: () => ['platform', 'ownership-offer'] as const,
   publicMaintenance: () => ['maintenance'] as const,
   features: () => ['features'] as const,
+  publicFeatures: () => ['features', 'public'] as const,
 }
 
 export function isForbiddenError(error: unknown): boolean {
@@ -400,6 +401,7 @@ export function useSetPlatformFlag() {
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.flags() })
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('flags') })
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.features() })
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.publicFeatures() })
     },
   })
 }
@@ -437,6 +439,24 @@ export function useSetPlatformMaintenance() {
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.publicMaintenance() })
     },
   })
+}
+
+/** Flags safe for before sign-in. Fails closed to false while loading and when the request fails. */
+export function usePublicFeatures() {
+  return useQuery({
+    queryKey: platformQueryKeys.publicFeatures(),
+    queryFn: () => platformService.getPublicFeatures(),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  })
+}
+
+/** The thaiLanguage kill switch: off unless the server says on. */
+export function useThaiLanguage() {
+  const query = usePublicFeatures()
+  return { enabled: query.data?.thaiLanguage === true, isFetched: query.isFetched }
 }
 
 export function usePublicMaintenance({ enabled = true, poll = false }: { enabled?: boolean; poll?: boolean } = {}) {

@@ -17,6 +17,7 @@ import type {
   PlatformAuditPage,
   PlatformFlag,
   PlatformGithubInfo,
+  PublicFeatures,
   PlatformGithubManifestInput,
   PlatformGithubManifestResult,
   PlatformMaintenance,
@@ -98,6 +99,9 @@ export const putPlatformFlag = (key: PlatformFlagKey, enabled: boolean, note?: s
   })
 
 export const getFeatures = () => apiRequest<FeatureMap>(ApiRoute.features)
+
+export const getPublicFeatures = () =>
+  apiRequest<PublicFeatures>(ApiRoute.featuresPublic, {}, false)
 
 export const getPublicMaintenance = () =>
   apiRequest<PublicMaintenance>(ApiRoute.maintenance, {}, false)
@@ -197,6 +201,7 @@ export const apiPlatformService: PlatformService = {
   getFlags: getPlatformFlags,
   setFlag: putPlatformFlag,
   getFeatures,
+  getPublicFeatures,
   getPublicMaintenance,
   getMaintenance: getPlatformMaintenance,
   setMaintenance: putPlatformMaintenance,

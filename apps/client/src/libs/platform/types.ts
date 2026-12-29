@@ -3,6 +3,7 @@ export type AuditArea = 'update' | 'github' | 'email' | 'limits' | 'owner' | 'fl
 export type FeatureKey = 'draftWithAi' | 'notifications' | 'thaiLanguage'
 export type PlatformFlagKey = FeatureKey | 'openRegistration' | 'allowWorkspaceCreationWhenClosed'
 export type FeatureMap = Record<FeatureKey, boolean>
+export type PublicFeatures = { thaiLanguage: boolean }
 
 export type PlatformFlag = {
   key: PlatformFlagKey
@@ -273,6 +274,7 @@ export interface PlatformService {
   getFlags(): Promise<PlatformFlag[]>
   setFlag(key: PlatformFlagKey, enabled: boolean, note?: string | null): Promise<PlatformFlag>
   getFeatures(): Promise<FeatureMap>
+  getPublicFeatures(): Promise<PublicFeatures>
   getPublicMaintenance(): Promise<PublicMaintenance>
   getMaintenance(): Promise<PlatformMaintenance>
   setMaintenance(input: SetMaintenanceInput): Promise<PlatformMaintenance>

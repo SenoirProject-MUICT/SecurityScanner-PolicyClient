@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import i18n from '@/libs/i18n'
 import { useWorkspaceJoinCodes, useWorkspaceMembers } from '@/libs/workspaces/hooks'
 import { useAuth } from '@/stores/auth-store'
 
@@ -21,9 +22,9 @@ export function useTeamStep(isOwner: boolean) {
     error: members.error,
     hasOpenCode,
     title: done ? (people > 1 ? `${people} people in this workspace` : `${invited} ${invited === 1 ? 'invitation' : 'invitations'} pending`) : isOwner ? 'Invite your team' : 'Meet your team',
-    detail: members.isLoading ? 'Checking…'
-      : members.error ? 'Couldn’t check who is here'
-      : hasOpenCode ? 'Join code not used yet'
-      : 'Only you so far',
+    detail: members.isLoading ? i18n.t('shellCards.setup.teamChecking')
+      : members.error ? i18n.t('shellCards.setup.teamError')
+      : hasOpenCode ? i18n.t('shellCards.setup.teamOpenCode')
+      : i18n.t('shellCards.setup.teamOnlyYou'),
   }
 }

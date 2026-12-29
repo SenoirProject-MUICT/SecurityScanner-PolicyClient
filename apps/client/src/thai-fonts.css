@@ -55,4 +55,5 @@ html:lang(th) :is(h1, h2, h3, h4, h5, h6, [data-slot="card-title"], [data-slot="
 /* The login hero rolls words inside a box only as tall as its English line height. */
 html:lang(th) .login-story-content h1 .login-rolling-words {
   height: 1.4em;
+  letter-spacing: normal;
 }
