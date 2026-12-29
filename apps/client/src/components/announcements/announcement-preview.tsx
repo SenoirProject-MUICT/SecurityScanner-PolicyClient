@@ -1,6 +1,11 @@
 import { Megaphone } from 'lucide-react'
+import { BrandMark } from '@/components/brand-logo'
+import { ChannelLogo } from '@/components/notification-channels/channel-logos'
 import { formatShortDateTime } from '@/libs/format'
+import { announcementLink } from '@/libs/announcements/selection'
 import type { Announcement, AnnouncementLevel } from '@/libs/announcements/types'
+import { CHANNEL_PROVIDER_LABEL, neutralizeMentionPreview } from '@/libs/notification-channels/events'
+import type { ChannelProvider } from '@/libs/notification-channels/types'
 import { AnnouncementContent } from './announcement-content'
 import { AnnouncementIllustration } from './announcement-illustration'
 
@@ -9,14 +14,79 @@ type Props = {
   headline: string
   details: string
   linkUrl: string
+  startsAt?: string
   endsAt: string
   author: string
   scope: Announcement['scope']
+  providers?: readonly ChannelProvider[]
 }
 
-/** What the announcement will look like inside Zentra, matching the reader's note or window. */
-export function AnnouncementPreview({ level, headline, details, linkUrl, endsAt, author, scope }: Props) {
+function ChatAnnouncementPreview({
+  provider,
+  level,
+  title,
+  details,
+  safeLink,
+  author,
+  clock,
+}: {
+  provider: ChannelProvider
+  level: AnnouncementLevel
+  title: string
+  details: string
+  safeLink: URL | null
+  author: string
+  clock: string
+}) {
+  const providerName = CHANNEL_PROVIDER_LABEL[provider]
+  const intro = level === 'important'
+    ? `Important announcement from ${author}`
+    : `Announcement from ${author}`
+  const bodyText = neutralizeMentionPreview(details.trim())
+
+  return (
+    <section className="announcement-preview-chat" aria-label={`In ${providerName}`}>
+      <h3 className="announcement-preview-chat-heading">
+        <ChannelLogo provider={provider} size={16} />
+        <span>In {providerName}</span>
+      </h3>
+      <div className={`nc-chat is-${provider}`}>
+        <div className="nc-chat-msg">
+          <span className="nc-chat-av" aria-hidden="true">
+            <BrandMark />
+          </span>
+          <div className="nc-chat-body">
+            <div className="nc-chat-name">
+              <b>Zentra</b>
+              <i>APP</i>
+              <time>{clock}</time>
+            </div>
+            <p><strong>{intro}</strong></p>
+            <p>{title}</p>
+            {bodyText && <p>{bodyText}</p>}
+            {safeLink && <p><a href={safeLink.href} target="_blank" rel="noopener noreferrer">{safeLink.href}</a></p>}
+            <p><span className="announcement-chat-link">Open in Zentra</span></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** What the announcement will look like inside Zentra and in any selected Slack or Discord channels. */
+export function AnnouncementPreview({
+  level,
+  headline,
+  details,
+  linkUrl,
+  startsAt,
+  endsAt,
+  author,
+  scope,
+  providers = [],
+}: Props) {
   const title = headline.trim() || 'Your headline'
+  const safeLink = announcementLink(linkUrl.trim() || null)
   const content = {
     scope,
     createdByName: author,
@@ -27,40 +97,62 @@ export function AnnouncementPreview({ level, headline, details, linkUrl, endsAt,
   const until = endsAt && Number.isFinite(Date.parse(endsAt))
     ? `, until ${formatShortDateTime(endsAt)}`
     : ''
+  const clock = startsAt && Number.isFinite(Date.parse(startsAt))
+    ? new Date(startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '09:00'
 
-  if (level === 'important') return <section className="announcement-preview" aria-label="Preview">
-    <h3>In Zentra</h3>
-    <div className="announcement-preview-frame">
-      <div className="announcement-preview-strip">
-        <span className="announcement-level"><Megaphone aria-hidden="true" />Important</span>
-        <p className="announcement-preview-strip-text"><strong>{title}</strong><span>{author}{until}</span></p>
-        <span className="announcement-preview-read">Read</span>
-      </div>
-      <div className="announcement-preview-window">
-        <div className="announcement-preview-win">
-          <AnnouncementIllustration className="announcement-preview-illo" />
-          <h4>{title}</h4>
-          <AnnouncementContent item={content} />
-          <span className="announcement-preview-go">I have read this</span>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  return <section className="announcement-preview" aria-label="Preview">
-    <h3>In Zentra</h3>
-    <div className="announcement-preview-frame">
-      <div className="announcement-preview-note">
-        <AnnouncementIllustration className="announcement-preview-illo" />
-        <div className="announcement-preview-note-body">
-          <h4>{title}</h4>
-          <AnnouncementContent item={content} />
-          <div className="announcement-preview-actions">
-            <span className="announcement-preview-button is-secondary">Read more</span>
-            <span className="announcement-preview-button">Got it</span>
+  return (
+    <div className="announcement-preview-column">
+      <section className="announcement-preview" aria-label="Preview">
+        <h3>In Zentra</h3>
+        {level === 'important' ? (
+          <div className="announcement-preview-frame">
+            <div className="announcement-preview-strip">
+              <span className="announcement-level"><Megaphone aria-hidden="true" />Important</span>
+              <p className="announcement-preview-strip-text"><strong>{title}</strong><span>{author}{until}</span></p>
+              <span className="announcement-preview-read">Read</span>
+            </div>
+            <div className="announcement-preview-window">
+              <div className="announcement-preview-win">
+                <AnnouncementIllustration className="announcement-preview-illo" />
+                <h4>{title}</h4>
+                <AnnouncementContent item={content} />
+                <span className="announcement-preview-go">I have read this</span>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        ) : (
+          <div className="announcement-preview-frame">
+            <div className="announcement-preview-note">
+              <AnnouncementIllustration className="announcement-preview-illo" />
+              <div className="announcement-preview-note-body">
+                <h4>{title}</h4>
+                <AnnouncementContent item={content} />
+                <div className="announcement-preview-actions">
+                  <span className="announcement-preview-button is-secondary">Read more</span>
+                  <span className="announcement-preview-button">Got it</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {providers.map((provider) => (
+        <ChatAnnouncementPreview
+          key={provider}
+          provider={provider}
+          level={level}
+          title={title}
+          details={details}
+          safeLink={safeLink}
+          author={author}
+          clock={clock}
+        />
+      ))}
+      {providers.length > 0 && (
+        <p className="nc-chat-note">@everyone and @here are sent as plain text.</p>
+      )}
     </div>
-  </section>
+  )
 }
