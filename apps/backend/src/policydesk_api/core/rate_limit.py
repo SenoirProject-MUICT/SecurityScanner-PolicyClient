@@ -223,6 +223,17 @@ def get_announcement_write_limiter() -> BoundedRateLimiter:
     )
 
 
+CHANNEL_TEST_WINDOW_SECONDS = 600
+
+
+@lru_cache
+def get_channel_test_limiter() -> BoundedRateLimiter:
+    """Slack/Discord webhook test sends (5 per 10 min per bucket, 15 per workspace)."""
+    return BoundedRateLimiter(
+        CHANNEL_TEST_WINDOW_SECONDS, get_settings().rate_limit_max_tracked_keys
+    )
+
+
 class InFlightLimiter:
     """Bounds how many calls a key may have running at once in this process.
 

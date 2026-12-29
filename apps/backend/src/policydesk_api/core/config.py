@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     join_code_encryption_key: str = ""
     # Protects saved SMTP logins and keys. Unset, they use the join-code or service role key.
     email_encryption_key: str = ""
+    # Protects saved Slack/Discord webhook URLs. Unset, falls back to join-code or service role key.
+    notification_encryption_key: str = ""
     app_base_url: str = "http://localhost:5173"
     # Sending email, counted in the database: waiting at once, queued in a day, tests by one owner.
     email_queue_limit: int = 1000
