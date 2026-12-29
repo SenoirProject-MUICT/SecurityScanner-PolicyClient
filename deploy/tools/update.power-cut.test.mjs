@@ -333,3 +333,46 @@ test('update.power-cut finishes forward if interrupted during opening after step
   assert.equal(readUpdateJournal(env.etcDir), null)
   assert.match(fs.readFileSync(env.commandPath, 'utf8'), /version='1\.5\.0'/)
 })
+
+test('update.power-cut stops writers independently before previous-release verification when recovery fails in a rollback phase', async t => {
+  const env = setupPowerCutServer(t)
+  writeUpdateJournal(env.etcDir, {
+    format: 1,
+    phase: 'verify',
+    fromVersion: '1.4.0',
+    toVersion: '1.5.0',
+    backupId: env.backupId,
+    token: 't'.repeat(43),
+    startedAt: '2026-12-29T12:00:00.000Z',
+  })
+  const dockerCalls = []
+  const statusFile = path.join(env.updateDir, 'status.json')
+
+  await assert.rejects(
+    () => repairUpdate({
+      etcDir: env.etcDir,
+      updateDir: env.updateDir,
+      backupsDir: env.backupsDir,
+      releasesRoot: env.releasesRoot,
+      owner: me,
+      verifyFn: () => {
+        throw Object.assign(new Error('previous release missing'), { code: 'signature' })
+      },
+      composeFor: () => () => assert.fail('must not call compose when previous release cannot verify'),
+      run: (_file, args) => {
+        dockerCalls.push(args)
+        return { status: 0, stdout: '', stderr: '' }
+      },
+    }),
+    error => error.code === 'signature',
+  )
+
+  const stopCall = dockerCalls.find(args =>
+    args[0] === 'stop'
+    && args.includes('zentra-web-1')
+    && args.includes('zentra-api-1')
+    && args.includes('zentra-jobs-1'))
+  assert.ok(stopCall, `expected direct docker stop for web/api/jobs, got ${JSON.stringify(dockerCalls)}`)
+  assert.equal(JSON.parse(fs.readFileSync(statusFile, 'utf8')).paused, true)
+  assert.equal(readUpdateJournal(env.etcDir).phase, 'verify')
+})

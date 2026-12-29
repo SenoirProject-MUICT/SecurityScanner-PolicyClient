@@ -579,9 +579,9 @@ export async function runUpdate({
     }
   }
 
-  // Step 3: Pause Zentra (opens again on failure).
+  // Step 3: Pause Zentra and gracefully stop web, api and jobs so no in-flight write can race the backup.
   let openRegistrationBefore
-  let jobsStopped = false
+  let appStopped = false
   setStep(steps, 'pause', 'running')
   try {
     writeUpdateJournal(etcDir, {
@@ -595,16 +595,16 @@ export async function runUpdate({
     })
     heartbeat.start()
     if (drainMs > 0) await delay(drainMs)
-    getPreviousCompose()('stopJobs')
-    jobsStopped = true
+    getPreviousCompose()('stopApp')
+    appStopped = true
     openRegistrationBefore = normalizeRegistration(getPreviousCompose()('readOpenRegistration'))
     setStep(steps, 'pause', 'done')
   } catch (error) {
     setStep(steps, 'pause', 'failed', error.message)
-    await heartbeat.stop()
-    if (jobsStopped) {
-      try { getPreviousCompose()('startJobs') } catch { /* best effort */ }
+    if (appStopped) {
+      try { getPreviousCompose()('up') } catch { /* best effort */ }
     }
+    await heartbeat.stop()
     currentState = 'failed'
     statusMessage = error.message
     writeUnpaused({ finishedAt: now().toISOString() })
@@ -667,8 +667,8 @@ export async function runUpdate({
     setStep(steps, 'backup', 'done')
   } catch (error) {
     setStep(steps, 'backup', 'failed', error.message)
+    try { getPreviousCompose()('up') } catch { /* best effort */ }
     await heartbeat.stop()
-    try { getPreviousCompose()('startJobs') } catch { /* best effort */ }
     currentState = 'failed'
     statusMessage = error.message
     writeUnpaused({ finishedAt: now().toISOString() })
@@ -727,7 +727,7 @@ export async function runUpdate({
     })
     if (readState(etcDir)) writeState(etcDir, { installed, installing: targetVersion })
     heartbeat.refresh()
-    getPreviousCompose()('stopApp')
+    if (!appStopped) getPreviousCompose()('stopApp')
     targetCompose('startCore')
     targetCompose('migrate')
     setStep(steps, 'migrate', 'done')
@@ -935,6 +935,21 @@ export async function repairUpdate({
       return { ok: true, recovered: true, action: 'finished' }
     }
 
+    // In rollback phases, stop writer containers directly before verifying the previous release.
+    // Even if the previous release bundle is missing or corrupt, writers must stay stopped so they
+    // cannot accept new writes after the 15-minute pause timeout and lose them on a later repair.
+    if (phase === 'migrate' || phase === 'start' || phase === 'verify') {
+      try {
+        run('docker', ['stop', '-t', '60', 'zentra-web-1', 'zentra-api-1', 'zentra-jobs-1'], {
+          env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
+          encoding: 'utf8',
+          timeout: 90_000,
+        })
+      } catch {
+        // Best-effort per container; keep paused:true below if recovery cannot proceed.
+      }
+    }
+
     const fromDir = path.join(releasesRoot, fromVersion)
     const fromRelease = verifyFn({ dir: fromDir, tag: 'v' + fromVersion })
     const previousCompose = composeFor({ release: fromRelease, releaseDir: fromDir })
@@ -991,6 +1006,9 @@ export async function repairUpdate({
     await heartbeat.stop()
     return { ok: true, recovered: true, action: 'rolled-back', failedVolumes: rb.failedVolumes }
   } catch (error) {
+    if (phase === 'migrate' || phase === 'start' || phase === 'verify') {
+      try { heartbeat.refresh() } catch { /* best effort */ }
+    }
     await heartbeat.stop()
     throw error
   }

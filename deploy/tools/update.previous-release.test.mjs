@@ -163,11 +163,12 @@ test('status.json pause heartbeat writes atomically with mode 0640 and refreshes
   assert.equal(fs.statSync(statusFile).mode & 0o777, 0o640)
   assert.deepEqual(fs.readdirSync(dir), ['status.json'])
 
-  // Set mtime back by 10 seconds, then completely BLOCK the main thread (simulating spawnSync / hashing).
+  // Give the worker thread a moment to load state.mjs, then block the main thread.
+  await new Promise(resolve => setTimeout(resolve, 60))
   const oldTime = new Date(Date.now() - 10_000)
   fs.utimesSync(statusFile, oldTime, oldTime)
   const blockedBefore = fs.statSync(statusFile).mtimeMs
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150)
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
 
   const afterBlock = fs.statSync(statusFile)
   assert.ok(afterBlock.mtimeMs > blockedBefore, 'expected worker thread heartbeat to rewrite status.json while main thread was blocked')
@@ -267,16 +268,16 @@ test('update.previous-release runs all 8 steps in order, pauses, backs up, migra
   assert.ok(syncEntry, 'expected repository sync after opening')
   assert.equal(syncEntry.status.paused, false)
 
-  // Strict ordering: pause -> stopJobs -> backup -> stopApp -> migrate -> up -> verify -> sync.
+  // Strict ordering: stopApp (web, api, jobs) -> backup -> startCore -> migrate -> up -> verify -> sync.
   const order = env.events
   const idx = needle => {
     const pos = order.findIndex(item => item === needle)
     assert.ok(pos >= 0, `missing event ${needle} in ${JSON.stringify(order)}`)
     return pos
   }
-  assert.ok(idx('compose:prev:stopJobs') < idx('backup:1.4.0:pre-update:true'))
-  assert.ok(idx('backup:1.4.0:pre-update:true') < idx('compose:prev:stopApp'))
-  assert.ok(idx('compose:prev:stopApp') < idx('compose:next:migrate'))
+  assert.ok(idx('compose:prev:stopApp') < idx('backup:1.4.0:pre-update:true'))
+  assert.ok(idx('backup:1.4.0:pre-update:true') < idx('compose:next:startCore'))
+  assert.ok(idx('compose:next:startCore') < idx('compose:next:migrate'))
   assert.ok(idx('compose:next:migrate') < idx('compose:next:up'))
   assert.ok(idx('compose:next:up') < idx('compose:next:checkReady'))
   assert.ok(idx('compose:next:checkReady') < idx('compose:next:syncRepositories'))
