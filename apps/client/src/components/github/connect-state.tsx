@@ -73,7 +73,7 @@ function Empty({ isConnecting, takeFocus, onConnect }: Pick<Props, 'isConnecting
   const privateNote = t('github.connectState.privateNote', { brand: BRAND.name })
   const quiet = visibility !== 'private' ? t('github.connectState.githubOpens')
     : isPlatformOwner ? <>{privateNote} <button type="button" className="pk-link" onClick={(event) => openSettings('admin-github', event.currentTarget)}>{t('github.connectState.makePublic')}</button></>
-    : t('github.connectState.privateAskOwner', { brand: BRAND.name })
+    : `${privateNote} ${t('github.connectState.privateAskOwner')}`
   return <StateView kind="empty" illustration={<ConnectIllustration />} title={t('github.connectState.emptyTitle')}
     description={t('github.connectState.emptyBody')}
     action={connectAction(t('repositories.connect'), isConnecting, () => onConnect(), t)} quiet={quiet} />

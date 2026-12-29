@@ -1048,7 +1048,7 @@
       "privateNote": "Only the account that owns {{brand}}’s private GitHub App can be connected.",
       "githubOpens": "GitHub opens in this tab and asks which account.",
       "makePublic": "Make it public",
-      "privateAskOwner": "{{brand}}’s private GitHub App can only be used by its own account. Ask the platform owner to make it public.",
+      "privateAskOwner": "Ask the platform owner to make it public.",
       "emptyTitle": "See scan results for your pull requests",
       "emptyBody": "Connect the GitHub account or organization this workspace works in, and its pull requests appear here.",
       "notOwnerStateTitle": "GitHub isn’t connected yet",

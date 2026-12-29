@@ -1048,7 +1048,7 @@
       "privateNote": "เชื่อมได้เฉพาะบัญชีที่เป็นเจ้าของ GitHub App แบบส่วนตัวของ {{brand}}",
       "githubOpens": "GitHub จะเปิดในแท็บนี้และถามว่าบัญชีใด",
       "makePublic": "ทำให้เป็นสาธารณะ",
-      "privateAskOwner": "GitHub App แบบส่วนตัวของ {{brand}} ใช้ได้เฉพาะบัญชีของตัวเอง ขอให้เจ้าของแพลตฟอร์มทำให้เป็นสาธารณะ",
+      "privateAskOwner": "ขอให้เจ้าของแพลตฟอร์มทำให้เป็นสาธารณะ",
       "emptyTitle": "ดูผลการสแกนสำหรับ Pull Request ของคุณ",
       "emptyBody": "เชื่อมบัญชีหรือองค์กร GitHub ที่พื้นที่ทำงานนี้ใช้ แล้ว Pull Request จะปรากฏที่นี่",
       "notOwnerStateTitle": "ยังไม่ได้เชื่อม GitHub",
