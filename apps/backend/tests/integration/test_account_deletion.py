@@ -6,9 +6,12 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
+import pytest
+from fastapi.testclient import TestClient
 
+from policydesk_api.main import app
 from policydesk_api.services import account_deletion
-from tests.integration.conftest import API
+from tests.integration.conftest import API, PASSWORD
 from tests.integration.test_disconnected_repositories import psql_command
 from tests.integration.test_workspace_images import PNG_1PX
 
@@ -32,6 +35,21 @@ def _create_api_key(owner, workspace_id: str, name: str = "CI key") -> tuple[str
     return body["id"], body["key"]
 
 
+def _accept_deletion(person_client, token: str, revision: int, *, idempotency_key: str):
+    return person_client.api.post(
+        f"{API}/auth/me/account-deletion",
+        headers={
+            "Authorization": f"Bearer {person_client.token}",
+            "Idempotency-Key": idempotency_key,
+        },
+        json={
+            "confirmationToken": token,
+            "revision": revision,
+            "typedConfirmation": "DELETE",
+        },
+    )
+
+
 def _confirm_and_delete(person_client, password: str, *, idempotency_key: str | None = None):
     preview = person_client.get("/auth/me/account-deletion")
     assert preview.status_code == 200, preview.text
@@ -41,22 +59,24 @@ def _confirm_and_delete(person_client, password: str, *, idempotency_key: str | 
         json={"currentPassword": password, "revision": rev},
     )
     assert confirm.status_code == 201, confirm.text
-    token = confirm.json()["confirmationToken"]
-    return person_client.post(
-        "/auth/me/account-deletion",
-        headers={"Idempotency-Key": idempotency_key or str(uuid.uuid4())},
-        json={"confirmationToken": token, "revision": rev, "typedConfirmation": "DELETE"},
+    return _accept_deletion(
+        person_client,
+        confirm.json()["confirmationToken"],
+        rev,
+        idempotency_key=idempotency_key or str(uuid.uuid4()),
     )
 
 
+@pytest.mark.platform_row
+@pytest.mark.xdist_group("platform_row")
 def test_preflight_blocks_active_deleted_and_platform_owners(person, db, stack):
-    owner = person("OwnerUser", password="StrongPassword123!")
+    owner = person("OwnerUser")
     ws_active = owner.new_workspace("ActiveWS")
     ws_deleted = owner.new_workspace("DeletedWS")
 
     assert owner.members("delete-workspace", ws_deleted).status_code == 200
 
-    # Mark this user as platform owner temporarily if unset (restore cleanly afterwards).
+    # Mark this user as platform owner temporarily and restore cleanly afterwards.
     previous_platform_owner = sql(
         "select coalesce(owner_id::text, '') from public.platform_setup where singleton;"
     )
@@ -73,7 +93,7 @@ def test_preflight_blocks_active_deleted_and_platform_owners(person, db, stack):
         }
         assert ws_states == {ws_active: "active", ws_deleted: "deleted"}
 
-        # Wrong password refused even before blocker check.
+        # Wrong password refused before blocker check.
         wrong = owner.post(
             "/auth/me/account-deletion/confirmation",
             json={"currentPassword": "NotThePassword!", "revision": body["revision"]},
@@ -84,7 +104,7 @@ def test_preflight_blocks_active_deleted_and_platform_owners(person, db, stack):
         # Correct password still refused because of blockers.
         blocked = owner.post(
             "/auth/me/account-deletion/confirmation",
-            json={"currentPassword": "StrongPassword123!", "revision": body["revision"]},
+            json={"currentPassword": PASSWORD, "revision": body["revision"]},
         )
         assert blocked.status_code == 409
         assert blocked.json()["code"] == "owner_transfer_required"
@@ -111,11 +131,11 @@ def test_preflight_blocks_active_deleted_and_platform_owners(person, db, stack):
 def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_signup(
     person, db, stack
 ):
-    owner = person("TeamOwner", password="OwnerPassword123!")
+    owner = person("TeamOwner")
     ws = owner.new_workspace("SharedTeam")
     ws_trash = owner.new_workspace("TrashTeam")
     member_email = f"delete-me-{uuid.uuid4().hex[:10]}@example.com"
-    member = person("DeletingMember", email=member_email, password="MemberPassword123!")
+    member = person("DeletingMember", email=member_email)
 
     # Join both workspaces as security_admin (not owner).
     code_active = owner.join_code(ws)["code"]
@@ -144,10 +164,9 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
         member.post("/me/avatar", files={"file": ("avatar.png", PNG_1PX, "image/png")}).status_code
         == 200
     )
-    # Seed a policy version, approval event, join code, GitHub link, and personal notification.
-    policy_resp = member.policy(ws)
-    assert policy_resp.status_code in (200, 201), policy_resp.text
-    member_join_code = member.members("create-join-code", ws, expiresInDays=7).json()["joinCode"]
+    # Seed a policy version, join code, GitHub link, and personal notification.
+    member.policy(ws)
+    member_join_code = member.join_code(ws, days=7)["code"]
     sql(
         f"""
         insert into public.github_user_links (user_id, github_user_id, github_login, access_token)
@@ -168,12 +187,12 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
     assert preview["affectedWorkspaceCount"] == 2
 
     # Execute deletion.
-    accepted = _confirm_and_delete(member, "MemberPassword123!")
+    accepted = _confirm_and_delete(member, PASSWORD)
     assert accepted.status_code == 202, accepted.text
     status_token = accepted.json()["statusToken"]
 
     # Receipt endpoint reports deleted (no auth required).
-    anon_status = member.client.post(
+    anon_status = member.api.post(
         f"{API}/auth/account-deletion-status",
         json={"statusToken": status_token},
     )
@@ -195,10 +214,11 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
     assert all(r["revoked"] is True and r["created_by"] is None for r in key_rows)
 
     # External API rejects the revoked key immediately.
-    ext = member.client.get(
-        f"{API}/external/policies",
-        headers={"Authorization": f"Bearer {active_key_secret}"},
-    )
+    with TestClient(app, base_url="https://testserver") as external:
+        ext = external.get(
+            f"{API}/workspaces/{ws}/policies",
+            headers={"Authorization": f"Bearer {active_key_secret}"},
+        )
     assert ext.status_code == 401
 
     # Personal records, GitHub link, memberships, and Auth user are gone.
@@ -221,7 +241,15 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
     )
 
     # Join code issued by deleted member was revoked.
-    assert member.join(member_join_code).status_code in (400, 404, 410)
+    bystander = person("JoinAttempt")
+    assert bystander.join(member_join_code).status_code in (400, 404, 410)
+    assert (
+        sql(
+            f"select count(*) from public.workspace_join_codes where workspace_id = '{uuid.UUID(ws)}' "
+            "and revoked_at is null and created_by is null;"
+        )
+        == "0"
+    )
 
     # Owner received an in-app notification about revoked API keys without key material.
     owner_notices = sql(
@@ -254,16 +282,16 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
     )
 
     # Re-registering the same email gets a brand-new UUID with no prior memberships.
-    reborn = person("NewMember", email=member_email, password="NewPassword123!")
+    reborn = person("NewMember", email=member_email)
     assert reborn.id != member.id
     assert reborn.members("list-workspaces").json()["workspaces"] == []
     assert account_deletion.purge_due() == 0
 
 
 def test_concurrent_ownership_transfer_and_deletion_never_orphans_workspace(person, db):
-    owner = person("RaceOwner", password="RacePassword123!")
+    owner = person("RaceOwner")
     ws = owner.new_workspace("RaceWS")
-    admin = person("RaceAdmin", password="RacePassword123!")
+    admin = person("RaceAdmin")
     assert admin.join(owner.join_code(ws)["code"]).status_code == 200
     admin_member = owner.membership_in(ws, admin)
     assert (
@@ -276,7 +304,7 @@ def test_concurrent_ownership_transfer_and_deletion_never_orphans_workspace(pers
     preview = admin.get("/auth/me/account-deletion").json()
     confirm = admin.post(
         "/auth/me/account-deletion/confirmation",
-        json={"currentPassword": "RacePassword123!", "revision": preview["revision"]},
+        json={"currentPassword": PASSWORD, "revision": preview["revision"]},
     )
     assert confirm.status_code == 201
     token = confirm.json()["confirmationToken"]
@@ -286,14 +314,11 @@ def test_concurrent_ownership_transfer_and_deletion_never_orphans_workspace(pers
             owner.members, "transfer-ownership", ws, memberId=admin_member["id"]
         )
         delete_fut = pool.submit(
-            admin.post,
-            "/auth/me/account-deletion",
-            headers={"Idempotency-Key": str(uuid.uuid4())},
-            json={
-                "confirmationToken": token,
-                "revision": preview["revision"],
-                "typedConfirmation": "DELETE",
-            },
+            _accept_deletion,
+            admin,
+            token,
+            preview["revision"],
+            idempotency_key=str(uuid.uuid4()),
         )
         transfer_resp = transfer_fut.result()
         delete_resp = delete_fut.result()
