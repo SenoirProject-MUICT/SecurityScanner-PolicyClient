@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+
 from policydesk_api import platform_cli
 from policydesk_api.repositories import email_services as email_repo
 from policydesk_api.repositories import platform_setup as setup_repo
