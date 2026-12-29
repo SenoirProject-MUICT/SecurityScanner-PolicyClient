@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 
 from policydesk_api.core.supabase import get_admin_client
@@ -9,13 +10,20 @@ from policydesk_api.jobs import runtime
 from policydesk_api.repositories import channel_deliveries as repo
 from policydesk_api.services import announcements, channel_delivery
 
+logger = logging.getLogger("policydesk.jobs.deliver_notifications")
+
 MAX_BATCHES_PER_RUN = 50
 MAX_ANNOUNCEMENTS_PER_RUN = 100
 MAX_EVENTS_ENQUEUED_PER_RUN = 200
+DISPATCH_LEASE_SECONDS = 300
 
 
 def dispatch_due_announcements(now: datetime | None = None) -> int:
-    """Start bell and channel delivery once for each announcement version that reached starts_at."""
+    """Start bell and channel delivery once for each announcement version that reached starts_at.
+
+    Uses an expiring lease and marks completion only after dispatch succeeds, so worker crashes or
+    transient database errors are retried cleanly using existing dedupe keys.
+    """
     current = (now or datetime.now(UTC)).astimezone(UTC)
     admin = get_admin_client()
     due_rows = repo.list_due_announcements(
@@ -25,10 +33,34 @@ def dispatch_due_announcements(now: datetime | None = None) -> int:
     for row in due_rows:
         announcement_id = str(row["id"])
         version = int(row.get("version") or 1)
-        if not repo.claim_announcement_dispatch(admin, announcement_id, version):
+        lease_token = repo.claim_announcement_dispatch(
+            admin, announcement_id, version, lease_seconds=DISPATCH_LEASE_SECONDS
+        )
+        if not lease_token:
             continue
         actor_id = str(row.get("created_by") or "")
-        announcements._notify_announcement(row, actor_id=actor_id, now=current)
+        try:
+            announcements._notify_announcement(
+                row, actor_id=actor_id, now=current, raise_on_error=True
+            )
+        except Exception as error:
+            logger.warning(
+                "announcement=%s version=%s outcome=dispatch_failed error_type=%s",
+                announcement_id,
+                version,
+                type(error).__name__,
+            )
+            try:
+                repo.release_announcement_dispatch(admin, announcement_id, version, lease_token)
+            except Exception as release_error:
+                logger.warning(
+                    "announcement=%s version=%s outcome=lease_release_failed error_type=%s",
+                    announcement_id,
+                    version,
+                    type(release_error).__name__,
+                )
+            continue
+        repo.complete_announcement_dispatch(admin, announcement_id, version, lease_token)
         dispatched += 1
     return dispatched
 

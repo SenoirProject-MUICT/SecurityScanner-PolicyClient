@@ -33,7 +33,6 @@ from policydesk_api.core.webhook_destination import (
     validate_webhook_url,
 )
 from policydesk_api.repositories import channel_deliveries as repo
-from policydesk_api.repositories import notification_channels as channel_repo
 from policydesk_api.services import notification_channels, notifications, webhook_payloads
 
 logger = logging.getLogger("policydesk.jobs.channel_delivery")
@@ -100,48 +99,60 @@ def _is_announcement_active(row: dict | None, now: datetime) -> bool:
     return starts_at <= now < ends_at
 
 
-def _is_item_still_valid(admin: Any, item: dict) -> bool:
-    """Re-check live DB state right before sending so stale or resolved events stay quiet."""
+def _validate_item(admin: Any, item: dict) -> tuple[bool, dict | None]:
+    """Re-check live DB state right before sending and return any validated announcement row."""
     event_type = str(item.get("event_type") or "")
     data = item.get("payload_data") or {}
 
     if event_type in {"workspace.scan_review_assigned", "workspace.scan_review_overdue"}:
         review_id = data.get("review_id")
         if not review_id:
-            return False
+            return False, None
         review = repo.get_review_state(admin, str(review_id))
         if review is None or review.get("decision") is not None or review.get("superseded_at"):
-            return False
+            return False, None
         repo_id = str(review.get("repository_id") or data.get("repository_id") or "") or None
         pr_number = (
             review.get("pr_number") if review.get("pr_number") is not None else data.get("number")
         )
-        return _is_repo_linked(admin, repo_id) and _is_pr_open(admin, repo_id, pr_number)
+        return _is_repo_linked(admin, repo_id) and _is_pr_open(admin, repo_id, pr_number), None
 
     if event_type == "workspace.scan_blocked":
         repo_id = str(data.get("repository_id") or "") or None
-        return _is_repo_linked(admin, repo_id) and _is_pr_open(admin, repo_id, data.get("number"))
+        return _is_repo_linked(admin, repo_id) and _is_pr_open(
+            admin, repo_id, data.get("number")
+        ), None
 
     if event_type == "workspace.policy_ending_soon":
         policy_id = data.get("policy_id")
         if not policy_id:
-            return True
+            return True, None
         policy = repo.get_policy_state(admin, str(policy_id))
         if policy is None or policy.get("status") != "active":
-            return False
+            return False, None
         expected_until = data.get("effective_until")
         if expected_until and policy.get("effective_until") != expected_until:
-            return False
-        return True
+            return False, None
+        return True, None
 
     if event_type == "app.announcement":
         ann_id = data.get("announcement_id")
         if not ann_id:
-            return False
+            return False, None
         row = repo.get_active_announcement(admin, str(ann_id))
-        return _is_announcement_active(row, datetime.now(UTC))
+        if row is None or not _is_announcement_active(row, datetime.now(UTC)):
+            return False, None
+        expected_version = data.get("announcement_version")
+        if expected_version is not None and int(row.get("version") or 0) != int(expected_version):
+            return False, None
+        return True, row
 
-    return True
+    return True, None
+
+
+def _is_item_still_valid(admin: Any, item: dict) -> bool:
+    valid, _ = _validate_item(admin, item)
+    return valid
 
 
 def _notify_channel_broken(admin: Any, channel: dict, reason: str) -> None:
@@ -164,21 +175,24 @@ def _notify_channel_broken(admin: Any, channel: dict, reason: str) -> None:
     )
 
 
-def _format_batch(admin: Any, channel: dict, mode: str, items: list[dict]) -> dict[str, Any]:
+def _format_batch(
+    channel: dict,
+    mode: str,
+    items: list[dict],
+    *,
+    hide_names: bool,
+    announcement_row: dict | None = None,
+) -> dict[str, Any]:
     provider = str(channel["provider"])
-    hide_names = bool(channel.get("hide_names"))
-    if len(items) == 1 and items[0].get("event_type") == "app.announcement":
-        ann_id = (items[0].get("payload_data") or {}).get("announcement_id")
-        ann_row = repo.get_active_announcement(admin, str(ann_id)) if ann_id else None
-        if ann_row is not None:
-            return webhook_payloads.format_announcement_payload(
-                provider,
-                level=str(ann_row.get("level") or "normal"),
-                author_name=str(ann_row.get("created_by_name") or ""),
-                headline=str(ann_row.get("headline") or ""),
-                details=str(ann_row.get("details") or ""),
-                hide_names=hide_names,
-            )
+    if len(items) == 1 and items[0].get("event_type") == "app.announcement" and announcement_row:
+        return webhook_payloads.format_announcement_payload(
+            provider,
+            level=str(announcement_row.get("level") or "normal"),
+            author_name=str(announcement_row.get("created_by_name") or ""),
+            headline=str(announcement_row.get("headline") or ""),
+            details=str(announcement_row.get("details") or ""),
+            hide_names=hide_names,
+        )
     event_type = str(items[0]["event_type"]) if mode != "summary" else None
     return webhook_payloads.format_event_batch_payload(
         provider, mode, event_type, items, hide_names=hide_names
@@ -202,12 +216,17 @@ def deliver_next(*, transport: httpx.BaseTransport | None = None) -> bool:
     if not items:
         return False
 
-    # Re-check each item right before sending.
+    # Re-check each item right before sending and keep any validated announcement row so formatting
+    # never issues a second read that could race a subsequent edit or reconfirmation.
     active_items: list[dict] = []
     stale_ids: list[str] = []
+    announcement_rows: dict[str, dict] = {}
     for item in items:
-        if _is_item_still_valid(admin, item):
+        valid, ann_row = _validate_item(admin, item)
+        if valid:
             active_items.append(item)
+            if ann_row is not None:
+                announcement_rows[str(item["id"])] = ann_row
         else:
             stale_ids.append(str(item["id"]))
 
@@ -234,15 +253,61 @@ def deliver_next(*, transport: httpx.BaseTransport | None = None) -> bool:
     if stale_ids:
         repo.cancel_items(admin, stale_ids, lease_token, "no_longer_relevant")
 
+    # Fetch the encrypted secret and current settings atomically, bound to the claimed version.
+    target_row = repo.get_delivery_target(admin, channel_id, webhook_version)
+    if (
+        not target_row
+        or target_row.get("status") != "active"
+        or bool(target_row.get("paused"))
+        or int(target_row.get("webhook_version") or 0) != webhook_version
+    ):
+        remaining_ids = [str(item["id"]) for item in active_items]
+        repo.finish_batch(
+            admin,
+            delivery_ids=remaining_ids,
+            channel_id=channel_id,
+            webhook_version=webhook_version,
+            lease_token=lease_token,
+            outcome="cancelled",
+            error_code="channel_disabled",
+            error_detail="Channel was paused, changed, or turned off this message.",
+        )
+        logger.info(
+            "delivery_group=%s channel=%s provider=%s outcome=cancelled code=channel_disabled",
+            batch.get("delivery_group_id"),
+            channel_id,
+            provider,
+        )
+        return True
+
+    current_enabled = set(target_row.get("enabled_events") or ())
+    current_hide_names = bool(target_row.get("hide_names"))
+    disabled_ids = [
+        str(item["id"])
+        for item in active_items
+        if str(item.get("event_type") or "") not in current_enabled
+    ]
+    if disabled_ids:
+        active_items = [item for item in active_items if str(item["id"]) not in set(disabled_ids)]
+        if not active_items:
+            repo.finish_batch(
+                admin,
+                delivery_ids=disabled_ids,
+                channel_id=channel_id,
+                webhook_version=webhook_version,
+                lease_token=lease_token,
+                outcome="cancelled",
+                error_code="channel_disabled",
+                error_detail="Channel turned off this message.",
+            )
+            return True
+        repo.cancel_items(admin, disabled_ids, lease_token, "channel_disabled")
+
     delivery_ids = [str(item["id"]) for item in active_items]
     attempts = max(int(item.get("attempts") or 1) for item in active_items)
 
-    secret_row = channel_repo.get_secret(admin, channel_id)
-    raw_url = (
-        notification_channels.decrypt_webhook_url(secret_row["webhook_url_ciphertext"])
-        if secret_row and secret_row.get("webhook_url_ciphertext")
-        else None
-    )
+    ciphertext = target_row.get("webhook_url_ciphertext")
+    raw_url = notification_channels.decrypt_webhook_url(ciphertext) if ciphertext else None
     if raw_url is None:
         _record_permanent_failure(
             admin,
@@ -269,7 +334,14 @@ def deliver_next(*, transport: httpx.BaseTransport | None = None) -> bool:
         )
         return True
 
-    payload = _format_batch(admin, channel, mode, active_items)
+    ann_row = announcement_rows.get(str(active_items[0]["id"])) if len(active_items) == 1 else None
+    payload = _format_batch(
+        channel,
+        mode,
+        active_items,
+        hide_names=current_hide_names,
+        announcement_row=ann_row,
+    )
     try:
         result = send_webhook_json(target, payload, transport=transport)
     except Exception as error:

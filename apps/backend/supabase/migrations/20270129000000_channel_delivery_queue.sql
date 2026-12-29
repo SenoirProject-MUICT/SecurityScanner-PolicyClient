@@ -22,9 +22,16 @@ create index notification_event_dispatches_time_idx
 create table public.announcement_dispatches (
   announcement_id uuid not null references public.announcements(id) on delete cascade,
   version integer not null check (version >= 1),
-  dispatched_at timestamptz not null default now(),
+  state text not null default 'dispatching' check (state in ('dispatching', 'completed')),
+  lease_token uuid,
+  lease_expires_at timestamptz,
+  dispatched_at timestamptz,
   primary key (announcement_id, version)
 );
+
+create index announcement_dispatches_lease_idx
+  on public.announcement_dispatches (lease_expires_at)
+  where state = 'dispatching';
 
 create table public.notification_channel_delivery_state (
   channel_id uuid primary key references public.notification_channels(id) on delete cascade,
@@ -48,6 +55,7 @@ create table public.notification_channel_deliveries (
   state text not null default 'queued'
     check (state in ('queued', 'sending', 'sent', 'failed', 'cancelled')),
   is_announcement boolean not null default false,
+  deferred_by_cap boolean not null default false,
   attempts integer not null default 0 check (attempts >= 0),
   max_attempts integer not null default 6 check (max_attempts between 1 and 10),
   available_at timestamptz not null default now(),
@@ -85,7 +93,7 @@ grant select, insert, delete on table public.notification_event_dispatches to se
 alter table public.announcement_dispatches enable row level security;
 revoke all on table public.announcement_dispatches
   from public, anon, authenticated, service_role;
-grant select, insert, delete on table public.announcement_dispatches to service_role;
+grant select, insert, update, delete on table public.announcement_dispatches to service_role;
 
 alter table public.notification_channel_delivery_state enable row level security;
 revoke all on table public.notification_channel_delivery_state
@@ -184,9 +192,8 @@ declare
   v_state public.notification_channel_delivery_state%rowtype;
   v_sent_last_hour integer;
   v_has_announcement boolean;
+  v_has_deferred boolean;
   v_due_count integer;
-  v_due_types integer;
-  v_oldest_due timestamptz;
   v_target_type text;
   v_mode text;
   v_ids uuid[];
@@ -232,12 +239,20 @@ begin
       or not (d.event_type = any(c.enabled_events))
     );
 
-  -- Pick one eligible channel with due work and lock its pacing state row.
+  -- Iterate eligible channels without a premature candidate limit so blocked channels
+  -- (hourly cap or Retry-After) never starve later channels with due work or announcements.
   for v_channel in
     select c.*
     from public.notification_channels as c
+    left join public.notification_channel_delivery_state as st
+      on st.channel_id = c.id
     where c.status = 'active'
       and not c.paused
+      and (
+        st.channel_id is null
+        or st.webhook_version <> c.webhook_version
+        or st.next_allowed_at <= now()
+      )
       and exists (
         select 1
         from public.notification_channel_deliveries as d
@@ -248,8 +263,39 @@ begin
             or (d.state = 'sending' and d.lease_expires_at <= now())
           )
       )
+      and (
+        exists (
+          select 1
+          from public.notification_channel_deliveries as d
+          where d.channel_id = c.id
+            and d.webhook_version = c.webhook_version
+            and d.is_announcement
+            and (
+              (d.state = 'queued' and d.available_at <= now() and d.next_attempt_at <= now())
+              or (d.state = 'sending' and d.lease_expires_at <= now())
+            )
+        )
+        or (
+          select count(distinct d2.delivery_group_id)
+          from public.notification_channel_deliveries as d2
+          where d2.channel_id = c.id
+            and d2.state = 'sent'
+            and not d2.is_announcement
+            and d2.sent_at > now() - interval '1 hour'
+        ) < 10
+        or exists (
+          select 1
+          from public.notification_channel_deliveries as d3
+          where d3.channel_id = c.id
+            and d3.webhook_version = c.webhook_version
+            and not d3.is_announcement
+            and d3.state = 'queued'
+            and d3.available_at <= now()
+            and d3.next_attempt_at <= now()
+            and not d3.deferred_by_cap
+        )
+      )
     order by c.id asc
-    limit 25
   loop
     insert into public.notification_channel_delivery_state (channel_id, webhook_version)
     values (v_channel.id, v_channel.webhook_version)
@@ -317,14 +363,23 @@ begin
         and d.sent_at > now() - interval '1 hour';
 
       if coalesce(v_sent_last_hour, 0) >= 10 then
+        -- Explicitly mark waiting rows as deferred by the hourly cap so they arrive as a summary.
+        update public.notification_channel_deliveries as d
+        set deferred_by_cap = true
+        where d.channel_id = v_channel.id
+          and d.webhook_version = v_channel.webhook_version
+          and not d.is_announcement
+          and d.state = 'queued'
+          and d.available_at <= now()
+          and d.next_attempt_at <= now()
+          and not d.deferred_by_cap;
         continue;
       end if;
 
       select
         count(*)::integer,
-        count(distinct d.event_type)::integer,
-        min(d.available_at)
-      into v_due_count, v_due_types, v_oldest_due
+        bool_or(d.deferred_by_cap)
+      into v_due_count, v_has_deferred
       from public.notification_channel_deliveries as d
       where d.channel_id = v_channel.id
         and d.webhook_version = v_channel.webhook_version
@@ -338,8 +393,8 @@ begin
         continue;
       end if;
 
-      -- After overflowing the hourly limit, send waiting items together as one summary message.
-      if v_due_types > 1 and v_oldest_due <= now() - interval '5 minutes' then
+      -- Only use overflow summary mode for work actually deferred by the 10 messages/hour cap.
+      if coalesce(v_has_deferred, false) then
         select array_agg(sub.id) into v_ids
         from (
           select d.id
@@ -677,22 +732,144 @@ begin
 end;
 $$;
 
--- Atomically claim one announcement version's start-time dispatch (true only once).
-create function public.claim_announcement_dispatch(p_announcement_id uuid, p_version integer)
-returns boolean
+-- Fetch current channel settings together with the encrypted webhook URL bound to the
+-- claimed webhook_version. Returns null if paused, broken, disconnected, or rotated.
+create function public.get_channel_delivery_target(
+  p_channel_id uuid,
+  p_expected_webhook_version integer
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', c.id,
+    'status', c.status,
+    'paused', c.paused,
+    'webhook_version', c.webhook_version,
+    'hide_names', c.hide_names,
+    'enabled_events', to_jsonb(c.enabled_events),
+    'webhook_url_ciphertext', s.webhook_url_ciphertext
+  )
+  from public.notification_channels as c
+  left join public.notification_channel_secrets as s
+    on s.channel_id = c.id
+  where c.id = p_channel_id
+    and c.webhook_version = p_expected_webhook_version
+    and c.status = 'active'
+    and not c.paused;
+$$;
+
+-- List active announcements whose current version has not completed dispatch and is not actively
+-- leased by another worker. Filtering happens before LIMIT so older rows never starve newer ones.
+create function public.list_due_announcements(
+  p_now timestamptz,
+  p_limit integer default 100
+)
+returns setof public.announcements
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select a.*
+  from public.announcements as a
+  where a.ended_at is null
+    and a.starts_at <= p_now
+    and a.ends_at > p_now
+    and not exists (
+      select 1
+      from public.announcement_dispatches as d
+      where d.announcement_id = a.id
+        and d.version = a.version
+        and (
+          d.state = 'completed'
+          or (d.state = 'dispatching' and d.lease_expires_at > p_now)
+        )
+    )
+  order by a.starts_at asc, a.id asc
+  limit least(greatest(coalesce(p_limit, 100), 1), 500);
+$$;
+
+-- Atomically claim an expiring lease for one announcement version's start-time dispatch.
+-- Completed versions return null; expired leases can be reclaimed for recovery.
+create function public.claim_announcement_dispatch(
+  p_announcement_id uuid,
+  p_version integer,
+  p_lease_seconds integer default 300
+)
+returns uuid
 language plpgsql
 security invoker
 set search_path = ''
 as $$
 declare
-  v_inserted uuid;
+  v_token uuid := gen_random_uuid();
+  v_claimed uuid;
 begin
-  insert into public.announcement_dispatches (announcement_id, version)
-  values (p_announcement_id, p_version)
-  on conflict (announcement_id, version) do nothing
-  returning announcement_id into v_inserted;
-  return v_inserted is not null;
+  insert into public.announcement_dispatches (
+    announcement_id, version, state, lease_token, lease_expires_at
+  )
+  values (
+    p_announcement_id,
+    p_version,
+    'dispatching',
+    v_token,
+    now() + make_interval(secs => greatest(coalesce(p_lease_seconds, 300), 30))
+  )
+  on conflict (announcement_id, version) do update
+    set lease_token = excluded.lease_token,
+        lease_expires_at = excluded.lease_expires_at
+    where announcement_dispatches.state = 'dispatching'
+      and announcement_dispatches.lease_expires_at <= now()
+  returning lease_token into v_claimed;
+  return v_claimed;
 end;
+$$;
+
+-- Mark an announcement version dispatch complete only while holding its lease.
+create function public.complete_announcement_dispatch(
+  p_announcement_id uuid,
+  p_version integer,
+  p_lease_token uuid
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  update public.announcement_dispatches
+  set state = 'completed',
+      lease_token = null,
+      lease_expires_at = null,
+      dispatched_at = now()
+  where announcement_id = p_announcement_id
+    and version = p_version
+    and state = 'dispatching'
+    and lease_token = p_lease_token;
+  return found;
+end;
+$$;
+
+-- Release a failed dispatch lease so the next run retries it cleanly.
+create function public.release_announcement_dispatch(
+  p_announcement_id uuid,
+  p_version integer,
+  p_lease_token uuid
+)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+  delete from public.announcement_dispatches
+  where announcement_id = p_announcement_id
+    and version = p_version
+    and state = 'dispatching'
+    and lease_token = p_lease_token;
 $$;
 
 -- Open scan reviews that have waited past p_cutoff on linked repositories with open PRs,
@@ -762,9 +939,13 @@ $$;
 revoke all on function
   public.enqueue_channel_deliveries(integer),
   public.claim_channel_delivery_batch(integer),
+  public.get_channel_delivery_target(uuid, integer),
   public.cancel_channel_delivery_items(uuid[], uuid, text),
   public.finish_channel_delivery_batch(uuid[], uuid, integer, uuid, text, text, text, integer, integer),
-  public.claim_announcement_dispatch(uuid, integer),
+  public.list_due_announcements(timestamptz, integer),
+  public.claim_announcement_dispatch(uuid, integer, integer),
+  public.complete_announcement_dispatch(uuid, integer, uuid),
+  public.release_announcement_dispatch(uuid, integer, uuid),
   public.list_overdue_scan_reviews(timestamptz, integer),
   public.purge_channel_deliveries()
 from public, anon, authenticated;
@@ -772,9 +953,13 @@ from public, anon, authenticated;
 grant execute on function
   public.enqueue_channel_deliveries(integer),
   public.claim_channel_delivery_batch(integer),
+  public.get_channel_delivery_target(uuid, integer),
   public.cancel_channel_delivery_items(uuid[], uuid, text),
   public.finish_channel_delivery_batch(uuid[], uuid, integer, uuid, text, text, text, integer, integer),
-  public.claim_announcement_dispatch(uuid, integer),
+  public.list_due_announcements(timestamptz, integer),
+  public.claim_announcement_dispatch(uuid, integer, integer),
+  public.complete_announcement_dispatch(uuid, integer, uuid),
+  public.release_announcement_dispatch(uuid, integer, uuid),
   public.list_overdue_scan_reviews(timestamptz, integer),
   public.purge_channel_deliveries()
 to service_role;

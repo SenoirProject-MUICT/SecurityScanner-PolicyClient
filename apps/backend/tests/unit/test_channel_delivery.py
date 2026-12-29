@@ -120,13 +120,28 @@ class FakeDeliveryStore:
     def cancel_items(self, admin, delivery_ids: list[str], lease_token: str, reason: str) -> None:
         self.cancelled.append({"ids": delivery_ids, "lease_token": lease_token, "reason": reason})
 
-    def get_secret(self, admin, channel_id: str) -> dict | None:
+    def get_delivery_target(self, admin, channel_id: str, webhook_version: int) -> dict | None:
         if self.secret_url is None:
             return None
         return {
-            "channel_id": channel_id,
+            "id": channel_id,
+            "status": "active",
+            "paused": False,
+            "webhook_version": webhook_version,
+            "hide_names": False,
+            "enabled_events": [
+                "workspace.scan_blocked",
+                "workspace.scan_review_assigned",
+                "workspace.scan_review_overdue",
+                "workspace.policy_published",
+                "workspace.policy_changed",
+                "workspace.policy_deactivated",
+                "workspace.policy_ending_soon",
+                "workspace.policy_waiting_approval",
+                "workspace.github_connection_lost",
+                "app.announcement",
+            ],
             "webhook_url_ciphertext": notification_channels.encrypt_webhook_url(self.secret_url),
-            "key_version": 1,
         }
 
 
@@ -135,11 +150,11 @@ def _patch_store(monkeypatch, store: FakeDeliveryStore):
     monkeypatch.setattr(repo, "claim_batch", store.claim)
     monkeypatch.setattr(repo, "finish_batch", store.finish)
     monkeypatch.setattr(repo, "cancel_items", store.cancel_items)
-    monkeypatch.setattr(channel_delivery.channel_repo, "get_secret", store.get_secret)
+    monkeypatch.setattr(repo, "get_delivery_target", store.get_delivery_target)
     monkeypatch.setattr(
         channel_delivery,
-        "_is_item_still_valid",
-        lambda admin, item: True,
+        "_validate_item",
+        lambda admin, item: (True, None),
     )
     monkeypatch.setattr(
         channel_delivery,
@@ -358,19 +373,18 @@ def test_permanent_failure_marks_channel_broken_and_notifies_owner(
 
 def test_unreadable_secret_marks_channel_broken_without_sending_http(monkeypatch):
     store = FakeDeliveryStore(batches=[_batch(provider="slack")], secret_url=None)
-    monkeypatch.setattr(
-        repo,
-        "claim_batch",
-        store.claim,
-    )
     _patch_store(monkeypatch, store)
     monkeypatch.setattr(
-        channel_delivery.channel_repo,
-        "get_secret",
-        lambda admin, ch_id: {
-            "channel_id": ch_id,
+        repo,
+        "get_delivery_target",
+        lambda admin, ch_id, webhook_version: {
+            "id": ch_id,
+            "status": "active",
+            "paused": False,
+            "webhook_version": webhook_version,
+            "hide_names": False,
+            "enabled_events": ["workspace.scan_blocked"],
             "webhook_url_ciphertext": "corrupted-ciphertext",
-            "key_version": 1,
         },
     )
     transport, seen = _mock_transport(200)
@@ -380,6 +394,108 @@ def test_unreadable_secret_marks_channel_broken_without_sending_http(monkeypatch
     assert store.finished[0]["outcome"] == "permanent_failure"
     assert store.finished[0]["error_code"] == "encryption_key_changed"
     assert len(store.owner_notices) == 1
+
+
+def test_webhook_version_rotation_or_pause_after_claim_cancels_without_sending(monkeypatch):
+    store = FakeDeliveryStore(batches=[_batch(provider="slack", webhook_version=1)])
+    _patch_store(monkeypatch, store)
+    # Secret lookup returns None when the claimed webhook_version no longer matches.
+    monkeypatch.setattr(repo, "get_delivery_target", lambda admin, ch_id, ver: None)
+    transport, seen = _mock_transport(200)
+
+    assert channel_delivery.deliver_next(transport=transport) is True
+    assert seen == []
+    assert store.finished[0]["outcome"] == "cancelled"
+    assert store.finished[0]["error_code"] == "channel_disabled"
+
+
+def test_uses_current_hide_names_and_enabled_events_from_target_lookup(monkeypatch):
+    store = FakeDeliveryStore(batches=[_batch(provider="slack", hide_names=False)])
+    _patch_store(monkeypatch, store)
+    monkeypatch.setattr(
+        repo,
+        "get_delivery_target",
+        lambda admin, ch_id, ver: {
+            "id": ch_id,
+            "status": "active",
+            "paused": False,
+            "webhook_version": ver,
+            "hide_names": True,
+            "enabled_events": ["workspace.scan_blocked"],
+            "webhook_url_ciphertext": notification_channels.encrypt_webhook_url(SLACK_URL),
+        },
+    )
+    transport, seen = _mock_transport(200, "ok")
+
+    assert channel_delivery.deliver_next(transport=transport) is True
+    assert len(seen) == 1
+    body = seen[0].content.decode("utf-8")
+    assert "northwind/payments-api" not in body
+    assert "#214" not in body
+
+
+def test_superseded_announcement_version_is_cancelled_and_valid_row_is_reused(monkeypatch):
+    now = datetime.now(UTC)
+    v1_item = {
+        "id": "d-ann-1",
+        "event_id": "e-ann-1",
+        "event_type": "app.announcement",
+        "payload_data": {
+            "announcement_id": ANN_ID,
+            "announcement_version": 1,
+            "level": "important",
+        },
+        "occurred_at": now.isoformat(),
+        "attempts": 1,
+        "max_attempts": 6,
+        "is_announcement": True,
+    }
+    v2_item = {
+        **v1_item,
+        "id": "d-ann-2",
+        "event_id": "e-ann-2",
+        "payload_data": {
+            "announcement_id": ANN_ID,
+            "announcement_version": 2,
+            "level": "important",
+        },
+    }
+    active_v2 = {
+        "id": ANN_ID,
+        "level": "important",
+        "headline": "Updated headline",
+        "details": "Updated details",
+        "starts_at": (now - timedelta(minutes=5)).isoformat(),
+        "ends_at": (now + timedelta(hours=2)).isoformat(),
+        "ended_at": None,
+        "version": 2,
+        "created_by_name": "Maya Chen",
+    }
+    reads = []
+
+    def fake_get_active(admin, ann_id):
+        reads.append(ann_id)
+        return active_v2
+
+    store = FakeDeliveryStore(batches=[_batch(items=[v1_item]), _batch(items=[v2_item])])
+    monkeypatch.setattr(channel_delivery, "get_admin_client", lambda: object())
+    monkeypatch.setattr(repo, "claim_batch", store.claim)
+    monkeypatch.setattr(repo, "finish_batch", store.finish)
+    monkeypatch.setattr(repo, "cancel_items", store.cancel_items)
+    monkeypatch.setattr(repo, "get_delivery_target", store.get_delivery_target)
+    monkeypatch.setattr(repo, "get_active_announcement", fake_get_active)
+
+    transport, seen = _mock_transport(200, "ok")
+    assert channel_delivery.deliver_next(transport=transport) is True
+    assert seen == []
+    assert store.finished[0]["outcome"] == "cancelled"
+
+    reads.clear()
+    assert channel_delivery.deliver_next(transport=transport) is True
+    assert len(seen) == 1
+    assert "Updated headline" in seen[0].content.decode("utf-8")
+    # Validated row was reused directly without a second DB read.
+    assert reads == [ANN_ID]
 
 
 def test_pre_send_recheck_cancels_stale_items_and_sends_remaining(monkeypatch):
@@ -407,8 +523,8 @@ def test_pre_send_recheck_cancels_stale_items_and_sends_remaining(monkeypatch):
     _patch_store(monkeypatch, store)
     monkeypatch.setattr(
         channel_delivery,
-        "_is_item_still_valid",
-        lambda admin, item: item["id"] == "d-fresh",
+        "_validate_item",
+        lambda admin, item: (item["id"] == "d-fresh", None),
     )
     transport, seen = _mock_transport(200, "ok")
 
@@ -427,7 +543,7 @@ def test_pre_send_recheck_cancels_stale_items_and_sends_remaining(monkeypatch):
 def test_pre_send_recheck_skips_http_when_all_items_cancelled(monkeypatch):
     store = FakeDeliveryStore(batches=[_batch()])
     _patch_store(monkeypatch, store)
-    monkeypatch.setattr(channel_delivery, "_is_item_still_valid", lambda admin, item: False)
+    monkeypatch.setattr(channel_delivery, "_validate_item", lambda admin, item: (False, None))
     transport, seen = _mock_transport(200, "ok")
 
     assert channel_delivery.deliver_next(transport=transport) is True
@@ -472,7 +588,8 @@ def test_scheduled_announcements_dispatch_bell_and_channel_event_idempotently(mo
         "id": "00000000-0000-0000-0000-000000000071",
         "workspace_id": WS_ID,
     }
-    dispatched: list[tuple[str, int]] = []
+    completed: set[tuple[str, int]] = set()
+    released: list[tuple[str, int, str]] = []
     bell_calls: list[str] = []
 
     monkeypatch.setattr(deliver_notifications, "get_admin_client", lambda: object())
@@ -481,19 +598,26 @@ def test_scheduled_announcements_dispatch_bell_and_channel_event_idempotently(mo
         "list_due_announcements",
         lambda admin, now_iso, limit=100: [platform_ann, workspace_ann],
     )
-    monkeypatch.setattr(
-        repo,
-        "claim_announcement_dispatch",
-        lambda admin, ann_id, version: (
-            False
-            if (ann_id, version) in dispatched
-            else (dispatched.append((ann_id, version)) or True)
-        ),
-    )
+
+    def fake_claim(admin, ann_id, version, lease_seconds=300):
+        if (ann_id, version) in completed:
+            return None
+        return f"lease-{ann_id}-v{version}"
+
+    def fake_complete(admin, ann_id, version, lease_token):
+        completed.add((ann_id, version))
+        return True
+
+    def fake_release(admin, ann_id, version, lease_token):
+        released.append((ann_id, version, lease_token))
+
+    monkeypatch.setattr(repo, "claim_announcement_dispatch", fake_claim)
+    monkeypatch.setattr(repo, "complete_announcement_dispatch", fake_complete)
+    monkeypatch.setattr(repo, "release_announcement_dispatch", fake_release)
     monkeypatch.setattr(
         deliver_notifications.announcements,
         "_notify_announcement",
-        lambda row, actor_id, now=None: bell_calls.append(row["id"]) or 5,
+        lambda row, actor_id, now=None, raise_on_error=False: bell_calls.append(row["id"]) or 5,
     )
 
     first = deliver_notifications.dispatch_due_announcements(now=now)
@@ -501,6 +625,61 @@ def test_scheduled_announcements_dispatch_bell_and_channel_event_idempotently(mo
     assert first == 2
     assert second == 0
     assert bell_calls == [platform_ann["id"], workspace_ann["id"]]
+    assert released == []
+
+
+def test_scheduled_announcement_releases_lease_on_failure_for_retry(monkeypatch):
+    now = datetime(2026, 12, 29, 10, 0, tzinfo=UTC)
+    platform_ann = {
+        "id": ANN_ID,
+        "workspace_id": None,
+        "level": "normal",
+        "headline": "Retry me",
+        "details": "",
+        "starts_at": (now - timedelta(minutes=1)).isoformat(),
+        "ends_at": (now + timedelta(hours=2)).isoformat(),
+        "ended_at": None,
+        "version": 1,
+        "created_by": OWNER_ID,
+        "created_by_name": "Maya Chen",
+    }
+    completed: list[tuple[str, int]] = []
+    released: list[tuple[str, int, str]] = []
+    attempts = 0
+
+    def fake_notify(row, actor_id, now=None, raise_on_error=False):
+        nonlocal attempts
+        attempts += 1
+        assert raise_on_error is True
+        if attempts == 1:
+            raise RuntimeError("transient db error")
+        return 0  # legitimate zero recipients still completes
+
+    monkeypatch.setattr(deliver_notifications, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        repo, "list_due_announcements", lambda admin, now_iso, limit=100: [platform_ann]
+    )
+    monkeypatch.setattr(
+        repo, "claim_announcement_dispatch", lambda admin, aid, ver, lease_seconds=300: "tok-1"
+    )
+    monkeypatch.setattr(
+        repo,
+        "complete_announcement_dispatch",
+        lambda admin, aid, ver, tok: completed.append((aid, ver)) or True,
+    )
+    monkeypatch.setattr(
+        repo,
+        "release_announcement_dispatch",
+        lambda admin, aid, ver, tok: released.append((aid, ver, tok)),
+    )
+    monkeypatch.setattr(deliver_notifications.announcements, "_notify_announcement", fake_notify)
+
+    assert deliver_notifications.dispatch_due_announcements(now=now) == 0
+    assert released == [(ANN_ID, 1, "tok-1")]
+    assert completed == []
+
+    assert deliver_notifications.dispatch_due_announcements(now=now) == 1
+    assert completed == [(ANN_ID, 1)]
 
 
 def test_scan_review_reminders_notifies_overdue_open_reviews_once(monkeypatch):

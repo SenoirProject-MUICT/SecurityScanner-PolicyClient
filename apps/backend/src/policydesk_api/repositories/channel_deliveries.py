@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from policydesk_api.repositories import announcements as announcements_repo
-
 
 def enqueue_deliveries(admin: Any, limit: int = 200) -> int:
     response = admin.rpc("enqueue_channel_deliveries", {"p_limit": limit}).execute()
@@ -69,46 +67,70 @@ def finish_batch(
     return data if isinstance(data, dict) else {"result": "lost", "became_broken": False}
 
 
+def get_delivery_target(admin: Any, channel_id: str, expected_webhook_version: int) -> dict | None:
+    """Read current channel settings and ciphertext bound to the claimed webhook version."""
+    response = admin.rpc(
+        "get_channel_delivery_target",
+        {
+            "p_channel_id": channel_id,
+            "p_expected_webhook_version": expected_webhook_version,
+        },
+    ).execute()
+    return cast("dict | None", response.data) or None
+
+
 def purge(admin: Any) -> None:
     admin.rpc("purge_channel_deliveries", {}).execute()
 
 
 def list_due_announcements(admin: Any, now_iso: str, limit: int = 100) -> list[dict]:
-    """Active announcements whose start time has arrived, skipping those already dispatched."""
-    rows = (
-        admin.table("announcements")
-        .select(announcements_repo.COLUMNS)
-        .is_("ended_at", "null")
-        .lte("starts_at", now_iso)
-        .gt("ends_at", now_iso)
-        .order("starts_at", desc=False)
-        .order("id", desc=False)
-        .limit(limit)
-        .execute()
-        .data
-        or []
-    )
-    if not rows:
-        return []
-    ids = [row["id"] for row in rows if row.get("id")]
-    dispatched_rows = (
-        admin.table("announcement_dispatches")
-        .select("announcement_id,version")
-        .in_("announcement_id", ids)
-        .execute()
-        .data
-        or []
-    )
-    done = {(r["announcement_id"], int(r["version"])) for r in dispatched_rows}
-    return [row for row in rows if (row["id"], int(row["version"])) not in done]
+    """Active announcements needing start-time dispatch (filtered before LIMIT in Postgres)."""
+    response = admin.rpc(
+        "list_due_announcements",
+        {"p_now": now_iso, "p_limit": limit},
+    ).execute()
+    return list(response.data or [])
 
 
-def claim_announcement_dispatch(admin: Any, announcement_id: str, version: int) -> bool:
+def claim_announcement_dispatch(
+    admin: Any, announcement_id: str, version: int, lease_seconds: int = 300
+) -> str | None:
     response = admin.rpc(
         "claim_announcement_dispatch",
-        {"p_announcement_id": announcement_id, "p_version": version},
+        {
+            "p_announcement_id": announcement_id,
+            "p_version": version,
+            "p_lease_seconds": lease_seconds,
+        },
+    ).execute()
+    return str(response.data) if response.data else None
+
+
+def complete_announcement_dispatch(
+    admin: Any, announcement_id: str, version: int, lease_token: str
+) -> bool:
+    response = admin.rpc(
+        "complete_announcement_dispatch",
+        {
+            "p_announcement_id": announcement_id,
+            "p_version": version,
+            "p_lease_token": lease_token,
+        },
     ).execute()
     return bool(response.data)
+
+
+def release_announcement_dispatch(
+    admin: Any, announcement_id: str, version: int, lease_token: str
+) -> None:
+    admin.rpc(
+        "release_announcement_dispatch",
+        {
+            "p_announcement_id": announcement_id,
+            "p_version": version,
+            "p_lease_token": lease_token,
+        },
+    ).execute()
 
 
 def list_overdue_reviews(admin: Any, cutoff_iso: str, limit: int = 200) -> list[dict]:
