@@ -1,3 +1,278 @@
 {
-  "generic": "Something went wrong. Try again."
+  "generic": "Something went wrong. Try again.",
+  "api": {
+    "validation_error": "Invalid request.",
+    "password_rejected": "This password doesn't meet the password rules. Choose another.",
+    "email_unavailable": "Email is not available right now.",
+    "rate_limited": "Try again later.",
+    "temporarily_unavailable": "Zentra is temporarily unavailable. Try again.",
+    "no_answer": "No answer. Try again in a minute.",
+    "try_again": "Try again in a moment.",
+    "forbidden": "You don't have permission to do this.",
+    "not_found": "Not found.",
+    "already_active": "This workspace is already active.",
+    "invalid_name": "Enter a workspace name up to 100 characters.",
+    "setup_closed": "Setup is already finished. Sign in to continue.",
+    "setup_code_invalid": "The setup code is not valid.",
+    "confirmation_unavailable": "This link is unavailable.",
+    "reset_unavailable": "This reset link doesn’t work any more.",
+    "recovery_in_progress": "This password is already being changed. Try again in a few minutes.",
+    "app_address_invalid": "Zentra’s own address is not set up.",
+    "webhook_url_invalid": "Enter a valid webhook address.",
+    "successful_test_required": "Send a successful test message first.",
+    "channel_limit_reached": "This workspace has reached its notification channel limit.",
+    "revision_conflict": "This changed while you were editing. Refresh and try again.",
+    "important_announcement_conflict": "Another important announcement is already scheduled during this time.",
+    "announcement_limit_reached": "This workspace has reached its announcement limit.",
+    "announcement_ended": "Ended announcements cannot be edited.",
+    "announcement_version_conflict": "This announcement was updated. Refresh and try again.",
+    "announcement_not_active": "This announcement is not active right now.",
+    "too_many_announcements": "You reached the hourly announcement limit. Try again later.",
+    "too_many_scans": "Too many scans in the last hour. Try again later.",
+    "github_busy": "GitHub is busy. Try again in a moment.",
+    "github_unavailable": "GitHub didn’t answer. Try again in a minute.",
+    "permission_missing": "Zentra needs more permissions from the GitHub App.",
+    "app_access_lost": "Reconnect the GitHub App and allow it to read this repository.",
+    "workspace_creation_closed": "Only the Platform owner can create workspaces here.",
+    "workspace_create_conflict": "Another workspace was just created for your account. Refresh and try again.",
+    "confirmation_mismatch": "Type the exact workspace name to confirm deletion.",
+    "restore_window_closed": "The 30-day restore window for this workspace has closed.",
+    "invitation_link_required": "Ask the owner for a new invitation link.",
+    "invite_account_mismatch": "Sign in with the invited address.",
+    "membership_disabled": "Your membership is disabled.",
+    "registration_closed": "Registration is closed. Ask your Platform owner for access.",
+    "account_unavailable": "An account with this email already exists. Sign in and enter the setup code.",
+    "auth_session_unavailable": "Your account is ready. Sign in to continue.",
+    "reset_outcome_unknown": "We couldn’t check if your new password was saved. Try to sign in with it.",
+    "https_required": "Set up HTTPS before you set up email.",
+    "secret_required": "Enter the secret again.",
+    "service_active": "This service is in use. Switch or turn off email first.",
+    "service_limit_reached": "Delete a saved service before adding another.",
+    "service_not_found": "That email service no longer exists.",
+    "test_not_found": "That test email no longer exists.",
+    "current_password_incorrect": "Current password is incorrect.",
+    "password_unchanged": "New password must be different.",
+    "current_session": "Use sign out to end this session.",
+    "session_invalid": "Your session is invalid or expired. Sign in again.",
+    "email_not_confirmed": "Confirm your email address first, then sign in.",
+    "invalid_credentials": "That email and password don’t match. Check them and try again.",
+    "sign_in_failed": "Could not sign in. Please try again.",
+    "sign_in_required": "Sign in to continue.",
+    "account_not_found": "No account uses this address.",
+    "scanner_not_available": "The scanner is not available.",
+    "idempotency_conflict": "Start again and try once more.",
+    "already_member": "You are already a member of this workspace.",
+    "invite_exists": "An invitation for this address already exists.",
+    "github_app_missing": "The GitHub App is not set up on this server."
+  },
+  "notifications": {
+    "bell": {
+      "label": "Notifications",
+      "unread": "Notifications, {{count}} unread"
+    },
+    "tooltip": {
+      "label": "Notifications",
+      "unread": "Notifications · {{count}} unread"
+    },
+    "sheet": {
+      "title": "Notifications",
+      "description": "Your recent notifications."
+    },
+    "panel": {
+      "heading": "Notifications",
+      "markAllRead": "Mark all read",
+      "refreshFailed": "Couldn't refresh.",
+      "tryAgain": "Try again",
+      "loading": "Loading notifications",
+      "loadFailedTitle": "Couldn't load notifications",
+      "loadFailedBody": "Check your connection and try again.",
+      "emptyTitle": "No notifications yet",
+      "emptyBody": "Invitations, workspace changes and Zentra updates will show up here.",
+      "newOne": "1 new notification",
+      "newOther": "{{count}} new notifications",
+      "viewAll": "View all notifications",
+      "markAsRead": "Mark as read",
+      "markAsUnread": "Mark as unread",
+      "unreadPrefix": "Unread: ",
+      "selectRow": "Select: {{title}}",
+      "moreActions": "More actions for: {{title}}"
+    },
+    "page": {
+      "title": "Notifications",
+      "description": "The last 90 days.",
+      "select": "Select",
+      "markAllRead": "Mark all read",
+      "selection": "Selection",
+      "selectedOne": "1 selected",
+      "selectedOther": "{{count}} selected",
+      "markAsRead": "Mark as read",
+      "markAsUnread": "Mark as unread",
+      "cancel": "Cancel",
+      "filters": "Filters",
+      "show": "Show",
+      "all": "All",
+      "unread": "Unread",
+      "category": "Category",
+      "allCategories": "All categories",
+      "workspace": "Workspace",
+      "allWorkspaces": "All workspaces",
+      "loading": "Loading notifications",
+      "loadFailedTitle": "Couldn't load notifications",
+      "loadFailedBody": "Check your connection and try again.",
+      "tryAgain": "Try again",
+      "refreshFailed": "Couldn't refresh.",
+      "noUnread": "No unread notifications",
+      "nothingIn": "Nothing in {{category}}",
+      "nothingHere": "Nothing here",
+      "showAll": "Show all",
+      "emptyTitle": "No notifications yet",
+      "emptyBody": "Invitations, workspace changes and Zentra updates will show up here.",
+      "loadingMore": "Loading…",
+      "loadOlder": "Load older",
+      "retention": "Notifications are kept for 90 days.",
+      "markedRead": "Marked {{count}} as read",
+      "markedReadIn": "Marked {{count}} as read in {{workspace}}",
+      "newOne": "1 new notification",
+      "newOther": "{{count}} new notifications"
+    },
+    "source": {
+      "invitation": "Invitation",
+      "zentra": "Zentra",
+      "account": "Account",
+      "workspace": "Workspace"
+    },
+    "filters": {
+      "workspace": "Workspaces",
+      "app": "Zentra",
+      "account": "Account & security"
+    },
+    "time": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "earlier": "Earlier",
+      "justNow": "Just now",
+      "minutesAgo": "{{count}} min ago",
+      "hoursAgo": "{{count}} h ago"
+    },
+    "toast": {
+      "updateFailedTitle": "Could not update the notification",
+      "markAllReadFailedTitle": "Could not mark notifications as read",
+      "retryHint": "Try again in a moment."
+    },
+    "roles": {
+      "owner": "Owner",
+      "securityAdmin": "Security admin",
+      "reviewer": "Reviewer"
+    },
+    "answers": {
+      "accepted": "accepted",
+      "declined": "declined"
+    },
+    "defaults": {
+      "member": "A member"
+    },
+    "endingSoonBodies": {
+      "default": "Edit it to choose a new end date, or let it end.",
+      "authorEditor": "You wrote this policy. Edit it to choose a new end date, or let it end.",
+      "authorReadonly": "You wrote this policy. A security admin can choose a new end date."
+    },
+    "types": {
+      "app": {
+        "update_available": {
+          "title": "Zentra {{version}} is available",
+          "body": "Start the update from Settings > Administration > App update."
+        },
+        "maintenance_scheduled": {
+          "title": "Maintenance on {{when}}",
+          "body": "Zentra will be read-only during this time."
+        },
+        "release_published": {
+          "title": "What's new in Zentra {{version}}"
+        }
+      },
+      "workspace": {
+        "invitation_received": {
+          "title": "{{name}} invited you to {{workspace}} as {{role}}",
+          "body": "Accept or decline on the Workspaces page."
+        },
+        "your_role_changed": {
+          "title": "Your role is now {{role}}"
+        },
+        "you_were_added": {
+          "title": "You were added to the workspace"
+        },
+        "you_were_removed": {
+          "title": "You were removed from {{workspace}}"
+        },
+        "member_joined": {
+          "title": "{{name}} joined the workspace"
+        },
+        "member_left": {
+          "title": "{{name}} left the workspace"
+        },
+        "invitation_answered": {
+          "title": "{{name}} {{answer}} your invitation"
+        },
+        "member_role_changed": {
+          "title": "{{actor}} made {{name}} a {{role}}"
+        },
+        "github_sync_failed": {
+          "title": "GitHub sync failed for {{repository}}",
+          "body": "Check the sync status in Repositories."
+        },
+        "github_connection_lost": {
+          "title": "The GitHub connection needs to be reconnected",
+          "body": "Only the Owner can reconnect it."
+        },
+        "scan_review_assigned": {
+          "title": "A security review was assigned to you"
+        },
+        "scan_review_overdue": {
+          "title": "Still waiting for your review: #{{number}} in {{repository}}"
+        },
+        "channel_broken": {
+          "title": "Zentra can't send messages to #{{channel}} in {{service}}",
+          "body": "Open Integrations to check or replace this webhook address."
+        },
+        "scan_blocked": {
+          "title": "A scan blocked pull request #{{number}} in {{repository}}",
+          "body": "The scan check failed on GitHub. A new commit starts a new scan."
+        },
+        "policy_changed": {
+          "title": "{{name}} changed the policy “{{policy}}”"
+        },
+        "policy_waiting_approval": {
+          "title": "The policy “{{policy}}” needs your approval"
+        },
+        "policy_approved": {
+          "title": "{{name}} approved your policy “{{policy}}”"
+        },
+        "policy_rejected": {
+          "title": "{{name}} rejected your policy “{{policy}}”",
+          "body": "The reason stays in Zentra."
+        },
+        "policy_ending_soon": {
+          "title": "Policy ends {{date}}: “{{policy}}”",
+          "body": "Edit it to choose a new end date, or let it end."
+        },
+        "policy_read_required": {
+          "title": "Please read “{{policy}}” and confirm",
+          "body": "Open the policy, read it, then choose “I have read this”."
+        }
+      },
+      "account": {
+        "password_changed": {
+          "title": "Your password was changed",
+          "body": "If this wasn't you, reset your password now."
+        },
+        "email_changed": {
+          "title": "Your sign-in email was changed",
+          "body": "If this wasn't you, contact your Platform owner."
+        },
+        "platform_owner_granted": {
+          "title": "You are now the Platform owner"
+        }
+      }
+    }
+  }
 }

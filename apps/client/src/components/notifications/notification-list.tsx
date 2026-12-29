@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { useTranslation } from 'react-i18next'
 import { dayGroup } from '@/libs/format'
 import type { AppNotification } from '@/libs/notifications/types'
 import { NotificationRow, type RowDensity } from './notification-row'
@@ -11,10 +12,12 @@ type NotificationListProps = Omit<React.ComponentProps<typeof NotificationRow>, 
 
 /** One stream, newest first, split by day with plain labels: no dividers and no boxes. */
 export function NotificationList({ items, selected, ...row }: NotificationListProps) {
+  const { i18n } = useTranslation('errors')
+  const language = i18n.language
   const prefix = useId()
   const groups: Array<{ label: string; items: AppNotification[] }> = []
   for (const item of items) {
-    const label = dayGroup(item.createdAt, row.now)
+    const label = dayGroup(item.createdAt, row.now, language)
     const last = groups[groups.length - 1]
     if (last?.label === label) last.items.push(item)
     else groups.push({ label, items: [item] })

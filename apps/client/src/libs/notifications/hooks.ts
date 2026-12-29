@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useAuth } from '@/stores/auth-store'
@@ -84,6 +85,7 @@ function allCachedItems(client: ReturnType<typeof useQueryClient>) {
 /** Optimistic: rows and the count change at once; a failure puts them back and says so. */
 export function useMarkRead() {
   const client = useQueryClient()
+  const { t } = useTranslation('errors')
   return useMutation({
     mutationFn: ({ ids, read }: { ids: string[]; read: boolean }) => ids.length === 1 ? notificationRepository.markOne(ids[0], read) : notificationRepository.markMany(ids, read),
     onMutate: async ({ ids, read }) => {
@@ -99,7 +101,7 @@ export function useMarkRead() {
     onError: (_error, _variables, previous) => {
       for (const [key, data] of previous?.feeds ?? []) client.setQueryData(key, data)
       if (previous?.count) client.setQueryData(COUNT_KEY, previous.count)
-      toast.error('Could not update the notification', { description: 'Try again in a moment.' })
+      toast.error(t('notifications.toast.updateFailedTitle'), { description: t('notifications.toast.retryHint') })
     },
     onSettled: () => client.invalidateQueries({ queryKey: COUNT_KEY }),
   })
@@ -107,6 +109,7 @@ export function useMarkRead() {
 
 export function useMarkAllRead() {
   const client = useQueryClient()
+  const { t } = useTranslation('errors')
   return useMutation({
     mutationFn: (input: MarkAllInput) => notificationRepository.markAll(input),
     onMutate: async (input) => {
@@ -122,7 +125,7 @@ export function useMarkAllRead() {
     onError: (_error, _variables, previous) => {
       for (const [key, data] of previous?.feeds ?? []) client.setQueryData(key, data)
       if (previous?.count) client.setQueryData(COUNT_KEY, previous.count)
-      toast.error('Could not mark notifications as read', { description: 'Try again in a moment.' })
+      toast.error(t('notifications.toast.markAllReadFailedTitle'), { description: t('notifications.toast.retryHint') })
     },
     onSettled: () => client.invalidateQueries({ queryKey: COUNT_KEY }),
   })

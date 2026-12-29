@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { ApiError } from '@/libs/api/client'
 import { formatHourMinute } from '@/libs/format'
+import { apiErrorMessage } from '@/libs/i18n/api-errors'
 import { notificationChannels } from '@/libs/notification-channels/api'
 import { useNotificationChannelActions } from '@/libs/notification-channels/hooks'
 import {
@@ -82,7 +83,7 @@ export function ReplaceWebhookDialog({
         setUrlError(error.message)
         urlRef.current?.focus()
       } else {
-        setFormError(error instanceof Error && error.message ? error.message : 'Couldn’t send the test message. Try again.')
+        setFormError(apiErrorMessage(error, { fallback: 'Couldn’t send the test message. Try again.' }))
       }
     } finally {
       if (requestId === testRequestRef.current) setBusy(false)
@@ -109,7 +110,7 @@ export function ReplaceWebhookDialog({
         setStep('url')
         setFormError('Your test expired. Send a new test message before replacing the address.')
       } else {
-        setFormError(error instanceof Error && error.message ? error.message : 'Couldn’t replace the address. Try again.')
+        setFormError(apiErrorMessage(error, { fallback: 'Couldn’t replace the address. Try again.' }))
       }
     } finally {
       setBusy(false)

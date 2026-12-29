@@ -54,5 +54,6 @@ export async function arrive(page: Page, item: SeedNotification & { createdAt?: 
 
 export const storedRows = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]') as Array<{ id: string; readAt: string | null }>, NOTIFICATIONS_KEY)
 
-export const bell = (page: Page) => page.getByRole('button', { name: /^Notifications/ }).filter({ visible: true })
+/** English and Thai both name the bell "Notifications" / "การแจ้งเตือน". */
+export const bell = (page: Page) => page.getByRole('button', { name: /^(Notifications|การแจ้งเตือน)/ }).filter({ visible: true })
 export const panel = (page: Page) => page.getByRole('dialog', { name: 'Notifications' })

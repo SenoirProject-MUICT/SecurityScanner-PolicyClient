@@ -1,16 +1,8 @@
 import type { AppNotification } from './types'
 
-export const badgeLabel = (count: number) => (count > 9 ? '9+' : String(count))
-export const bellName = (count: number) => (count > 0 ? `Notifications, ${count} unread` : 'Notifications')
+export { bellName, bellTooltip, filterLabel, notificationCopy, notificationPendingLabel, sourceLabel } from './render.ts'
 
-/** The quiet line under a notification: where it came from. */
-export function sourceLabel(item: AppNotification): string {
-  if (item.type === 'workspace.invitation_received') return 'Invitation'
-  if (item.workspace) return item.workspace.name
-  if (item.category === 'app') return 'Zentra'
-  if (item.category === 'account') return 'Account'
-  return 'Workspace'
-}
+export const badgeLabel = (count: number) => (count > 9 ? '9+' : String(count))
 
 const WORKSPACE_PREFIX = /^\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/|$|\?)/i
 
@@ -47,9 +39,3 @@ export function resolveLink(item: AppNotification, workspaceId: string, withWork
   }
   return WORKSPACE_PREFIX.test(safe) ? safe : withWorkspace(safe, workspaceId)
 }
-
-export const filterLabel = {
-  workspace: 'Workspaces',
-  app: 'Zentra',
-  account: 'Account & security',
-} as const

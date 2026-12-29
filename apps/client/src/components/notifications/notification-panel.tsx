@@ -1,6 +1,8 @@
 import { useRef, type Ref } from 'react'
+import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { notificationPendingLabel } from '@/libs/notifications/format'
 import { useMarkAllRead, useMarkRead, useMinuteClock, useNotificationFeed, useFeedSnapshot, useUnreadCount } from '@/libs/notifications/hooks'
 import type { AppNotification } from '@/libs/notifications/types'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -17,6 +19,8 @@ type NotificationPanelProps = {
 
 /** The body shared by the desktop popover and the phone sheet. */
 export function NotificationPanel({ open, onClose, workspaceId, density, headingRef }: NotificationPanelProps) {
+  const { t, i18n } = useTranslation('errors')
+  const language = i18n.language
   const { items, query } = useNotificationFeed({}, { enabled: open, pageSize: 20 })
   const { visible, pending, revealPending } = useFeedSnapshot(items, { active: open, isRefreshing: query.isFetching })
   const count = useUnreadCount()
@@ -41,21 +45,21 @@ export function NotificationPanel({ open, onClose, workspaceId, density, heading
 
   return <div className="ntf-panel" data-density={density}>
     <div className="ntf-head">
-      <h2 ref={headingRef} tabIndex={-1}>Notifications</h2>
-      <Button type="button" variant="ghost" size="sm" disabled={!newest || !visible.some((item) => !item.readAt)} onClick={() => newest && markAll.mutate({ upTo: newest })}>Mark all read</Button>
+      <h2 ref={headingRef} tabIndex={-1}>{t('notifications.panel.heading')}</h2>
+      <Button type="button" variant="ghost" size="sm" disabled={!newest || !visible.some((item) => !item.readAt)} onClick={() => newest && markAll.mutate({ upTo: newest })}>{t('notifications.panel.markAllRead')}</Button>
     </div>
-    {failed && hasList && <p className="ntf-warning" role="status">Couldn&apos;t refresh. <button type="button" onClick={() => void query.refetch()}>Try again</button></p>}
+    {failed && hasList && <p className="ntf-warning" role="status">{t('notifications.panel.refreshFailed')} <button type="button" onClick={() => void query.refetch()}>{t('notifications.panel.tryAgain')}</button></p>}
     <div className="ntf-scroll" ref={scroller}>
       {query.isPending && !failed
-        ? <div className="ntf-loading" role="status" aria-label="Loading notifications">{Array.from({ length: 5 }, (_, index) => <div key={index} className="ntf-skeleton"><span /><span /></div>)}</div>
+        ? <div className="ntf-loading" role="status" aria-label={t('notifications.panel.loading')}>{Array.from({ length: 5 }, (_, index) => <div key={index} className="ntf-skeleton"><span /><span /></div>)}</div>
         : failed && !hasList
-          ? <div className="ntf-state"><p className="ntf-state-title">Couldn&apos;t load notifications</p><p>Check your connection and try again.</p><Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button></div>
+          ? <div className="ntf-state"><p className="ntf-state-title">{t('notifications.panel.loadFailedTitle')}</p><p>{t('notifications.panel.loadFailedBody')}</p><Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>{t('notifications.panel.tryAgain')}</Button></div>
           : !hasList
-            ? <div className="ntf-state"><p className="ntf-state-title">No notifications yet</p><p>Invitations, workspace changes and Zentra updates will show up here.</p></div>
+            ? <div className="ntf-state"><p className="ntf-state-title">{t('notifications.panel.emptyTitle')}</p><p>{t('notifications.panel.emptyBody')}</p></div>
             : <NotificationList items={visible} density={density} now={now} workspaceId={workspaceId} onOpen={open_} onSetRead={(item, read) => markRead.mutate({ ids: [item.id], read })} />}
     </div>
-    {pending.length > 0 && <button type="button" className="ntf-pill" onClick={reveal}>{pending.length === 1 ? '1 new notification' : `${pending.length} new notifications`}</button>}
-    <div className="sr-only" role="status" aria-live="polite">{pending.length > 0 ? (pending.length === 1 ? '1 new notification' : `${pending.length} new notifications`) : ''}</div>
-    {(hasList || unread > 0) && <div className="ntf-foot"><NavLink to={withWorkspaceId('/notifications', workspaceId)} onClick={onClose}>View all notifications</NavLink></div>}
+    {pending.length > 0 && <button type="button" className="ntf-pill" onClick={reveal}>{notificationPendingLabel(pending.length, language)}</button>}
+    <div className="sr-only" role="status" aria-live="polite">{pending.length > 0 ? notificationPendingLabel(pending.length, language) : ''}</div>
+    {(hasList || unread > 0) && <div className="ntf-foot"><NavLink to={withWorkspaceId('/notifications', workspaceId)} onClick={onClose}>{t('notifications.panel.viewAll')}</NavLink></div>}
   </div>
 }
