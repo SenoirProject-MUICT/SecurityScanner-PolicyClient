@@ -45,6 +45,7 @@ select json_build_object(
   'public.email_services', case when to_regclass('public.email_services') is not null then (select count(*) from public.email_services) else 0 end,
   'public.github_app_credentials', case when to_regclass('public.github_app_credentials') is not null then (select count(*) from public.github_app_credentials) else 0 end,
   'public.notification_channel_secrets', case when to_regclass('public.notification_channel_secrets') is not null then (select count(*) from public.notification_channel_secrets) else 0 end,
+  'private.user_totp', case when to_regclass('private.user_totp') is not null then (select count(*) from private.user_totp) else 0 end,
   'storage.objects', case when to_regclass('storage.objects') is not null then (select count(*) from storage.objects) else 0 end
 )::text;`
 
@@ -251,6 +252,7 @@ export async function exportData({
     join_code_encryption_key: envValues.POLICYDESK_JOIN_CODE_ENCRYPTION_KEY ?? '',
     email_encryption_key: envValues.POLICYDESK_EMAIL_ENCRYPTION_KEY ?? '',
     notification_encryption_key: envValues.POLICYDESK_NOTIFICATION_ENCRYPTION_KEY ?? '',
+    two_step_encryption_key: envValues.POLICYDESK_TWO_STEP_ENCRYPTION_KEY ?? '',
     supabase_service_role_key: envValues.POLICYDESK_SUPABASE_SERVICE_ROLE_KEY ?? '',
   }
   const sourceKeySource = sourceKeys.join_code_encryption_key

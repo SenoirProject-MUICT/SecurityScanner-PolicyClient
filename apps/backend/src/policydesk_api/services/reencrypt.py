@@ -6,6 +6,7 @@ Supports every Fernet-encrypted column in the database:
 - public.workspace_join_codes (nullable code_ciphertext)
 - public.email_services (username_ciphertext, credential_ciphertext)
 - public.notification_channel_secrets (webhook_url_ciphertext)
+- private.user_totp (nullable secret_ciphertext, nullable pending_secret_ciphertext)
 
 Never logs or includes keys, plaintexts, or ciphertexts in errors.
 
@@ -44,6 +45,7 @@ class EncryptionKeys:
     join_code_encryption_key: str = ""
     email_encryption_key: str = ""
     notification_encryption_key: str = ""
+    two_step_encryption_key: str = ""
     supabase_service_role_key: str = ""
 
     @classmethod
@@ -54,6 +56,7 @@ class EncryptionKeys:
             "join_code_encryption_key",
             "email_encryption_key",
             "notification_encryption_key",
+            "two_step_encryption_key",
             "supabase_service_role_key",
         }
         if any(k not in allowed for k in data):
@@ -75,6 +78,7 @@ class EncryptionKeys:
             join_code_encryption_key=current.join_code_encryption_key,
             email_encryption_key=current.email_encryption_key,
             notification_encryption_key=current.notification_encryption_key,
+            two_step_encryption_key=current.two_step_encryption_key,
             supabase_service_role_key=current.supabase_service_role_key,
         )
 
@@ -149,6 +153,21 @@ TABLE_SPECS: tuple[TableSpec, ...] = (
         context="notification-webhook:v1:",
         key_fields=(
             "notification_encryption_key",
+            "join_code_encryption_key",
+            "supabase_service_role_key",
+        ),
+        multi_decrypt=True,
+    ),
+    TableSpec(
+        table="private.user_totp",
+        pk_column="user_id",
+        pk_type="uuid",
+        columns=("secret_ciphertext", "pending_secret_ciphertext"),
+        nullable_columns=frozenset({"secret_ciphertext", "pending_secret_ciphertext"}),
+        context="totp-secret:v1:",
+        key_fields=(
+            "two_step_encryption_key",
+            "email_encryption_key",
             "join_code_encryption_key",
             "supabase_service_role_key",
         ),

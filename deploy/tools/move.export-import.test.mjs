@@ -44,6 +44,7 @@ function makeSampleExportBundle(overrides = {}) {
     join_code_encryption_key: 'source-join-secret-' + 'a'.repeat(32),
     email_encryption_key: 'source-email-secret-' + 'b'.repeat(32),
     notification_encryption_key: 'source-notif-secret-' + 'c'.repeat(32),
+    two_step_encryption_key: 'source-totp-secret-' + 'e'.repeat(32),
     supabase_service_role_key: 'source-service-role-' + 'd'.repeat(32),
     ...overrides.sourceKeys,
   }
@@ -254,15 +255,17 @@ test('happy-path import decrypts, checks counts, clears stale queues, re-encrypt
   // Re-encryption invoked with source keys in memory and target keys.
   assert.equal(env.reencryptInputs.length, 1)
   assert.equal(env.reencryptInputs[0].source_keys.join_code_encryption_key, bundle.sourceKeys.join_code_encryption_key)
+  assert.equal(env.reencryptInputs[0].source_keys.two_step_encryption_key, bundle.sourceKeys.two_step_encryption_key)
   assert.equal(env.reencryptInputs[0].target_keys.join_code_encryption_key, env.targetKeys.join_code_encryption_key)
 
-  // Commit SQL clears stale email_outbox, channel deliveries, sessions, sets openRegistration=false, uses replica mode, and logs audit entry.
+  // Commit SQL clears stale email_outbox, channel deliveries, sessions, pending MFA sign-ins, sets openRegistration=false, uses replica mode, and logs audit entry.
   const commitSql = env.sqlInputs.find(entry => entry.sql.includes('backup.imported'))?.sql ?? ''
   assert.match(commitSql, /SET session_replication_role = replica;/i)
   assert.match(commitSql, /SET session_replication_role = DEFAULT;/i)
   assert.match(commitSql, /public\.email_outbox/)
   assert.match(commitSql, /public\.close_email\(v_job, 'cancelled', 'imported'\)/)
   assert.match(commitSql, /public\.notification_channel_deliveries/)
+  assert.match(commitSql, /private\.mfa_pending_sign_ins/)
   assert.match(commitSql, /auth\.sessions/)
   assert.match(commitSql, /openRegistration', false/)
   assert.match(commitSql, /DO \$\$ BEGIN PERFORM 1; END \$\$/)

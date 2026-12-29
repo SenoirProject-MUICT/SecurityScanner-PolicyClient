@@ -13,11 +13,13 @@ import pytest
 from cryptography.fernet import Fernet
 
 from policydesk_api.core import config as core_config
+from policydesk_api.core.errors import CodedError
 from policydesk_api.services import (
     email_services,
     github_accounts,
     github_app_credentials,
     notification_channels,
+    totp,
     workspace_members,
 )
 from policydesk_api.services.reencrypt import (
@@ -51,6 +53,12 @@ def _make_sample_records(source_keys: EncryptionKeys) -> tuple[dict[str, list[di
         or source_keys.join_code_encryption_key
         or source_keys.supabase_service_role_key
     )
+    totp_secret = (
+        source_keys.two_step_encryption_key
+        or source_keys.email_encryption_key
+        or source_keys.join_code_encryption_key
+        or source_keys.supabase_service_role_key
+    )
 
     plaintexts = {
         "gh_client_secret": "gh-client-secret-super-sensitive-111",
@@ -62,6 +70,8 @@ def _make_sample_records(source_keys: EncryptionKeys) -> tuple[dict[str, list[di
         "smtp_username": "smtp-login@example.com",
         "smtp_credential": "xkeysib-super-secret-smtp-key-555",
         "slack_webhook": "https://hooks.slack.com/services/T000/B000/SECRET666",
+        "totp_secret": "JBSWY3DPEHPK3PXP",
+        "totp_pending_secret": "KRSXG5CTMVRXEZLU",
     }
 
     gh_app_cipher = _fernet_for("github-app-credentials:", gh_secret)
@@ -69,6 +79,7 @@ def _make_sample_records(source_keys: EncryptionKeys) -> tuple[dict[str, list[di
     join_code_cipher = _fernet_for("policydesk-join-code-v1:", gh_secret)
     smtp_cipher = _fernet_for("smtp-credentials:v1:", email_secret)
     notif_cipher = _fernet_for("notification-webhook:v1:", notif_secret)
+    totp_cipher = _fernet_for("totp-secret:v1:", totp_secret)
 
     user_1 = str(uuid4())
     user_2 = str(uuid4())
@@ -121,6 +132,18 @@ def _make_sample_records(source_keys: EncryptionKeys) -> tuple[dict[str, list[di
                 "webhook_url_ciphertext": notif_cipher.encrypt(plaintexts["slack_webhook"].encode()).decode(),
             }
         ],
+        "private.user_totp": [
+            {
+                "user_id": user_1,
+                "secret_ciphertext": totp_cipher.encrypt(plaintexts["totp_secret"].encode()).decode(),
+                "pending_secret_ciphertext": totp_cipher.encrypt(plaintexts["totp_pending_secret"].encode()).decode(),
+            },
+            {
+                "user_id": user_2,
+                "secret_ciphertext": totp_cipher.encrypt(plaintexts["totp_secret"].encode()).decode(),
+                "pending_secret_ciphertext": None,
+            },
+        ],
     }
     return records, plaintexts
 
@@ -131,6 +154,7 @@ def _patch_settings(monkeypatch: pytest.MonkeyPatch, keys: EncryptionKeys) -> No
             "join_code_encryption_key": keys.join_code_encryption_key,
             "email_encryption_key": keys.email_encryption_key,
             "notification_encryption_key": keys.notification_encryption_key,
+            "two_step_encryption_key": keys.two_step_encryption_key,
             "supabase_service_role_key": keys.supabase_service_role_key,
         }
     )
@@ -140,11 +164,12 @@ def _patch_settings(monkeypatch: pytest.MonkeyPatch, keys: EncryptionKeys) -> No
         workspace_members,
         email_services,
         notification_channels,
+        totp,
     ):
         monkeypatch.setattr(mod, "get_settings", lambda _s=patched: _s)
 
 
-def test_table_specs_cover_all_five_encrypted_tables():
+def test_table_specs_cover_all_six_encrypted_tables():
     tables = {spec.table for spec in TABLE_SPECS}
     assert tables == {
         "public.github_app_credentials",
@@ -152,6 +177,7 @@ def test_table_specs_cover_all_five_encrypted_tables():
         "public.workspace_join_codes",
         "public.email_services",
         "public.notification_channel_secrets",
+        "private.user_totp",
     }
 
 
@@ -160,12 +186,14 @@ def test_reencrypt_all_tables_roundtrips_through_real_service_ciphers(monkeypatc
         join_code_encryption_key="src-join-key-" + "a" * 32,
         email_encryption_key="src-email-key-" + "b" * 32,
         notification_encryption_key="src-notif-key-" + "c" * 32,
+        two_step_encryption_key="src-totp-key-" + "e" * 32,
         supabase_service_role_key="src-service-role-" + "d" * 32,
     )
     target = EncryptionKeys(
         join_code_encryption_key="dst-join-key-" + "1" * 32,
         email_encryption_key="dst-email-key-" + "2" * 32,
         notification_encryption_key="dst-notif-key-" + "3" * 32,
+        two_step_encryption_key="dst-totp-key-" + "5" * 32,
         supabase_service_role_key="dst-service-role-" + "4" * 32,
     )
     records, plaintexts = _make_sample_records(source)
@@ -178,6 +206,7 @@ def test_reencrypt_all_tables_roundtrips_through_real_service_ciphers(monkeypatc
         "public.workspace_join_codes": 1,
         "public.email_services": 1,
         "public.notification_channel_secrets": 1,
+        "private.user_totp": 2,
     }
 
     # Verify with the actual backend service cipher functions under target settings.
@@ -206,10 +235,19 @@ def test_reencrypt_all_tables_roundtrips_through_real_service_ciphers(monkeypatc
     notif_row = result.updates["public.notification_channel_secrets"][0]
     assert notification_channels.decrypt_webhook_url(notif_row["webhook_url_ciphertext"]) == plaintexts["slack_webhook"]
 
+    totp_rows = result.updates["private.user_totp"]
+    assert totp.decrypt_secret(totp_rows[0]["secret_ciphertext"]) == plaintexts["totp_secret"]
+    assert totp.decrypt_secret(totp_rows[0]["pending_secret_ciphertext"]) == plaintexts["totp_pending_secret"]
+    assert totp.decrypt_secret(totp_rows[1]["secret_ciphertext"]) == plaintexts["totp_secret"]
+    assert totp_rows[1]["pending_secret_ciphertext"] is None
+
     # Source keys must no longer decrypt the re-encrypted tokens.
     _patch_settings(monkeypatch, source)
     assert email_services.decrypt_credentials(email_row) is None
     assert notification_channels.decrypt_webhook_url(notif_row["webhook_url_ciphertext"]) is None
+    with pytest.raises(CodedError) as totp_err:
+        totp.decrypt_secret(totp_rows[0]["secret_ciphertext"])
+    assert totp_err.value.status_code == 503
 
 
 def test_reencrypt_from_legacy_service_role_fallback_to_dedicated_keys(monkeypatch: pytest.MonkeyPatch):
@@ -236,6 +274,9 @@ def test_reencrypt_from_legacy_service_role_fallback_to_dedicated_keys(monkeypat
     assert email_services.decrypt_credentials(email_row) == (plaintexts["smtp_username"], plaintexts["smtp_credential"])
     gh_row = result.updates["public.github_app_credentials"][0]
     assert github_app_credentials._cipher().decrypt(gh_row["encrypted_private_key"].encode()).decode() == plaintexts["gh_private_key"]
+    totp_row = result.updates["private.user_totp"][0]
+    assert totp.decrypt_secret(totp_row["secret_ciphertext"]) == plaintexts["totp_secret"]
+    assert totp.decrypt_secret(totp_row["pending_secret_ciphertext"]) == plaintexts["totp_pending_secret"]
 
 
 def test_reencrypt_empty_tables_is_noop():
@@ -364,7 +405,7 @@ def test_reencrypt_with_executor_commits_all_or_rolls_back_on_failure():
     assert ok_exec.events[0] == "begin"
     assert ok_exec.events[-1] == "commit"
     assert "rollback" not in ok_exec.events
-    assert sum(result.counts.values()) == 6
+    assert sum(result.counts.values()) == 8
 
     fail_exec = FakeExecutor(records=records, fail_on_statement=2)
     with pytest.raises(ReencryptError) as exc_info:

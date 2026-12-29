@@ -268,6 +268,7 @@ async function manageImport(rest, release, compose) {
     join_code_encryption_key: secrets.JOIN_CODE_ENCRYPTION_KEY ?? '',
     email_encryption_key: secrets.EMAIL_ENCRYPTION_KEY ?? '',
     notification_encryption_key: secrets.NOTIFICATION_ENCRYPTION_KEY ?? '',
+    two_step_encryption_key: secrets.TWO_STEP_ENCRYPTION_KEY ?? '',
     supabase_service_role_key: secrets.SERVICE_ROLE_KEY ?? '',
   }
   await importInstallation({

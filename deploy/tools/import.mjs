@@ -78,6 +78,7 @@ const SOURCE_KEY_FIELDS = Object.freeze([
   'join_code_encryption_key',
   'email_encryption_key',
   'notification_encryption_key',
+  'two_step_encryption_key',
   'supabase_service_role_key',
 ])
 
@@ -118,6 +119,7 @@ select json_build_object(
     'public.email_services', case when to_regclass('public.email_services') is not null then (select count(*) from public.email_services) else 0 end,
     'public.github_app_credentials', case when to_regclass('public.github_app_credentials') is not null then (select count(*) from public.github_app_credentials) else 0 end,
     'public.notification_channel_secrets', case when to_regclass('public.notification_channel_secrets') is not null then (select count(*) from public.notification_channel_secrets) else 0 end,
+    'private.user_totp', case when to_regclass('private.user_totp') is not null then (select count(*) from private.user_totp) else 0 end,
     'storage.objects', case when to_regclass('storage.objects') is not null then (select count(*) from storage.objects) else 0 end
   ),
   'records', json_build_object(
@@ -125,7 +127,8 @@ select json_build_object(
     'public.github_user_links', case when to_regclass('public.github_user_links') is not null then coalesce((select json_agg(json_build_object('user_id', user_id, 'access_token', access_token, 'refresh_token', refresh_token)) from public.github_user_links), '[]'::json) else '[]'::json end,
     'public.workspace_join_codes', case when to_regclass('public.workspace_join_codes') is not null then coalesce((select json_agg(json_build_object('id', id, 'code_ciphertext', code_ciphertext)) from public.workspace_join_codes where code_ciphertext is not null), '[]'::json) else '[]'::json end,
     'public.email_services', case when to_regclass('public.email_services') is not null then coalesce((select json_agg(json_build_object('id', id, 'username_ciphertext', username_ciphertext, 'credential_ciphertext', credential_ciphertext)) from public.email_services), '[]'::json) else '[]'::json end,
-    'public.notification_channel_secrets', case when to_regclass('public.notification_channel_secrets') is not null then coalesce((select json_agg(json_build_object('channel_id', channel_id, 'webhook_url_ciphertext', webhook_url_ciphertext)) from public.notification_channel_secrets), '[]'::json) else '[]'::json end
+    'public.notification_channel_secrets', case when to_regclass('public.notification_channel_secrets') is not null then coalesce((select json_agg(json_build_object('channel_id', channel_id, 'webhook_url_ciphertext', webhook_url_ciphertext)) from public.notification_channel_secrets), '[]'::json) else '[]'::json end,
+    'private.user_totp', case when to_regclass('private.user_totp') is not null then coalesce((select json_agg(json_build_object('user_id', user_id, 'secret_ciphertext', secret_ciphertext, 'pending_secret_ciphertext', pending_secret_ciphertext)) from private.user_totp where secret_ciphertext is not null or pending_secret_ciphertext is not null), '[]'::json) else '[]'::json end
   )
 )::text;`
 
@@ -176,6 +179,9 @@ begin
   end if;
   if to_regclass('zentra_joins.email_proofs') is not null then
     delete from zentra_joins.email_proofs where consumed_at is null;
+  end if;
+  if to_regclass('private.mfa_pending_sign_ins') is not null then
+    delete from private.mfa_pending_sign_ins;
   end if;
   if to_regclass('auth.sessions') is not null then
     delete from auth.sessions;
