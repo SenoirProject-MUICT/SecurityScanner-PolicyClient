@@ -51,6 +51,7 @@ JOBS = (
     Job("reconcile_scans", 25, hour=2, minute=20),
     Job("purge_notifications", 35, hour=3, minute=10),
     Job("purge_deleted_workspaces", 55, hour=3, minute=40),
+    Job("purge_deleted_accounts", 65, minute=15),
     Job("policy_end_reminders", 45, hour=4, minute=0),
     Job("send_email", 5, service=True),
 )

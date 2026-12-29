@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from policydesk_api.api.v1.routes.account_deletion import router as account_deletion_router
 from policydesk_api.api.v1.routes.announcements import (
     me_router as me_announcements_router,
 )
@@ -63,6 +64,7 @@ from policydesk_api.api.v1.routes.workspaces import router as workspaces_router
 api_router = APIRouter()
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
+api_router.include_router(account_deletion_router)
 api_router.include_router(registration_router)
 api_router.include_router(password_resets_router)
 api_router.include_router(policies_router)
