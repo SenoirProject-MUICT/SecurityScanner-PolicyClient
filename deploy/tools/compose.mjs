@@ -38,13 +38,94 @@ begin
   end if;
 end $$;`
 
+const OWNER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const END_OWNER_LINKS_SQL = `begin;
+select set_config('zentra.reset_owner_id', :'owner_id', true);
+do $$
+declare
+  v_owner uuid := current_setting('zentra.reset_owner_id')::uuid;
+  v_email text;
+  v_job uuid;
+begin
+  if not exists (select 1 from auth.users where id = v_owner) then
+    raise exception 'unknown_owner';
+  end if;
+  select lower(btrim(email)) into v_email from auth.users where id = v_owner;
+  if to_regclass('auth.sessions') is not null then
+    delete from auth.sessions where user_id = v_owner;
+  end if;
+  if to_regclass('zentra_proofs.accounts') is not null then
+    for v_job in
+      delete from zentra_proofs.accounts
+      where (user_id = v_owner and purpose = 'password_reset')
+        or (user_id = v_owner and purpose = 'email_confirmation' and verified_at is null)
+        or (purpose = 'password_reset' and issuer = v_owner)
+      returning job_id
+    loop
+      if v_job is not null and to_regclass('public.email_outbox') is not null then
+        perform public.close_email(v_job, 'cancelled', 'configuration_changed');
+      end if;
+    end loop;
+  end if;
+  if to_regclass('zentra_proofs.resets') is not null then
+    delete from zentra_proofs.resets where user_id = v_owner;
+  end if;
+  if to_regclass('zentra_joins.email_proofs') is not null and v_email is not null then
+    for v_job in
+      delete from zentra_joins.email_proofs
+      where consumed_at is null and lower(btrim(email)) = v_email
+      returning job_id
+    loop
+      if v_job is not null and to_regclass('public.email_outbox') is not null then
+        perform public.close_email(v_job, 'cancelled', 'configuration_changed');
+      end if;
+    end loop;
+  end if;
+  if to_regclass('public.workspace_email_invites') is not null then
+    for v_job in
+      update public.workspace_email_invites
+      set cancelled_at = now()
+      where cancelled_at is null and consumed_at is null
+        and (creator = v_owner or (v_email is not null and lower(btrim(email)) = v_email))
+      returning job_id
+    loop
+      if v_job is not null and to_regclass('public.email_outbox') is not null then
+        perform public.close_email(v_job, 'cancelled', 'configuration_changed');
+      end if;
+    end loop;
+  end if;
+  if to_regclass('public.email_outbox') is not null then
+    for v_job in
+      select id from public.email_outbox
+      where state in ('queued', 'sending')
+        and purpose in ('invite', 'password_reset', 'email_confirmation', 'registration')
+        and requested_by = v_owner
+      for update
+    loop
+      perform public.close_email(v_job, 'cancelled', 'configuration_changed');
+    end loop;
+  end if;
+end $$;
+commit;
+`
+
+const cliActions = new Set(['resetOwnerPassword', 'resetPassword', 'convertPictures', 'mailRelay'])
+
 const start = ['up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '600', '--no-build']
 const actions = {
   private: [...start, 'api'],
   mark: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c',
     "insert into public.feature_flags (key, enabled) values ('openRegistration', false) on conflict (key) do update set enabled = false"],
   endLinks: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c', END_LINKS_SQL],
+  readOwner: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c',
+    'select owner_id from public.platform_setup where singleton'],
+  endOwnerLinks: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres'],
   code: ['exec', '-T', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'setup-code'],
+  resetOwnerPassword: ['exec', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'reset-owner-password'],
+  resetPassword: ['exec', '-T', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'reset-password'],
+  convertPictures: ['exec', 'api', 'python', '-m', 'policydesk_api.pictures_cli'],
+  mailRelay: ['exec', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'mail-relay'],
   check: ['config', '--quiet'],
   pull: ['pull', '--quiet'],
   up: ['up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'],
@@ -80,7 +161,10 @@ function composeFailure(action, { error, status, signal, stderr }) {
   if (error?.code === 'ENOBUFS') fail('compose-failed', 'Compose output exceeded the 8 MiB limit. Select one service.')
   const reason = Number.isInteger(status) ? 'exit code ' + status : signal ? 'interrupted' : 'could not start'
   const hint = hints[action] ?? 'Check that Docker is running and its socket is accessible.'
-  fail('compose-failed', `Compose ${action} failed (${reason}). ${hint}`)
+  throw Object.assign(new Error(`Compose ${action} failed (${reason}). ${hint}`), {
+    code: 'compose-failed',
+    ...(Number.isInteger(status) ? { exitStatus: status } : {}),
+  })
 }
 
 function directory(value) {
@@ -88,9 +172,20 @@ function directory(value) {
     && path.resolve(value) === value
 }
 
-export function runCompose({ etcDir, releaseDir, release, action, service, candidateSni, run = spawnSync }) {
+export function runCompose({
+  etcDir, releaseDir, release, action, service, candidateSni, ownerId, cliArgs = [], interactive = false,
+  run = spawnSync,
+}) {
   if (!directory(etcDir) || !directory(releaseDir) || typeof action !== 'string' || !Object.hasOwn(actions, action)
     || (service !== undefined && (action !== 'logs' || !services.includes(service)))) fail('bad-command')
+  const isCli = cliActions.has(action)
+  if (!isCli && (cliArgs.length > 0 || interactive)) fail('bad-command')
+  if (ownerId !== undefined) {
+    if (action !== 'endOwnerLinks' || typeof ownerId !== 'string' || !OWNER_UUID.test(ownerId)) fail('bad-command')
+  } else if (action === 'endOwnerLinks') {
+    fail('bad-command')
+  }
+  if (!Array.isArray(cliArgs) || cliArgs.some(arg => typeof arg !== 'string' || arg.includes('\0'))) fail('bad-command')
   if (candidateSni !== undefined) {
     if (action !== 'restartWeb') fail('bad-command')
     let parsed
@@ -104,24 +199,38 @@ export function runCompose({ etcDir, releaseDir, release, action, service, candi
   checkFiles(releaseDir, release)
   writeImages(releaseDir, release)
   const overlay = settings.ZENTRA_CONNECTION === 'proxy' ? 'compose.proxy.yml' : 'compose.ports.yml'
+  const actionArgs = [...actions[action]]
+  if (action === 'endOwnerLinks') actionArgs.push('-v', 'owner_id=' + ownerId.toLowerCase())
+  if (isCli && !interactive && actionArgs[1] !== '-T') actionArgs.splice(1, 0, '-T')
   const args = ['compose', '--project-name', 'zentra', '--project-directory', releaseDir,
     '--env-file', path.join(etcDir, 'settings.env'), '--env-file', path.join(etcDir, 'secrets.env'),
     '--env-file', path.join(releaseDir, 'images.env'), '--file', path.join(releaseDir, 'compose.yml'),
-    '--file', path.join(releaseDir, overlay), ...actions[action]]
+    '--file', path.join(releaseDir, overlay), ...actionArgs, ...cliArgs]
   if (service) args.push(service)
   // A pull can generate unbounded progress output even without a terminal.
-  const capture = ['logs', 'status', 'code'].includes(action)
+  const capture = ['logs', 'status', 'code', 'readOwner'].includes(action)
+  const stdio = isCli && interactive
+    ? 'inherit'
+    : isCli
+      ? ['inherit', 'pipe', 'pipe']
+      : [action === 'endOwnerLinks' ? 'pipe' : 'ignore', capture || action === 'private' ? 'pipe' : 'ignore', action === 'private' ? 'pipe' : 'ignore']
   const result = run('docker', args, {
     env: {
       ...cleanEnv,
       DOCKER_HOST: 'unix:///var/run/docker.sock',
       ...(candidateSni ? { ZENTRA_DEFAULT_SNI: candidateSni } : {}),
     },
-    encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', capture || action === 'private' ? 'pipe' : 'ignore', action === 'private' ? 'pipe' : 'ignore'],
+    ...(action === 'endOwnerLinks' ? { input: END_OWNER_LINKS_SQL } : {}),
+    encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio,
   })
   function redact(output) {
+    if (!output) return ''
     for (const secret of Object.values(secrets)) output = output.replaceAll(secret, '[secret]')
     return output
+  }
+  if (isCli && !interactive) {
+    if (result.stdout) process.stdout.write(redact(result.stdout))
+    if (result.stderr) process.stderr.write(redact(result.stderr))
   }
   if (action === 'private') {
     const diagnostics = channel('zentra.compose')

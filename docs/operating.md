@@ -64,3 +64,48 @@ Turning review off never publishes unreviewed content: policies that are waiting
 ## External policies API
 
 A read-only API for external tools and scanners, using a workspace API key: see [Get your policies in one call](help/api/README.md) for keys and examples, and [Running the API safely](api-keys.md) if you run the server.
+
+## Company server commands
+
+On a company server installed with `install.sh`, run maintenance commands with `sudo zentra`. See the [company server guides](server/README.md) for install, address changes, updates, and backups.
+
+### Reset the Platform owner password
+
+Manually issued password reset links are never created for the Platform owner. A Platform owner with a verified email address can still use **Forgot password?** when email recovery is available. When email recovery is unavailable, reset the password on the server:
+
+```sh
+sudo zentra reset-owner
+```
+
+It asks for the new password twice without showing it (at least 8 characters, at most 72 UTF-8 bytes), updates the Platform owner's password, ends all owner sessions and open links (including reset links, unverified confirmation links, pending invites, and queued emails), and writes an entry to the platform audit log without storing the password or email.
+
+### Create a reset link for a regular user
+
+```sh
+sudo zentra reset-password user@company.com
+```
+
+This creates a one-time reset link that works once and expires in 1 hour. It refuses the Platform owner's address and points you to `sudo zentra reset-owner` instead. The link is printed once and never logged; only its hash is stored. Using the link ends all sessions for that account.
+
+### Convert pictures uploaded earlier
+
+```sh
+sudo zentra convert-pictures
+sudo zentra convert-pictures --convert
+sudo zentra convert-pictures --delete-originals
+```
+
+Without options, it only lists what would change. `--convert` makes smaller copies without camera metadata and keeps the originals until you back up storage and run `--delete-originals` (add `--confirm-count <number>` when no terminal prompt is available).
+
+### Inspect or save SMTP email settings
+
+```sh
+sudo zentra mail-relay
+sudo zentra mail-relay set --provider other --label "Company SMTP" \
+  --host mail.company.com --port 587 --tls starttls \
+  --from-email zentra@company.com --from-name "Zentra" --username smtp-user
+```
+
+`mail-relay` shows saved email services, the active service, last send time, and any failure code without printing usernames, passwords, or API keys. `mail-relay set` validates the settings with the same rules as the app, asks for the SMTP password or API key without showing it, and stores it encrypted. It never accepts secrets as command-line options.
+
+Currently `mail-relay set` accepts public SMTP hostnames on ports 465 (`implicit`), 587 (`starttls`), or 2525 (`starttls`). Open **Settings** in Zentra to send a test email before turning a service on.
