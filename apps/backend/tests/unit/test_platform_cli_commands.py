@@ -309,9 +309,9 @@ def test_mail_relay_status_prints_safe_metadata_and_never_secrets(cli_env, capsy
 
     assert platform_cli.main(["mail-relay"]) == 0
     out = capsys.readouterr().out
+    lines = [line.strip() for line in out.splitlines()]
     assert "Company SMTP" in out
-    assert "smtp.company.com:587" in out
-    assert "starttls" in out
+    assert "provider: other  server: smtp.company.com:587 (starttls)" in lines
     assert "smtp-secret-login" not in out
     assert "smtp-secret-password" not in out
 
@@ -381,10 +381,11 @@ def test_mail_relay_set_validates_encrypts_and_saves_without_leaking_secret(
     assert email_services.decrypt_credentials(row) == ("relay-user", "top-secret-smtp-key")
 
     out = capsys.readouterr().out + caplog.text
+    lines = [line.strip() for line in out.splitlines()]
     assert "top-secret-smtp-key" not in out
     assert "relay-user" not in out
     assert "Corporate Relay" in out
-    assert "mail.company.com:587" in out
+    assert "provider: other  server: mail.company.com:587 (starttls)" in lines
 
 
 def test_mail_relay_set_rejects_private_host_via_b3_validation(cli_env, monkeypatch, capsys):

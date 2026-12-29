@@ -36,10 +36,6 @@ from policydesk_api.services import (
 _SERVER_ACTOR = "Server command"
 _MIN_PASSWORD_LENGTH = 8
 _MAX_PASSWORD_UTF8_BYTES = 72
-_PASSWORD_BYTE_LIMIT_MESSAGE = (
-    "Password must be 72 bytes or fewer in UTF-8 "
-    "(non-Latin characters and emoji use multiple bytes)."
-)
 
 
 def _safe(text: object) -> str:
@@ -103,12 +99,16 @@ def _read_new_password(password_stdin: bool) -> str | None:
         return None
     if len(password) < _MIN_PASSWORD_LENGTH:
         print(
-            f"Password must be at least {_MIN_PASSWORD_LENGTH} characters. Nothing changed.",
+            "Password must be at least 8 characters. Nothing changed.",
             file=sys.stderr,
         )
         return None
     if len(password.encode("utf-8")) > _MAX_PASSWORD_UTF8_BYTES:
-        print(f"{_PASSWORD_BYTE_LIMIT_MESSAGE} Nothing changed.", file=sys.stderr)
+        print(
+            "Password must be 72 bytes or fewer in UTF-8 "
+            "(non-Latin characters and emoji use multiple bytes). Nothing changed.",
+            file=sys.stderr,
+        )
         return None
     return password
 
