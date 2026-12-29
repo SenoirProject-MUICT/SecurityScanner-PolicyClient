@@ -405,6 +405,87 @@ test('failed empty-server restore removes newly created live volumes and setting
   assert.equal(fs.existsSync(emptyEtc), false)
 })
 
+test('failed empty-server compose up tears down Compose project and removes all project volumes', async t => {
+  const fx = makeEnv(t)
+  const emptyEtc = path.join(fx.root, 'fresh-etc-up-fail')
+  const events = []
+  const removedVolumes = []
+  let etcExistedDuringDown = false
+
+  await assert.rejects(
+    () => restoreBackup({
+      from: fx.created.backupDir,
+      etcDir: emptyEtc,
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      hasLiveData: false,
+      yes: true,
+      compose: action => {
+        events.push(`compose:${action}`)
+        if (action === 'up') throw Object.assign(new Error('port 443 already in use'), { code: 'compose-failed' })
+        if (action === 'down') etcExistedDuringDown = fs.existsSync(emptyEtc)
+        return ''
+      },
+      run: (file, args) => {
+        if (args[0] === 'volume' && args[1] === 'ls') {
+          return {
+            status: 0,
+            stdout: 'zentra_db\nzentra_db_config\nzentra_storage\nzentra_jobs\nzentra_tmp\nzentra_web\n',
+            stderr: '',
+          }
+        }
+        if (args[0] === 'volume' && args[1] === 'rm') {
+          events.push(`rm:${args.at(-1)}`)
+          removedVolumes.push(args.at(-1))
+        }
+        return { status: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }),
+    error => error.code === 'compose-failed',
+  )
+
+  assert.ok(events.includes('compose:down'), 'must run compose down instead of stop')
+  assert.ok(!events.includes('compose:stop'))
+  assert.equal(etcExistedDuringDown, true, 'must keep etcDir until compose down finishes')
+  for (const vol of ['zentra_db', 'zentra_db_config', 'zentra_storage', 'zentra_jobs', 'zentra_tmp', 'zentra_web']) {
+    assert.ok(removedVolumes.includes(vol), `expected ${vol} to be removed`)
+    assert.ok(events.indexOf('compose:down') < events.indexOf(`rm:${vol}`), `compose down must precede rm ${vol}`)
+  }
+  assert.equal(fs.existsSync(emptyEtc), false)
+})
+
+test('failed empty-server cleanup reports remaining volumes and keeps etcDir for recovery', async t => {
+  const fx = makeEnv(t)
+  const emptyEtc = path.join(fx.root, 'fresh-etc-rm-fail')
+
+  await assert.rejects(
+    () => restoreBackup({
+      from: fx.created.backupDir,
+      etcDir: emptyEtc,
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      hasLiveData: false,
+      yes: true,
+      compose: action => {
+        if (action === 'up') throw Object.assign(new Error('port conflict'), { code: 'compose-failed' })
+        return ''
+      },
+      run: (file, args) => {
+        if (args[0] === 'volume' && args[1] === 'ls') {
+          return { status: 0, stdout: 'zentra_db\nzentra_jobs\n', stderr: '' }
+        }
+        if (args[0] === 'volume' && args[1] === 'rm' && args.at(-1) === 'zentra_jobs') {
+          return { status: 1, stdout: '', stderr: 'volume is in use' }
+        }
+        return { status: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }),
+    error => error.code === 'restore-cleanup-failed' && error.message.includes('zentra_jobs'),
+  )
+
+  assert.equal(fs.existsSync(emptyEtc), true, 'keep etcDir when cleanup did not finish')
+})
+
 test('failed rollback does NOT restart Zentra on mixed volumes', async t => {
   const fx = makeEnv(t)
   const composeCalls = []

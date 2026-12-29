@@ -209,6 +209,14 @@ function copyLocalTreeIntoBackup({ sourceDir, stagingDir, prefix, files, changed
   }
 }
 
+export function serializeManifest(manifest, limit = MAX_MANIFEST_BYTES) {
+  const text = JSON.stringify(manifest) + '\n'
+  if (Buffer.byteLength(text, 'utf8') > limit) {
+    fail('backup-manifest-too-large', 'The backup manifest is too large to verify safely.')
+  }
+  return text
+}
+
 export function writeBackupStatus(backupsDir, status) {
   prepareDirectory(backupsDir, 0o700)
   const file = path.join(backupsDir, BACKUP_STATUS_FILE)
@@ -349,7 +357,8 @@ export function createBackup({
       },
       files: sortedFiles,
     }
-    writeAtomic(path.join(stagingDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600 })
+    const manifestText = serializeManifest(manifest)
+    writeAtomic(path.join(stagingDir, 'manifest.json'), manifestText, { mode: 0o600 })
 
     // Atomic promotion into final backup directory.
     fs.renameSync(stagingDir, finalDir)
@@ -822,6 +831,7 @@ export function finalizeBackupRun({
   backupDir,
   manifest,
   kind,
+  maxManifestBytes = MAX_MANIFEST_BYTES,
   readOffsite = readOffsiteConfig,
   uploadOffsite = runResticBackup,
   prune = pruneBackups,
@@ -839,7 +849,8 @@ export function finalizeBackupRun({
         manifest.localRestic = true
         print('Local restic snapshot saved. Backups are still only on this server.')
       }
-      writeAtomic(path.join(backupDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600 })
+      const manifestText = serializeManifest(manifest, maxManifestBytes)
+      writeAtomic(path.join(backupDir, 'manifest.json'), manifestText, { mode: 0o600 })
     }
   } finally {
     if (['daily', 'weekly', 'pre-update'].includes(kind)) {

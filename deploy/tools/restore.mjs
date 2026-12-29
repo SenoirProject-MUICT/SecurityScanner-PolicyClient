@@ -25,6 +25,14 @@ const LIVE_VOLUMES = Object.freeze([
   ['db_config', 'zentra_db_config'],
   ['storage', 'zentra_storage'],
 ])
+const PROJECT_VOLUMES = Object.freeze([
+  'zentra_db',
+  'zentra_db_config',
+  'zentra_storage',
+  'zentra_jobs',
+  'zentra_tmp',
+  'zentra_web',
+])
 
 // Post-restore cleanup (Section 9.3 & 9.4):
 // - Preserves public.feature_flags (the registration setting stays as it was in the backup).
@@ -466,6 +474,7 @@ export async function restoreBackup({
     const emptyServer = Boolean(from && !hasLiveData)
     const createdLiveVolumes = []
     const etcExisted = fs.existsSync(etcDir)
+    let attemptedComposeUp = false
 
     // 5. On an existing server, stop PostgreSQL and all services FIRST so the rollback copy
     //    captures a quiesced, consistent cluster with zero writes lost after copying.
@@ -521,6 +530,7 @@ export async function restoreBackup({
         })
       }
       copyEtcTree({ sourceDir: path.join(backupDir, 'etc'), targetDir: etcDir })
+      attemptedComposeUp = true
       compose('up')
     } catch (switchErr) {
       if (!emptyServer) {
@@ -555,8 +565,41 @@ export async function restoreBackup({
         }
         try { compose('up') } catch { /* best effort restart after full rollback */ }
       } else {
-        try { compose('stop') } catch { /* best effort before removing new live volumes */ }
-        removeVolumes(createdLiveVolumes)
+        let downFailed = false
+        if (attemptedComposeUp) {
+          try { compose('down') } catch { downFailed = true }
+        }
+        const toRemove = [...new Set([...createdLiveVolumes, ...(attemptedComposeUp ? PROJECT_VOLUMES : [])])]
+        let existingVolumes = null
+        try {
+          const ls = run('docker', ['volume', 'ls', '-q'], {
+            env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
+            encoding: 'utf8',
+          })
+          if (ls.status === 0 && !ls.error && typeof ls.stdout === 'string' && ls.stdout.trim()) {
+            existingVolumes = new Set(ls.stdout.split('\n').map(line => line.trim()).filter(Boolean))
+          }
+        } catch { /* fall through and attempt removing tracked volumes */ }
+        const failedRemovals = []
+        for (const vol of toRemove) {
+          if (existingVolumes && !existingVolumes.has(vol) && !createdLiveVolumes.includes(vol)) continue
+          const rm = run('docker', ['volume', 'rm', vol], {
+            env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
+            encoding: 'utf8',
+          })
+          const stderr = String(rm?.stderr ?? '')
+          const missing = /no such volume/i.test(stderr)
+          if ((rm?.status !== 0 || rm?.error) && !missing) {
+            failedRemovals.push(vol)
+          }
+        }
+        if (downFailed || failedRemovals.length) {
+          const detail = [
+            downFailed ? 'failed to remove Compose containers' : '',
+            failedRemovals.length ? `remaining volume(s): ${failedRemovals.join(', ')}` : '',
+          ].filter(Boolean).join('; ')
+          fail('restore-cleanup-failed', `Restore failed and cleanup did not finish (${detail}). Clean them up before retrying.`)
+        }
         if (!etcExisted) {
           fs.rmSync(etcDir, { recursive: true, force: true })
         }

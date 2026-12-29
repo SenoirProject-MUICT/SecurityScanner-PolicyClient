@@ -344,8 +344,9 @@ try {
 } catch (error) {
   const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy', 'command',
     'bad-command', 'damaged-backup', 'incompatible-backup', 'backup-failed', 'backup-db-failed',
-    'backup-verify-failed', 'backup-copy-failed', 'restore-failed', 'restore-test-failed',
-    'restore-volume-failed', 'restore-switch-failed', 'restore-rollback-failed', 'restore-cancelled',
+    'backup-verify-failed', 'backup-copy-failed', 'backup-manifest-too-large', 'restore-failed',
+    'restore-test-failed', 'restore-volume-failed', 'restore-switch-failed', 'restore-rollback-failed',
+    'restore-cleanup-failed', 'restore-cancelled',
     'bad-offsite', 'no-offsite', 'offsite-failed', 'insecure-password-file', 'insecure-ssh-file']
   console.error(safe.includes(error.code) ? failureText(error, mode) :
     error.code === 'signature' || error.code === 'changed-file' ? 'Zentra could not verify the release. Download it again.' :

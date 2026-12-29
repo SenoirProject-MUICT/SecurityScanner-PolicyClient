@@ -15,6 +15,7 @@ import {
   pruneBackups,
   readOffsiteConfig,
   runResticBackup,
+  serializeManifest,
   verifyBackup,
   writeOffsiteConfig,
 } from './backup.mjs'
@@ -567,6 +568,33 @@ test('finalizeBackupRun keeps local-only warning for local restic paths and sets
   })
   assert.equal(remoteManifest.offsite, true)
   assert.match(remoteMessages.join('\n'), /Off-server copy saved/i)
+})
+
+test('serializeManifest and finalizeBackupRun enforce the manifest size limit before writing', t => {
+  assert.throws(
+    () => serializeManifest({ id: 'big', files: [{ path: 'storage/a.png', size: 1, sha256: 'a'.repeat(64) }] }, 20),
+    refused('backup-manifest-too-large'),
+  )
+  const backupsDir = folder(t)
+  const backupDir = path.join(backupsDir, 'b-big')
+  fs.mkdirSync(backupDir, { recursive: true })
+  const manifestPath = path.join(backupDir, 'manifest.json')
+  fs.writeFileSync(manifestPath, '{"ok":true}\n', { mode: 0o600 })
+  assert.throws(
+    () => finalizeBackupRun({
+      etcDir: '/etc/zentra',
+      backupsDir,
+      backupDir,
+      manifest: { id: 'b-big', offsite: false, files: [{ path: 'storage/a.png', size: 1, sha256: 'a'.repeat(64) }] },
+      kind: 'daily',
+      maxManifestBytes: 30,
+      readOffsite: () => ({ repository: 'sftp:u@h:/r', passwordFile: '/etc/zentra/pw' }),
+      uploadOffsite: () => ({ ok: true }),
+      prune: () => {},
+    }),
+    refused('backup-manifest-too-large'),
+  )
+  assert.equal(fs.readFileSync(manifestPath, 'utf8'), '{"ok":true}\n')
 })
 
 test('pruneBackups skips symlinked and oversized manifests without throwing', t => {
