@@ -185,10 +185,10 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
         f"select count(*) from public.workspace_audit_log where workspace_id = '{uuid.UUID(ws)}';"
     )
 
-    # Preview shows 2 affected active keys (including the one in the deleted workspace).
+    # Preview shows 1 affected active key (soft-deleting ws_trash already revoked trash_key_id).
     preview = member.get("/auth/me/account-deletion").json()
     assert preview["canDelete"] is True
-    assert preview["affectedKeyCount"] == 2
+    assert preview["affectedKeyCount"] == 1
     assert preview["affectedWorkspaceCount"] == 2
 
     # Execute deletion.
