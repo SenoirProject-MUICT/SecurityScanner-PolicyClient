@@ -65,6 +65,78 @@ test.describe('Thai language picker', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   })
 
+
+  test('overlapping Thai then English choices are written one at a time so English wins @regression', async ({ page }) => {
+    let saved: 'en' | 'th' = 'en'
+    let active = 0
+    let maxActive = 0
+    const writes: string[] = []
+    await page.route('**/api/v1/me/preferences', async (route) => {
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON() as { language?: 'en' | 'th' }
+        if (body.language) {
+          writes.push(body.language)
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          if (body.language === 'th') await new Promise((resolve) => setTimeout(resolve, 400))
+          saved = body.language
+          active -= 1
+        }
+      }
+      return route.fulfill({
+        json: { checksLabel: 'pipeline', language: saved, effectiveLanguage: saved },
+        headers: { 'access-control-allow-origin': route.request().headers().origin ?? '*' },
+      })
+    })
+    await seedPlatform(page, { flags: { thaiLanguage: true } })
+    await openMockWorkspace(page, { path: '?settings=appearance', shell: false })
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByRole('radiogroup', { name: 'Language' })).toBeVisible()
+
+    await dialog.getByRole('radio', { name: 'ไทย' }).check()
+    await dialog.getByRole('radio', { name: 'English' }).check()
+    await expect.poll(() => ({ writes, maxActive, saved })).toEqual({ writes: ['th', 'en'], maxActive: 1, saved: 'en' })
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(dialog.getByRole('radio', { name: 'English' })).toBeChecked()
+  })
+
+  test('a rejected Thai choice restores the confirmed preference and hides the picker after refreshing the flag @regression', async ({ page }) => {
+    let flagOn = true
+    let publicCalls = 0
+    let saved: 'en' | 'th' = 'en'
+    await page.route('**/api/v1/features/public', (route) => {
+      publicCalls += 1
+      return route.fulfill({ json: { thaiLanguage: flagOn } })
+    })
+    await page.route('**/api/v1/me/preferences', (route) => {
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON() as { language?: 'en' | 'th' }
+        if (body.language === 'th') {
+          flagOn = false
+          return route.fulfill({
+            status: 403,
+            json: { detail: 'Thai language is currently turned off.' },
+            headers: { 'access-control-allow-origin': route.request().headers().origin ?? '*' },
+          })
+        }
+        if (body.language) saved = body.language
+      }
+      return route.fulfill({
+        json: { checksLabel: 'pipeline', language: saved, effectiveLanguage: saved === 'th' && flagOn ? 'th' : 'en' },
+        headers: { 'access-control-allow-origin': route.request().headers().origin ?? '*' },
+      })
+    })
+    await openMockWorkspace(page, { path: '?settings=appearance', shell: false })
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByRole('radiogroup', { name: 'Language' })).toBeVisible()
+
+    await dialog.getByRole('radio', { name: 'ไทย' }).click()
+    await expect.poll(() => publicCalls).toBeGreaterThanOrEqual(2)
+    await expect(dialog.getByRole('radiogroup', { name: 'Language' })).toHaveCount(0)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('zentra-preferences') ?? '{}')?.state?.language)).toBe('en')
+  })
+
   test('is hidden and keeps English when the flag is off, even with a saved Thai preference @regression', async ({ page }) => {
     await seedPlatform(page, { flags: { thaiLanguage: false } })
     await seedThaiPreference(page)

@@ -1,5 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { ApiError } from '@/libs/api/client'
+import { queryClient } from '@/libs/api/query-client'
+import { platformQueryKeys } from '@/libs/platform/hooks'
 import { getPreferences, putChecksLabel, putLanguage, type ChecksLabel, type LanguagePreference } from '@/libs/releases/api'
 
 type PreferencesState = {
@@ -19,25 +22,119 @@ type PreferencesState = {
 let checksChanges = 0
 let languageChanges = 0
 
+type LanguageSync = {
+  /** Last language the server confirmed for this account. */
+  confirmed: LanguagePreference
+  /** Latest local selection waiting to be written. */
+  desired: LanguagePreference | null
+  writing: boolean
+  /** Incremented on every selection, to notice a newer one arrived while a PUT was in flight. */
+  selection: number
+  /** Incremented on every confirmed PUT, to ignore a stale GET that started earlier. */
+  confirmedSeq: number
+}
+
+const languageSyncs = new Map<string, LanguageSync>()
+
+function languageSyncFor(ownerId: string, confirmed: LanguagePreference): LanguageSync {
+  const existing = languageSyncs.get(ownerId)
+  if (existing) return existing
+  const created: LanguageSync = { confirmed, desired: null, writing: false, selection: 0, confirmedSeq: 0 }
+  languageSyncs.set(ownerId, created)
+  return created
+}
+
+function isThaiTurnedOff(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403
+}
+
+/**
+ * One language PUT at a time per account, always converging on the latest selection so an
+ * older write can never land last. A 403 means the platform owner turned Thai off meanwhile:
+ * refresh the flag and fall back to the confirmed preference when nothing newer was selected.
+ */
+async function drainLanguage(ownerId: string, sync: LanguageSync): Promise<void> {
+  if (sync.writing) return
+  sync.writing = true
+  try {
+    while (sync.desired !== null && sync.desired !== sync.confirmed) {
+      if (usePreferencesStore.getState().ownerId !== ownerId) break
+      const target = sync.desired
+      const selection = sync.selection
+      let saved
+      try {
+        saved = await putLanguage(target)
+      } catch (error) {
+        if (isThaiTurnedOff(error)) {
+          void queryClient.invalidateQueries({ queryKey: platformQueryKeys.publicFeatures() })
+          if (sync.selection === selection) {
+            const restore = sync.confirmed
+            sync.desired = restore
+            if (usePreferencesStore.getState().ownerId === ownerId) {
+              usePreferencesStore.setState({ language: restore })
+            }
+            break
+          }
+          continue
+        }
+        break
+      }
+      const serverLanguage: LanguagePreference = saved?.language === 'th' ? 'th' : saved?.language === 'en' ? 'en' : target
+      sync.confirmed = serverLanguage
+      sync.confirmedSeq += 1
+      if (sync.selection === selection) {
+        sync.desired = serverLanguage
+        if (usePreferencesStore.getState().ownerId === ownerId) {
+          usePreferencesStore.setState({ language: serverLanguage })
+        }
+      }
+    }
+  } finally {
+    sync.writing = false
+  }
+}
+
 /** "Checks" or "Pipeline" naming and the interface language, kept per user on the backend. */
 export const usePreferencesStore = create<PreferencesState>()(persist((set, get) => ({
   checksLabel: 'pipeline',
   language: 'en',
   ownerId: null,
   setChecksLabel: (checksLabel) => { checksChanges += 1; set({ checksLabel }); void putChecksLabel(checksLabel).catch(() => undefined) },
-  setLanguage: (language) => { languageChanges += 1; set({ language }); void putLanguage(language).catch(() => undefined) },
+  setLanguage: (language) => {
+    const previous = get().language
+    languageChanges += 1
+    set({ language })
+    const ownerId = get().ownerId
+    if (!ownerId) return
+    const sync = languageSyncFor(ownerId, previous)
+    sync.desired = language
+    sync.selection += 1
+    void drainLanguage(ownerId, sync)
+  },
   load: async (userId) => {
     // Someone else's saved choices are not this person's: start from the defaults until the server answers.
     if (get().ownerId !== userId) set({ ownerId: userId, checksLabel: 'pipeline', language: 'en' })
     const startedChecks = checksChanges
     const startedLanguage = languageChanges
+    const syncAtStart = languageSyncs.get(userId)
+    const confirmedSeqAtStart = syncAtStart?.confirmedSeq ?? 0
     try {
       const saved = await getPreferences()
       if (get().ownerId !== userId) return
-      const next: { checksLabel?: ChecksLabel; language?: LanguagePreference } = {}
-      if (checksChanges === startedChecks) next.checksLabel = saved.checksLabel
-      if (languageChanges === startedLanguage) next.language = saved.language === 'th' ? 'th' : 'en'
-      if (next.checksLabel !== undefined || next.language !== undefined) set(next)
+      const serverLanguage: LanguagePreference = saved.language === 'th' ? 'th' : 'en'
+      const sync = languageSyncs.get(userId)
+      // A stale GET must not undo a language PUT that already succeeded while it was pending.
+      if (!sync || sync.confirmedSeq === confirmedSeqAtStart) {
+        const target = sync ?? languageSyncFor(userId, serverLanguage)
+        target.confirmed = serverLanguage
+        if (languageChanges === startedLanguage) {
+          target.desired = serverLanguage
+          set({ language: serverLanguage })
+        }
+      } else if (languageChanges === startedLanguage) {
+        set({ language: serverLanguage })
+      }
+      if (checksChanges === startedChecks) set({ checksLabel: saved.checksLabel })
     } catch { /* keep the local choices */ }
   },
 }), { name: 'zentra-preferences', partialize: (state) => ({ checksLabel: state.checksLabel, language: state.language, ownerId: state.ownerId }) }))
