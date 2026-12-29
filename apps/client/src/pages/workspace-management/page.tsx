@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
+import { AnnouncementsSection } from './announcements-section'
 import { ApprovalsSection } from './approvals-section'
 import { DangerSection } from './danger-section'
 import { GeneralSection } from './general-section'
@@ -82,6 +83,7 @@ export function WorkspaceManagementPage() {
       {section === 'members' && <MembersSection inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />}
       {section === 'policy-review' && <ApprovalsSection key={workspace.id} />}
       {section === 'integrations' && <IntegrationsSection key={workspace.id} />}
+      {section === 'announcements' && isAdmin && <AnnouncementsSection key={workspace.id} workspaceId={workspace.id} />}
       {section === 'notifications' && <NotificationsSection key={workspace.id} workspaceId={workspace.id} />}
       {section === 'training-data' && <TrainingRetentionSection key={workspace.id} workspaceId={workspace.id} canEdit={isAdmin} />}
       {section === 'danger' && isAdmin && <>
