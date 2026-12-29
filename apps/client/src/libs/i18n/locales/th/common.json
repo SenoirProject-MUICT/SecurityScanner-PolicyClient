@@ -1,0 +1,13 @@
+{
+  "appName": "Zentra",
+  "language": {
+    "label": "ภาษา",
+    "english": "English",
+    "thai": "ไทย"
+  },
+  "actions": {
+    "save": "บันทึก",
+    "cancel": "ยกเลิก",
+    "close": "ปิด"
+  }
+}
