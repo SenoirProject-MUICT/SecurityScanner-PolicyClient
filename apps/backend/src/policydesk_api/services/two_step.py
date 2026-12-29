@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings, parse_app_origin
 from policydesk_api.core.errors import CodedError
+from policydesk_api.core.rate_limit import get_sign_in_limiter, too_many_attempts
 from policydesk_api.repositories import email_services as email_repo
 from policydesk_api.repositories import two_step as repo
 from policydesk_api.services import (
@@ -197,25 +198,30 @@ def get_status(user_id: str) -> dict[str, Any]:
     return repo.get_status(user_id)
 
 
-def sign_in_gate(user_id: str) -> dict[str, Any] | None:
-    """Return MFA status for sign-in, or None if the MFA migration is not applied yet."""
+def sign_in_gate(user_id: str) -> dict[str, Any]:
+    """Return MFA status for sign-in, failing closed on errors or malformed responses."""
     try:
-        return repo.get_status(user_id)
-    except APIError as exc:
-        if exc.code == "PGRST202":
-            return None
+        status = repo.get_status(user_id)
+    except (APIError, httpx.HTTPError, RuntimeError) as exc:
         raise sessions.unavailable() from exc
+    if (
+        not isinstance(status, dict)
+        or not isinstance(status.get("enrolled"), bool)
+        or not isinstance(status.get("mustReEnroll"), bool)
+    ):
+        raise sessions.unavailable()
+    return status
 
 
 def enforce_platform_mfa(user_id: str) -> None:
     """Block unenrolled admins subject to requireTwoStepForAdmins or mandatory re-enrollment."""
     try:
         result = repo.check_access(user_id, None)
-    except APIError as exc:
-        if exc.code == "PGRST202":
-            return
+    except (APIError, httpx.HTTPError, RuntimeError) as exc:
         raise sessions.unavailable() from exc
-    if result.get("allowed") is False:
+    if not isinstance(result, dict) or not isinstance(result.get("allowed"), bool):
+        raise sessions.unavailable()
+    if result["allowed"] is False:
         raise CodedError(
             403,
             "mfa_enrollment_required",
@@ -227,11 +233,11 @@ def enforce_workspace_mfa(user_id: str, workspace_id: str) -> None:
     """Block unenrolled users from protected workspace operations when MFA is required."""
     try:
         result = repo.check_access(user_id, workspace_id)
-    except APIError as exc:
-        if exc.code == "PGRST202":
-            return
+    except (APIError, httpx.HTTPError, RuntimeError) as exc:
         raise sessions.unavailable() from exc
-    if result.get("allowed") is False:
+    if not isinstance(result, dict) or not isinstance(result.get("allowed"), bool):
+        raise sessions.unavailable()
+    if result["allowed"] is False:
         raise CodedError(
             403,
             "mfa_enrollment_required",
@@ -257,6 +263,39 @@ def create_pending_sign_in(
     return token, expires_at
 
 
+def _verify_current_password_limited(user_id: str, current_password: str) -> None:
+    """Check current password under the same per-user failure budget as /auth/me/password."""
+    from policydesk_api.services.administration import effective_limits
+
+    settings = get_settings()
+    overrides = effective_limits()
+    limiter = get_sign_in_limiter()
+    window = overrides.get("windowMinutes")
+    limiter.set_window(window * 60 if window is not None else settings.rate_limit_window_seconds)
+    key = f"user:{user_id}"
+    limit = overrides.get(
+        "passwordChangeFailuresPerUser", settings.password_change_failures_per_user
+    )
+    wait = limiter.retry_after(key, limit)
+    if wait is not None:
+        raise too_many_attempts(wait)
+    stamp = limiter.record(key)
+    try:
+        matches = passwords.current_password_matches(user_id, current_password)
+        if matches is False:
+            raise CodedError(400, "current_password_incorrect", "Current password is incorrect.")
+        if matches is None:
+            raise CodedError(503, "temporarily_unavailable", "Password check is unavailable.")
+    except CodedError as error:
+        if error.code != "current_password_incorrect":
+            limiter.release(key, stamp)
+        raise
+    except BaseException:
+        limiter.release(key, stamp)
+        raise
+    limiter.clear(key)
+
+
 def create_action_confirmation(
     user: AuthenticatedUser,
     *,
@@ -266,11 +305,7 @@ def create_action_confirmation(
     method: str,
     source: str | None = None,
 ) -> dict[str, Any]:
-    matches = passwords.current_password_matches(user.id, current_password)
-    if matches is False:
-        raise CodedError(400, "current_password_incorrect", "Current password is incorrect.")
-    if matches is None:
-        raise CodedError(503, "temporarily_unavailable", "Password check is unavailable.")
+    _verify_current_password_limited(user.id, current_password)
 
     status = repo.get_status(user.id)
     enrolled = bool(status.get("enrolled"))
@@ -760,7 +795,7 @@ def initiate_recovery(
         )
 
     completes_at = str(result["completesAt"])
-    notifications.notify(
+    bell_sent = notifications.notify(
         target_user_id,
         "account.mfa_recovery_scheduled",
         {"when": completes_at},
@@ -772,7 +807,7 @@ def initiate_recovery(
         email_status = _queue_recovery_email(
             to_email=str(target_email), cancel_token=cancel_token, user_id=target_user_id
         )
-    notice_status = {"bell": "sent", "email": email_status}
+    notice_status = {"bell": "sent" if bell_sent else "failed", "email": email_status}
     try:
         repo.update_recovery_notice_status(str(result["id"]), notice_status)
     except Exception:

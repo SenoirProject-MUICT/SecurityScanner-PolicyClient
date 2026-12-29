@@ -565,6 +565,7 @@ declare
   v_now timestamptz := clock_timestamp();
   v_count integer := 0;
   v_pending_id uuid;
+  v_pending_session_id uuid;
 begin
   select * into v_row from private.user_totp where user_id = p_user for update;
   if not found or v_row.pending_enrollment_id is distinct from p_enrollment_id then
@@ -577,8 +578,9 @@ begin
     return jsonb_build_object('result', 'replayed');
   end if;
 
-  -- Re-enrollment path must atomically verify mandatory enrollment state and consume
-  -- its matching live pending challenge before committing the new factor.
+  -- Re-enrollment path must atomically verify mandatory enrollment state, lock the
+  -- live upstream session, and consume its matching live pending challenge before
+  -- committing the new factor.
   if p_pending_digest is not null then
     if not (
       v_row.must_re_enroll = true
@@ -587,8 +589,8 @@ begin
       return jsonb_build_object('result', 'already_enrolled');
     end if;
 
-    update private.mfa_pending_sign_ins
-    set consumed_at = v_now
+    select id, session_id into v_pending_id, v_pending_session_id
+    from private.mfa_pending_sign_ins
     where token_digest = p_pending_digest
       and user_id = p_user
       and purpose = 'mfa_re_enroll'
@@ -596,11 +598,29 @@ begin
       and cancelled_at is null
       and expires_at > v_now
       and failed_attempts < max_attempts
-    returning id into v_pending_id;
+    for update;
 
     if not found then
       return jsonb_build_object('result', 'pending_invalid');
     end if;
+
+    perform 1
+    from auth.sessions s
+    where s.id = v_pending_session_id
+      and s.user_id = p_user
+      and (s.not_after is null or s.not_after > v_now)
+    for share;
+
+    if not found then
+      update private.mfa_pending_sign_ins
+      set cancelled_at = v_now
+      where id = v_pending_id;
+      return jsonb_build_object('result', 'pending_invalid');
+    end if;
+
+    update private.mfa_pending_sign_ins
+    set consumed_at = v_now
+    where id = v_pending_id;
   end if;
 
   v_was_enrolled := v_row.enabled_at is not null;
@@ -877,6 +897,14 @@ begin
   end if;
   if v_row.failed_attempts >= v_row.max_attempts then
     return jsonb_build_object('result', 'exhausted');
+  end if;
+  if not exists (
+    select 1 from auth.sessions s
+    where s.id = v_row.session_id
+      and s.user_id = v_row.user_id
+      and (s.not_after is null or s.not_after > clock_timestamp())
+  ) then
+    return jsonb_build_object('result', 'invalid');
   end if;
 
   return jsonb_build_object(

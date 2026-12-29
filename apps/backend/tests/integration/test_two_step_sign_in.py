@@ -223,16 +223,56 @@ def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person)
         )
         assert audit_count == "1"
 
-        # 4. Two concurrent mandatory re-enrollment sign-ins: after the first completes,
+        # 4. A revoked pending session cannot commit a new authenticator.
+        revoked_tok, revoked_dig = totp.new_opaque_token()
+        del revoked_tok
+        expires_pending = (datetime.now(UTC) + timedelta(minutes=5)).isoformat()
+        _rpc(
+            "mfa_create_pending_sign_in",
+            p_digest=revoked_dig,
+            p_user=alice.id,
+            p_session_id=str(uuid4()),  # no live auth.sessions row
+            p_purpose="mfa_re_enroll",
+            p_tokens_ciphertext=totp.encrypt_pending_tokens({"user": {"id": alice.id}}),
+            p_expires_at=expires_pending,
+        )
+        enroll_revoked = str(uuid4())
+        _rpc(
+            "mfa_start_enrollment",
+            p_user=alice.id,
+            p_secret_ciphertext=totp.encrypt_secret(totp.generate_secret()),
+            p_enrollment_id=enroll_revoked,
+            p_expires_at=(datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
+        )
+        step_now = (int(datetime.now(UTC).timestamp()) // 30) + 10
+        revoked_res = _rpc(
+            "mfa_confirm_enrollment",
+            p_user=alice.id,
+            p_enrollment_id=enroll_revoked,
+            p_used_step=step_now,
+            p_backup_hashes=[totp.hash_backup_code(c) for c in totp.generate_backup_codes(10)],
+            p_batch_id=str(uuid4()),
+            p_pending_digest=revoked_dig,
+        )
+        assert revoked_res["result"] == "pending_invalid"
+        assert _rpc("mfa_get_status", p_user=alice.id)["mustReEnroll"] is True
+
+        # 5. Two live mandatory re-enrollment sign-ins: after the first completes,
         # the second pending token is invalidated and cannot overwrite the new factor.
+        live_s1 = str(uuid4())
+        live_s2 = str(uuid4())
+        _sql(
+            f"insert into auth.sessions (id, user_id, created_at, updated_at) "
+            f"values ('{live_s1}', '{uuid.UUID(alice.id)}', now(), now()), "
+            f"('{live_s2}', '{uuid.UUID(alice.id)}', now(), now());"
+        )
         _tok1, dig1 = totp.new_opaque_token()
         _tok2, dig2 = totp.new_opaque_token()
-        expires_pending = (datetime.now(UTC) + timedelta(minutes=5)).isoformat()
         _rpc(
             "mfa_create_pending_sign_in",
             p_digest=dig1,
             p_user=alice.id,
-            p_session_id=str(uuid4()),
+            p_session_id=live_s1,
             p_purpose="mfa_re_enroll",
             p_tokens_ciphertext=totp.encrypt_pending_tokens({"user": {"id": alice.id}}),
             p_expires_at=expires_pending,
@@ -241,7 +281,7 @@ def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person)
             "mfa_create_pending_sign_in",
             p_digest=dig2,
             p_user=alice.id,
-            p_session_id=str(uuid4()),
+            p_session_id=live_s2,
             p_purpose="mfa_re_enroll",
             p_tokens_ciphertext=totp.encrypt_pending_tokens({"user": {"id": alice.id}}),
             p_expires_at=expires_pending,
@@ -254,12 +294,11 @@ def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person)
             p_enrollment_id=enroll1,
             p_expires_at=(datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
         )
-        step_now = (int(datetime.now(UTC).timestamp()) // 30) + 10
         c1 = _rpc(
             "mfa_confirm_enrollment",
             p_user=alice.id,
             p_enrollment_id=enroll1,
-            p_used_step=step_now,
+            p_used_step=step_now + 1,
             p_backup_hashes=[totp.hash_backup_code(c) for c in totp.generate_backup_codes(10)],
             p_batch_id=str(uuid4()),
             p_pending_digest=dig1,
@@ -278,7 +317,7 @@ def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person)
             "mfa_confirm_enrollment",
             p_user=alice.id,
             p_enrollment_id=enroll2,
-            p_used_step=step_now + 1,
+            p_used_step=step_now + 2,
             p_backup_hashes=[totp.hash_backup_code(c) for c in totp.generate_backup_codes(10)],
             p_batch_id=str(uuid4()),
             p_pending_digest=dig2,

@@ -145,6 +145,9 @@ class TestTotpCrypto:
         assert totp.verify_code(secret, "12345", now=now) is None
         assert totp.verify_code(secret, "abcdef", now=now) is None
         assert totp.verify_code(secret, "0000000", now=now) is None
+        # Non-ASCII decimal digits (e.g. Thai numerals) must return None, not raise TypeError.
+        assert totp.verify_code(secret, "๑๒๓๔๕๖", now=now) is None
+        assert totp.verify_code(secret, "٠١٢٣٤٥", now=now) is None
 
     def test_multifernet_encryption_round_trip_and_key_rotation(self, monkeypatch, mfa_settings):
         from policydesk_api.services import totp
@@ -1118,3 +1121,123 @@ class TestSignInGateAndGuards:
         )
         assert result["access_token"] == "ok"
         assert called == ["_verify_pending_sign_in_sync"]
+
+    def test_mfa_gates_fail_closed_on_missing_rpc_or_malformed_response(self, monkeypatch):
+        from postgrest.exceptions import APIError
+
+        from policydesk_api.services import device_sessions as sessions
+        from policydesk_api.services import two_step
+
+        def missing_rpc(*_args, **_kwargs):
+            raise APIError({"code": "PGRST202", "message": "function not found"})
+
+        monkeypatch.setattr(two_step.repo, "get_status", missing_rpc)
+        with pytest.raises(sessions.SessionError) as exc:
+            two_step.sign_in_gate(USER_ID)
+        assert exc.value.status_code == 503
+
+        monkeypatch.setattr(two_step.repo, "check_access", missing_rpc)
+        with pytest.raises(sessions.SessionError) as exc:
+            two_step.enforce_platform_mfa(USER_ID)
+        assert exc.value.status_code == 503
+        with pytest.raises(sessions.SessionError) as exc:
+            two_step.enforce_workspace_mfa(USER_ID, WORKSPACE_ID)
+        assert exc.value.status_code == 503
+
+        # Malformed payloads also fail closed.
+        monkeypatch.setattr(two_step.repo, "get_status", lambda _uid: {})
+        with pytest.raises(sessions.SessionError) as exc:
+            two_step.sign_in_gate(USER_ID)
+        assert exc.value.status_code == 503
+
+        monkeypatch.setattr(two_step.repo, "check_access", lambda _uid, _ws=None: {})
+        with pytest.raises(sessions.SessionError) as exc:
+            two_step.enforce_workspace_mfa(USER_ID, WORKSPACE_ID)
+        assert exc.value.status_code == 503
+
+    def test_action_confirmation_rate_limits_wrong_passwords(
+        self, user_client, mfa_settings, monkeypatch
+    ):
+        from policydesk_api.core.rate_limit import RateLimiter
+        from policydesk_api.services import two_step
+
+        client, _user = user_client
+        limiter = RateLimiter(900, 100)
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        monkeypatch.setattr(two_step, "get_sign_in_limiter", lambda: limiter)
+        monkeypatch.setattr(
+            "policydesk_api.services.administration.effective_limits",
+            lambda: {"passwordChangeFailuresPerUser": 3, "windowMinutes": 15},
+        )
+        monkeypatch.setattr(two_step.passwords, "current_password_matches", lambda _uid, _pw: False)
+
+        for _ in range(3):
+            r = client.post(
+                "/api/v1/auth/me/mfa/confirmation",
+                json={"action": "enroll", "currentPassword": "wrong"},
+            )
+            assert r.status_code == 400
+            assert r.json()["code"] == "current_password_incorrect"
+
+        blocked = client.post(
+            "/api/v1/auth/me/mfa/confirmation",
+            json={"action": "enroll", "currentPassword": "wrong"},
+        )
+        assert blocked.status_code == 429
+
+    def test_initiate_recovery_records_failed_bell_notice_honestly(
+        self, owner_client, mfa_settings, monkeypatch
+    ):
+        from policydesk_api.services import two_step
+
+        client, _owner = owner_client
+        now = datetime.now(UTC)
+        completes = now + timedelta(hours=24)
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        monkeypatch.setattr(
+            two_step.repo,
+            "create_recovery_request",
+            lambda **_kwargs: {
+                "result": "ok",
+                "id": RECOVERY_ID,
+                "targetUserId": USER_ID,
+                "targetEmail": None,
+                "referenceCode": "REC-1234",
+                "state": "scheduled",
+                "requestedAt": now.isoformat(),
+                "completesAt": completes.isoformat(),
+                "revision": 1,
+            },
+        )
+        monkeypatch.setattr(two_step.notifications, "notify", lambda *_a, **_kw: False)
+        saved_notice = {}
+        monkeypatch.setattr(
+            two_step.repo,
+            "update_recovery_notice_status",
+            lambda _rid, status: saved_notice.update(status),
+        )
+
+        resp = client.post(
+            "/api/v1/platform/account-recovery",
+            json={
+                "targetUserId": USER_ID,
+                "confirmationToken": "c" * 64,
+                "verificationMethod": "directory_phone",
+                "reason": "Verified via company directory.",
+                "identityChecked": True,
+                "contactNotified": True,
+            },
+        )
+        assert resp.status_code == 202
+        assert resp.json()["noticeStatus"]["bell"] == "failed"
+        assert saved_notice["bell"] == "failed"
+
+    def test_migration_locks_live_auth_session_on_pending_re_enroll(self):
+        sql = MIGRATION_PATH.read_text(encoding="utf-8")
+        confirm_start = sql.index("create function public.mfa_confirm_enrollment")
+        confirm_body = sql[confirm_start : sql.index("$$;", confirm_start)]
+        assert "from auth.sessions" in confirm_body
+        assert "for share" in confirm_body
+        get_start = sql.index("create function public.mfa_get_pending_sign_in")
+        get_body = sql[get_start : sql.index("$$;", get_start)]
+        assert "from auth.sessions" in get_body

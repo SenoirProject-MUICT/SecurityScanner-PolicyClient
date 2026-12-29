@@ -28,7 +28,7 @@ TOTP_SECRET_BYTES = 20
 BACKUP_CODE_COUNT = 10
 # Unambiguous Crockford-like alphabet (no 0/O/1/I).
 _BACKUP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-_TOTP_RE = re.compile(r"^\d{6}$")
+_TOTP_RE = re.compile(r"^[0-9]{6}$", re.ASCII)
 _NORMALIZE_RE = re.compile(r"[\s-]+")
 
 _KEY_VERSION = 1
