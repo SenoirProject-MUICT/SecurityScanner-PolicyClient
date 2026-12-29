@@ -107,9 +107,9 @@ export default function AdminAnnouncementsSection() {
         <Skeleton className="h-3 w-28" />
       </div>)}
     </div></LoadingStatus>}
-    {list.isError && !list.data && <StateView kind="error" size="section" title="Couldn’t load announcements" description="Try loading the announcements for everyone again." action={{ label: 'Try again', onClick: () => void list.refetch() }} />}
+    {list.isError && !list.data && <StateView kind="error" size="section" headingLevel={3} title="Couldn’t load announcements" description="Try loading the announcements for everyone again." action={{ label: 'Try again', onClick: () => void list.refetch() }} />}
     {list.isError && list.data && <p role="status" className="announcement-error">Couldn’t refresh announcements. <button className="underline" onClick={() => void list.refetch()}>Try again</button></p>}
-    {canManage && !items.length && <StateView kind="empty" size="section" title="No announcements yet" description="Write a short message for everyone in every workspace." action={{ label: 'Write announcement', icon: Pencil, onClick: () => setForm({}) }} />}
+    {canManage && !items.length && <StateView kind="empty" size="section" headingLevel={3} title="No announcements yet" description="Write a short message for everyone in every workspace." action={{ label: 'Write announcement', icon: Pencil, onClick: () => setForm({}) }} />}
     {canManage && items.length > 0 && <div className="announcement-platform-write">
       <Button onClick={() => setForm({})}><Pencil data-icon="inline-start" />Write announcement</Button>
     </div>}
@@ -203,7 +203,7 @@ function PlatformConfirmationDialog({ item, onClose }: { item: Announcement; onC
       </div>
       <div className="announcement-people-body">
         {query.isLoading && <LoadingStatus label="Loading responses"><Skeleton className="h-28 w-full" /></LoadingStatus>}
-        {query.isError && <StateView kind="error" size="section" title="Couldn’t load responses" action={{ label: 'Try again', onClick: () => void query.refetch() }} />}
+        {query.isError && <StateView kind="error" size="section" headingLevel={3} title="Couldn’t load responses" action={{ label: 'Try again', onClick: () => void query.refetch() }} />}
         {query.data && <>
           <p className="announcement-quiet">Only numbers are shown. You can’t see who {label}.</p>
           <ul className="announcement-people announcement-platform-counts">
