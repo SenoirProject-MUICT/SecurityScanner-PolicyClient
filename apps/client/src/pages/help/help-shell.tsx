@@ -7,8 +7,8 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import { BrandMark } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
 import { authService } from '@/libs/auth'
-import { helpTopics } from 'virtual:help-pages'
 import { topicOf } from './help-menu'
+import { useHelpTopics } from './help-topics'
 import { HelpLoading } from './help-states'
 import { prefetchHelpPage } from './markdown-routes'
 import './help.css'
@@ -23,6 +23,7 @@ export function HelpShell() {
   // Only chooses the header button. Read from this device, so nothing is requested: asking the server
   // would need it to be up, and a failed answer there signs the person out.
   const [signedIn] = useState(() => authService.hasStoredSession())
+  const helpTopics = useHelpTopics()
   const topic = topicOf(helpTopics, pathname)
   const loading = useNavigation().state === 'loading'
   const section = sectionId(location.hash)

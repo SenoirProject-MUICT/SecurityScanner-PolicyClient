@@ -113,9 +113,9 @@ test.describe('rules', () => {
     })
   }
 
-  test('passes every page in docs/help', () => {
+  test('passes every page in docs/help and docs/help-th', () => {
     const run = spawnSync('pnpm', ['-s', 'help:check'], { encoding: 'utf8' })
-    expect(run.stdout + run.stderr).toMatch(/^\d+ help pages are fine\.\n$/)
+    expect(run.stdout + run.stderr).toMatch(/^\d+ help pages are fine\. \d+ Thai help pages are fine\.\n$/)
     expect(run.status).toBe(0)
   })
 })

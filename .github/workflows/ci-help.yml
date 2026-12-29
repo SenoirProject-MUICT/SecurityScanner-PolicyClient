@@ -1,5 +1,5 @@
-# Help pages: the content check and a client build, for a change to docs/help or scripts/help. Called
-# by ci.yml. No browser and no database, so fixing a typo stays quick.
+# Help pages: the content check and a client build, for a change to docs/help, docs/help-th or
+# scripts/help. Called by ci.yml. No browser and no database, so fixing a typo stays quick.
 name: Help pages
 
 on:

@@ -10,13 +10,14 @@ const affected = (...files) => JSON.parse(execFileSync('pnpm', ['-s', 'nx', 'sho
   stdio: ['ignore', 'pipe', 'inherit'],
 })).sort()
 
-test('a change to only docs/help starts the help check, and no browser or database tests', () => {
+test('a change to only docs/help or docs/help-th starts the help check, and no browser or database tests', () => {
   assert.deepEqual(affected('docs/help/api/list.md'), ['help'])
   assert.deepEqual(affected('docs/help/README.md', 'docs/help/scanner/README.md', 'docs/help/api/images/new.png'), ['help'])
+  assert.deepEqual(affected('docs/help-th/api/README.md'), ['help-th'])
 })
 
 test('a change to the renderer or the checker starts it too', () => {
-  assert.deepEqual(affected('scripts/help/render.mjs'), ['help'])
+  assert.deepEqual(affected('scripts/help/render.mjs'), ['help', 'help-th'])
 })
 
 test('a change to other documentation starts nothing', () => {

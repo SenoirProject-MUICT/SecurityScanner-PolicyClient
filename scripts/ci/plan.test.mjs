@@ -13,8 +13,9 @@ test('pull request: only what is affected', () => {
   assert.deepEqual(on(run({ event: 'pull_request', affected: ['backend', 'database'] })), ['backend', 'database', 'integration', 'label', 'workflows'])
 })
 
-test('pull request: a change to only docs/help runs the help check, not the browser or database tests', () => {
+test('pull request: a change to only docs/help or docs/help-th runs the help check, not the browser or database tests', () => {
   assert.deepEqual(on(run({ event: 'pull_request', affected: ['help'] })), ['help', 'label', 'workflows'])
+  assert.deepEqual(on(run({ event: 'pull_request', affected: ['help-th'] })), ['help', 'label', 'workflows'])
 })
 
 test('pull request: e2e runs the parts that are affected, then the report follows', () => {

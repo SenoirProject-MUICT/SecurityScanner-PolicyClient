@@ -52,7 +52,7 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
     helpNoIndex(),
-    // HELP_TEST_PAGES_DIR adds the test pages; a normal build only ever reads docs/help.
+    // HELP_TEST_PAGES_DIR adds the test pages; a normal build reads docs/help and docs/help-th.
     helpPagesPlugin({ root: path.join(__dirname, '../..'), testDir: process.env.HELP_TEST_PAGES_DIR }),
   ],
   resolve: {

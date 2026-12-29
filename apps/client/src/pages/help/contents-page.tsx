@@ -1,11 +1,12 @@
 import { Link } from 'react-router'
-import { helpTopics } from 'virtual:help-pages'
 import { fillPage } from './fill-page'
 import { serverAddress } from './server-address'
+import { useHelpTopics } from './help-topics'
 
 /** Every page with its introduction, for when there is more than one topic to choose from. */
 export function HelpContentsPage() {
   const server = serverAddress()
+  const helpTopics = useHelpTopics()
 
   return <div className="help-contents">
     <h1>Help</h1>

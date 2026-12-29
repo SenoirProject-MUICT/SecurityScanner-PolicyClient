@@ -17,7 +17,7 @@ Files: `ci.yml` (entry) · `ci-client|help|backend|database|e2e|workflows.yml` (
 | --- | --- | --- | --- | --- | --- | --- |
 | `workflows` | Workflow checks (actionlint, CI script tests, README table) | yes | yes | no | no | |
 | `client` | Client lint, unit tests and build | if `client` changed | yes | yes | yes | |
-| `help` | Help pages (content check and client build) | if `help` changed | yes | yes | yes | |
+| `help` | Help pages (content check and client build) | if `help` or `help-th` changed | yes | yes | yes | |
 | `backend` | Backend checks (lint, typecheck, unit tests) | if `backend` or `database` changed | yes | yes | yes | |
 | `integration` | Backend integration tests (four shards) | if `backend` or `database` changed | no | yes | yes | Only when `backend` runs. Slow, so not on every push to main; the schedule covers it. |
 | `database` | Database migrations | if `database` changed | yes | yes | yes | |
