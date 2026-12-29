@@ -1,4 +1,5 @@
 import { useCopyText } from '@/libs/hooks/use-copy-text'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { CopySelectionDialog } from '@/components/ui/copy-selection'
 import { useRef, useState } from 'react'
@@ -62,14 +63,15 @@ export type PolicyDetailProps = {
 }
 
 export function PolicyDetail(props: PolicyDetailProps) {
+  const { t } = useTranslation('policies')
   const { policy, policies, members, view, events, historyLoading, historyError, currentUserId, initialExpanded, canEdit, canDelete, offline } = props
   const displayName = formatPolicyDisplayName(policy.name)
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const isPhone = useIsMobile()
   const idText = useRef<HTMLElement>(null)
-  const idCopy = useCopyText({ target: idText, onCopyChange: (copied) => { if (copied) toast.success('Policy ID copied') } })
-  const menuIdCopy = useCopyText({ onCopyChange: (copied) => { if (copied) toast.success('Policy ID copied') } })
-  const linkCopy = useCopyText({ onCopyChange: (copied) => { if (copied) toast.success('Link copied') } })
+  const idCopy = useCopyText({ target: idText, onCopyChange: (copied) => { if (copied) toast.success(t('policyDetail.common.policyIdCopied')) } })
+  const menuIdCopy = useCopyText({ onCopyChange: (copied) => { if (copied) toast.success(t('policyDetail.common.policyIdCopied')) } })
+  const linkCopy = useCopyText({ onCopyChange: (copied) => { if (copied) toast.success(t('policyDetail.common.linkCopied')) } })
   function copyValue(kind: 'link' | 'id') {
     if (kind === 'link') void linkCopy.copy(window.location.href)
     else void menuIdCopy.copy(policy.id)
@@ -116,26 +118,26 @@ export function PolicyDetail(props: PolicyDetailProps) {
 
   return (
     <div className={`policy-page${hasDockAction ? ' has-phone-dock' : ''}`}>
-      {linkCopy.dialogValue !== null && <CopySelectionDialog value={linkCopy.dialogValue} label="link" title="Link to this policy" onClose={linkCopy.closeDialog} />}
-      {idCopy.dialogValue !== null && <CopySelectionDialog value={idCopy.dialogValue} label="policy ID" title="Policy ID" onClose={idCopy.closeDialog} />}
-      {menuIdCopy.dialogValue !== null && <CopySelectionDialog value={menuIdCopy.dialogValue} label="policy ID" title="Policy ID" onClose={menuIdCopy.closeDialog} />}
+      {linkCopy.dialogValue !== null && <CopySelectionDialog value={linkCopy.dialogValue} label={t('policyDetail.common.linkLower')} title={t('policyDetail.common.linkToPolicy')} onClose={linkCopy.closeDialog} />}
+      {idCopy.dialogValue !== null && <CopySelectionDialog value={idCopy.dialogValue} label={t('policyDetail.common.policyIdLower')} title={t('policyDetail.common.policyId')} onClose={idCopy.closeDialog} />}
+      {menuIdCopy.dialogValue !== null && <CopySelectionDialog value={menuIdCopy.dialogValue} label={t('policyDetail.common.policyIdLower')} title={t('policyDetail.common.policyId')} onClose={menuIdCopy.closeDialog} />}
       {offline && (
         <div className="policy-offline" role="status">
           <WifiOff aria-hidden="true" />
-          You’re offline. This is the last version we loaded. Changes are paused until you reconnect.
+          {t('policyDetail.common.offlineLast')}
         </div>
       )}
 
       <header className="policy-topbar">
         <div className="policy-topbar-crumb">
           {isPhone ? (
-            <Link to={withWorkspaceId('/policies', workspaceId)} className="policy-topbar-back" aria-label="Back to policies">
+            <Link to={withWorkspaceId('/policies', workspaceId)} className="policy-topbar-back" aria-label={t('policyDetail.common.backToPolicies')}>
               <ArrowLeft aria-hidden="true" />
-              <span>Policies</span>
+              <span>{t('title')}</span>
             </Link>
           ) : (
             <>
-              <Link to={withWorkspaceId('/policies', workspaceId)}>Policies</Link>
+              <Link to={withWorkspaceId('/policies', workspaceId)}>{t('title')}</Link>
               <ChevronRight className="policy-topbar-sep" aria-hidden="true" />
               <span className="policy-topbar-title" title={displayName}>{displayName}</span>
             </>
@@ -149,10 +151,10 @@ export function PolicyDetail(props: PolicyDetailProps) {
               className="policy-edit"
               disabled={offline}
               onClick={props.onEdit}
-              aria-label={isPhone ? 'Edit' : undefined}
+              aria-label={isPhone ? t('policyDetail.common.edit') : undefined}
             >
               <Pencil data-icon={isPhone ? undefined : 'inline-start'} aria-hidden="true" />
-              {!isPhone && 'Edit'}
+              {!isPhone && t('policyDetail.common.edit')}
             </Button>
           )}
           <MoreMenu canDelete={canDelete} offline={offline} policy={policy} onCopy={copyValue} showLink={linkCopy.selectMode} showId={menuIdCopy.selectMode} onDuplicate={props.onDuplicate} onDelete={props.onDelete} />
@@ -161,7 +163,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
 
       <div className="policy-dgrid">
         {!isPhone && (
-          <aside className="policy-spine-col" aria-label="Lifecycle">
+          <aside className="policy-spine-col" aria-label={t('policyDetail.common.lifecycle')}>
             <PolicySpine {...spineProps} showNow showNodeActions showFacts />
           </aside>
         )}
@@ -192,11 +194,11 @@ export function PolicyDetail(props: PolicyDetailProps) {
       </div>
 
       {isPhone && hasDockAction && createPortal(
-        <div className="policy-phone-dock" role="region" aria-label="Policy actions">
+        <div className="policy-phone-dock" role="region" aria-label={t('policyDetail.common.policyActions')}>
           {view.control.kind === 'decide' && (
             <>
               <Button variant="outline" className="approval-reject" disabled={disabled} onClick={props.onReject}>
-                Reject…
+                {t('policyDetail.common.rejectEllipsis')}
               </Button>
               <Button
                 className="primary-action"
@@ -206,7 +208,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
                 onClick={view.control.canApprove ? props.onApprove : undefined}
               >
                 <Check data-icon="inline-start" aria-hidden="true" />
-                Approve v{policy.version}
+                {t('policyDetail.common.approveVersion', { version: policy.version })}
               </Button>
             </>
           )}
@@ -219,12 +221,12 @@ export function PolicyDetail(props: PolicyDetailProps) {
           {view.control.kind === 'publish' && (
             <Button className="primary-action" disabled={disabled} onClick={props.onPublish}>
               <Upload data-icon="inline-start" aria-hidden="true" />
-              Publish
+              {t('policyDetail.common.publish')}
             </Button>
           )}
           {view.control.kind === 'edit-dates' && (
             <Button variant="outline" disabled={disabled} onClick={props.onEdit}>
-              Edit dates
+              {t('policyDetail.common.editDates')}
             </Button>
           )}
         </div>,
@@ -235,21 +237,22 @@ export function PolicyDetail(props: PolicyDetailProps) {
 }
 
 function MoreMenu({ policy, canDelete, offline, onCopy, showLink, showId, onDuplicate, onDelete }: { policy: Policy; canDelete: boolean; offline: boolean; onCopy: (kind: 'link' | 'id') => void; showLink: boolean; showId: boolean; onDuplicate?: () => void; onDelete: () => void }) {
+  const { t } = useTranslation('policies')
   const isPhone = useIsMobile()
   const [open, setOpen] = useState(false)
-  const trigger = <Button variant="outline" size="icon-sm" className="policy-more" aria-label="More actions" title="More actions" onClick={isPhone ? () => setOpen(true) : undefined}><Ellipsis /></Button>
+  const trigger = <Button variant="outline" size="icon-sm" className="policy-more" aria-label={t('policyDetail.common.moreActions')} title={t('policyDetail.common.moreActions')} onClick={isPhone ? () => setOpen(true) : undefined}><Ellipsis /></Button>
   if (isPhone) return <>
     {trigger}
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent side="bottom" showCloseButton={false} className="policy-detail-sheet">
         <div className="policy-actions-handle" aria-hidden="true" />
-        <SheetTitle className="policy-actions-title">More actions</SheetTitle>
-        <SheetDescription className="sr-only">Actions for {policy.name}</SheetDescription>
+        <SheetTitle className="policy-actions-title">{t('policyDetail.common.moreActions')}</SheetTitle>
+        <SheetDescription className="sr-only">{t('policyDetail.menu.actionsFor', { name: policy.name })}</SheetDescription>
         <div className="policy-actions-rows">
-          <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onCopy('link') }}><Link2 aria-hidden="true" />{showLink ? 'Show link' : 'Copy link'}</button>
-          <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onCopy('id') }}><Fingerprint aria-hidden="true" />{showId ? 'Show policy ID' : 'Copy policy ID'}</button>
-          {onDuplicate && <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onDuplicate() }}><CopyPlus aria-hidden="true" />Duplicate as draft</button>}
-          {canDelete && <button type="button" className="policy-sheet-row is-danger" disabled={offline} onClick={() => { setOpen(false); onDelete() }}><Trash2 aria-hidden="true" />Remove policy…</button>}
+          <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onCopy('link') }}><Link2 aria-hidden="true" />{showLink ? t('policyDetail.common.showLink') : t('policyDetail.common.copyLink')}</button>
+          <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onCopy('id') }}><Fingerprint aria-hidden="true" />{showId ? t('policyDetail.common.showPolicyId') : t('policyDetail.common.copyPolicyId')}</button>
+          {onDuplicate && <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onDuplicate() }}><CopyPlus aria-hidden="true" />{t('policyDetail.common.duplicateAsDraft')}</button>}
+          {canDelete && <button type="button" className="policy-sheet-row is-danger" disabled={offline} onClick={() => { setOpen(false); onDelete() }}><Trash2 aria-hidden="true" />{t('policyDetail.common.removePolicyEllipsis')}</button>}
         </div>
       </SheetContent>
     </Sheet>
@@ -257,22 +260,23 @@ function MoreMenu({ policy, canDelete, offline, onCopy, showLink, showId, onDupl
   return <DropdownMenu>
     <DropdownMenuTrigger render={trigger} />
     <DropdownMenuContent align="end">
-      <DropdownMenuItem onClick={() => onCopy('link')}><Link2 aria-hidden="true" />{showLink ? 'Show link' : 'Copy link'}</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => onCopy('id')}><Fingerprint aria-hidden="true" />{showId ? 'Show policy ID' : 'Copy policy ID'}</DropdownMenuItem>
-      {onDuplicate && <DropdownMenuItem onClick={onDuplicate}><CopyPlus aria-hidden="true" />Duplicate as draft</DropdownMenuItem>}
-      {canDelete && <><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" disabled={offline} onClick={onDelete}><Trash2 aria-hidden="true" />Remove policy…</DropdownMenuItem></>}
+      <DropdownMenuItem onClick={() => onCopy('link')}><Link2 aria-hidden="true" />{showLink ? t('policyDetail.common.showLink') : t('policyDetail.common.copyLink')}</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => onCopy('id')}><Fingerprint aria-hidden="true" />{showId ? t('policyDetail.common.showPolicyId') : t('policyDetail.common.copyPolicyId')}</DropdownMenuItem>
+      {onDuplicate && <DropdownMenuItem onClick={onDuplicate}><CopyPlus aria-hidden="true" />{t('policyDetail.common.duplicateAsDraft')}</DropdownMenuItem>}
+      {canDelete && <><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" disabled={offline} onClick={onDelete}><Trash2 aria-hidden="true" />{t('policyDetail.common.removePolicyEllipsis')}</DropdownMenuItem></>}
     </DropdownMenuContent>
   </DropdownMenu>
 }
 
 /** Kept for visual story coverage (`visual/stories/composites.tsx`). */
 export function PolicyStatusBar({ policy, view, offline, isStatusUpdating, isBusy, announcement, onEdit, onToggle, onPublish, onSubmit, onApprove, onReject, onRetrySettings }: PolicyStatusBarProps) {
+  const { t } = useTranslation('policies')
   const { control } = view
   const disabled = offline || isBusy
   const saving = isStatusUpdating
-  const title = saving ? (policy.status === 'active' ? 'Turning off…' : 'Turning on…') : view.title
-  if (control.kind === 'loading') return <section className="policy-bar" id="policy-status" tabIndex={-1} aria-label="Approval status">
-    <LoadingStatus className="policy-status-skeleton" label="Loading policy review setting"><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-full max-w-[420px]" /></LoadingStatus>
+  const title = saving ? (policy.status === 'active' ? t('policyDetail.common.turningOff') : t('policyDetail.common.turningOn')) : view.title
+  if (control.kind === 'loading') return <section className="policy-bar" id="policy-status" tabIndex={-1} aria-label={t('policyDetail.statusBar.approvalStatus')}>
+    <LoadingStatus className="policy-status-skeleton" label={t('policyDetail.statusBar.loadingReviewSetting')}><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-full max-w-[420px]" /></LoadingStatus>
   </section>
   return <section className="policy-bar" id="policy-status" tabIndex={-1} aria-labelledby="policy-status-title" data-state={view.state}>
     <span className="sr-only" aria-live="polite" role="status">{announcement}</span>
@@ -280,17 +284,17 @@ export function PolicyStatusBar({ policy, view, offline, isStatusUpdating, isBus
       <h2 id="policy-status-title" key={title}>{title}</h2>
       <p id="policy-status-description" key={view.description}>{view.description}</p>
       {view.note && <p className="policy-status-note"><b>{view.note.author}:</b> {view.note.text}</p>}
-      {offline && <p className="policy-status-offline">You’re offline. Changes are paused until you reconnect.</p>}
+      {offline && <p className="policy-status-offline">{t('policyDetail.common.offlinePaused')}</p>}
     </div>
     <div className="policy-status-control">
-      {control.kind === 'switch' && <Switch checked={saving ? policy.status !== 'active' : control.checked} disabled={disabled} aria-label="Applies to AI checks" aria-describedby="policy-status-description" onCheckedChange={onToggle} />}
-      {control.kind === 'edit-dates' && <Button variant="outline" disabled={disabled} onClick={onEdit}>Edit dates</Button>}
-      {control.kind === 'publish' && <Button size="page" className="primary-action" disabled={disabled} onClick={onPublish}><Upload data-icon="inline-start" /> Publish</Button>}
+      {control.kind === 'switch' && <Switch checked={saving ? policy.status !== 'active' : control.checked} disabled={disabled} aria-label={t('status.view.appliesToAi')} aria-describedby="policy-status-description" onCheckedChange={onToggle} />}
+      {control.kind === 'edit-dates' && <Button variant="outline" disabled={disabled} onClick={onEdit}>{t('policyDetail.common.editDates')}</Button>}
+      {control.kind === 'publish' && <Button size="page" className="primary-action" disabled={disabled} onClick={onPublish}><Upload data-icon="inline-start" /> {t('policyDetail.common.publish')}</Button>}
       {control.kind === 'submit' && <Button size="page" className="primary-action" disabled={disabled} onClick={onSubmit}><Send data-icon="inline-start" /> {control.label}</Button>}
-      {control.kind === 'retry' && <Button variant="outline" onClick={onRetrySettings}>Try again</Button>}
+      {control.kind === 'retry' && <Button variant="outline" onClick={onRetrySettings}>{t('policyDetail.common.tryAgain')}</Button>}
       {control.kind === 'decide' && <div className="policy-status-buttons">
-        <Button variant="outline" className="approval-reject" disabled={disabled} onClick={onReject}>Reject…</Button>
-        <Button className="primary-action" disabled={disabled} aria-disabled={!control.canApprove || undefined} aria-describedby={control.canApprove ? undefined : 'policy-status-description'} onClick={control.canApprove ? onApprove : undefined}><Check data-icon="inline-start" /> Approve…</Button>
+        <Button variant="outline" className="approval-reject" disabled={disabled} onClick={onReject}>{t('policyDetail.common.rejectEllipsis')}</Button>
+        <Button className="primary-action" disabled={disabled} aria-disabled={!control.canApprove || undefined} aria-describedby={control.canApprove ? undefined : 'policy-status-description'} onClick={control.canApprove ? onApprove : undefined}><Check data-icon="inline-start" /> {t('policyDetail.common.approveEllipsis')}</Button>
       </div>}
     </div>
   </section>
@@ -298,9 +302,10 @@ export function PolicyStatusBar({ policy, view, offline, isStatusUpdating, isBus
 
 /** Skeleton matching the spine-left, document-right layout so nothing jumps when data arrives. */
 export function PolicyDetailSkeleton() {
+  const { t } = useTranslation('policies')
   return (
     <div className="policy-page" aria-busy="true">
-      <LoadingStatus className="policy-page-skeleton" label="Loading policy">
+      <LoadingStatus className="policy-page-skeleton" label={t('policyDetail.common.loadingPolicy')}>
         <div className="policy-topbar">
           <div className="policy-topbar-crumb"><Skeleton className="h-4 w-56 max-w-full" /></div>
           <div className="policy-topbar-actions"><Skeleton className="h-8 w-[68px]" /><Skeleton className="size-8" /></div>

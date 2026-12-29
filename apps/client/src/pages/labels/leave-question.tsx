@@ -1,4 +1,5 @@
 import { useBlocker } from 'react-router'
+import { useTranslation } from 'react-i18next'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 
 const openLabelIn = (location: { search: string }) => new URLSearchParams(location.search).get('label')
@@ -9,18 +10,19 @@ const openLabelIn = (location: { search: string }) => new URLSearchParams(locati
  * over the form, registers later and takes over while it has changes.
  */
 export function LeaveQuestion({ hasChanges }: { hasChanges: () => boolean }) {
+  const { t } = useTranslation('policies')
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => historyAction === 'POP' && hasChanges()
     && (currentLocation.pathname !== nextLocation.pathname || openLabelIn(currentLocation) !== openLabelIn(nextLocation)))
 
   return <AlertDialog open={blocker.state === 'blocked'} onOpenChange={(open) => { if (!open) blocker.reset?.() }}>
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
-        <AlertDialogDescription>Your changes haven’t been saved yet and will be lost if you leave.</AlertDialogDescription>
+        <AlertDialogTitle>{t('labels.leave.title')}</AlertDialogTitle>
+        <AlertDialogDescription>{t('labels.leave.body')}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel>Keep editing</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" onClick={() => blocker.proceed?.()}>Discard changes</AlertDialogAction>
+        <AlertDialogCancel>{t('labels.leave.keepEditing')}</AlertDialogCancel>
+        <AlertDialogAction variant="destructive" onClick={() => blocker.proceed?.()}>{t('labels.leave.discard')}</AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>

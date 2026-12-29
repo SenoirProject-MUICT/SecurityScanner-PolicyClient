@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ArrowUpRight, Check, CopyPlus, Ellipsis, Eye, Pencil, Trash2 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -16,8 +17,6 @@ import {
   getPolicyExcerpt,
   getYourTurnReasons,
 } from '@/libs/policies/library'
-
-const NO_TEXT = 'No policy text yet.'
 
 export function PolicyEntry({
   policy,
@@ -69,21 +68,22 @@ export function PolicyEntry({
   onToggleSelect?: (policy: Policy) => void
   now: Date
 }) {
+  const { t, i18n } = useTranslation('policies')
   const displayName = formatPolicyDisplayName(policy.name)
   const lifecycle = getPolicyLifecycle(policy, now)
   const excerpt = getPolicyExcerpt(policy.description)
-  const turnReasons = showYourTurn ? getYourTurnReasons(policy, { reviewEnabled, canReview, now }) : []
+  const turnReasons = showYourTurn ? getYourTurnReasons(policy, { reviewEnabled, canReview, now }, i18n.language) : []
   const yourTurn = turnReasons.length > 0
-  const authorName = getAuthorDisplayName(policy)
-  const authorRole = getAuthorRoleLabel(policy)
+  const authorName = getAuthorDisplayName(policy, i18n.language)
+  const authorRole = getAuthorRoleLabel(policy, i18n.language)
   const isFormer = policy.createdByRole === null
   const canManage = canEdit || canDelete || canToggle
   const isPendingTurn = Boolean(yourTurn && canReview && policy.status === 'pending' && reviewEnabled)
   const visibleLabels = policy.labels.slice(0, isMobile ? 1 : 2)
   const hiddenLabels = policy.labels.slice(visibleLabels.length)
-  const edited = formatEditedDate(policy.updatedAt, now)
+  const edited = formatEditedDate(policy.updatedAt, now, i18n.language)
 
-  const severityEl = <SeverityWord severity={policySeverity(policy)} suffix=" severity" />
+  const severityEl = <SeverityWord severity={policySeverity(policy)} suffix={` ${t('policyComponents.severity')}`} />
 
   function open() {
     onOpen(policy)
@@ -117,7 +117,7 @@ export function PolicyEntry({
       {hiddenLabels.length > 0 && (
         <span className="library-more" title={hiddenLabels.join(', ')}>
           +{hiddenLabels.length}
-          <span className="sr-only"> more labels: {hiddenLabels.join(', ')}</span>
+          <span className="sr-only">{t('labels.detail.moreLabels', { labels: hiddenLabels.join(', ') })}</span>
         </span>
       )}
     </span>
@@ -178,7 +178,7 @@ export function PolicyEntry({
           <span className="policy-entry-title" title={displayName}>{displayName}</span>
           {!isMobile && (
             <p className={`policy-entry-excerpt${excerpt ? '' : ' is-empty'}`}>
-              {excerpt || NO_TEXT}
+              {excerpt || t('policyDetail.document.noText')}
             </p>
           )}
           {isMobile ? (
@@ -254,7 +254,7 @@ export function PolicyEntry({
         <span className="policy-entry-title" title={displayName}>{displayName}</span>
         {!isMobile && (
           <p className={`policy-entry-excerpt${excerpt ? '' : ' is-empty'}`}>
-            {excerpt || NO_TEXT}
+            {excerpt || t('policyDetail.document.noText')}
           </p>
         )}
         {isMobile ? (
@@ -311,7 +311,7 @@ export function PolicyEntry({
             <button
               type="button"
               className="policy-entry-more"
-              aria-label={`More actions for ${displayName}`}
+              aria-label={t('labels.detail.moreActions', { name: displayName })}
               aria-haspopup="dialog"
               onClick={() => onMore(policy)}
             >
@@ -325,8 +325,8 @@ export function PolicyEntry({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Preview ${displayName}`}
-                title="Preview"
+                aria-label={t('policyEntry.previewAria', { name: displayName })}
+                title={t('policyComponents.actions.preview')}
                 onClick={preview}
               >
                 <Eye aria-hidden="true" />
@@ -337,8 +337,8 @@ export function PolicyEntry({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Edit ${displayName}`}
-                title="Edit"
+                aria-label={t('policyEntry.editAria', { name: displayName })}
+                title={t('policyDetail.common.edit')}
                 onClick={() => onEdit(policy)}
               >
                 <Pencil aria-hidden="true" />
@@ -352,8 +352,8 @@ export function PolicyEntry({
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={`More actions for ${displayName}`}
-                      title="More actions"
+                      aria-label={t('labels.detail.moreActions', { name: displayName })}
+                      title={t('policyDetail.common.moreActions')}
                     />
                   }
                 >
@@ -362,25 +362,25 @@ export function PolicyEntry({
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={open}>
                     <ArrowUpRight aria-hidden="true" />
-                    Open
+                    {t('policyEntry.open')}
                   </DropdownMenuItem>
                   {canEdit && (
                     <DropdownMenuItem onClick={() => onEdit(policy)}>
                       <Pencil aria-hidden="true" />
-                      Edit
+                      {t('policyDetail.common.edit')}
                     </DropdownMenuItem>
                   )}
                   {onDuplicate && (
                     <DropdownMenuItem onClick={() => onDuplicate(policy)}>
                       <CopyPlus aria-hidden="true" />
-                      Duplicate as draft
+                      {t('policyDetail.common.duplicateAsDraft')}
                     </DropdownMenuItem>
                   )}
                   {canDelete && <DropdownMenuSeparator />}
                   {canDelete && (
                     <DropdownMenuItem className="context-menu-danger" onClick={() => onDelete(policy)}>
                       <Trash2 aria-hidden="true" />
-                      Delete
+                      {t('policyEntry.delete')}
                     </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
@@ -422,26 +422,26 @@ export function PolicyEntry({
       >
         <ContextMenuItem onClick={open}>
           <ArrowUpRight aria-hidden="true" />
-          Open
+          {t('policyEntry.open')}
         </ContextMenuItem>
         {canEdit && (
           <ContextMenuItem onClick={() => onEdit(policy)}>
             <Pencil aria-hidden="true" />
-            Edit
+            {t('policyDetail.common.edit')}
             <ContextMenuShortcut>E</ContextMenuShortcut>
           </ContextMenuItem>
         )}
         {onDuplicate && (
           <ContextMenuItem onClick={() => onDuplicate(policy)}>
             <CopyPlus aria-hidden="true" />
-            Duplicate as draft
+            {t('policyDetail.common.duplicateAsDraft')}
           </ContextMenuItem>
         )}
         {canDelete && <ContextMenuSeparator />}
         {canDelete && (
           <ContextMenuItem className="context-menu-danger" onClick={() => onDelete(policy)}>
             <Trash2 aria-hidden="true" />
-            Delete
+            {t('policyEntry.delete')}
             <ContextMenuShortcut>⌫</ContextMenuShortcut>
           </ContextMenuItem>
         )}

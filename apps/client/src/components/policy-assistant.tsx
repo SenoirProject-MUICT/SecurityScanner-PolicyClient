@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { useForm } from 'react-hook-form'
@@ -14,11 +15,12 @@ import { BRAND } from '@/constants/brand'
 import type { Policy, PolicyDraftInput } from '@/libs/policies'
 
 const MIN_POLICY_NAME_LENGTH = 3
-const promptSchema = z.object({ prompt: z.string().trim().min(12, 'Add a little more detail so the draft has useful context.').max(1200, 'Keep your description under 1,200 characters.') })
-type PromptValues = z.infer<typeof promptSchema>
-const suggestions = ['A process for reviewing security incidents', 'Guidelines for accessible UI changes', 'How to handle customer data safely']
+type PromptValues = { prompt: string }
+const SUGGESTIONS = ['assistant.suggestions.incidents', 'assistant.suggestions.accessibleUi', 'assistant.suggestions.customerData'] as const
 
 export function PolicyAssistant({ onSave }: { onSave: (input: PolicyDraftInput) => Promise<Policy> }) {
+  const { t } = useTranslation('policies')
+  const promptSchema = z.object({ prompt: z.string().trim().min(12, t('assistant.validation.min')).max(1200, t('assistant.validation.max')) })
   const [lastPrompt, setLastPrompt] = useState('')
   const [draft, setDraft] = useState<PolicyDraftInput | null>(null)
   const [saved, setSaved] = useState(false)
@@ -44,32 +46,32 @@ export function PolicyAssistant({ onSave }: { onSave: (input: PolicyDraftInput) 
       setLastPrompt('')
       form.reset()
     } catch (cause) {
-      toast.error('Could not add the policy', { description: cause instanceof Error ? cause.message : 'Please try again.' })
+      toast.error(t('assistant.addFailed'), { description: cause instanceof Error ? cause.message : t('assistant.pleaseTryAgain') })
     } finally { setIsSaving(false) }
   }
 
   const nameTooShort = Boolean(draft && draft.name.trim().length < MIN_POLICY_NAME_LENGTH)
 
   return <>
-    <SectionHeading eyebrow="POLICY ASSISTANT" title="A first draft, from a few words." description="Describe the policy you need. Review the structure, then add it to your library." />
+    <SectionHeading eyebrow={t('assistant.eyebrow')} title={t('assistant.title')} description={t('assistant.description')} />
     <div className="assistant-workspace">
       <section className="chat-column">
-        <div className="chat-toolbar"><span className="assistant-avatar"><Sparkles size={16} /></span><div><strong>Policy assistant</strong><span><i /> Ready to help</span></div><Badge className="preview-badge">Local preview</Badge></div>
+        <div className="chat-toolbar"><span className="assistant-avatar"><Sparkles size={16} /></span><div><strong>{t('assistant.chat.title')}</strong><span><i /> {t('assistant.chat.ready')}</span></div><Badge className="preview-badge">{t('assistant.chat.localPreview')}</Badge></div>
         <div className="chat-history" aria-live="polite">
-          <div className="assistant-message"><span className="assistant-message-avatar"><WandSparkles size={14} /></span><div><p>Tell me what your team needs a policy for. I’ll shape it into a title and summary you can review.</p><small>{BRAND.name} · Draft assistant</small></div></div>
+          <div className="assistant-message"><span className="assistant-message-avatar"><WandSparkles size={14} /></span><div><p>{t('assistant.chat.greeting')}</p><small>{t('assistant.chat.byline', { brand: BRAND.name })}</small></div></div>
           {lastPrompt && <div className="user-message"><p>{lastPrompt}</p></div>}
-          {draft && <div className="assistant-message generated-message"><span className="assistant-message-avatar"><Sparkles size={14} /></span><div className="generated-content"><div className="generated-intro"><strong>Here’s a starting point.</strong><span>Review and edit it before adding.</span></div>
-            <Card className="generated-card"><CardContent><div className="generated-label"><FileText size={14} /> POLICY DRAFT <span className="draft-status">Editable</span></div><label className="draft-field-label">Policy name<input value={draft.name} maxLength={80} aria-invalid={nameTooShort} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />{nameTooShort && <span className="text-xs font-normal text-destructive" role="alert">Use at least 3 characters for the policy name.</span>}</label><label className="draft-field-label">Summary<textarea rows={4} maxLength={500} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
-              <div className="draft-actions"><Button className="primary-action" disabled={isSaving || nameTooShort || !draft.description.trim()} onClick={() => void addPolicy()}><Plus size={15} /> {isSaving ? 'Adding…' : 'Add to policies'}</Button><Button variant="ghost" onClick={() => { setDraft(null); setLastPrompt(''); setSaved(false); form.reset() }}><RotateCcw size={14} /> Start over</Button></div>
-            </CardContent></Card><small className="assistant-disclaimer">Local preview uses a simple template. Connect an AI provider to generate policy guidance from a model.</small></div></div>}
-          {saved && <div className="assistant-message saved-message"><span className="assistant-message-avatar"><Check size={14} /></span><p>Added to your policy library. You can find and update it in Policies.</p></div>}
+          {draft && <div className="assistant-message generated-message"><span className="assistant-message-avatar"><Sparkles size={14} /></span><div className="generated-content"><div className="generated-intro"><strong>{t('assistant.generated.introTitle')}</strong><span>{t('assistant.generated.introBody')}</span></div>
+            <Card className="generated-card"><CardContent><div className="generated-label"><FileText size={14} /> {t('assistant.generated.label')} <span className="draft-status">{t('assistant.generated.editable')}</span></div><label className="draft-field-label">{t('assistant.generated.nameLabel')}<input value={draft.name} maxLength={80} aria-invalid={nameTooShort} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />{nameTooShort && <span className="text-xs font-normal text-destructive" role="alert">{t('assistant.generated.nameTooShort')}</span>}</label><label className="draft-field-label">{t('assistant.generated.summaryLabel')}<textarea rows={4} maxLength={500} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
+              <div className="draft-actions"><Button className="primary-action" disabled={isSaving || nameTooShort || !draft.description.trim()} onClick={() => void addPolicy()}><Plus size={15} /> {isSaving ? t('assistant.generated.adding') : t('assistant.generated.add')}</Button><Button variant="ghost" onClick={() => { setDraft(null); setLastPrompt(''); setSaved(false); form.reset() }}><RotateCcw size={14} /> {t('assistant.generated.startOver')}</Button></div>
+            </CardContent></Card><small className="assistant-disclaimer">{t('assistant.generated.disclaimer')}</small></div></div>}
+          {saved && <div className="assistant-message saved-message"><span className="assistant-message-avatar"><Check size={14} /></span><p>{t('assistant.saved')}</p></div>}
         </div>
-        <form className="chat-composer" onSubmit={form.handleSubmit(generate)} noValidate><Textarea {...form.register('prompt')} rows={3} placeholder="Describe the policy you need…" aria-label="Describe the policy you need" /><div className="composer-footer"><span className={form.formState.errors.prompt ? 'is-error' : undefined} role={form.formState.errors.prompt ? 'alert' : undefined}>{form.formState.errors.prompt?.message || 'Be specific about who it applies to and what it should cover.'}</span><Button type="submit" aria-label="Generate policy draft" disabled={form.formState.isSubmitting}><ArrowUp size={16} /></Button></div></form>
-        <p className="chat-disclaimer">Review generated drafts before using them. This local preview does not provide legal advice.</p>
+        <form className="chat-composer" onSubmit={form.handleSubmit(generate)} noValidate><Textarea {...form.register('prompt')} rows={3} placeholder={t('assistant.composer.placeholder')} aria-label={t('assistant.composer.aria')} /><div className="composer-footer"><span className={form.formState.errors.prompt ? 'is-error' : undefined} role={form.formState.errors.prompt ? 'alert' : undefined}>{form.formState.errors.prompt?.message || t('assistant.composer.helper')}</span><Button type="submit" aria-label={t('assistant.composer.generate')} disabled={form.formState.isSubmitting}><ArrowUp size={16} /></Button></div></form>
+        <p className="chat-disclaimer">{t('assistant.disclaimer')}</p>
       </section>
-      <aside className="assistant-rail"><Card className="assistant-help-card"><CardContent><p className="section-eyebrow">MAKE A BETTER DRAFT</p><h2>Give it some context</h2><p className="rail-description">A useful prompt mentions the people, the situation, and the outcome you want.</p><div className="prompt-check"><span><Check size={12} /></span>Who needs to follow it?</div><div className="prompt-check"><span><Check size={12} /></span>What should it help prevent?</div><div className="prompt-check"><span><Check size={12} /></span>What does good look like?</div></CardContent></Card>
-        <Card className="suggestion-card"><CardContent><p className="section-eyebrow">TRY A STARTER</p>{suggestions.map((text) => <button className="suggestion-button" key={text} onClick={() => { form.setValue('prompt', text, { shouldValidate: false }); document.querySelector<HTMLTextAreaElement>('.chat-composer textarea')?.focus() }}>{text}<ArrowUp size={13} /></button>)}</CardContent></Card>
-        <div className="preview-note"><ClipboardCheck size={15} /><span><strong>Draft first, decide later.</strong> Nothing is added until you choose.</span></div>
+      <aside className="assistant-rail"><Card className="assistant-help-card"><CardContent><p className="section-eyebrow">{t('assistant.rail.eyebrow')}</p><h2>{t('assistant.rail.title')}</h2><p className="rail-description">{t('assistant.rail.description')}</p><div className="prompt-check"><span><Check size={12} /></span>{t('assistant.rail.checkWho')}</div><div className="prompt-check"><span><Check size={12} /></span>{t('assistant.rail.checkPrevent')}</div><div className="prompt-check"><span><Check size={12} /></span>{t('assistant.rail.checkGood')}</div></CardContent></Card>
+        <Card className="suggestion-card"><CardContent><p className="section-eyebrow">{t('assistant.rail.starters')}</p>{SUGGESTIONS.map((key) => { const text = t(key); return <button className="suggestion-button" key={key} onClick={() => { form.setValue('prompt', text, { shouldValidate: false }); document.querySelector<HTMLTextAreaElement>('.chat-composer textarea')?.focus() }}>{text}<ArrowUp size={13} /></button> })}</CardContent></Card>
+        <div className="preview-note"><ClipboardCheck size={15} /><span><strong>{t('assistant.rail.noteTitle')}</strong> {t('assistant.rail.noteBody')}</span></div>
       </aside>
     </div>
   </>

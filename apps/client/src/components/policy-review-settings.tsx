@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18n from '@/libs/i18n'
 import { toast } from 'sonner'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { SettingsRow } from '@/components/settings/settings-row'
@@ -8,6 +10,7 @@ import { SettingsUnavailableNotice } from '@/components/settings-unavailable-not
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 
 export function PolicyReviewSettings() {
+  const { t, i18n } = useTranslation('policies')
   const { reviewStatus, settings, refetch, isFetching, setPolicyReview, isSaving } = useWorkspaceSettings()
   const [confirmOff, setConfirmOff] = useState(false)
   const enabled = settings?.policyReviewEnabled ?? false
@@ -16,9 +19,9 @@ export function PolicyReviewSettings() {
   async function save(next: boolean) {
     try {
       const { returnedToDraftCount: returned } = await setPolicyReview(next)
-      toast.success(next ? 'Policy review turned on' : 'Policy review turned off', returned ? { description: `${countPolicies(returned)} returned to draft.` } : undefined)
+      toast.success(next ? t('policyReview.turnedOn') : t('policyReview.turnedOff'), returned ? { description: t('policyReview.returnedToDraft', { policies: countPolicies(returned) }) } : undefined)
     } catch (cause) {
-      toast.error('Could not change policy review', { description: cause instanceof Error ? cause.message : 'Please try again.' })
+      toast.error(t('policyReview.changeFailed'), { description: cause instanceof Error ? cause.message : t('policyDetail.common.pleaseTryAgain') })
     }
   }
 
@@ -29,33 +32,39 @@ export function PolicyReviewSettings() {
     setConfirmOff(true)
   }
 
-  const help = enabled ? 'New and edited policies wait until a security admin or the owner approves them.' : 'Saving a policy publishes it right away, with no approval step. Drafts still work.'
+  const help = enabled ? t('policyReview.helpOn') : t('policyReview.helpOff')
   return <>
     {!settings
       ? reviewStatus === 'unavailable'
-        ? <SettingsUnavailableNotice message="Policy review settings couldn’t be loaded right now." onRetry={() => void refetch()} />
-        : <Skeleton className="loading-detail-copy" aria-label="Loading policy review setting" />
-      : <SettingsRow label="Require approval" help={help} helpId="policy-review-help" htmlFor="policy-review">
+        ? <SettingsUnavailableNotice message={t('policyReview.unavailable')} onRetry={() => void refetch()} />
+        : <Skeleton className="loading-detail-copy" aria-label={t('policyReview.loading')} />
+      : <SettingsRow label={t('policyReview.requireApproval')} help={help} helpId="policy-review-help" htmlFor="policy-review">
         <div className="policy-review-control">
           <Switch id="policy-review" checked={enabled} readOnly={!canManage || isSaving} onCheckedChange={change} aria-describedby={canManage ? 'policy-review-help' : 'policy-review-help policy-review-permission'} />
-          <span aria-hidden="true">{enabled ? 'On' : 'Off'}</span>
+          <span aria-hidden="true">{enabled ? t('status.word.on') : t('status.word.off')}</span>
         </div>
-        {!canManage && <p className="policy-review-note" id="policy-review-permission">Only the workspace owner can change this.</p>}
+        {!canManage && <p className="policy-review-note" id="policy-review-permission">{t('policyReview.ownerOnly')}</p>}
       </SettingsRow>}
     <AlertDialog open={confirmOff} onOpenChange={setConfirmOff}><AlertDialogContent className="delete-dialog">
-      <AlertDialogHeader><AlertDialogTitle>Turn off policy review?</AlertDialogTitle><AlertDialogDescription>{reviewStatus === 'unavailable' ? 'Could not check which policies are waiting. Close this and try again.' : isFetching || !settings ? 'Checking which policies are waiting…' : describeImpact(settings.pendingCount, settings.rejectedCount)}</AlertDialogDescription></AlertDialogHeader>
-      <AlertDialogFooter><AlertDialogCancel>Keep review on</AlertDialogCancel><AlertDialogAction disabled={isFetching || isSaving || !settings} onClick={() => { setConfirmOff(false); void save(false) }}>Turn off review</AlertDialogAction></AlertDialogFooter>
+      <AlertDialogHeader><AlertDialogTitle>{t('policyReview.turnOffTitle')}</AlertDialogTitle><AlertDialogDescription>{reviewStatus === 'unavailable' ? t('policyReview.turnOffUnavailable') : isFetching || !settings ? t('policyReview.checkingWaiting') : describeImpact(settings.pendingCount, settings.rejectedCount, i18n.language)}</AlertDialogDescription></AlertDialogHeader>
+      <AlertDialogFooter><AlertDialogCancel>{t('policyReview.keepOn')}</AlertDialogCancel><AlertDialogAction disabled={isFetching || isSaving || !settings} onClick={() => { setConfirmOff(false); void save(false) }}>{t('policyReview.turnOffConfirm')}</AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent></AlertDialog>
   </>
 }
 
-function describeImpact(pending: number, rejected: number) {
+function describeImpact(pending: number, rejected: number, language?: string) {
+  const t = i18n.getFixedT<'policies'>(language ?? i18n.language, 'policies')
   const total = pending + rejected
-  const parts = [pending && `${pending} waiting for approval`, rejected && `${rejected} rejected`].filter(Boolean).join(' and ')
+  const parts = [
+    pending && t('policyReview.impactPending', { n: pending }),
+    rejected && t('policyReview.impactRejected', { n: rejected }),
+  ].filter(Boolean).join(` ${t('policyReview.and')} `)
   const affected = total
-    ? `${countPolicies(total)} (${parts}) will return to draft. Nothing is published automatically.`
-    : 'No policies are waiting for approval or rejected, so none will change.'
-  return `${affected} From then on, saving a policy publishes it right away.`
+    ? t('policyReview.impactAffected', { policies: countPolicies(total, language), parts })
+    : t('policyReview.impactNone')
+  return `${affected} ${t('policyReview.impactSuffix')}`
 }
 
-function countPolicies(count: number) { return `${count} ${count === 1 ? 'policy' : 'policies'}` }
+function countPolicies(count: number, language?: string) {
+  return i18n.getFixedT<'policies'>(language ?? i18n.language, 'policies')(count === 1 ? 'policyReview.countOne' : 'policyReview.countMany', { n: count })
+}

@@ -1,5 +1,10 @@
-import { roleLabels } from '@/libs/workspaces/permissions'
+import i18n from '../i18n/index.ts'
 import { compareNames, compareText, formatDayMonthAutoYear, formatDayMonthYear, formatMonthDayAutoYear } from '../format/index.ts'
+
+/** Texts read through the active language, so a language switch re-renders them (React Compiler memoizes by argument). */
+function policyText(language?: string) {
+  return i18n.getFixedT<'policies'>(language ?? i18n.language, 'policies')
+}
 import { daysInRange } from './effective-dates'
 import { needsPolicyReadConfirmation } from './read-confirmation'
 import { policySeverity } from './severity'
@@ -10,21 +15,56 @@ export type PolicyLifecycle = ReturnType<typeof getPolicyLifecycle>
 export type PolicyLibraryTab = 'all' | 'turn'
 export type PolicySortKey = 'updated-desc' | 'updated-asc' | 'name-asc' | 'ending-soon' | 'severity-desc'
 
-export const POLICY_SORT_OPTIONS: { value: PolicySortKey; label: string; appliedLabel: string }[] = [
-  { value: 'updated-desc', label: 'Newest changes', appliedLabel: 'newest changes first' },
-  { value: 'updated-asc', label: 'Oldest changes', appliedLabel: 'oldest changes first' },
-  { value: 'name-asc', label: 'Name A–Z', appliedLabel: 'sorted A–Z' },
-  { value: 'ending-soon', label: 'Ending soon', appliedLabel: 'ending soonest' },
-  { value: 'severity-desc', label: 'Highest severity', appliedLabel: 'highest severity first' },
+export const POLICY_SORT_OPTIONS: { value: PolicySortKey }[] = [
+  { value: 'updated-desc' },
+  { value: 'updated-asc' },
+  { value: 'name-asc' },
+  { value: 'ending-soon' },
+  { value: 'severity-desc' },
 ]
 
-export const POLICY_STATE_OPTIONS: { value: PolicyLifecycle; label: string }[] = [
-  { value: 'active', label: 'On' },
-  { value: 'scheduled', label: 'Starts' },
-  { value: 'pending', label: 'Waiting' },
-  { value: 'rejected', label: 'Sent back' },
-  { value: 'draft', label: 'Draft' },
-  { value: 'inactive', label: 'Off or ended' },
+const SORT_LABEL_KEY = {
+  'updated-desc': 'library.sort.updatedDesc',
+  'updated-asc': 'library.sort.updatedAsc',
+  'name-asc': 'library.sort.nameAsc',
+  'ending-soon': 'library.sort.endingSoon',
+  'severity-desc': 'library.sort.severityDesc',
+} as const
+const SORT_APPLIED_KEY = {
+  'updated-desc': 'library.sort.updatedDescApplied',
+  'updated-asc': 'library.sort.updatedAscApplied',
+  'name-asc': 'library.sort.nameAscApplied',
+  'ending-soon': 'library.sort.endingSoonApplied',
+  'severity-desc': 'library.sort.severityDescApplied',
+} as const
+const STATE_LABEL_KEY = {
+  active: 'status.word.on',
+  scheduled: 'status.word.starts',
+  pending: 'status.word.waiting',
+  rejected: 'status.word.sentBack',
+  draft: 'status.word.draft',
+  inactive: 'status.word.offOrEnded',
+} as const
+
+export function policySortLabel(value: PolicySortKey, language?: string): string {
+  return policyText(language)(SORT_LABEL_KEY[value])
+}
+
+export function policySortAppliedLabel(value: PolicySortKey, language?: string): string {
+  return policyText(language)(SORT_APPLIED_KEY[value])
+}
+
+export function policyStateLabel(value: PolicyLifecycle, language?: string): string {
+  return policyText(language)(STATE_LABEL_KEY[value])
+}
+
+export const POLICY_STATE_OPTIONS: { value: PolicyLifecycle }[] = [
+  { value: 'active' },
+  { value: 'scheduled' },
+  { value: 'pending' },
+  { value: 'rejected' },
+  { value: 'draft' },
+  { value: 'inactive' },
 ]
 
 const severityRank: Record<PolicySeverity, number> = { low: 0, medium: 1, high: 2 }
@@ -39,44 +79,54 @@ export function canTogglePolicyOnList(policy: Policy, now = new Date()): boolean
   return isPolicyApproved(policy) && !isPolicyEnded(policy, now)
 }
 
-export function getLifecycleEntryLabel(policy: Policy, lifecycle: PolicyLifecycle, now = new Date()): string {
+export function getLifecycleEntryLabel(policy: Policy, lifecycle: PolicyLifecycle, now = new Date(), language?: string): string {
+  const t = policyText(language)
   switch (lifecycle) {
     case 'active':
-      return 'On'
+      return t('status.word.on')
     case 'scheduled':
-      return 'Starts'
+      return t('status.word.starts')
     case 'pending':
-      return 'Waiting'
+      return t('status.word.waiting')
     case 'rejected':
-      return 'Sent back'
+      return t('status.word.sentBack')
     case 'draft':
-      return 'Draft'
+      return t('status.word.draft')
     case 'inactive':
-      return isPolicyEnded(policy, now) ? 'Ended' : 'Off'
+      return isPolicyEnded(policy, now) ? t('status.word.ended') : t('status.word.off')
   }
 }
 
-export function getShortStatusWord(policy: Policy, lifecycle: PolicyLifecycle, now = new Date()): string {
+export function getShortStatusWord(policy: Policy, lifecycle: PolicyLifecycle, now = new Date(), language?: string): string {
+  const t = policyText(language)
   if (lifecycle === 'scheduled' && policy.effectiveFrom) {
-    return `Starts ${formatDayMonthKey(policy.effectiveFrom, now)}`
+    return t('status.word.startsOn', { date: formatDayMonthKey(policy.effectiveFrom, now) })
   }
-  return getLifecycleEntryLabel(policy, lifecycle, now)
+  return getLifecycleEntryLabel(policy, lifecycle, now, language)
 }
 
-export function getAuthorDisplayName(policy: Pick<Policy, 'createdBy' | 'createdByName'>): string {
-  return policy.createdByName?.trim() || policy.createdBy.trim() || 'Unknown member'
+export function getAuthorDisplayName(policy: Pick<Policy, 'createdBy' | 'createdByName'>, language?: string): string {
+  return policy.createdByName?.trim() || policy.createdBy.trim() || policyText(language)('library.author.unknown')
 }
 
-export function getAuthorRoleLabel(policy: Pick<Policy, 'createdByRole'>): string | null {
-  if (policy.createdByRole === null) return 'Former member'
+function translatedRole(role: string, language?: string): string | null {
+  const t = policyText(language)
+  if (role === 'owner') return t('roles.owner')
+  if (role === 'security_admin') return t('roles.securityAdmin')
+  if (role === 'reviewer') return t('roles.reviewer')
+  return null
+}
+
+export function getAuthorRoleLabel(policy: Pick<Policy, 'createdByRole'>, language?: string): string | null {
+  if (policy.createdByRole === null) return policyText(language)('library.author.formerMember')
   if (!policy.createdByRole) return null
-  return roleLabels[policy.createdByRole] ?? null
+  return translatedRole(policy.createdByRole, language)
 }
 
-export function getAuthorShortRoleLabel(policy: Pick<Policy, 'createdByRole'>): string | null {
-  if (policy.createdByRole === null) return 'Former'
+export function getAuthorShortRoleLabel(policy: Pick<Policy, 'createdByRole'>, language?: string): string | null {
+  if (policy.createdByRole === null) return policyText(language)('library.author.former')
   if (!policy.createdByRole) return null
-  return roleLabels[policy.createdByRole] ?? null
+  return translatedRole(policy.createdByRole, language)
 }
 
 export type YourTurnReason = {
@@ -87,28 +137,30 @@ export type YourTurnReason = {
 export function getYourTurnReasons(
   policy: Policy,
   options: { reviewEnabled: boolean; canReview?: boolean; now?: Date },
+  language?: string,
 ): YourTurnReason[] {
+  const t = policyText(language)
   const now = options.now ?? new Date()
   const canReview = options.canReview ?? true
   const reasons: YourTurnReason[] = []
   if (canReview) {
     if (options.reviewEnabled) {
-      if (policy.status === 'pending') reasons.push({ kind: 'review', label: `Your turn: approve v${policy.version}` })
-      else if (policy.status === 'rejected') reasons.push({ kind: 'review', label: 'Your turn: changes requested' })
+      if (policy.status === 'pending') reasons.push({ kind: 'review', label: t('library.yourTurn.approve', { version: policy.version }) })
+      else if (policy.status === 'rejected') reasons.push({ kind: 'review', label: t('library.yourTurn.changesRequested') })
     }
     const lifecycle = getPolicyLifecycle(policy, now)
     if (lifecycle === 'active' && policy.effectiveUntil) {
       const todayKey = toDateKey(now)
       const daysLeft = daysInRange(todayKey, policy.effectiveUntil) - 1
       if (daysLeft >= 0 && daysLeft <= 14) {
-        if (daysLeft === 0) reasons.push({ kind: 'ending', label: 'Your turn: ends today' })
-        else if (daysLeft === 1) reasons.push({ kind: 'ending', label: 'Your turn: ends tomorrow' })
-        else reasons.push({ kind: 'ending', label: `Your turn: ends in ${daysLeft} days` })
+        if (daysLeft === 0) reasons.push({ kind: 'ending', label: t('library.yourTurn.endsToday') })
+        else if (daysLeft === 1) reasons.push({ kind: 'ending', label: t('library.yourTurn.endsTomorrow') })
+        else reasons.push({ kind: 'ending', label: t('library.yourTurn.endsInDays', { days: daysLeft }) })
       }
     }
   }
   if (needsPolicyReadConfirmation(policy)) {
-    reasons.push({ kind: 'read', label: 'Your turn: read and confirm' })
+    reasons.push({ kind: 'read', label: t('library.yourTurn.readAndConfirm') })
   }
   return reasons
 }
@@ -116,8 +168,9 @@ export function getYourTurnReasons(
 export function getYourTurnReason(
   policy: Policy,
   options: { reviewEnabled: boolean; canReview?: boolean; now?: Date },
+  language?: string,
 ): string | null {
-  return getYourTurnReasons(policy, options)[0]?.label ?? null
+  return getYourTurnReasons(policy, options, language)[0]?.label ?? null
 }
 
 export function isYourTurn(
@@ -158,24 +211,26 @@ export function formatFullDateKey(key: string): string {
   return formatDayMonthYear(date)
 }
 
-export function formatLifecycleDetail(policy: Policy, lifecycle: PolicyLifecycle, now = new Date()): string | null {
-  if (lifecycle === 'scheduled' && policy.effectiveFrom) return `starts ${formatShortDateKey(policy.effectiveFrom, now)}`
-  if (lifecycle === 'active' && policy.effectiveUntil) return `until ${formatShortDateKey(policy.effectiveUntil, now)}`
-  if (lifecycle === 'active' && policy.effectiveFrom) return `since ${formatShortDateKey(policy.effectiveFrom, now)}`
-  if (lifecycle === 'inactive' && policy.status === 'active' && policy.effectiveUntil) return `on ${formatShortDateKey(policy.effectiveUntil, now)}`
+export function formatLifecycleDetail(policy: Policy, lifecycle: PolicyLifecycle, now = new Date(), language?: string): string | null {
+  const t = policyText(language)
+  if (lifecycle === 'scheduled' && policy.effectiveFrom) return t('library.lifecycleDetail.starts', { date: formatShortDateKey(policy.effectiveFrom, now) })
+  if (lifecycle === 'active' && policy.effectiveUntil) return t('library.lifecycleDetail.until', { date: formatShortDateKey(policy.effectiveUntil, now) })
+  if (lifecycle === 'active' && policy.effectiveFrom) return t('library.lifecycleDetail.since', { date: formatShortDateKey(policy.effectiveFrom, now) })
+  if (lifecycle === 'inactive' && policy.status === 'active' && policy.effectiveUntil) return t('library.lifecycleDetail.on', { date: formatShortDateKey(policy.effectiveUntil, now) })
   return null
 }
 
-export function formatEditedDate(value: string, now = new Date()): string {
+export function formatEditedDate(value: string, now = new Date(), language?: string): string {
+  const t = policyText(language)
   const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'edited recently'
+  if (Number.isNaN(date.getTime())) return t('library.edited.recently')
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const startOfThatDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
   const diffDays = Math.round((startOfToday - startOfThatDay) / 86_400_000)
-  if (diffDays === 0) return 'edited today'
-  if (diffDays === 1) return 'edited yesterday'
-  if (diffDays > 1 && diffDays < 7) return `edited ${diffDays} days ago`
-  return `edited ${formatMonthDayAutoYear(date, now)}`
+  if (diffDays === 0) return t('library.edited.today')
+  if (diffDays === 1) return t('library.edited.yesterday')
+  if (diffDays > 1 && diffDays < 7) return t('library.edited.daysAgo', { days: diffDays })
+  return t('library.edited.on', { date: formatMonthDayAutoYear(date, now) })
 }
 
 export interface AuthorFacet {
@@ -195,7 +250,7 @@ export interface PolicyFacetCounts {
   authors: AuthorFacet[]
 }
 
-export function computeFacetCounts(policies: Policy[], workspaceLabels: string[], now = new Date()): PolicyFacetCounts {
+export function computeFacetCounts(policies: Policy[], workspaceLabels: string[], now = new Date(), language?: string): PolicyFacetCounts {
   const states: Record<PolicyLifecycle, number> = {
     active: 0,
     scheduled: 0,
@@ -223,7 +278,7 @@ export function computeFacetCounts(policies: Policy[], workspaceLabels: string[]
       authorMap.set(key, {
         id: key,
         name: getAuthorDisplayName(policy),
-        role: getAuthorShortRoleLabel(policy),
+        role: getAuthorShortRoleLabel(policy, language),
         isFormer: policy.createdByRole === null,
         avatarUrl: policy.createdByAvatarUrl,
         count: 1,

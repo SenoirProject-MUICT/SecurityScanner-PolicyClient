@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18n from '@/libs/i18n'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -7,15 +9,15 @@ import { formatDateTime } from '@/libs/policies/status-view'
 import type { PolicyApprovalAction, PolicyApprovalEvent } from '@/libs/policies'
 
 const verbs: Record<PolicyApprovalAction, (version: number) => string> = {
-  submitted: (v) => `submitted version ${v} for approval`,
-  approved: (v) => `approved version ${v}`,
-  rejected: (v) => `rejected version ${v}`,
-  reopened: () => 'edited the approved policy. It stopped applying until approved again.',
-  deactivated: () => 'turned the policy off',
-  reactivated: () => 'turned the policy on',
-  published: (v) => `published version ${v} without review`,
-  returned_to_draft: () => 'moved the policy back to draft',
-  labels_changed: () => 'changed the labels',
+  submitted: (v) => i18n.t('policies:policyDetail.history.action.submitted', { version: v }),
+  approved: (v) => i18n.t('policies:policyDetail.history.action.approved', { version: v }),
+  rejected: (v) => i18n.t('policies:policyDetail.history.action.rejected', { version: v }),
+  reopened: () => i18n.t('policies:policyDetail.history.action.reopened'),
+  deactivated: () => i18n.t('policies:policyDetail.history.action.deactivated'),
+  reactivated: () => i18n.t('policies:policyDetail.history.action.reactivated'),
+  published: (v) => i18n.t('policies:policyDetail.history.action.published', { version: v }),
+  returned_to_draft: () => i18n.t('policies:policyDetail.history.action.returnedToDraft'),
+  labels_changed: () => i18n.t('policies:policyDetail.history.action.labelsChanged'),
 }
 
 const PREVIEW = 5
@@ -33,31 +35,32 @@ export function PolicyHistory({ events, isLoading, error, currentUserId, hiddenN
   hiddenNoteId?: string
   onRetry: () => void
 }) {
+  const { t } = useTranslation('policies')
   const [expanded, setExpanded] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const visible = expanded ? events.slice(0, shown) : events.slice(0, PREVIEW)
   return <section className="policy-history" aria-labelledby="policy-history-title">
-    <h2 id="policy-history-title">History{!isLoading && !error && events.length > 0 && <span className="policy-history-count">{events.length} {events.length === 1 ? 'event' : 'events'}</span>}</h2>
-    {isLoading ? <LoadingStatus className="policy-history-skeleton" label="Loading history">{[0, 1, 2].map((item) => <div key={item}><Skeleton className="size-6 rounded-full" /><div><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-[30%]" /></div></div>)}</LoadingStatus>
-      : error ? <p className="policy-history-empty" role="alert">Couldn’t load the history. {error} <Button type="button" variant="ghost" size="sm" onClick={onRetry}>Try again</Button></p>
-      : events.length === 0 ? <p className="policy-history-empty">No history yet. Changes from now on appear here.</p>
+    <h2 id="policy-history-title">{t('policyDetail.history.title')}{!isLoading && !error && events.length > 0 && <span className="policy-history-count">{events.length === 1 ? t('policyDetail.history.eventOne', { n: events.length }) : t('policyDetail.history.eventMany', { n: events.length })}</span>}</h2>
+    {isLoading ? <LoadingStatus className="policy-history-skeleton" label={t('policyDetail.history.loading')}>{[0, 1, 2].map((item) => <div key={item}><Skeleton className="size-6 rounded-full" /><div><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-[30%]" /></div></div>)}</LoadingStatus>
+      : error ? <p className="policy-history-empty" role="alert">{t('policyDetail.common.loadHistoryFailed')} {error} <Button type="button" variant="ghost" size="sm" onClick={onRetry}>{t('policyDetail.common.tryAgain')}</Button></p>
+      : events.length === 0 ? <p className="policy-history-empty">{t('policyDetail.common.noHistory')}</p>
       : <>
         <ol className="policy-history-list">{visible.map((event) => {
-          const actor = event.actorId && event.actorId === currentUserId ? 'You' : event.actorName || 'A workspace member'
+          const actor = event.actorId && event.actorId === currentUserId ? t('status.view.you') : event.actorName || t('policyDetail.spine.member')
           return <li key={event.id}>
-            <Avatar name={event.actorName || 'Member'} src={event.actorAvatarUrl} size={24} />
+            <Avatar name={event.actorName || t('policyDetail.history.member')} src={event.actorAvatarUrl} size={24} />
             <div>
-              <p><strong>{actor}</strong> {verbs[event.action](event.policyVersion)}{event.selfApproved && <span className="policy-self-tag">Self-approved, only admin</span>}</p>
+              <p><strong>{actor}</strong> {verbs[event.action](event.policyVersion)}{event.selfApproved && <span className="policy-self-tag">{t('policyDetail.history.selfApproved')}</span>}</p>
               <time dateTime={event.occurredAt}>{formatDateTime(event.occurredAt)}</time>
               {event.note && event.id !== hiddenNoteId && <p className="policy-history-note">{event.note}</p>}
             </div>
           </li>
         })}</ol>
         {events.length > PREVIEW && <div className="policy-history-more">
-          {!expanded ? <Button type="button" variant="ghost" onClick={() => setExpanded(true)}>Show all {events.length} events</Button>
+          {!expanded ? <Button type="button" variant="ghost" onClick={() => setExpanded(true)}>{t('policyDetail.history.showAll', { n: events.length })}</Button>
             : <>
-              {shown < events.length && <Button type="button" variant="ghost" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, events.length - shown)} more</Button>}
-              <Button type="button" variant="ghost" onClick={() => { setExpanded(false); setShown(PAGE) }}>Show fewer</Button>
+              {shown < events.length && <Button type="button" variant="ghost" onClick={() => setShown(shown + PAGE)}>{t('policyDetail.history.showMore', { n: Math.min(PAGE, events.length - shown) })}</Button>}
+              <Button type="button" variant="ghost" onClick={() => { setExpanded(false); setShown(PAGE) }}>{t('policyDetail.history.showFewer')}</Button>
             </>}
         </div>}
       </>}

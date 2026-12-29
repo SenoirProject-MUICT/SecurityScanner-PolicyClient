@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -17,6 +18,8 @@ type Props = LabelWindowProps & {
 }
 
 export function DeleteLabelDialog({ open, entry, isSaving, error, onClose, onDelete, onMerge, finalFocus }: Props) {
+  const { t } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   const cancel = useRef<HTMLButtonElement>(null)
   const { name, policies } = entry
   const count = policies.length
@@ -24,23 +27,23 @@ export function DeleteLabelDialog({ open, entry, isSaving, error, onClose, onDel
   return <AlertDialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
     <AlertDialogContent className="labels-window" initialFocus={cancel} finalFocus={finalFocus}>
       <AlertDialogHeader>
-        <AlertDialogTitle>Delete “{name}”?</AlertDialogTitle>
+        <AlertDialogTitle>{t('labels.delete.title', { name })}</AlertDialogTitle>
         <AlertDialogDescription>{count === 0
-          ? 'No policies use it. You can’t undo this.'
-          : `${count === 1 ? 'One policy loses this label. The policy itself stays' : `${count} policies lose this label. The policies themselves stay`}, and anything approved stays approved.`}</AlertDialogDescription>
+          ? t('labels.delete.bodyNone')
+          : count === 1 ? t('labels.delete.bodyOne') : t('labels.delete.bodyMany', { n: count })}</AlertDialogDescription>
       </AlertDialogHeader>
       {count > 0 && <>
         <ul className="labels-window-names">
           {policies.slice(0, NAMED).map((policy) => <li key={policy.id}><PolicyStatusMark status={getPolicyLifecycle(policy)} /><span>{formatPolicyDisplayName(policy.name)}</span></li>)}
-          {count > NAMED && <li>and {count - NAMED} more</li>}
+          {count > NAMED && <li>{t('labels.delete.andMore', { n: count - NAMED })}</li>}
         </ul>
-        <p className="labels-window-text">You can’t undo this.</p>
+        <p className="labels-window-text">{t('labels.delete.undoNote')}</p>
       </>}
       <LabelWindowError message={error} />
       <AlertDialogFooter>
-        {count > 0 && onMerge && <button type="button" className="labels-form-link labels-window-instead" disabled={isSaving} onClick={onMerge}>Merge it instead</button>}
-        <AlertDialogCancel ref={cancel} disabled={isSaving}>Cancel</AlertDialogCancel>
-        <Button variant="destructive" disabled={isSaving} onClick={onDelete}>{isSaving ? 'Deleting…' : 'Delete label'}</Button>
+        {count > 0 && onMerge && <button type="button" className="labels-form-link labels-window-instead" disabled={isSaving} onClick={onMerge}>{t('labels.delete.mergeInstead')}</button>}
+        <AlertDialogCancel ref={cancel} disabled={isSaving}>{tCommon('actions.cancel')}</AlertDialogCancel>
+        <Button variant="destructive" disabled={isSaving} onClick={onDelete}>{isSaving ? t('labels.delete.deleting') : t('labels.common.deleteLabel')}</Button>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>

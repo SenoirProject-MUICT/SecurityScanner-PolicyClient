@@ -1,4 +1,5 @@
 import type { StatusKind } from '../../components/status-label.tsx'
+import i18n from '../../libs/i18n/index.ts'
 import { compareNames, formatCount, formatDayMonth, formatMonthShort } from '../../libs/format/index.ts'
 import type { OverviewNeeds } from '../../libs/overview/types.ts'
 import { canActOnPullRequests } from '../../libs/workspaces/permissions.ts'
@@ -47,10 +48,11 @@ export function daysBetweenKeys(fromKey: string, toKey: string): number {
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000)
 }
 
-export function formatAgeDays(days: number | null | undefined): string {
+export function formatAgeDays(days: number | null | undefined, language?: string): string {
+  const tr = text(language)
   if (days === null || days === undefined) return ''
-  if (days <= 0) return 'today'
-  return days === 1 ? '1 day' : `${days} days`
+  if (days <= 0) return tr('policies:overview.model.age.today')
+  return days === 1 ? tr('policies:overview.model.age.one') : tr('policies:overview.model.age.many', { n: days })
 }
 
 export type NeedRowKey =
@@ -78,20 +80,20 @@ export type NeedRow = {
   href: string
 }
 
-const SCANNER_REASON_SHORT: Record<string, string> = {
-  intent_key_missing: 'TypeSafe key missing',
-  record_upload_missing: 'results missing',
-  record_unreadable: 'results unreadable',
-  job_file_invalid: 'job.yml invalid',
-  scanner_action_unavailable: 'action unavailable',
-  action_not_pinned: 'action not pinned',
-  shallow_checkout: 'shallow checkout',
-  app_access_lost: 'GitHub access lost',
-  workflow_missing: 'workflow missing',
-  workflow_only_on_branch: 'workflow not on default branch',
-  base_changed: 'base branch changed',
-  last_run_errored: 'last scan failed',
-  skill_outside_scan_paths: 'skills outside scan paths',
+const SCANNER_REASON_SHORT: Record<string, () => string> = {
+  intent_key_missing: () => i18n.t('policies:overview.model.reason.intentKeyMissing'),
+  record_upload_missing: () => i18n.t('policies:overview.model.reason.recordUploadMissing'),
+  record_unreadable: () => i18n.t('policies:overview.model.reason.recordUnreadable'),
+  job_file_invalid: () => i18n.t('policies:overview.model.reason.jobFileInvalid'),
+  scanner_action_unavailable: () => i18n.t('policies:overview.model.reason.actionUnavailable'),
+  action_not_pinned: () => i18n.t('policies:overview.model.reason.actionNotPinned'),
+  shallow_checkout: () => i18n.t('policies:overview.model.reason.shallowCheckout'),
+  app_access_lost: () => i18n.t('policies:overview.model.reason.appAccessLost'),
+  workflow_missing: () => i18n.t('policies:overview.model.reason.workflowMissing'),
+  workflow_only_on_branch: () => i18n.t('policies:overview.model.reason.workflowOnlyOnBranch'),
+  base_changed: () => i18n.t('policies:overview.model.reason.baseChanged'),
+  last_run_errored: () => i18n.t('policies:overview.model.reason.lastRunErrored'),
+  skill_outside_scan_paths: () => i18n.t('policies:overview.model.reason.skillOutsideScanPaths'),
 }
 
 function normalizeSeverity(value: string | null | undefined): NeedRow['severity'] {
@@ -101,9 +103,14 @@ function normalizeSeverity(value: string | null | undefined): NeedRow['severity'
   return null
 }
 
+function text(language?: string) {
+  const lng = language ?? i18n.language
+  return (key: string, opts?: Record<string, unknown>) => (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(key, { ...(opts ?? {}), lng })
+}
+
 function moreSuffix(shown: number, total: number): string | null {
   const rest = total - shown
-  return rest > 0 ? `${rest} more` : null
+  return rest > 0 ? i18n.t('policies:overview.model.more', { n: rest }) : null
 }
 
 /** Builds ordered "Needs you" / "Good to know" rows from `/overview`. Never hints at omitted roles. */
@@ -115,13 +122,14 @@ export function buildNeedRows(
   const base = `/${encodeURIComponent(workspaceId)}`
   const isReviewer = role === 'reviewer'
   const rows: NeedRow[] = []
+  const open = i18n.t('policies:overview.model.action.open')
 
   if (needs.reviews && needs.reviews.count > 0) {
     const { count, oldest_days: oldestDays, sample } = needs.reviews
     const parts: string[] = []
     if (oldestDays !== null && oldestDays !== undefined) {
       const age = formatAgeDays(oldestDays)
-      parts.push(count > 1 ? `Oldest ${age}` : age)
+      parts.push(count > 1 ? i18n.t('policies:overview.model.oldest', { age }) : age)
     }
     if (sample) {
       const prRef = sample.pr_number ? `${sample.repository_name} #${sample.pr_number}` : sample.repository_name
@@ -130,10 +138,10 @@ export function buildNeedRows(
     rows.push({
       key: 'reviews',
       tone: 'warn',
-      title: `${formatCount(count)} security ${count === 1 ? 'review' : 'reviews'}`,
+      title: i18n.t(count === 1 ? 'policies:overview.model.reviews.one' : 'policies:overview.model.reviews.many', { n: formatCount(count) }),
       detailParts: parts,
       severity: normalizeSeverity(sample?.suggested_severity),
-      actionLabel: 'Review',
+      actionLabel: i18n.t('policies:overview.model.action.review'),
       href: sample ? `${base}/security-reviews/${encodeURIComponent(sample.review_id)}` : `${base}/security-reviews`,
     })
   }
@@ -150,11 +158,11 @@ export function buildNeedRows(
       if (first.problem_code === 'intent_key_missing') {
         hasTypeSafeKeyMissing = true
         typeSafeDetailPrefix = first.repository_name
-        typeSafeDetailSuffix = isReviewer ? 'an admin can fix it' : undefined
+        typeSafeDetailSuffix = isReviewer ? i18n.t('policies:overview.model.adminFix') : undefined
       } else {
-        const reason = first.problem_code ? SCANNER_REASON_SHORT[first.problem_code] : undefined
+        const reason = first.problem_code ? SCANNER_REASON_SHORT[first.problem_code]?.() : undefined
         parts.push(reason ? `${first.repository_name} · ${reason}` : first.repository_name)
-        if (isReviewer) parts.push('an admin can fix it')
+        if (isReviewer) parts.push(i18n.t('policies:overview.model.adminFix'))
       }
       const rest = moreSuffix(1, count)
       if (rest) parts.push(rest)
@@ -163,12 +171,12 @@ export function buildNeedRows(
     rows.push({
       key: 'scanner',
       tone: 'warn',
-      title: `${formatCount(count)} ${count === 1 ? 'scanner needs' : 'scanners need'} attention`,
+      title: i18n.t(count === 1 ? 'policies:overview.model.scanner.one' : 'policies:overview.model.scanner.many', { n: formatCount(count) }),
       detailParts: parts,
       hasTypeSafeKeyMissing,
       typeSafeDetailPrefix,
       typeSafeDetailSuffix,
-      actionLabel: isReviewer ? 'Open' : 'Fix',
+      actionLabel: isReviewer ? open : i18n.t('policies:overview.model.action.fix'),
       href: first
         ? isReviewer
           ? `${base}/repositories/${encodeURIComponent(first.repository_id)}`
@@ -186,9 +194,9 @@ export function buildNeedRows(
     rows.push({
       key: 'blocked',
       tone: 'bad',
-      title: `${formatCount(count)} ${count === 1 ? 'pull request' : 'pull requests'} blocked`,
+      title: i18n.t(count === 1 ? 'policies:overview.model.blocked.one' : 'policies:overview.model.blocked.many', { n: formatCount(count) }),
       detailParts: parts,
-      actionLabel: 'Open',
+      actionLabel: open,
       href: single
         ? `${base}/repositories/${encodeURIComponent(single.repository_id)}/${encodeURIComponent(single.merge_request_id)}`
         : `${base}/repositories`,
@@ -204,9 +212,9 @@ export function buildNeedRows(
     rows.push({
       key: 'failed',
       tone: 'bad',
-      title: `${formatCount(count)} scan ${count === 1 ? 'error' : 'errors'}`,
+      title: i18n.t(count === 1 ? 'policies:overview.model.failed.one' : 'policies:overview.model.failed.many', { n: formatCount(count) }),
       detailParts: parts,
-      actionLabel: first && canActOnPullRequests(role) ? 'Scan again' : 'Open',
+      actionLabel: first && canActOnPullRequests(role) ? i18n.t('policies:overview.model.action.scanAgain') : open,
       href: first
         ? `${base}/repositories/${encodeURIComponent(first.repository_id)}/${encodeURIComponent(first.merge_request_id)}?tab=pipeline`
         : `${base}/repositories`,
@@ -218,7 +226,7 @@ export function buildNeedRows(
     const parts: string[] = []
     if (oldestDays !== null && oldestDays !== undefined) {
       const age = formatAgeDays(oldestDays)
-      parts.push(count > 1 ? `Oldest ${age}` : age)
+      parts.push(count > 1 ? i18n.t('policies:overview.model.oldest', { age }) : age)
     }
     if (items[0]) parts.push(items[0].name)
     const rest = moreSuffix(items[0] ? 1 : 0, count)
@@ -227,9 +235,9 @@ export function buildNeedRows(
     rows.push({
       key: 'approve',
       tone: 'warn',
-      title: `${formatCount(count)} ${count === 1 ? 'policy' : 'policies'} to approve`,
+      title: i18n.t(count === 1 ? 'policies:overview.model.approve.one' : 'policies:overview.model.approve.many', { n: formatCount(count) }),
       detailParts: parts,
-      actionLabel: 'Open',
+      actionLabel: open,
       href: single ? `${base}/policies/${encodeURIComponent(single.id)}` : `${base}/policies?status=pending`,
     })
   }
@@ -243,9 +251,9 @@ export function buildNeedRows(
     rows.push({
       key: 'ending',
       tone: 'warn',
-      title: `${formatCount(count)} ${count === 1 ? 'policy ends' : 'policies end'} this week`,
+      title: i18n.t(count === 1 ? 'policies:overview.model.ending.one' : 'policies:overview.model.ending.many', { n: formatCount(count) }),
       detailParts: parts,
-      actionLabel: 'Open',
+      actionLabel: open,
       href: single ? `${base}/policies/${encodeURIComponent(single.id)}` : `${base}/policies?view=calendar`,
     })
   }
@@ -259,9 +267,9 @@ export function buildNeedRows(
     rows.push({
       key: 'drafts',
       tone: 'mut',
-      title: `${formatCount(count)} ${count === 1 ? 'draft' : 'drafts'} not submitted`,
+      title: i18n.t(count === 1 ? 'policies:overview.model.drafts.one' : 'policies:overview.model.drafts.many', { n: formatCount(count) }),
       detailParts: parts,
-      actionLabel: 'Open',
+      actionLabel: open,
       href: single ? `${base}/policies/${encodeURIComponent(single.id)}` : `${base}/policies?status=draft`,
     })
   }
@@ -269,7 +277,7 @@ export function buildNeedRows(
   if (needs.invites && needs.invites.count > 0) {
     const { count, items } = needs.invites
     const parts = items.slice(0, 2).map((item) => {
-      const label = item.email ?? 'Invitation'
+      const label = item.email ?? i18n.t('policies:overview.model.invitation')
       return `${label}, ${formatAgeDays(item.age_days)}`
     })
     const rest = moreSuffix(Math.min(2, items.length), count)
@@ -277,9 +285,9 @@ export function buildNeedRows(
     rows.push({
       key: 'invites',
       tone: 'mut',
-      title: `${formatCount(count)} ${count === 1 ? 'person' : 'people'} not joined`,
+      title: i18n.t(count === 1 ? 'policies:overview.model.invites.one' : 'policies:overview.model.invites.many', { n: formatCount(count) }),
       detailParts: parts,
-      actionLabel: 'Open',
+      actionLabel: open,
       href: `${base}/workspace-management?section=members`,
     })
   }
@@ -314,17 +322,17 @@ export function buildPolicyBarParts(
   }
 
   const parts: PolicyBarPart[] = [
-    { key: 'active', label: 'Active', tone: 'allow', status: 'on', value: counts.active, filterStatus: 'active' },
-    { key: 'scheduled', label: 'Starts later', tone: 'later', status: 'later', value: counts.scheduled, filterStatus: 'scheduled' },
+    { key: 'active', label: i18n.t('policies:overview.model.bar.active'), tone: 'allow', status: 'on', value: counts.active, filterStatus: 'active' },
+    { key: 'scheduled', label: i18n.t('policies:overview.model.bar.startsLater'), tone: 'later', status: 'later', value: counts.scheduled, filterStatus: 'scheduled' },
   ]
   if (reviewEnabled) {
-    parts.push({ key: 'pending', label: 'Waiting for approval', tone: 'review', status: 'wait', value: counts.pending, filterStatus: 'pending' })
+    parts.push({ key: 'pending', label: i18n.t('policies:overview.model.bar.waiting'), tone: 'review', status: 'wait', value: counts.pending, filterStatus: 'pending' })
   }
-  parts.push({ key: 'draft', label: 'Draft', tone: 'draft', status: 'draft', value: counts.draft, filterStatus: 'draft' })
+  parts.push({ key: 'draft', label: i18n.t('policies:overview.model.bar.draft'), tone: 'draft', status: 'draft', value: counts.draft, filterStatus: 'draft' })
   if (reviewEnabled && counts.rejected > 0) {
-    parts.push({ key: 'rejected', label: 'Sent back', tone: 'block', status: 'attn', value: counts.rejected, filterStatus: 'rejected' })
+    parts.push({ key: 'rejected', label: i18n.t('policies:overview.model.bar.sentBack'), tone: 'block', status: 'attn', value: counts.rejected, filterStatus: 'rejected' })
   }
-  parts.push({ key: 'inactive', label: 'Off', tone: 'error', status: 'off', value: counts.inactive, filterStatus: 'inactive' })
+  parts.push({ key: 'inactive', label: i18n.t('policies:overview.model.bar.off'), tone: 'error', status: 'off', value: counts.inactive, filterStatus: 'inactive' })
   return parts
 }
 
@@ -382,17 +390,18 @@ export function buildEndingMonthTicks(todayKey: string, days = 90): EndingMonthT
 }
 
 /** Plain wording for every real `policy_approval_events` action from the backend. */
-export function policyChangeVerb(action: string): string {
+export function policyChangeVerb(action: string, language?: string): string {
+  const tr = text(language)
   switch (action) {
-    case 'submitted': return 'sent for approval'
-    case 'approved': return 'approved'
-    case 'rejected': return 'sent back'
-    case 'reopened': return 'edited'
-    case 'deactivated': return 'turned off'
-    case 'reactivated': return 'turned on'
-    case 'published': return 'published'
-    case 'returned_to_draft': return 'moved back to draft'
-    case 'labels_changed': return 'labels changed'
+    case 'submitted': return tr('policies:overview.model.verb.submitted')
+    case 'approved': return tr('policies:overview.model.verb.approved')
+    case 'rejected': return tr('policies:overview.model.verb.rejected')
+    case 'reopened': return tr('policies:overview.model.verb.reopened')
+    case 'deactivated': return tr('policies:overview.model.verb.deactivated')
+    case 'reactivated': return tr('policies:overview.model.verb.reactivated')
+    case 'published': return tr('policies:overview.model.verb.published')
+    case 'returned_to_draft': return tr('policies:overview.model.verb.returnedToDraft')
+    case 'labels_changed': return tr('policies:overview.model.verb.labelsChanged')
     default: return action.replaceAll('_', ' ')
   }
 }
@@ -414,10 +423,11 @@ function readDetail(details: Record<string, unknown> | null | undefined, key: st
   return details[key]
 }
 
-const ROLE_PHRASES: Record<string, string> = {
-  owner: 'the owner',
-  security_admin: 'a security admin',
-  reviewer: 'a reviewer',
+function rolePhrase(role: string): string | undefined {
+  if (role === 'owner') return i18n.t('policies:overview.model.change.rolePhrase.owner')
+  if (role === 'security_admin') return i18n.t('policies:overview.model.change.rolePhrase.securityAdmin')
+  if (role === 'reviewer') return i18n.t('policies:overview.model.change.rolePhrase.reviewer')
+  return undefined
 }
 
 /**
@@ -425,7 +435,8 @@ const ROLE_PHRASES: Record<string, string> = {
  * own full sentences). Covers all `IMPORTANT_AUDIT_ACTIONS` from `repositories/overview.py` and
  * never guesses missing details.
  */
-export function describeImportantChange(item: ImportantChangeLike): ImportantSentencePart[] {
+export function describeImportantChange(item: ImportantChangeLike, language?: string): ImportantSentencePart[] {
+  const tr = text(language)
   const target = item.target_label.trim()
   const bold = (text: string): ImportantSentencePart => ({ text, strong: true })
   const plain = (text: string): ImportantSentencePart => ({ text })
@@ -434,56 +445,70 @@ export function describeImportantChange(item: ImportantChangeLike): ImportantSen
 
   switch (item.action) {
     case 'github.connected':
-      return target ? [plain('GitHub '), bold(target), plain(' connected')] : [plain('GitHub connected')]
+      return target
+        ? [plain(`${tr('policies:overview.model.change.githubConnectedPrefix')} `), bold(target), plain(` ${tr('policies:overview.model.change.githubConnected')}`)]
+        : [plain(tr('policies:overview.model.change.githubConnectedWhole'))]
     case 'github.disconnected':
-      return target ? [plain('GitHub '), bold(target), plain(' disconnected')] : [plain('GitHub disconnected')]
+      return target
+        ? [plain(`${tr('policies:overview.model.change.githubDisconnectedPrefix')} `), bold(target), plain(` ${tr('policies:overview.model.change.githubDisconnected')}`)]
+        : [plain(tr('policies:overview.model.change.githubDisconnectedWhole'))]
     case 'github.repository_linked':
-      return target ? [bold(target), plain(' linked')] : [plain('Repository linked')]
+      return target ? [bold(target), plain(` ${tr('policies:overview.model.change.linked')}`)] : [plain(tr('policies:overview.model.change.repositoryLinkedWhole'))]
     case 'github.repository_unlinked':
-      return target ? [bold(target), plain(' unlinked')] : [plain('Repository unlinked')]
+      return target ? [bold(target), plain(` ${tr('policies:overview.model.change.unlinked')}`)] : [plain(tr('policies:overview.model.change.repositoryUnlinkedWhole'))]
     case 'github.suspended':
-      return target ? [plain('GitHub access to '), bold(target), plain(' suspended')] : [plain('GitHub access suspended')]
+      return target
+        ? [plain(`${tr('policies:overview.model.change.githubAccessTo')} `), bold(target), plain(` ${tr('policies:overview.model.change.suspended')}`)]
+        : [plain(tr('policies:overview.model.change.githubAccessSuspendedWhole'))]
     case 'github.unsuspended':
-      return target ? [plain('GitHub access to '), bold(target), plain(' restored')] : [plain('GitHub access restored')]
+      return target
+        ? [plain(`${tr('policies:overview.model.change.githubAccessTo')} `), bold(target), plain(` ${tr('policies:overview.model.change.restored')}`)]
+        : [plain(tr('policies:overview.model.change.githubAccessRestoredWhole'))]
     case 'repository.history_deleted':
-      return target ? [plain('Scan history deleted for '), bold(target)] : [plain('Scan history deleted')]
+      return target ? [plain(`${tr('policies:overview.model.change.scanHistoryDeletedFor')} `), bold(target)] : [plain(tr('policies:overview.model.change.scanHistoryDeletedWhole'))]
     case 'scanner.trust_changed':
       if (typeof enabled === 'boolean') {
         return target
-          ? [plain(`Trust checks ${enabled ? 'on' : 'off'} for `), bold(target)]
-          : [plain(`Trust checks turned ${enabled ? 'on' : 'off'}`)]
+          ? [plain(`${tr(enabled ? 'policies:overview.model.change.trustForOn' : 'policies:overview.model.change.trustForOff')} `), bold(target)]
+          : [plain(tr(enabled ? 'policies:overview.model.change.trustTurnedOn' : 'policies:overview.model.change.trustTurnedOff'))]
       }
-      return target ? [plain('Trust checks changed for '), bold(target)] : [plain('Trust checks changed')]
+      return target ? [plain(`${tr('policies:overview.model.change.trustChangedFor')} `), bold(target)] : [plain(tr('policies:overview.model.change.trustChanged'))]
     case 'scanner.settings_changed':
-      return target ? [plain('Scanner settings changed for '), bold(target)] : [plain('Scanner settings changed')]
+      return target ? [plain(`${tr('policies:overview.model.change.scannerSettingsFor')} `), bold(target)] : [plain(tr('policies:overview.model.change.scannerSettingsChanged'))]
     case 'api_key.created':
-      return target ? [plain('API key '), bold(target), plain(' created')] : [plain('API key created')]
+      return target
+        ? [plain(`${tr('policies:overview.model.change.apiKeyPrefix')} `), bold(target), plain(` ${tr('policies:overview.model.change.createdSuffix')}`)]
+        : [plain(tr('policies:overview.model.change.apiKeyCreatedWhole'))]
     case 'api_key.revoked':
-      return target ? [plain('API key '), bold(target), plain(' deleted')] : [plain('API key deleted')]
+      return target
+        ? [plain(`${tr('policies:overview.model.change.apiKeyDeletedPrefix')} `), bold(target), plain(` ${tr('policies:overview.model.change.deletedSuffix')}`)]
+        : [plain(tr('policies:overview.model.change.apiKeyDeletedWhole'))]
     case 'member.role_changed': {
-      const phrase = typeof roleValue === 'string' ? ROLE_PHRASES[roleValue] : undefined
+      const phrase = typeof roleValue === 'string' ? rolePhrase(roleValue) : undefined
       if (phrase) {
-        return target ? [bold(target), plain(` is now ${phrase}`)] : [plain(`Role changed to ${phrase}`)]
+        return target
+          ? [bold(target), plain(` ${tr('policies:overview.model.change.isNow')} ${phrase}`)]
+          : [plain(`${tr('policies:overview.model.change.roleChangedTo')} ${phrase}`)]
       }
-      return target ? [bold(target), plain(' role changed')] : [plain('Member role changed')]
+      return target ? [bold(target), plain(` ${tr('policies:overview.model.change.roleChangedSuffix')}`)] : [plain(tr('policies:overview.model.change.memberRoleChangedWhole'))]
     }
     case 'member.removed':
-      return target ? [bold(target), plain(' removed')] : [plain('Member removed')]
+      return target ? [bold(target), plain(` ${tr('policies:overview.model.change.removedSuffix')}`)] : [plain(tr('policies:overview.model.change.memberRemovedWhole'))]
     case 'member.disabled':
-      return target ? [bold(target), plain(' turned off')] : [plain('Member turned off')]
+      return target ? [bold(target), plain(` ${tr('policies:overview.model.change.turnedOffSuffix')}`)] : [plain(tr('policies:overview.model.change.memberTurnedOffWhole'))]
     case 'member.enabled':
-      return target ? [bold(target), plain(' turned on')] : [plain('Member turned on')]
+      return target ? [bold(target), plain(` ${tr('policies:overview.model.change.turnedOnSuffix')}`)] : [plain(tr('policies:overview.model.change.memberTurnedOnWhole'))]
     case 'member.ownership_transferred':
-      return target ? [plain('Ownership moved to '), bold(target)] : [plain('Ownership moved')]
+      return target ? [plain(`${tr('policies:overview.model.change.ownershipMovedTo')} `), bold(target)] : [plain(tr('policies:overview.model.change.ownershipMovedWhole'))]
     case 'workspace.review_setting_changed':
       return typeof enabled === 'boolean'
-        ? [plain(`Policy approval turned ${enabled ? 'on' : 'off'}`)]
-        : [plain('Policy approval changed')]
+        ? [plain(tr(enabled ? 'policies:overview.model.change.approvalTurnedOn' : 'policies:overview.model.change.approvalTurnedOff'))]
+        : [plain(tr('policies:overview.model.change.approvalChanged'))]
     case 'workspace.self_approval_changed':
       return typeof enabled === 'boolean'
-        ? [plain(`Own-PR decisions ${enabled ? 'allowed' : 'stopped'}`)]
-        : [plain('Own-PR decisions changed')]
+        ? [plain(tr(enabled ? 'policies:overview.model.change.ownPrAllowed' : 'policies:overview.model.change.ownPrStopped'))]
+        : [plain(tr('policies:overview.model.change.ownPrChanged'))]
     default:
-      return target ? [bold(target), plain(' changed')] : [plain('Workspace changed')]
+      return target ? [bold(target), plain(` ${tr('policies:overview.model.change.changedSuffix')}`)] : [plain(tr('policies:overview.model.change.workspaceChangedWhole'))]
   }
 }

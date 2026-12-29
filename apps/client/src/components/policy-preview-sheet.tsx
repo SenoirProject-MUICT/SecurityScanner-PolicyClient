@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18n from '@/libs/i18n'
 import { ChevronDown, ChevronUp, Info, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -40,7 +42,7 @@ const REFRESH_DEBOUNCE_MS = 150
 
 function formatPreviewDate(value: string): string {
   const date = toDate(value)
-  return date ? formatDayMonthYear(date) : 'recently'
+  return date ? formatDayMonthYear(date) : i18n.t('policies:policyPreview.recently')
 }
 
 function isSameLocalDay(value: string, now: Date): boolean {
@@ -116,6 +118,8 @@ export function PolicyPreviewSheet({
   onRefreshPolicies?: () => Promise<Policy[] | undefined>
   getReturnFocusElement?: () => HTMLElement | null
 }) {
+  const { t, i18n } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   const open = Boolean(policyId)
   const scrollRef = useRef<HTMLDivElement>(null)
   const closingForActionRef = useRef(false)
@@ -212,7 +216,7 @@ export function PolicyPreviewSheet({
         setNote((current) =>
           current?.policyId === requestedId && (current.kind === 'toggle' || current.kind === 'toggle-error')
             ? current
-            : { policyId: requestedId, kind: 'refresh', message: 'Updated just now. This is the newest text.' },
+            : { policyId: requestedId, kind: 'refresh', message: t('policyPreview.updatedJustNow') },
         )
       }
     } catch {
@@ -220,10 +224,10 @@ export function PolicyPreviewSheet({
       setNote((current) =>
         current?.policyId === requestedId && (current.kind === 'toggle' || current.kind === 'toggle-error')
           ? current
-          : { policyId: requestedId, kind: 'refresh-error', message: 'Couldn’t check for changes. This text may be old.' },
+          : { policyId: requestedId, kind: 'refresh-error', message: t('policyPreview.couldntCheck') },
       )
     }
-  }, [])
+  }, [t])
 
   // Check for server changes when opening or stepping (debounced so rapid arrows don't spam).
   useEffect(() => {
@@ -328,7 +332,7 @@ export function PolicyPreviewSheet({
       return
     }
     if (result.outcome === 'skipped') {
-      setNote({ policyId: requestedId, kind: 'refresh', message: 'Updated just now. This is the newest text.' })
+      setNote({ policyId: requestedId, kind: 'refresh', message: t('policyPreview.updatedJustNow') })
       return
     }
     if (result.outcome === 'error') {
@@ -339,10 +343,10 @@ export function PolicyPreviewSheet({
     selfUpdatedAtRef.current.set(requestedId, updated.updatedAt)
     const startsLater = next === 'active' && updated.effectiveFrom && updated.effectiveFrom > toDateKey(new Date())
     const message = startsLater
-      ? `You turned it on just now. It starts on ${formatFullDateKey(updated.effectiveFrom!)}.`
+      ? t('policyPreview.turnedOnStarts', { date: formatFullDateKey(updated.effectiveFrom!) })
       : next === 'active'
-        ? 'You turned it on just now.'
-        : 'You turned it off just now.'
+        ? t('policyPreview.turnedOn')
+        : t('policyPreview.turnedOff')
     setNote({ policyId: requestedId, kind: 'toggle', message })
   }
 
@@ -367,16 +371,16 @@ export function PolicyPreviewSheet({
       : isDeleted
         ? ''
         : isOutsideList
-          ? 'Not in the list'
+          ? t('policyPreview.notInList')
           : listIndex >= 0
-            ? `${listIndex + 1} of ${displayed.length}`
+            ? t('policyPreview.position', { index: listIndex + 1, total: displayed.length })
             : ''
 
   const announcement =
     activePolicy && !isDeleted && listIndex >= 0
-      ? `Preview: ${displayName}, ${listIndex + 1} of ${displayed.length}`
+      ? t('policyPreview.announce', { name: displayName, index: listIndex + 1, total: displayed.length })
       : isDeleted
-        ? 'This policy was deleted'
+        ? t('policyPreview.deleted')
         : ''
 
   const currentNote =
@@ -385,7 +389,7 @@ export function PolicyPreviewSheet({
       : note?.policyId === policyId && (note.kind === 'toggle' || note.kind === 'toggle-error')
         ? note.message
         : isOutsideList
-          ? 'This policy no longer matches your filters.'
+          ? t('policyPreview.filteredOut')
           : note?.policyId === policyId
             ? note.message
             : null
@@ -401,18 +405,18 @@ export function PolicyPreviewSheet({
     : false
   const whenHint =
     activePolicy && lifecycle === 'active' && activePolicy.effectiveUntil
-      ? `until ${formatFullDateKey(activePolicy.effectiveUntil)}`
+      ? t('policyPreview.untilDate', { date: formatFullDateKey(activePolicy.effectiveUntil) })
       : activePolicy && ended && activePolicy.effectiveUntil
-        ? `on ${formatFullDateKey(activePolicy.effectiveUntil)}`
+        ? t('policyPreview.onDate', { date: formatFullDateKey(activePolicy.effectiveUntil) })
         : null
 
-  const authorName = activePolicy ? getAuthorDisplayName(activePolicy) : ''
-  const authorRole = activePolicy ? getAuthorRoleLabel(activePolicy) : null
+  const authorName = activePolicy ? getAuthorDisplayName(activePolicy, i18n.language) : ''
+  const authorRole = activePolicy ? getAuthorRoleLabel(activePolicy, i18n.language) : null
   const switchEl = activePolicy ? (
     <Switch
       checked={checked}
       disabled={offline || Boolean(pendingStatus)}
-      aria-label={`On or off: ${displayName}`}
+      aria-label={t('policyComponents.switch.onOffAria', { name: displayName })}
       onCheckedChange={(nextChecked) => void handleToggle(activePolicy, nextChecked ? 'active' : 'inactive')}
     />
   ) : null
@@ -427,7 +431,7 @@ export function PolicyPreviewSheet({
       <SheetContent
         side={isMobile ? 'bottom' : 'right'}
         showCloseButton={false}
-        aria-label="Preview"
+        aria-label={t('policyComponents.actions.preview')}
         aria-describedby={undefined}
         className={`pv-sheet${isMobile ? ' is-phone' : ''}`}
         onKeyDown={handlePopupKeyDown}
@@ -443,8 +447,8 @@ export function PolicyPreviewSheet({
             <button
               type="button"
               className="pv-ib"
-              aria-label="Previous policy"
-              title="Previous policy"
+              aria-label={t('policyPreview.prev')}
+              title={t('policyPreview.prev')}
               disabled={!prevTarget}
               onClick={stepPrev}
             >
@@ -453,8 +457,8 @@ export function PolicyPreviewSheet({
             <button
               type="button"
               className="pv-ib"
-              aria-label="Next policy"
-              title="Next policy"
+              aria-label={t('policyPreview.next')}
+              title={t('policyPreview.next')}
               disabled={!nextTarget}
               onClick={stepNext}
             >
@@ -464,8 +468,8 @@ export function PolicyPreviewSheet({
             <button
               type="button"
               className="pv-ib"
-              aria-label="Close preview"
-              title="Close"
+              aria-label={t('policyPreview.close')}
+              title={tCommon('actions.close')}
               onClick={handleClose}
             >
               <X aria-hidden="true" />
@@ -484,7 +488,7 @@ export function PolicyPreviewSheet({
           )}
 
           {isLoading && !activePolicy ? (
-            <div className="pv-skel" aria-label="Loading preview">
+            <div className="pv-skel" aria-label={t('policyPreview.loading')}>
               <i style={{ width: '78%', height: 20 }} />
               <i style={{ width: '46%' }} />
               <i style={{ width: '60%', height: 22, marginTop: 6 }} />
@@ -502,12 +506,12 @@ export function PolicyPreviewSheet({
               <StateView
                 kind="not-found"
                 size="section"
-                title="This policy was deleted"
-                description="Someone else deleted it."
+                title={t('policyPreview.deleted')}
+                description={t('policyPreview.deletedBody')}
                 action={
                   nextTarget || prevTarget
                     ? {
-                        label: nextTarget ? 'Next policy' : 'Previous policy',
+                        label: nextTarget ? t('policyPreview.next') : t('policyPreview.prev'),
                         onClick: nextTarget ? stepNext : stepPrev,
                       }
                     : undefined
@@ -536,13 +540,13 @@ export function PolicyPreviewSheet({
                               <span
                                 className="st-ctrl-wrap"
                                 tabIndex={0}
-                                aria-label={`You’re offline. Can’t change ${displayName}`}
+                                aria-label={t('policyComponents.switch.offlineAria', { name: displayName })}
                               />
                             }
                           >
                             {switchEl}
                           </TooltipTrigger>
-                          <TooltipContent role="tooltip">You’re offline</TooltipContent>
+                          <TooltipContent role="tooltip">{t('policyComponents.offline')}</TooltipContent>
                         </Tooltip>
                       ) : (
                         switchEl
@@ -552,22 +556,22 @@ export function PolicyPreviewSheet({
                 </div>
 
                 <div className="pv-labels">
-                  <SeverityWord severity={policySeverity(activePolicy)} suffix=" severity" />
+                  <SeverityWord severity={policySeverity(activePolicy)} suffix={` ${t('policyComponents.severity')}`} />
                   {activePolicy.labels.map((label) => (
                     <PolicyLabelDot label={label} key={label} />
                   ))}
                 </div>
 
                 <dl className="pv-facts">
-                  <dt>Created</dt>
+                  <dt>{t('policyPreview.created')}</dt>
                   <dd>
-                    {formatPreviewDate(activePolicy.createdAt)} <span>by</span> {authorName}{' '}
+                    {formatPreviewDate(activePolicy.createdAt)} <span>{t('policyPreview.by')}</span> {authorName}{' '}
                     {authorRole && <span>{authorRole}</span>}
                   </dd>
-                  <dt>Changed</dt>
+                  <dt>{t('policyPreview.changed')}</dt>
                   <dd>
                     {isSameLocalDay(activePolicy.updatedAt, now)
-                      ? 'Today'
+                      ? t('overview.page.today')
                       : formatPreviewDate(activePolicy.updatedAt)}
                   </dd>
                 </dl>
@@ -575,17 +579,17 @@ export function PolicyPreviewSheet({
                 {activePolicy.description.trim() ? (
                   <PolicyPlainText text={activePolicy.description} className="pv-text" />
                 ) : (
-                  <div className="pv-text is-empty">No policy text yet.</div>
+                  <div className="pv-text is-empty">{t('policyDetail.document.noText')}</div>
                 )}
               </div>
 
               <div className="pv-foot">
                 <Button type="button" className="primary-action" size="sm" onClick={handleOpenFullPage}>
-                  Open policy
+                  {t('policyDetail.page.openPolicy')}
                 </Button>
                 {canEdit && (
                   <Button type="button" variant="outline" size="sm" onClick={handleEdit}>
-                    Edit
+                    {t('policyDetail.common.edit')}
                   </Button>
                 )}
               </div>
