@@ -163,12 +163,16 @@ test('status.json pause heartbeat writes atomically with mode 0640 and refreshes
   assert.equal(fs.statSync(statusFile).mode & 0o777, 0o640)
   assert.deepEqual(fs.readdirSync(dir), ['status.json'])
 
-  // Give the worker thread a moment to load state.mjs, then block the main thread.
-  await new Promise(resolve => setTimeout(resolve, 60))
+  // Wait until the worker finishes loading state.mjs and writes its first tick, then block the main thread.
+  const initialMtime = fs.statSync(statusFile).mtimeMs
+  const deadline = Date.now() + 2000
+  while (Date.now() < deadline && fs.statSync(statusFile).mtimeMs === initialMtime) {
+    await new Promise(resolve => setTimeout(resolve, 15))
+  }
   const oldTime = new Date(Date.now() - 10_000)
   fs.utimesSync(statusFile, oldTime, oldTime)
   const blockedBefore = fs.statSync(statusFile).mtimeMs
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200)
 
   const afterBlock = fs.statSync(statusFile)
   assert.ok(afterBlock.mtimeMs > blockedBefore, 'expected worker thread heartbeat to rewrite status.json while main thread was blocked')
@@ -257,8 +261,8 @@ test('update.previous-release runs all 8 steps in order, pauses, backs up, migra
   assert.deepEqual(finalStatus.steps.map(s => s.id), UPDATE_STEPS.map(s => s.id))
   assert.ok(finalStatus.steps.every(s => s.state === 'done'))
 
-  // During migrate/start/verify, status.json had paused: true.
-  for (const action of ['startCore', 'migrate', 'up', 'checkReady', 'readVersion', 'readMigrations', 'checkAuth', 'readOpenRegistration']) {
+  // During migrate/start/verify, status.json had paused: true; Step 6 starts private (no web/jobs) before verify, Step 8 calls up.
+  for (const action of ['startCore', 'migrate', 'private', 'checkReady', 'readVersion', 'readMigrations', 'checkAuth', 'readOpenRegistration', 'up']) {
     const entry = seenStatuses.find(item => item.action === action)
     assert.ok(entry, `missing action ${action}`)
     assert.equal(entry.status.paused, true, `expected paused=true during ${action}`)
@@ -268,7 +272,7 @@ test('update.previous-release runs all 8 steps in order, pauses, backs up, migra
   assert.ok(syncEntry, 'expected repository sync after opening')
   assert.equal(syncEntry.status.paused, false)
 
-  // Strict ordering: stopApp (web, api, jobs) -> backup -> startCore -> migrate -> up -> verify -> sync.
+  // Strict ordering: stopApp (web, api, jobs) -> backup -> startCore -> migrate -> private -> verify -> up -> sync.
   const order = env.events
   const idx = needle => {
     const pos = order.findIndex(item => item === needle)
@@ -278,9 +282,10 @@ test('update.previous-release runs all 8 steps in order, pauses, backs up, migra
   assert.ok(idx('compose:prev:stopApp') < idx('backup:1.4.0:pre-update:true'))
   assert.ok(idx('backup:1.4.0:pre-update:true') < idx('compose:next:startCore'))
   assert.ok(idx('compose:next:startCore') < idx('compose:next:migrate'))
-  assert.ok(idx('compose:next:migrate') < idx('compose:next:up'))
-  assert.ok(idx('compose:next:up') < idx('compose:next:checkReady'))
-  assert.ok(idx('compose:next:checkReady') < idx('compose:next:syncRepositories'))
+  assert.ok(idx('compose:next:migrate') < idx('compose:next:private'))
+  assert.ok(idx('compose:next:private') < idx('compose:next:checkReady'))
+  assert.ok(idx('compose:next:checkReady') < idx('compose:next:up'))
+  assert.ok(idx('compose:next:up') < idx('compose:next:syncRepositories'))
 })
 
 test('update --check reports newer release and cleans up staging without touching live server', async t => {

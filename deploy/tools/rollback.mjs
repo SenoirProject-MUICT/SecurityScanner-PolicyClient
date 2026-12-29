@@ -400,6 +400,11 @@ export async function rollbackUpdate({
       ...(startedAt ? { startedAt } : {}),
       failedVolumes: allFailedVolumes,
     })
+    // Now that the live volumes are restored and phase=restored is durable, drop the temporary
+    // *_rollback_* copies immediately so a later startup/check failure cannot leak them on disk.
+    // The separate *_failed_* volumes stay preserved until the next good update.
+    removeVolumesBestEffort(createdRestoreVolumes, run)
+    createdRestoreVolumes.length = 0
     pushStatus({ state: 'running', paused: true, rolledBack: false, message: 'Starting the previous version.' })
     composePrevious('up')
 

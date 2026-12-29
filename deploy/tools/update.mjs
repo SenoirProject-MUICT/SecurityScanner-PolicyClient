@@ -759,7 +759,9 @@ export async function runUpdate({
       ...(previousFailedVolumes.length ? { failedVolumes: previousFailedVolumes } : {}),
     })
     heartbeat.refresh()
-    targetCompose('up')
+    // Start only the private API and its dependencies for verification so web and jobs stay
+    // offline if this tools container exits before Step 8 commits.
+    targetCompose('private')
     setStep(steps, 'start', 'done')
   } catch (error) {
     return goBack('start', error)
@@ -800,6 +802,7 @@ export async function runUpdate({
     ...(previousFailedVolumes.length ? { failedVolumes: previousFailedVolumes } : {}),
   })
   if (readState(etcDir)) writeState(etcDir, { installed: targetVersion, installing: null })
+  targetCompose('up')
   updateHostWrapper(commandPath, targetVersion, targetRelease.images.tools)
   await heartbeat.stop()
   setStep(steps, 'open', 'done')

@@ -402,7 +402,7 @@ test('update.goes-back automatically rolls back on startup failure', async t => 
     composeFor: ({ release: rel }) => (action) => {
       if (action === 'readOpenRegistration') return 'false\n'
       if (action === 'readVersion') return `${rel.version}\n`
-      if (rel.version === '1.5.0' && action === 'up') {
+      if (rel.version === '1.5.0' && action === 'private') {
         throw Object.assign(new Error('api crashed'), { code: 'compose-failed' })
       }
       return ''

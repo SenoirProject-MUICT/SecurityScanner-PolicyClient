@@ -389,7 +389,9 @@ test('update.power-cut records restored phase before compose up so retry never r
     startedAt: '2026-12-29T12:00:00.000Z',
   })
 
-  // First repair restores volumes, writes phase=restored BEFORE up, then fails checkReady.
+  // First repair restores volumes, writes phase=restored and removes *_rollback_* temp volumes
+  // BEFORE up, then fails checkReady.
+  const firstRepairDocker = []
   await assert.rejects(
     () => repairUpdate({
       etcDir: env.etcDir,
@@ -408,7 +410,10 @@ test('update.power-cut records restored phase before compose up so retry never r
         if (action === 'readVersion') return `${rel.version}\n`
         return ''
       },
-      run: () => ({ status: 0, stdout: '', stderr: '' }),
+      run: (_file, args) => {
+        firstRepairDocker.push(args)
+        return { status: 0, stdout: '', stderr: '' }
+      },
     }),
     error => error.code === 'compose-failed',
   )
@@ -416,6 +421,14 @@ test('update.power-cut records restored phase before compose up so retry never r
   const journalAfterFail = readUpdateJournal(env.etcDir)
   assert.equal(journalAfterFail.phase, 'restored')
   assert.equal(journalAfterFail.failedVolumes.length, 3)
+
+  const removedRollbackVols = firstRepairDocker
+    .filter(args => args[0] === 'volume' && args[1] === 'rm' && /_rollback_/.test(args[2] ?? ''))
+    .map(args => args[2])
+  assert.equal(removedRollbackVols.length, 3, `expected all 3 temp rollback volumes removed after committing restored, got ${JSON.stringify(removedRollbackVols)}`)
+  const removedFailedVols = firstRepairDocker
+    .filter(args => args[0] === 'volume' && args[1] === 'rm' && /_failed_/.test(args[2] ?? ''))
+  assert.equal(removedFailedVols.length, 0, 'must preserve *_failed_* volumes until next good update')
 
   // Second repair retries startup & verification ONLY — must NOT invoke Docker volume restore again.
   const actions = []
