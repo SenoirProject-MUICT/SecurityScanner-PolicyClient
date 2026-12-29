@@ -8,6 +8,7 @@ import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import type { ReviewRequest } from './types'
 import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { mockChecks, mockFindings, mockScanAgain, mockScans } from './mock-scanner'
+import { scanIsStalled } from './scan-stalled'
 
 type GetJson<Path extends keyof paths> = paths[Path] extends {
   get: { responses: { 200: { content: { 'application/json': infer Data } } } }
@@ -229,7 +230,7 @@ async function listScans(path: string, workspaceId: string, signal: AbortSignal,
 }
 
 export function trustedVerdict(scan: ScanRun | undefined): Verdict | undefined {
-  if (scan?.authority === 'trusted' && scan.is_current_trusted) return scan.verdict ?? (scan.status === 'scanning' ? 'scanning' : undefined)
+  if (scan?.authority === 'trusted' && scan.is_current_trusted) return scan.verdict ?? (scan.status === 'scanning' && !scanIsStalled(scan) ? 'scanning' : undefined)
 }
 
 export function useRepositoryVerdict(request: ReviewRequest) {

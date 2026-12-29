@@ -163,6 +163,8 @@ class World:
             "workflow_path": PATH,
             "status": "completed",
             "advisory_reason": None,
+            "created_at": ago(minutes=1),
+            "started_at": None,
         }
         settings = Settings(
             _env_file=None,
@@ -355,6 +357,33 @@ def test_a_run_of_just_under_30_days_and_50_runs_can_still_be_run_again(world):
     set_run(world, created_at=ago(days=29, hours=23), run_attempt=50)
 
     assert world.press()["attempt"] == 51
+
+
+def test_the_stalled_scan_threshold_is_30_minutes():
+    assert scan_rerun.STALLED_AFTER == timedelta(minutes=30)
+
+
+def test_a_scan_still_scanning_after_30_minutes_can_be_run_again(world):
+    # The webhook never came: GitHub finished the run, but the scan row is still pending.
+    set_scan(world, status="pending", created_at=ago(minutes=30, seconds=1), started_at=None)
+
+    assert world.press()["attempt"] == 2
+    assert world.github.reruns == 1
+
+
+def test_a_scan_scanning_for_29m59s_cannot_be_run_again(world):
+    set_scan(world, status="pending", created_at=ago(minutes=29, seconds=59), started_at=None)
+
+    assert world.refused().code == "already_running"
+    assert world.github.reruns == 0
+
+
+def test_a_scan_uses_started_at_over_created_at_for_the_stall_timeout(world):
+    set_scan(world, status="pending", created_at=ago(hours=2), started_at=ago(minutes=10))
+    assert world.refused().code == "already_running"
+
+    set_scan(world, status="pending", created_at=ago(minutes=5), started_at=ago(minutes=31))
+    assert world.press()["attempt"] == 2
 
 
 def test_missing_permission_links_to_where_it_is_accepted(world):

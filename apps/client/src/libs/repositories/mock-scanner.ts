@@ -62,7 +62,8 @@ export function mockScanAgain(request: ReviewRequest, scan: ScanRun): ScanAgainR
     url: mockRunUrl(request, scan.provider_run_id), startedBy: 'Alex Morgan',
   }
   const earlierAttempts = previous ? [{ ...previous, earlierAttempts: undefined }, ...(previous.earlierAttempts ?? [])] : []
-  window.sessionStorage.setItem(mockRerunKey(request), JSON.stringify({ ...result, at: Date.now(), earlierAttempts }))
+  // Simulates a re-run whose workflow_run webhook never imports a new attempt.
+  if (scenario !== 'never_imports') window.sessionStorage.setItem(mockRerunKey(request), JSON.stringify({ ...result, at: Date.now(), earlierAttempts }))
   if (scenario === 'no_answer_started') throw new ApiError(mockRerunRefusals.no_answer[1], 504, { code: 'no_answer' })
   return result
 }
@@ -80,6 +81,44 @@ export function mockScans(request: ReviewRequest): ScanRun[] {
     scanner_version: '1.4.0', rulepack_version: null, policy_source: 'built-in default',
     policy_version: null, policy_hash: null, content_hash: null, created_at: request.updatedAt,
     started_at: request.updatedAt, completed_at: request.updatedAt, superseded_at: null, is_current_trusted: true,
+  }
+  if (mode === 'scanning' || mode === 'scanning-stalled' || mode === 'scanning-stalled-advisory') {
+    const age = mode === 'scanning' ? 60_000 : 31 * 60_000
+    const advisory = mode === 'scanning-stalled-advisory'
+    const started = new Date(Date.now() - age).toISOString()
+    const scanning: ScanRun = {
+      ...trusted, id: 'mock-scanning-scan', status: 'scanning', verdict: null,
+      authority: advisory ? 'advisory' : 'trusted', advisory_reason: advisory ? 'fork' : null,
+      reasons: [], severity_counts: {}, category_counts: {}, finding_count_total: 0,
+      is_current_trusted: false, created_at: started, started_at: started, completed_at: null,
+    }
+    const saved = advisory ? null : window.sessionStorage.getItem(mockRerunKey(request))
+    if (!saved) return [scanning]
+    const rerun: MockRerun = JSON.parse(saved)
+    const done = Date.now() - rerun.at >= 4_000
+    return [rerun, ...(rerun.earlierAttempts ?? [])].map((attempt, index): ScanRun => ({
+      ...scanning, id: `mock-rerun-scan-${attempt.attempt}`, run_attempt: attempt.attempt,
+      status: index === 0 && !done ? 'scanning' : 'completed',
+      verdict: index === 0 && !done ? null : 'allow',
+      is_current_trusted: index === 0,
+      requested_by_name: attempt.startedBy,
+      created_at: new Date(attempt.at).toISOString(),
+      started_at: new Date(attempt.at).toISOString(),
+      completed_at: index === 0 && !done ? null : new Date(attempt.at + 4_000).toISOString(),
+    }))
+  }
+  if (mode === 'completed-unordered') {
+    // Two trusted runs of the same head: 102 finishes first, 101 finishes later and is current.
+    const now = Date.now()
+    return [
+      { ...trusted, id: 'mock-early-finisher', provider_run_id: 102, check_run_id: 1021,
+        started_at: new Date(now - 180_000).toISOString(), completed_at: new Date(now - 120_000).toISOString(),
+        verdict: 'block', reasons: ['Changes need attention.'], severity_counts: { high: 1 },
+        category_counts: { 'Policy wording': 1 }, finding_count_total: 1, is_current_trusted: false },
+      { ...trusted, id: 'mock-late-finisher', provider_run_id: 101, check_run_id: 1011,
+        started_at: new Date(now - 60_000).toISOString(), completed_at: new Date(now - 1_000).toISOString(),
+        verdict: 'allow', reasons: [], severity_counts: {}, category_counts: {}, finding_count_total: 0, is_current_trusted: true },
+    ]
   }
   if (mode === 'scan-error' || mode === 'scan-error-with-findings' || mode === 'scan-blocked') {
     const scenario = mockScenario('scan-again')
