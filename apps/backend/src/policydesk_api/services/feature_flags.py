@@ -41,6 +41,13 @@ REGISTRY: tuple[FlagSpec, ...] = (
         off_effect="While off, the bell is hidden.",
         default=True,
     ),
+    FlagSpec(
+        key="thaiLanguage",
+        name="Thai language",
+        description="Lets people switch Zentra's interface between English and Thai.",
+        off_effect="While off, everyone sees English and the language picker is hidden.",
+        default=False,
+    ),
 )
 
 # Registration settings. The database reads them live where it enforces them, so they are never part
@@ -146,6 +153,16 @@ def get_features() -> dict[str, bool]:
         if _cache_gen == gen:
             _cached_features = (monotonic() + CACHE_TTL_SECONDS, values)
     return dict(values)
+
+
+def is_thai_enabled() -> bool:
+    """Whether the thaiLanguage flag is enabled. Fails closed to False."""
+    return bool(get_features().get("thaiLanguage", False))
+
+
+def get_public_features() -> dict[str, bool]:
+    """Return feature flags safe for pre-sign-in pages (Login, Setup, Help)."""
+    return {"thaiLanguage": is_thai_enabled()}
 
 
 def can_create_workspace(user_id: str) -> bool:

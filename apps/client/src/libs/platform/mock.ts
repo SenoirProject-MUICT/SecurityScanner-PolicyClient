@@ -29,7 +29,7 @@ import { EMAIL_SERVICE_LIMIT, portTlsMode, presetHost } from './email'
  *
  * Keys:
  *   zentra.mock.setup.owner              userId of the Platform owner
- *   zentra.mock.platform.flags           JSON partial map { draftWithAi?: boolean, notifications?: boolean }
+ *   zentra.mock.platform.flags           JSON partial map { draftWithAi?: boolean, notifications?: boolean, thaiLanguage?: boolean }
  *   zentra.mock.platform.flags.error     '500' | '403' | 'load'
  *   zentra.mock.platform.maintenance     JSON PlatformMaintenance
  *   zentra.mock.platform.maintenance.error '403' | '409' | '500' | 'load'
@@ -95,6 +95,13 @@ const REGISTRY: FlagSpec[] = [
     description: 'The bell in the sidebar, with review and policy updates.',
     offEffect: 'While off, the bell is hidden.',
     default: true,
+  },
+  {
+    key: 'thaiLanguage',
+    name: 'Thai language',
+    description: 'Lets people switch Zentra’s interface between English and Thai.',
+    offEffect: 'While off, everyone sees English and the language picker is hidden.',
+    default: false,
   },
   {
     key: 'openRegistration',
@@ -266,6 +273,7 @@ export const mockPlatformService: PlatformService = {
     return {
       draftWithAi: stored.draftWithAi ? stored.draftWithAi.enabled : true,
       notifications: stored.notifications ? stored.notifications.enabled : true,
+      thaiLanguage: stored.thaiLanguage ? stored.thaiLanguage.enabled : false,
     }
   },
 

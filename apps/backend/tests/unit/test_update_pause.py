@@ -32,6 +32,7 @@ REFUSED = [
     ("GET", "/api/v1/integrations/github/app/callback"),
     ("GET", "/api/v1/maintenance"),
     ("GET", "/api/v1/auth/capabilities"),
+    ("GET", "/api/v1/features/public"),
     ("GET", "/api/v1/setup"),
     ("GET", "/api/v1/no-such-route"),
     ("GET", "/"),

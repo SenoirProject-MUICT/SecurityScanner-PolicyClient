@@ -104,12 +104,19 @@ def test_list_flags_returns_launch_flags_with_overrides(owner_client, monkeypatc
     response = client.get("/api/v1/platform/flags")
     assert response.status_code == 200
     flags = response.json()
-    assert [f["key"] for f in flags] == ["draftWithAi", "notifications", *REGISTRATION_KEYS]
+    assert [f["key"] for f in flags] == [
+        "draftWithAi",
+        "notifications",
+        "thaiLanguage",
+        *REGISTRATION_KEYS,
+    ]
     assert flags[0]["enabled"] is False
     assert flags[0]["isDefault"] is False
     assert flags[0]["updatedAt"] == "2026-12-18T10:00:00Z"
     assert flags[1]["enabled"] is True
     assert flags[1]["isDefault"] is True
+    assert flags[2]["enabled"] is False
+    assert flags[2]["isDefault"] is True
 
 
 def test_get_features_returns_booleans_only(owner_client, monkeypatch):
@@ -124,6 +131,7 @@ def test_get_features_returns_booleans_only(owner_client, monkeypatch):
     assert response.json() == {
         "draftWithAi": False,
         "notifications": True,
+        "thaiLanguage": False,
         # No database here, so the registration setting is unreadable and the answer is no.
         "canCreateWorkspace": False,
     }
@@ -142,7 +150,7 @@ def test_registration_switches_are_hidden_when_disabled(owner_client, monkeypatc
     monkeypatch.setattr(feature_flags, "can_create_workspace", lambda user_id: True)
 
     listed = [flag["key"] for flag in client.get("/api/v1/platform/flags").json()]
-    assert listed == ["draftWithAi", "notifications"]
+    assert listed == ["draftWithAi", "notifications", "thaiLanguage"]
     for key in REGISTRATION_KEYS:
         response = client.put(f"/api/v1/platform/flags/{key}", json={"enabled": False})
         assert response.status_code == 404, key
@@ -209,6 +217,7 @@ def test_set_flag_strips_control_chars_and_invalidates_cache(owner_client, monke
     assert client.get("/api/v1/features").json() == {
         "draftWithAi": True,
         "notifications": True,
+        "thaiLanguage": False,
         "canCreateWorkspace": False,
     }
     response = client.put(
@@ -224,6 +233,7 @@ def test_set_flag_strips_control_chars_and_invalidates_cache(owner_client, monke
     assert client.get("/api/v1/features").json() == {
         "draftWithAi": False,
         "notifications": True,
+        "thaiLanguage": False,
         "canCreateWorkspace": False,
     }
 
@@ -384,6 +394,7 @@ def test_maintenance_middleware_blocks_non_owners_and_allows_allowlist(monkeypat
     assert client.get("/api/v1/health").status_code == 200
     assert client.get("/api/v1/maintenance").status_code == 200
     assert client.get("/api/v1/auth/capabilities").status_code == 200
+    assert client.get("/api/v1/features/public").status_code == 200
     # GitHub webhook keeps processing during maintenance (returns 401 invalid signature, NOT 503)
     webhook = client.post("/api/v1/integrations/github/webhook", content=b"{}")
     assert webhook.status_code != 503
@@ -633,7 +644,11 @@ def test_maintenance_and_flag_reads_do_not_hold_locks_during_db_io(monkeypatch):
 
     assert maintenance.current_state().enabled is False
     assert maintenance.cached_owner_id() == "owner-1"
-    assert feature_flags.get_features() == {"draftWithAi": True, "notifications": True}
+    assert feature_flags.get_features() == {
+        "draftWithAi": True,
+        "notifications": True,
+        "thaiLanguage": False,
+    }
 
 
 def test_middleware_skips_supabase_auth_for_missing_owner_malformed_or_non_owner_jwt_and_verifies_owner_jwt(
@@ -785,3 +800,56 @@ def test_audit_formats_flag_and_maintenance_summaries(monkeypatch):
         "turned on Notifications",
         "turned on maintenance mode",
     ]
+
+
+def test_public_features_requires_no_auth_and_exposes_only_thai_language(owner_client, monkeypatch):
+    client, _ = owner_client
+    overrides: list[dict] = []
+    monkeypatch.setattr(feature_flags.repository, "list_overrides", lambda: list(overrides))
+
+    def fake_rpc(_function, **params):
+        overrides.clear()
+        overrides.append(
+            {
+                "key": params["p_key"],
+                "enabled": params["p_enabled"],
+                "updated_at": "2026-12-29T12:00:00Z",
+            }
+        )
+        return {
+            "key": params["p_key"],
+            "enabled": params["p_enabled"],
+            "updatedAt": "2026-12-29T12:00:00Z",
+        }
+
+    monkeypatch.setattr(feature_flags.repository, "rpc", fake_rpc)
+
+    # Anonymous read defaults to False and sets no-store.
+    anon = TestClient(app)
+    anon_resp = anon.get("/api/v1/features/public")
+    assert anon_resp.status_code == 200
+    assert anon_resp.headers.get("cache-control") == "no-store"
+    assert anon_resp.json() == {"thaiLanguage": False}
+
+    # Platform owner toggles Thai language on; cache clears immediately.
+    toggled = client.put("/api/v1/platform/flags/thaiLanguage", json={"enabled": True})
+    assert toggled.status_code == 200
+    assert toggled.json()["enabled"] is True
+    assert toggled.json()["isDefault"] is False
+    assert feature_flags.flag_display_name("thaiLanguage") == "Thai language"
+
+    after = anon.get("/api/v1/features/public")
+    assert after.status_code == 200
+    assert after.json() == {"thaiLanguage": True}
+
+
+def test_public_features_fails_closed_on_cold_start_db_error(monkeypatch):
+    import httpx
+
+    def fail_overrides():
+        raise httpx.ConnectError("db unavailable")
+
+    monkeypatch.setattr(feature_flags.repository, "list_overrides", fail_overrides)
+    response = TestClient(app).get("/api/v1/features/public")
+    assert response.status_code == 200
+    assert response.json() == {"thaiLanguage": False}

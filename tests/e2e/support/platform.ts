@@ -11,7 +11,7 @@ export type PlatformAnnouncementSeed = {
 
 export type PlatformSeed = {
   owner?: boolean
-  flags?: Partial<Record<'draftWithAi' | 'notifications', boolean>>
+  flags?: Partial<Record<'draftWithAi' | 'notifications' | 'thaiLanguage', boolean>>
   flagsError?: '500' | '403' | 'load'
   maintenance?: {
     enabled?: boolean

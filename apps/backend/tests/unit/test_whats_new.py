@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from policydesk_api.api.dependencies import get_current_user
 from policydesk_api.main import app
-from policydesk_api.services import preferences, whats_new
+from policydesk_api.services import feature_flags, preferences, whats_new
 from tests.unit.conftest import make_user
 
 APP_VERSION = "1.2.0"
@@ -83,6 +83,8 @@ def world(monkeypatch):
     monkeypatch.setattr(whats_new.updates, "_releases", lambda: (state.releases, state.error))
     monkeypatch.setattr(whats_new, "get_admin_client", lambda: state.profiles)
     monkeypatch.setattr(preferences, "get_admin_client", lambda: state.profiles)
+    state.thai_enabled = False
+    monkeypatch.setattr(feature_flags, "is_thai_enabled", lambda: state.thai_enabled)
     whats_new.reset_limiter()
     return state
 
@@ -178,10 +180,76 @@ def test_marking_read_is_limited_to_ten_a_minute_per_user(world):
 
 
 def test_checks_label_defaults_to_pipeline_and_is_stored_per_user(world):
-    assert preferences.get_preferences(_user("user-1")) == {"checksLabel": "pipeline"}
-    assert preferences.set_checks_label(_user("user-1"), "checks") == {"checksLabel": "checks"}
-    assert preferences.get_preferences(_user("user-1")) == {"checksLabel": "checks"}
-    assert preferences.get_preferences(_user("user-2")) == {"checksLabel": "pipeline"}
+    assert preferences.get_preferences(_user("user-1")) == {
+        "checksLabel": "pipeline",
+        "language": "en",
+        "effectiveLanguage": "en",
+    }
+    assert preferences.update_preferences(_user("user-1"), checks_label="checks") == {
+        "checksLabel": "checks",
+        "language": "en",
+        "effectiveLanguage": "en",
+    }
+    assert preferences.get_preferences(_user("user-1")) == {
+        "checksLabel": "checks",
+        "language": "en",
+        "effectiveLanguage": "en",
+    }
+    assert preferences.get_preferences(_user("user-2")) == {
+        "checksLabel": "pipeline",
+        "language": "en",
+        "effectiveLanguage": "en",
+    }
+
+
+def test_language_preference_persists_per_user_when_flag_enabled(world):
+    world.thai_enabled = True
+    assert preferences.update_preferences(_user("user-1"), language="th") == {
+        "checksLabel": "pipeline",
+        "language": "th",
+        "effectiveLanguage": "th",
+    }
+    assert preferences.get_preferences(_user("user-2")) == {
+        "checksLabel": "pipeline",
+        "language": "en",
+        "effectiveLanguage": "en",
+    }
+    # Updating checksLabel preserves language.
+    assert preferences.update_preferences(_user("user-1"), checks_label="checks") == {
+        "checksLabel": "checks",
+        "language": "th",
+        "effectiveLanguage": "th",
+    }
+
+
+def test_language_flag_off_rejects_switching_to_th_and_preserves_saved_th_as_en(world):
+    world.thai_enabled = True
+    preferences.update_preferences(_user("user-1"), language="th")
+
+    world.thai_enabled = False
+    # Saved preference stays 'th', effective language falls back to 'en'.
+    assert preferences.get_preferences(_user("user-1")) == {
+        "checksLabel": "pipeline",
+        "language": "th",
+        "effectiveLanguage": "en",
+    }
+    # Updating checksLabel still succeeds and keeps saved 'th' intact.
+    assert preferences.update_preferences(_user("user-1"), checks_label="checks") == {
+        "checksLabel": "checks",
+        "language": "th",
+        "effectiveLanguage": "en",
+    }
+    # Attempting to set language to 'th' (alone or with checksLabel) is rejected atomically.
+    with pytest.raises(HTTPException) as refused:
+        preferences.update_preferences(_user("user-2"), checks_label="checks", language="th")
+    assert refused.value.status_code == 403
+    assert "user-2" not in world.profiles.rows
+    # Switching back to 'en' is always allowed.
+    assert preferences.update_preferences(_user("user-1"), language="en") == {
+        "checksLabel": "checks",
+        "language": "en",
+        "effectiveLanguage": "en",
+    }
 
 
 def test_hostile_versions_are_compared_quickly_and_never_crash():
@@ -211,13 +279,41 @@ def test_routes_need_no_workspace_and_reject_bad_bodies(world):
     try:
         client = TestClient(app)
         assert client.get("/api/v1/me/whats-new").status_code == 200
-        assert client.put("/api/v1/me/whats-new", json={"version": "not-a-version"}).status_code == 422
+        assert (
+            client.put("/api/v1/me/whats-new", json={"version": "not-a-version"}).status_code == 422
+        )
         assert client.put("/api/v1/me/whats-new", json={"version": APP_VERSION}).json() == {
             "lastReadVersion": APP_VERSION
         }
-        assert client.put("/api/v1/me/preferences", json={"checksLabel": "bogus"}).status_code == 422
-        assert client.put("/api/v1/me/preferences", json={"checksLabel": "pipeline"}).json() == {
-            "checksLabel": "pipeline"
+        assert (
+            client.put("/api/v1/me/preferences", json={"checksLabel": "bogus"}).status_code == 422
+        )
+        assert client.put("/api/v1/me/preferences", json={"language": "fr"}).status_code == 422
+        assert client.put("/api/v1/me/preferences", json={"language": ""}).status_code == 422
+        assert client.put("/api/v1/me/preferences", json={"language": None}).status_code == 422
+        assert client.put("/api/v1/me/preferences", json={"checksLabel": None}).status_code == 422
+        assert client.put("/api/v1/me/preferences", json={}).status_code == 422
+        assert (
+            client.put("/api/v1/me/preferences", json={"language": "en", "extra": True}).status_code
+            == 422
+        )
+        assert client.put("/api/v1/me/preferences", json={"language": "th"}).status_code == 403
+        world.thai_enabled = True
+        assert client.put("/api/v1/me/preferences", json={"language": "th"}).json() == {
+            "checksLabel": "pipeline",
+            "language": "th",
+            "effectiveLanguage": "th",
+        }
+        assert client.put("/api/v1/me/preferences", json={"checksLabel": "checks"}).json() == {
+            "checksLabel": "checks",
+            "language": "th",
+            "effectiveLanguage": "th",
+        }
+        world.thai_enabled = False
+        assert client.get("/api/v1/me/preferences").json() == {
+            "checksLabel": "checks",
+            "language": "th",
+            "effectiveLanguage": "en",
         }
     finally:
         app.dependency_overrides.pop(get_current_user, None)
