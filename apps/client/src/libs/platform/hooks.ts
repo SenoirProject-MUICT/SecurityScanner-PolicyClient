@@ -456,7 +456,9 @@ export function usePublicFeatures() {
 /** The thaiLanguage kill switch: off unless the server says on. */
 export function useThaiLanguage() {
   const query = usePublicFeatures()
-  return { enabled: query.data?.thaiLanguage === true, isFetched: query.isFetched }
+  // A background refetch failure keeps the last successful data in the cache. Fail closed:
+  // only the latest successful response with the flag on may enable Thai.
+  return { enabled: query.isSuccess && query.data?.thaiLanguage === true, isFetched: query.isFetched }
 }
 
 export function usePublicMaintenance({ enabled = true, poll = false }: { enabled?: boolean; poll?: boolean } = {}) {

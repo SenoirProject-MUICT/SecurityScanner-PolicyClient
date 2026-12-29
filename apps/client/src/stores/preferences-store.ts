@@ -15,25 +15,29 @@ type PreferencesState = {
   load: (userId: string) => Promise<void>
 }
 
-// Bumped by every local change; a slower GET that started earlier must not overwrite it.
-let changes = 0
+// Bumped by local changes; a slower GET that started earlier must not overwrite a changed field.
+let checksChanges = 0
+let languageChanges = 0
 
 /** "Checks" or "Pipeline" naming and the interface language, kept per user on the backend. */
 export const usePreferencesStore = create<PreferencesState>()(persist((set, get) => ({
   checksLabel: 'pipeline',
   language: 'en',
   ownerId: null,
-  setChecksLabel: (checksLabel) => { changes += 1; set({ checksLabel }); void putChecksLabel(checksLabel).catch(() => undefined) },
-  setLanguage: (language) => { changes += 1; set({ language }); void putLanguage(language).catch(() => undefined) },
+  setChecksLabel: (checksLabel) => { checksChanges += 1; set({ checksLabel }); void putChecksLabel(checksLabel).catch(() => undefined) },
+  setLanguage: (language) => { languageChanges += 1; set({ language }); void putLanguage(language).catch(() => undefined) },
   load: async (userId) => {
     // Someone else's saved choices are not this person's: start from the defaults until the server answers.
     if (get().ownerId !== userId) set({ ownerId: userId, checksLabel: 'pipeline', language: 'en' })
-    const started = changes
+    const startedChecks = checksChanges
+    const startedLanguage = languageChanges
     try {
       const saved = await getPreferences()
-      if (changes === started && get().ownerId === userId) {
-        set({ checksLabel: saved.checksLabel, language: saved.language === 'th' ? 'th' : 'en' })
-      }
+      if (get().ownerId !== userId) return
+      const next: { checksLabel?: ChecksLabel; language?: LanguagePreference } = {}
+      if (checksChanges === startedChecks) next.checksLabel = saved.checksLabel
+      if (languageChanges === startedLanguage) next.language = saved.language === 'th' ? 'th' : 'en'
+      if (next.checksLabel !== undefined || next.language !== undefined) set(next)
     } catch { /* keep the local choices */ }
   },
 }), { name: 'zentra-preferences', partialize: (state) => ({ checksLabel: state.checksLabel, language: state.language, ownerId: state.ownerId }) }))

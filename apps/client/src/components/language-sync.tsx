@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { normalizeLanguage } from '@/libs/i18n/config'
+import { useEffect, useRef } from 'react'
+import { normalizeLanguage, type Language } from '@/libs/i18n/config'
 import { getLanguage, setLanguage } from '@/libs/i18n'
 import { useThaiLanguage } from '@/libs/platform/hooks'
 import { usePreferencesStore } from '@/stores/preferences-store'
@@ -12,12 +12,29 @@ import { usePreferencesStore } from '@/stores/preferences-store'
 export function LanguageSync() {
   const { enabled } = useThaiLanguage()
   const preference = usePreferencesStore((state) => state.language)
-  const effective = enabled && normalizeLanguage(preference) === 'th' ? 'th' : 'en'
+  const effective: Language = enabled && normalizeLanguage(preference) === 'th' ? 'th' : 'en'
+  const desired = useRef(effective)
+  const running = useRef(false)
 
   useEffect(() => {
-    // English is already the bundled default: skip a redundant language change (and re-render).
-    if (getLanguage() === effective) return
-    void setLanguage(effective)
+    desired.current = effective
+    // Loading Thai namespaces is async: after each switch, read the latest target again so a
+    // quick Thai → English switch while the first load is in flight still ends on English.
+    if (running.current) return
+    running.current = true
+    void (async () => {
+      try {
+        while (true) {
+          const target = desired.current
+          const before = getLanguage()
+          if (before === target) break
+          try { await setLanguage(target) } catch { break }
+          if (getLanguage() === before && before !== target) break
+        }
+      } finally {
+        running.current = false
+      }
+    })()
   }, [effective])
 
   return null

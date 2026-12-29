@@ -153,7 +153,7 @@ function RouteErrorPage({ sessionUnavailable = false }: { sessionUnavailable?: b
 function AuthRoot() {
   const unavailable = useAuthStore(state => state.unavailable)
   useEffect(() => { void initializeAuthStore() }, [])
-  return <SetupGate><LanguageSync />{unavailable ? <RouteErrorPage sessionUnavailable /> : <Outlet />}</SetupGate>
+  return <><LanguageSync /><SetupGate>{unavailable ? <RouteErrorPage sessionUnavailable /> : <Outlet />}</SetupGate></>
 }
 
 /**
