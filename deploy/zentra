@@ -12,7 +12,7 @@ if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
 systemd_mount=
 if [ -d /etc/systemd/system ]; then systemd_mount='-v /etc/systemd/system:/host-systemd'; fi
 storage_mount=
-if { [ "${1:-}" = backup ] || [ "${1:-}" = restore ]; } && docker volume inspect zentra_storage >/dev/null 2>&1; then
+if { [ "${1:-}" = backup ] || [ "${1:-}" = restore ] || [ "${1:-}" = update ]; } && docker volume inspect zentra_storage >/dev/null 2>&1; then
   storage_mount='-v zentra_storage:/mnt/zentra-storage:ro'
 fi
 
@@ -45,13 +45,36 @@ cleanup_backup_schedule() {
   fi
 }
 
+cleanup_update_recovery() {
+  if [ -f /etc/systemd/system/zentra-update-recover.service ]; then
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl disable zentra-update-recover.service >/dev/null 2>&1 || true
+    fi
+    rm -f /etc/systemd/system/zentra-update-recover.service
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+  fi
+}
+
 if [ "${1:-}" = uninstall ]; then
   if run_tools "$@"; then
     cleanup_backup_schedule
+    cleanup_update_recovery
     exit 0
   else
     exit $?
   fi
+fi
+
+if [ "${1:-}" = update ] && [ "${2:-}" != --check ] && [ "${2:-}" != install-units ] && [ "${2:-}" != repair ]; then
+  rc=0
+  run_tools "$@" || rc=$?
+  if [ -f /etc/systemd/system/zentra-update-recover.service ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    systemctl enable zentra-update-recover.service >/dev/null 2>&1 || true
+  fi
+  exit "$rc"
 fi
 
 if [ "${1:-}" = backup ] && [ "${2:-}" = schedule ]; then
