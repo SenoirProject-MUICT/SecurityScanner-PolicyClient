@@ -40,8 +40,8 @@ test('copiedSources lists the five pinned image sources without tags', () => {
   for (const line of sources) {
     const [image, reference, ...rest] = line.split(' ')
     assert.ok(image && reference && rest.length === 0, line)
-    assert.match(reference, /^[^\s:@]+(?::\d+)?(?:\/[^\s:@]+)+@sha256:[0-9a-f]{64}$/, line)
-    assert.doesNotMatch(reference, /:[^:@/]+@sha256:/, line)
+    assert.match(reference, /^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$/, line)
+    assert.ok(!reference.slice(0, reference.indexOf('@')).includes(':'), line)
   }
   assert.ok(sources.some((line) => line.startsWith('db public.ecr.aws/supabase/postgres@sha256:')))
   assert.ok(sources.some((line) => line.startsWith('caddy docker.io/library/caddy@sha256:')))
