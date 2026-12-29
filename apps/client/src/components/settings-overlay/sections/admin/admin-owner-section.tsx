@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { CopyTextField } from '@/components/ui/copy-text-field'
 import { isCompanyServer } from '@/libs/setup/install'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -32,6 +33,7 @@ import './admin.css'
 import '@/components/settings/settings-button.css'
 
 export default function AdminOwnerSection() {
+  const { t } = useTranslation('settings')
   const section = sectionById('admin-owner')
   const query = usePlatformOwner()
   const createMutation = useCreateOwnerTransfer()
@@ -85,12 +87,12 @@ export default function AdminOwnerSection() {
     setFormError(null)
 
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setEmailError('Enter a valid email address.')
+      setEmailError(t('admin.owner.invalidEmail'))
       emailInputRef.current?.focus()
       return
     }
     if (!password) {
-      setPasswordError('Enter your password.')
+      setPasswordError(t('admin.owner.passwordRequired'))
       passwordInputRef.current?.focus()
       return
     }
@@ -114,33 +116,33 @@ export default function AdminOwnerSection() {
       }
       if (error instanceof ApiError) {
         if (error.status === HttpStatus.BadRequest) {
-          setPasswordError('That password isn’t right.')
+          setPasswordError(t('admin.owner.wrongPassword'))
           passwordInputRef.current?.focus()
           return
         }
         if (error.status === HttpStatus.UnprocessableEntity) {
           const message = error.message.toLowerCase()
           if (message.includes('no zentra account')) {
-            setEmailError('No Zentra account uses that email. They need to sign up first.')
+            setEmailError(t('admin.owner.noAccount'))
           } else if (message.includes('another account') || message.includes('own')) {
-            setEmailError('That’s your own email.')
+            setEmailError(t('admin.owner.ownEmail'))
           } else {
-            setEmailError(error.message || 'Enter a valid email address.')
+            setEmailError(error.message || t('admin.owner.invalidEmail'))
           }
           emailInputRef.current?.focus()
           return
         }
         if (error.status === HttpStatus.Conflict) {
-          setFormError('A request is already waiting. Cancel it first.')
+          setFormError(t('admin.owner.conflict'))
           return
         }
         if (error.status === HttpStatus.TooManyRequests) {
           const mins = error.retryAfterSeconds ? Math.max(1, Math.ceil(error.retryAfterSeconds / 60)) : 15
-          setFormError(`Too many tries. Wait ${mins} ${mins === 1 ? 'minute' : 'minutes'}.`)
+          setFormError(t(mins === 1 ? 'admin.owner.tooManyOne' : 'admin.owner.tooManyMany', { count: mins }))
           return
         }
       }
-      setFormError('Couldn’t send the request. Check your connection and try again.')
+      setFormError(t('admin.owner.sendFailed'))
     } finally {
       setPassword('')
       createMutation.reset()
@@ -154,7 +156,7 @@ export default function AdminOwnerSection() {
       await cancelMutation.mutateAsync(transferId)
     } catch (error) {
       if (!isForbiddenError(error)) {
-        setCancelError('Couldn’t cancel the request. Try again.')
+        setCancelError(t('admin.owner.cancelFailed'))
       }
     }
   }
@@ -167,7 +169,7 @@ export default function AdminOwnerSection() {
 
     {query.isPending ? (
       <div className="adm-skeleton" aria-busy="true">
-        <span className="sr-only">Loading platform owner</span>
+        <span className="sr-only">{t('admin.owner.loading')}</span>
         <Skeleton className="adm-skeleton-bar" style={{ width: '36%' }} />
         <Skeleton className="adm-skeleton-bar" style={{ width: '58%' }} />
         <Skeleton className="adm-skeleton-bar" style={{ width: '48%' }} />
@@ -175,51 +177,51 @@ export default function AdminOwnerSection() {
     ) : query.isError || !data ? (
       <PlainState
         role="alert"
-        title="Couldn’t load platform owner"
-        body="Check your connection and try again."
-        action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button>}
+        title={t('admin.owner.loadError')}
+        body={t('admin.owner.loadErrorBody')}
+        action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>{t('admin.owner.tryAgain')}</Button>}
       />
     ) : (
       <>
         <div className="adm-block">
-          <SettingsRow rowId="platform-owner" label="Owner">
+          <SettingsRow rowId="platform-owner" label={t('admin.owner.ownerLabel')}>
             <div className="adm-owner-id">
               <Avatar name={data.owner.name} size={32} />
               <span>
-                <strong>{data.owner.name}</strong> (you)
-                {data.owner.since && <small>Since {formatLongDate(data.owner.since)}</small>}
+                <strong>{data.owner.name}</strong> {t('admin.owner.you')}
+                {data.owner.since && <small>{t('admin.owner.since', { date: formatLongDate(data.owner.since) })}</small>}
               </span>
             </div>
           </SettingsRow>
         </div>
 
-        <SettingsSection id="adm-owner-role" headingLevel="h3" title="What the role covers" description="">
+        <SettingsSection id="adm-owner-role" headingLevel="h3" title={t('admin.owner.coversTitle')} description="">
           <ul className="adm-plain-list">
-            <li>Updating Zentra</li>
-            <li>Connecting or replacing the GitHub App</li>
-            <li>Rate limits, feature flags and maintenance mode</li>
-            <li>Handing this role to someone else</li>
+            <li>{t('admin.owner.coverUpdate')}</li>
+            <li>{t('admin.owner.coverGithub')}</li>
+            <li>{t('admin.owner.coverLimits')}</li>
+            <li>{t('admin.owner.coverHand')}</li>
           </ul>
           <p className="adm-muted" style={{ marginTop: 10, maxWidth: '56ch' }}>
-            It doesn’t open any workspace. Policies, repositories, pull requests and members stay with each workspace.
+            {t('admin.owner.coversNote')}
           </p>
         </SettingsSection>
 
         <SettingsSection
           id="adm-owner-transfer"
           headingLevel="h3"
-          title="Transfer ownership"
-          description={pending ? '' : 'The other person accepts before anything changes. You keep your workspaces.'}
+          title={t('admin.owner.transferTitle')}
+          description={pending ? '' : t('admin.owner.transferDesc')}
         >
           <div id="settings-row-transfer-ownership" className="adm-act">
             {pending ? (
               <>
                 <span className="adm-status is-warn">
                   <i aria-hidden="true" />
-                  Waiting for {pending.toEmail} to accept
+                  {t('admin.owner.waiting', { email: pending.toEmail })}
                 </span>
                 <p className="adm-act-lead">
-                  Sent {formatDateTime(pending.createdAt)}. Expires {formatDateTime(pending.expiresAt)}. Nothing changes until they accept.
+                  {t('admin.owner.sentExpires', { sent: formatDateTime(pending.createdAt), expires: formatDateTime(pending.expiresAt) })}
                 </p>
                 {cancelError && <p className="adm-field-error" role="alert">{cancelError}</p>}
                 <div className="adm-act-btns">
@@ -230,23 +232,23 @@ export default function AdminOwnerSection() {
                     disabled={cancelMutation.isPending}
                     onClick={() => void handleCancelTransfer(pending.id)}
                   >
-                    {cancelMutation.isPending ? 'Cancelling…' : 'Cancel request'}
+                    {cancelMutation.isPending ? t('admin.owner.cancelling') : t('admin.owner.cancelRequest')}
                   </Button>
                 </div>
               </>
             ) : (
               <div className="adm-act-btns" style={{ marginTop: 0 }}>
                 <Button ref={triggerRef} type="button" variant="outline" size="sm" onClick={openTransferDialog}>
-                  Transfer ownership…
+                  {t('admin.owner.transferButton')}
                 </Button>
               </div>
             )}
           </div>
           {isCompanyServer ? <div className="grid gap-2">
-            <p className="adm-muted-sm">Lost access to this account? Someone with access to the server can run:</p>
+            <p className="adm-muted-sm">{t('admin.owner.lostServer')}</p>
             <CopyTextField value="sudo zentra reset-owner" label="command" />
           </div> : <p className="adm-muted-sm">
-            Lost access to this account? Someone with server access can run <code className="adm-code">pnpm reset-platform-owner</code>.
+            {t('admin.owner.lostPrefix')} <code className="adm-code">pnpm reset-platform-owner</code>.
           </p>}
         </SettingsSection>
       </>
@@ -264,14 +266,14 @@ export default function AdminOwnerSection() {
       >
         <form onSubmit={handleTransferSubmit} noValidate>
           <DialogHeader>
-            <DialogTitle>Transfer platform ownership</DialogTitle>
+            <DialogTitle>{t('admin.owner.dialogTitle')}</DialogTitle>
             <DialogDescription>
-              They get everything in Administration. When they accept, you lose it. Your workspaces don’t change.
+              {t('admin.owner.dialogDesc')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="adm-dialog-field">
-            <label htmlFor="adm-transfer-email">New owner’s email</label>
+            <label htmlFor="adm-transfer-email">{t('admin.owner.emailLabel')}</label>
             <Input
               ref={emailInputRef}
               id="adm-transfer-email"
@@ -290,11 +292,11 @@ export default function AdminOwnerSection() {
             />
             {emailError
               ? <span id="adm-transfer-email-error" className="adm-field-error" role="alert">{emailError}</span>
-              : <small id="adm-transfer-email-help">They need a Zentra account already.</small>}
+              : <small id="adm-transfer-email-help">{t('admin.owner.emailHelp')}</small>}
           </div>
 
           <div className="adm-dialog-field">
-            <label htmlFor="adm-transfer-password">Your password</label>
+            <label htmlFor="adm-transfer-password">{t('admin.owner.passwordLabel')}</label>
             <Input
               ref={passwordInputRef}
               id="adm-transfer-password"
@@ -312,21 +314,21 @@ export default function AdminOwnerSection() {
             />
             {passwordError
               ? <span id="adm-transfer-password-error" className="adm-field-error" role="alert">{passwordError}</span>
-              : <small id="adm-transfer-password-help">To confirm it’s you.</small>}
+              : <small id="adm-transfer-password-help">{t('admin.owner.passwordHelp')}</small>}
           </div>
 
           {formError && <p className="adm-field-error" style={{ marginTop: 12 }} role="alert">{formError}</p>}
 
           <DialogFooter className="mt-5">
             <Button type="button" variant="outline" disabled={createMutation.isPending} onClick={closeTransferDialog}>
-              Cancel
+              {t('admin.owner.cancel')}
             </Button>
             <Button
               type="submit"
               className="settings-button settings-button-primary"
               disabled={createMutation.isPending}
             >
-              {createMutation.isPending ? 'Sending…' : 'Send request'}
+              {createMutation.isPending ? t('admin.owner.sending') : t('admin.owner.sendRequest')}
             </Button>
           </DialogFooter>
         </form>

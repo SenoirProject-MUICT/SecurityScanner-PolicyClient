@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { toast } from 'sonner'
@@ -24,10 +26,11 @@ type Props = {
 }
 
 export function DownloadBox({ disabled, onChangeFilters, ...props }: Props) {
+  const { t } = useTranslation('settings')
   const [open, setOpen] = useState(false)
   const isPhone = useIsMobile()
   const trigger = <Button className="audit-action" disabled={disabled} />
-  const label = <><Download aria-hidden="true" />Download</>
+  const label = <><Download aria-hidden="true" />{t('auditLog.download.button')}</>
   const change = () => { setOpen(false); onChangeFilters() }
   const content = (title: (text: string) => ReactNode) => <DownloadContent {...props} title={title} onDone={() => setOpen(false)} onChangeFilters={change} />
 
@@ -51,17 +54,18 @@ function save(blob: Blob, name: string) {
   saveBlob(blob, name)
 }
 
-const failure = (error: Error) => {
+const failure = (error: Error, t: TFunction<'settings'>) => {
   if (error instanceof ApiError && error.status === 429) {
     const minutes = Math.max(1, Math.ceil((error.retryAfterSeconds ?? 60) / 60))
-    return `You can download again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+    return t(minutes === 1 ? 'auditLog.download.rateMinute' : 'auditLog.download.rateMinutes', { count: minutes })
   }
-  if (error instanceof ApiError && error.status === 409) return 'The audit log download was cut short. Try again.'
-  return 'The file couldn’t be prepared. Nothing was downloaded.'
+  if (error instanceof ApiError && error.status === 409) return t('auditLog.download.cutShort')
+  return t('auditLog.download.prepareFailed')
 }
 
 /** Says what the file will hold before it is made. Mounted while the box is open, so it counts afresh each time. */
 function DownloadContent({ workspaceId, userId, filters, personName, title, onDone, onChangeFilters }: Omit<Props, 'disabled'> & { title: (text: string) => ReactNode; onDone: () => void }) {
+  const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const count = useAuditCount({ workspaceId, userId, enabled: true }, filters)
   const download = useMutation({ mutationFn: () => auditRepository.download(workspaceId, apiQuery(filters, new Date())) })
@@ -69,15 +73,15 @@ function DownloadContent({ workspaceId, userId, filters, personName, title, onDo
 
   if (tooMany) {
     return <>
-      {title('Too many entries for one file')}
-      <p>More than 50,000 entries match. One file holds up to 50,000.</p>
-      <p>Choose a shorter time range or add a filter.</p>
-      <Button type="button" className="audit-action audit-wide" onClick={onChangeFilters}>Change filters</Button>
+      {title(t('auditLog.download.tooManyTitle'))}
+      <p>{t('auditLog.download.tooManyBodyOne')}</p>
+      <p>{t('auditLog.download.tooManyBodyTwo')}</p>
+      <Button type="button" className="audit-action audit-wide" onClick={onChangeFilters}>{t('auditLog.download.changeFilters')}</Button>
     </>
   }
 
   const search = filters.q.trim()
-  const chosen = [...activeFilters(filters, personName, new Date()).map((item) => item.label), ...(search.length >= 2 ? [`name contains “${search}”`] : [])]
+  const chosen = [...activeFilters(filters, personName, new Date()).map((item) => item.label), ...(search.length >= 2 ? [t('auditLog.download.searchSuffix', { search })] : [])]
   const counting = count.isPending
   const found = count.data?.count
 
@@ -86,7 +90,7 @@ function DownloadContent({ workspaceId, userId, filters, personName, title, onDo
       onSuccess: (blob) => {
         const name = `zentra-audit-log-${new Date().toISOString().slice(0, 10)}.csv`
         save(blob, name)
-        toast.success('Audit log downloaded', { description: name })
+        toast.success(t('auditLog.download.downloaded'), { description: name })
         onDone()
         // The download wrote an entry of its own.
         void queryClient.invalidateQueries({ queryKey: auditKey(workspaceId, userId) })
@@ -95,16 +99,16 @@ function DownloadContent({ workspaceId, userId, filters, personName, title, onDo
   }
 
   return <>
-    {title(found === undefined ? 'Download these entries' : `Download ${formatCount(found)} ${found === 1 ? 'entry' : 'entries'}`)}
-    {counting && <p role="status">Counting entries…</p>}
-    {count.isError && <p role="status">Couldn’t count the entries</p>}
+    {title(found === undefined ? t('auditLog.download.titleChoose') : t(found === 1 ? 'auditLog.download.titleOne' : 'auditLog.download.titleMany', { count: formatCount(found) }))}
+    {counting && <p role="status">{t('auditLog.download.counting')}</p>}
+    {count.isError && <p role="status">{t('auditLog.download.countError')}</p>}
     <p>{chosen.length
-      ? `A CSV file of every entry that matches: ${chosen.join(', ')}. Older entries that are not on screen are included.`
-      : 'A CSV file of every entry in this log. Older entries that are not on screen are included.'}</p>
-    <p>Downloads made in Zentra are recorded.</p>
-    {download.error && <p role="alert" className="audit-download-error">{failure(download.error)}</p>}
+      ? t('auditLog.download.summaryFiltered', { filters: chosen.join(', ') })
+      : t('auditLog.download.summaryAll')}</p>
+    <p>{t('auditLog.download.recorded')}</p>
+    {download.error && <p role="alert" className="audit-download-error">{failure(download.error, t)}</p>}
     <Button type="button" className="audit-action audit-wide" disabled={counting || download.isPending} focusableWhenDisabled={download.isPending} onClick={start}>
-      {download.isPending ? 'Preparing…' : download.error ? 'Try again' : 'Download CSV'}
+      {download.isPending ? t('auditLog.download.preparing') : download.error ? t('auditLog.download.tryAgain') : t('auditLog.download.downloadCsv')}
     </Button>
   </>
 }

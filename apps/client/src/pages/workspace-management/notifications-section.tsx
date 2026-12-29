@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useBlocker } from 'react-router'
 import { Lock } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -14,7 +16,7 @@ import { isForbidden, useWorkspaceNotificationRules } from '@/libs/notifications
 import type { RuleRole, WorkspaceRule } from '@/libs/notifications/types'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { SettingsPageHeader } from './settings-page-header'
-import { sectionTitles } from './sections'
+import { sectionDescriptionText, sectionTitleText } from './sections'
 import '@/components/settings/settings-button.css'
 
 type Edit = { enabled?: boolean; roles?: RuleRole[] }
@@ -24,15 +26,17 @@ const ruleIndex = (type: string) => {
   return index === -1 ? ruleOrder.length : index
 }
 const byDesignOrder = (a: { type: string }, b: { type: string }) => ruleIndex(a.type) - ruleIndex(b.type)
-const lockReason = (allowedRoles: RuleRole[]) => {
+const lockReason = (allowedRoles: RuleRole[], t: TFunction<'settings'>) => {
   const labels = roleOrder.filter((role) => allowedRoles.includes(role)).map((role) => roleCopy[role].label)
-  if (labels.length === 0) return 'No one can get this notification.'
-  if (labels.length === 1) return `Only the ${labels[0]} can get this notification.`
-  return `Only the ${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]} can get this notification.`
+  if (labels.length === 0) return t('workspace.notificationsRules.lockNone')
+  if (labels.length === 1) return t('workspace.notificationsRules.lockOne', { role: labels[0] })
+  const roles = t('workspace.notificationsRules.listAnd', { before: labels.slice(0, -1).join(', '), last: labels[labels.length - 1] })
+  return t('workspace.notificationsRules.lockMany', { roles })
 }
 
 /** Workspace settings > Notifications: which events reach which roles. The Owner edits a draft and saves it in one request. */
 export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
+  const { t } = useTranslation('settings')
   const { query, save } = useWorkspaceNotificationRules(workspaceId)
   const [edits, setEdits] = useState<Record<string, Edit>>({})
   const [attempted, setAttempted] = useState(false)
@@ -76,23 +80,23 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
     })
   }
 
-  const header = <SettingsPageHeader title={sectionTitles.notifications.title} description={sectionTitles.notifications.description} />
-  const retry = <button type="button" className="settings-button settings-button-secondary settings-button-sm" onClick={() => void query.refetch()}>Retry</button>
+  const header = <SettingsPageHeader title={sectionTitleText('notifications', t)} description={sectionDescriptionText('notifications', t)} />
+  const retry = <button type="button" className="settings-button settings-button-secondary settings-button-sm" onClick={() => void query.refetch()}>{t('workspace.notificationsRules.retry')}</button>
 
   let body
-  if (forbidden) body = <div className="nfs-state"><h2>You don’t have permission to see these settings</h2><p>Ask the workspace Owner if you need to know who receives which notifications.</p></div>
-  else if (query.isPending) body = <div className="nfs-loading" aria-busy="true"><p>Loading notification rules…</p><div className="settings-skeleton" /><div className="settings-skeleton" /><div className="settings-skeleton" /></div>
-  else if (query.isError || !data) body = <Alert variant="destructive" className="nfs-alert"><AlertTitle>Couldn’t load the notification rules</AlertTitle><AlertDescription>Check your connection and try again. Nothing was changed.</AlertDescription>{retry}</Alert>
-  else if (data.rules.length === 0) body = <div className="nfs-state"><h2>No notification events to configure yet</h2><p>When Zentra adds events for workspaces, they will appear here for you to choose who receives them.</p></div>
+  if (forbidden) body = <div className="nfs-state"><h2>{t('workspace.notificationsRules.permissionTitle')}</h2><p>{t('workspace.notificationsRules.permissionBody')}</p></div>
+  else if (query.isPending) body = <div className="nfs-loading" aria-busy="true"><p>{t('workspace.notificationsRules.loading')}</p><div className="settings-skeleton" /><div className="settings-skeleton" /><div className="settings-skeleton" /></div>
+  else if (query.isError || !data) body = <Alert variant="destructive" className="nfs-alert"><AlertTitle>{t('workspace.notificationsRules.loadErrorTitle')}</AlertTitle><AlertDescription>{t('workspace.notificationsRules.loadErrorBody')}</AlertDescription>{retry}</Alert>
+  else if (data.rules.length === 0) body = <div className="nfs-state"><h2>{t('workspace.notificationsRules.emptyTitle')}</h2><p>{t('workspace.notificationsRules.emptyBody')}</p></div>
   else {
     const lost = save.isError && isForbidden(save.error)
     body = <form ref={formRef} noValidate onSubmit={(event) => { event.preventDefault(); submit() }}>
-      {!canManage && <p className="nfs-note">Only the workspace Owner can change these rules.</p>}
-      {lost && <Alert variant="destructive" className="nfs-alert"><AlertTitle>You can no longer change these rules</AlertTitle><AlertDescription>Your role changed, so your edits were discarded. Showing the current rules.</AlertDescription></Alert>}
+      {!canManage && <p className="nfs-note">{t('workspace.notificationsRules.ownerOnly')}</p>}
+      {lost && <Alert variant="destructive" className="nfs-alert"><AlertTitle>{t('workspace.notificationsRules.lostTitle')}</AlertTitle><AlertDescription>{t('workspace.notificationsRules.lostBody')}</AlertDescription></Alert>}
       <div className="nfs-head" aria-hidden={false}>
-        <span className="nfs-head-label">Event</span>
-        <span className="nfs-head-label">Send</span>
-        {roleOrder.map((role) => <span key={role} className="nfs-head-role">{roleCopy[role].label}<InfoTip name={`About the ${roleCopy[role].label} role`}>{roleCopy[role].tip}</InfoTip></span>)}
+        <span className="nfs-head-label">{t('workspace.notificationsRules.colEvent')}</span>
+        <span className="nfs-head-label">{t('workspace.notificationsRules.colSend')}</span>
+        {roleOrder.map((role) => <span key={role} className="nfs-head-role">{roleCopy[role].label}<InfoTip name={t('workspace.notificationsRules.aboutRole', { role: roleCopy[role].label })}>{roleCopy[role].tip}</InfoTip></span>)}
       </div>
       <div className="nfs-rules">
         {ordered.map((rule) => <RuleRow key={rule.type} rule={rule} canManage={canManage} saving={save.isPending} showError={attempted && invalid.has(rule.type)} onChange={(patch) => edit(rule.type, patch)} />)}
@@ -101,7 +105,7 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
         dirty={dirty}
         saving={save.isPending}
         saved={save.isSuccess}
-        error={save.isError && !lost ? `${save.error.message || 'Something went wrong.'} Your changes are still here.` : undefined}
+        error={save.isError && !lost ? `${save.error.message || t('workspace.notificationsRules.somethingWrong')} ${t('workspace.notificationsRules.saveErrorTail')}` : undefined}
         onCancel={cancel}
         onRetry={submit}
       />}
@@ -113,10 +117,10 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
     {body}
     <AlertDialog open={blocker.state === 'blocked'} onOpenChange={(open) => { if (!open && blocker.state === 'blocked') blocker.reset() }}>
       <AlertDialogContent>
-        <AlertDialogHeader><AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your notification rule changes haven’t been saved.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogHeader><AlertDialogTitle>{t('workspace.notificationsRules.discardTitle')}</AlertDialogTitle><AlertDialogDescription>{t('workspace.notificationsRules.discardBody')}</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep editing</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => { if (blocker.state === 'blocked') blocker.proceed() }}>Discard</AlertDialogAction>
+          <AlertDialogCancel>{t('workspace.notificationsRules.keepEditing')}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => { if (blocker.state === 'blocked') blocker.proceed() }}>{t('workspace.notificationsRules.discard')}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -124,41 +128,43 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
 }
 
 function RuleRow({ rule, canManage, saving, showError, onChange }: { rule: WorkspaceRule; canManage: boolean; saving: boolean; showError: boolean; onChange: (patch: Edit) => void }) {
+  const { t } = useTranslation('settings')
   const copy = eventCopy[rule.type] ?? eventFallback(rule.type)
   const titleId = useId()
   const errorId = useId()
   const toggle = (role: RuleRole, checked: boolean) => onChange({ roles: roleOrder.filter((item) => (item === role ? checked : rule.roles.includes(item))) })
   return <div className="nfs-rule" role="group" aria-labelledby={titleId} data-rule={rule.type}>
-    <div className="nfs-event"><span id={titleId}>{copy.label}</span>{copy.tip && <InfoTip name={`About ${copy.label}`}>{copy.tip}</InfoTip>}</div>
+    <div className="nfs-event"><span id={titleId}>{copy.label}</span>{copy.tip && <InfoTip name={t('workspace.notificationsRules.aboutEvent', { label: copy.label })}>{copy.tip}</InfoTip>}</div>
     {canManage ? <>
       <label className="nfs-send">
         <Switch aria-label={copy.label} checked={rule.enabled} disabled={saving} onCheckedChange={(enabled) => onChange({ enabled })} />
         <span className="nfs-send-word" aria-hidden="true">
-          <StatusLabel kind={rule.enabled ? 'on' : 'off'}>{rule.enabled ? 'On' : 'Off'}</StatusLabel>
+          <StatusLabel kind={rule.enabled ? 'on' : 'off'}>{rule.enabled ? t('workspace.notificationsRules.on') : t('workspace.notificationsRules.off')}</StatusLabel>
         </span>
       </label>
       {roleOrder.map((role) => {
         const allowed = rule.allowedRoles.includes(role)
         const label = roleCopy[role].label
-        const input = <input type="checkbox" className="nfs-role-input" aria-label={`${copy.label}: ${label}`} aria-invalid={showError && rule.enabled && rule.roles.length === 0 ? true : undefined} aria-describedby={showError ? errorId : undefined} checked={allowed && rule.roles.includes(role)} disabled={!allowed || !rule.enabled || saving} onChange={(event) => toggle(role, event.target.checked)} />
+        const input = <input type="checkbox" className="nfs-role-input" aria-label={t('workspace.notificationsRules.roleAria', { event: copy.label, role: label })} aria-invalid={showError && rule.enabled && rule.roles.length === 0 ? true : undefined} aria-describedby={showError ? errorId : undefined} checked={allowed && rule.roles.includes(role)} disabled={!allowed || !rule.enabled || saving} onChange={(event) => toggle(role, event.target.checked)} />
         if (!allowed) return <span key={role} className="nfs-role is-locked">
           {input}
           <span className="nfs-role-name">{label}</span>
-          <RoleLockTip roleLabel={label} eventLabel={copy.label} reason={lockReason(rule.allowedRoles)} />
-          <span className="settings-visually-hidden">Not available for {label}</span>
+          <RoleLockTip roleLabel={label} eventLabel={copy.label} reason={lockReason(rule.allowedRoles, t)} />
+          <span className="settings-visually-hidden">{t('workspace.notificationsRules.notAvailable', { role: label })}</span>
         </span>
         return <label key={role} className="nfs-role">
           {input}
           <span className="nfs-role-name">{label}</span>
         </label>
       })}
-      {showError && <p id={errorId} role="alert" className="nfs-rule-error">Choose at least one role, or turn this event off.</p>}
-    </> : <p className="nfs-readonly">{rule.enabled && rule.roles.length ? `Sent to ${rule.roles.map((role) => roleCopy[role].label).join(', ')}` : 'Off'}</p>}
+      {showError && <p id={errorId} role="alert" className="nfs-rule-error">{t('workspace.notificationsRules.chooseRole')}</p>}
+    </> : <p className="nfs-readonly">{rule.enabled && rule.roles.length ? t('workspace.notificationsRules.sentTo', { roles: rule.roles.map((role) => roleCopy[role].label).join(', ') }) : t('workspace.notificationsRules.off')}</p>}
   </div>
 }
 
 /** A locked role explains in a short tooltip why it cannot receive this event. */
 function RoleLockTip({ roleLabel, eventLabel, reason }: { roleLabel: string; eventLabel: string; reason: string }) {
+  const { t } = useTranslation('settings')
   const [open, setOpen] = useState(false)
   const descriptionId = useId()
   return <TooltipProvider delay={200}>
@@ -167,7 +173,7 @@ function RoleLockTip({ roleLabel, eventLabel, reason }: { roleLabel: string; eve
       if (!next && details?.reason === 'trigger-press') return
       setOpen(next)
     }}>
-      <TooltipTrigger render={<button type="button" className="nfs-tip nfs-lock-tip" aria-label={`Why ${roleLabel} cannot get ${eventLabel}`} aria-describedby={descriptionId} onClick={() => setOpen(true)} />}>
+      <TooltipTrigger render={<button type="button" className="nfs-tip nfs-lock-tip" aria-label={t('workspace.notificationsRules.whyNot', { role: roleLabel, event: eventLabel })} aria-describedby={descriptionId} onClick={() => setOpen(true)} />}>
         <Lock aria-hidden="true" strokeWidth={1.75} />
       </TooltipTrigger>
       <span id={descriptionId} className="settings-visually-hidden">{reason}</span>

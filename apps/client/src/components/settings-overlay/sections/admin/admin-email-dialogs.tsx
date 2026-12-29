@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { LoaderCircle } from 'lucide-react'
 import {
   AlertDialog,
@@ -80,31 +82,31 @@ function makeIdempotencyKey(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-function mapServerError(error: unknown): {
+function mapServerError(error: unknown, t: TFunction<'settings'>): {
   passwordError?: string
   formError?: string
   fieldErrors?: EmailFormErrors
 } {
   if (!(error instanceof ApiError)) {
-    return { formError: 'Couldn’t reach Zentra. Check your connection and try again.' }
+    return { formError: t('admin.emailDialogs.reachFailed') }
   }
   if (error.status === HttpStatus.TooManyRequests) {
     return { formError: formatEmailRateLimit(error.retryAfterSeconds) }
   }
   if (error.code === 'current_password_incorrect' || (error.status === HttpStatus.BadRequest && /password/i.test(error.message))) {
-    return { passwordError: 'That password isn’t right.' }
+    return { passwordError: t('admin.emailDialogs.wrongPassword') }
   }
   if (error.code === 'https_required') {
-    return { formError: 'Set up HTTPS before you set up email. Run sudo zentra address on the server.' }
+    return { formError: t('admin.emailDialogs.httpsRequired') }
   }
   if (error.code === 'service_limit_reached') {
-    return { formError: 'You already have 20 saved services. Delete one before adding another.' }
+    return { formError: t('admin.emailDialogs.serviceLimit') }
   }
   if (error.code === 'revision_conflict' || error.code === 'generation_conflict') {
-    return { formError: 'These email settings changed elsewhere. Close this window and reload.' }
+    return { formError: t('admin.emailDialogs.changedElsewhere') }
   }
   if (error.code === 'service_active') {
-    return { formError: 'This service is in use. Switch or turn off email first.' }
+    return { formError: t('admin.emailDialogs.serviceActive') }
   }
   if (error.code === 'secret_required') {
     return { fieldErrors: { secret: error.message } }
@@ -132,13 +134,13 @@ function mapServerError(error: unknown): {
     }
     if (Object.keys(mapped).length > 0) return { fieldErrors: mapped }
   }
-  return { formError: error.message || 'Couldn’t save right now. Try again.' }
+  return { formError: error.message || t('admin.emailDialogs.saveFailed') }
 }
 
-function serverSummary(provider: EmailProvider, region: string): string {
+function serverSummary(provider: EmailProvider, region: string, t: TFunction<'settings'>): string {
   const spec = getProviderSpec(provider)
   if (!spec.host) return ''
-  return `Server: ${presetHost(provider, region)}, port ${spec.defaultPort}, encrypted.`
+  return t('admin.emailDialogs.serverLine', { host: presetHost(provider, region), port: spec.defaultPort })
 }
 
 type TestPhase =
@@ -163,6 +165,7 @@ export function AddEmailServiceDialog({
   onClose: () => void
   onActivated: (label: string) => void
 }) {
+  const { t } = useTranslation('settings')
   const createMutation = useCreateEmailService()
   const testMutation = useStartEmailTest()
   const activeMutation = useSetActiveEmail()
@@ -253,7 +256,7 @@ export function AddEmailServiceDialog({
         return
       }
     } else if (!currentPassword) {
-      setFieldErrors({ currentPassword: 'Enter your Zentra password.' })
+      setFieldErrors({ currentPassword: t('admin.emailDialogs.passwordRequired') })
       passwordRef.current?.focus()
       return
     }
@@ -325,7 +328,7 @@ export function AddEmailServiceDialog({
         onClose()
         return
       }
-      const mapped = mapServerError(error)
+      const mapped = mapServerError(error, t)
       if (mapped.fieldErrors) setFieldErrors((prev) => ({ ...prev, ...mapped.fieldErrors }))
       if (mapped.passwordError) {
         setFieldErrors((prev) => ({ ...prev, currentPassword: mapped.passwordError }))
@@ -354,8 +357,8 @@ export function AddEmailServiceDialog({
         onClose()
         return
       }
-      const mapped = mapServerError(error)
-      setFormError(mapped.formError ?? 'Couldn’t switch email services. Try again.')
+      const mapped = mapServerError(error, t)
+      setFormError(mapped.formError ?? t('admin.emailDialogs.switchFailed'))
     }
   }
 
@@ -365,16 +368,16 @@ export function AddEmailServiceDialog({
   }
 
   const title = phase.kind === 'submitted'
-    ? 'Did the test email arrive?'
+    ? t('admin.emailDialogs.titleArrive')
     : phase.kind === 'pending'
-      ? 'Test email is taking longer than expected'
+      ? t('admin.emailDialogs.titlePending')
       : phase.kind === 'failed'
         ? (phase.result.delivery.state === 'cancelled'
-          ? 'Test email was cancelled'
-          : `${savedService?.label ?? spec.name} can’t send email`)
+          ? t('admin.emailDialogs.titleCancelled')
+          : t('admin.emailDialogs.titleCantSend', { name: savedService?.label ?? spec.name }))
         : step === 'pick'
-          ? 'Add an email service'
-          : `Add ${spec.name}`
+          ? t('admin.emailDialogs.titleAddService')
+          : t('admin.emailDialogs.titleAddProvider', { name: spec.name })
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) handleClose() }}>
@@ -391,18 +394,18 @@ export function AddEmailServiceDialog({
                 <span>{title}</span>
               </DialogTitle>
               <DialogDescription>
-                Look for “Zentra test email” in the inbox of {ownerEmail || 'your email address'}, and in the spam folder.
+                {t('admin.emailDialogs.lookFor', { email: ownerEmail || t('admin.emailDialogs.yourEmail') })}
               </DialogDescription>
             </DialogHeader>
             <p className="adm-muted" style={{ marginTop: 8 }}>
               {activeService
-                ? `${activeService.label} is still in use. It stays saved after you switch.`
-                : 'The mail server accepted the test email. Email isn’t turned on until you confirm.'}
+                ? t('admin.emailDialogs.staysSavedAfterSwitch', { name: activeService.label })
+                : t('admin.emailDialogs.emailStaysOffUntilConfirm')}
             </p>
             {formError && <p className="adm-field-error" style={{ marginTop: 10 }} role="alert">{formError}</p>}
             <DialogFooter className="mt-5">
               <Button type="button" variant="outline" className="settings-button settings-button-secondary" disabled={activeMutation.isPending} onClick={handleClose}>
-                It didn’t arrive
+                {t('admin.emailDialogs.didNotArrive')}
               </Button>
               <Button
                 type="button"
@@ -410,7 +413,7 @@ export function AddEmailServiceDialog({
                 disabled={activeMutation.isPending}
                 onClick={() => void confirmUseSaved(phase.result)}
               >
-                {activeMutation.isPending ? 'Switching…' : `It arrived, use ${savedService.label}`}
+                {activeMutation.isPending ? t('admin.emailDialogs.switching') : t('admin.emailDialogs.arrivedUse', { label: savedService.label })}
               </Button>
             </DialogFooter>
           </>
@@ -422,17 +425,17 @@ export function AddEmailServiceDialog({
                 <span>{title}</span>
               </DialogTitle>
               <DialogDescription>
-                Zentra is still waiting for the result. It will show on the Email page once the mail server answers.
+                {t('admin.emailDialogs.waitingResult')}
               </DialogDescription>
             </DialogHeader>
             <p className="adm-muted" style={{ marginTop: 8 }}>
               {activeService
-                ? `${activeService.label} stays in use.`
-                : 'Email stays off until a test email succeeds.'}
+                ? t('admin.emailDialogs.staysInUse', { name: activeService.label })
+                : t('admin.emailDialogs.emailStaysOffUntilSuccess')}
             </p>
             <DialogFooter className="mt-5">
               <Button type="button" className="settings-button settings-button-primary" onClick={handleClose}>
-                Close
+                {t('admin.emailDialogs.close')}
               </Button>
             </DialogFooter>
           </>
@@ -444,7 +447,7 @@ export function AddEmailServiceDialog({
                 <span>{title}</span>
               </DialogTitle>
               <DialogDescription>
-                {activeService ? 'Zentra didn’t switch.' : 'Email wasn’t turned on.'} The service details were saved so you can fix them and try again.
+                {activeService ? t('admin.emailDialogs.failedSwitched') : t('admin.emailDialogs.failedNotOn')}
               </DialogDescription>
             </DialogHeader>
             <ul className="em-fail-list">
@@ -452,7 +455,7 @@ export function AddEmailServiceDialog({
                 icon={<EmailProviderLogo provider={savedService.provider} size={22} />}
                 name={savedService.label}
                 meta={phase.result.delivery.state === 'cancelled'
-                  ? 'The test email was cancelled before it finished.'
+                  ? t('admin.emailDialogs.cancelledBefore')
                   : emailFailureReason(phase.result.delivery.failureCode, savedService.label)}
                 status="cant-send"
               />
@@ -460,13 +463,13 @@ export function AddEmailServiceDialog({
                 <FeatureStatusRow
                   icon={<EmailProviderLogo provider={activeService.provider} size={22} />}
                   name={activeService.label}
-                  meta="In use"
+                  meta={t('admin.emailDialogs.inUse')}
                   status="connected"
                 />
               )}
             </ul>
             <DialogFooter className="mt-5">
-              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>Close</Button>
+              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>{t('admin.emailDialogs.close')}</Button>
               <Button
                 type="button"
                 className="settings-button settings-button-primary"
@@ -475,7 +478,7 @@ export function AddEmailServiceDialog({
                   setFormError(null)
                 }}
               >
-                Try again
+                {t('admin.emailDialogs.tryAgain')}
               </Button>
             </DialogFooter>
           </>
@@ -485,11 +488,11 @@ export function AddEmailServiceDialog({
               <DialogTitle>{title}</DialogTitle>
               <DialogDescription>
                 {activeService
-                  ? `${activeService.label} stays in use until you switch.`
-                  : 'Choose the service that will send Zentra’s emails.'}
+                  ? t('admin.emailDialogs.staysInUseUntilSwitch', { name: activeService.label })
+                  : t('admin.emailDialogs.chooseService')}
               </DialogDescription>
             </DialogHeader>
-            <div className="em-provider-list" role="radiogroup" aria-label="Email service provider">
+            <div className="em-provider-list" role="radiogroup" aria-label={t('admin.emailDialogs.providerGroup')}>
               {EMAIL_PROVIDERS.map((item) => {
                 const selected = provider === item.id
                 return (
@@ -515,13 +518,13 @@ export function AddEmailServiceDialog({
               })}
             </div>
             <DialogFooter className="mt-5">
-              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>Cancel</Button>
+              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>{t('admin.emailDialogs.cancel')}</Button>
               <Button
                 type="button"
                 className="settings-button settings-button-primary"
                 onClick={() => setStep('details')}
               >
-                Continue with {spec.name}
+                {t('admin.emailDialogs.continueWith', { name: spec.name })}
               </Button>
             </DialogFooter>
           </>
@@ -533,7 +536,7 @@ export function AddEmailServiceDialog({
                 <span>{title}</span>
               </DialogTitle>
               {provider !== 'other' && (
-                <DialogDescription>{serverSummary(provider, region)}</DialogDescription>
+                <DialogDescription>{serverSummary(provider, region, t)}</DialogDescription>
               )}
             </DialogHeader>
 
@@ -543,24 +546,24 @@ export function AddEmailServiceDialog({
                   {provider === 'other' && (
                     <>
                       <div className="adm-dialog-field">
-                        <label htmlFor="em-add-label">Name</label>
+                        <label htmlFor="em-add-label">{t('admin.emailDialogs.nameLabel')}</label>
                         <Input
                           id="em-add-label"
                           value={label}
                           disabled={isBusy}
-                          placeholder="Office mail server"
+                          placeholder={t('admin.emailDialogs.officeServer')}
                           aria-invalid={fieldErrors.label ? true : undefined}
                           aria-describedby={fieldErrors.label ? 'em-add-label-err' : 'em-add-label-help'}
                           onChange={(e) => { setLabel(e.target.value); clearFieldError('label') }}
                         />
                         {fieldErrors.label
                           ? <span id="em-add-label-err" className="adm-field-error" role="alert">{fieldErrors.label}</span>
-                          : <small id="em-add-label-help">Only you see this name.</small>}
+                          : <small id="em-add-label-help">{t('admin.emailDialogs.onlyYouSee')}</small>}
                       </div>
 
                       <div className="em-form-two">
                         <div className="adm-dialog-field">
-                          <label htmlFor="em-add-host">Server address</label>
+                          <label htmlFor="em-add-host">{t('admin.emailDialogs.serverAddress')}</label>
                           <Input
                             id="em-add-host"
                             value={host}
@@ -575,7 +578,7 @@ export function AddEmailServiceDialog({
                           {fieldErrors.host && <span id="em-add-host-err" className="adm-field-error" role="alert">{fieldErrors.host}</span>}
                         </div>
                         <div className="adm-dialog-field">
-                          <label htmlFor="em-add-port">Port</label>
+                          <label htmlFor="em-add-port">{t('admin.emailDialogs.port')}</label>
                           <InputNumber
                             id="em-add-port"
                             value={port}
@@ -595,7 +598,7 @@ export function AddEmailServiceDialog({
                       </div>
 
                       <div className="adm-dialog-field">
-                        <label htmlFor="em-add-tls">Encryption</label>
+                        <label htmlFor="em-add-tls">{t('admin.emailDialogs.encryption')}</label>
                         <Select
                           value={tlsMode}
                           onValueChange={(value) => {
@@ -610,8 +613,8 @@ export function AddEmailServiceDialog({
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="starttls">STARTTLS (ports 587 and 2525)</SelectItem>
-                            <SelectItem value="implicit">Implicit TLS (port 465)</SelectItem>
+                            <SelectItem value="starttls">{t('admin.emailDialogs.tlsStarttls')}</SelectItem>
+                            <SelectItem value="implicit">{t('admin.emailDialogs.tlsImplicit')}</SelectItem>
                           </SelectContent>
                         </Select>
                         {fieldErrors.tlsMode && <span id="em-add-tls-err" className="adm-field-error" role="alert">{fieldErrors.tlsMode}</span>}
@@ -621,7 +624,7 @@ export function AddEmailServiceDialog({
 
                   {provider === 'ses' && (
                     <div className="adm-dialog-field">
-                      <label htmlFor="em-add-region">Region</label>
+                      <label htmlFor="em-add-region">{t('admin.emailDialogs.region')}</label>
                       <Select
                         value={region}
                         onValueChange={(value) => {
@@ -682,7 +685,7 @@ export function AddEmailServiceDialog({
                   </div>
 
                   <div className="adm-dialog-field">
-                    <label htmlFor="em-add-from">Send emails from</label>
+                    <label htmlFor="em-add-from">{t('admin.emailDialogs.sendFrom')}</label>
                     <Input
                       id="em-add-from"
                       type="email"
@@ -702,7 +705,7 @@ export function AddEmailServiceDialog({
 
                   {provider !== 'other' && (
                     <div className="adm-dialog-field">
-                      <label htmlFor="em-add-label">Label</label>
+                      <label htmlFor="em-add-label">{t('admin.emailDialogs.label')}</label>
                       <Input
                         id="em-add-label"
                         value={label}
@@ -713,12 +716,12 @@ export function AddEmailServiceDialog({
                       />
                       {fieldErrors.label
                         ? <span id="em-add-label-err" className="adm-field-error" role="alert">{fieldErrors.label}</span>
-                        : <small id="em-add-label-help">Shown in Settings. Helpful when you save more than one {spec.name} service.</small>}
+                        : <small id="em-add-label-help">{t('admin.emailDialogs.labelHelp', { name: spec.name })}</small>}
                     </div>
                   )}
 
                   <div className="adm-dialog-field">
-                    <label htmlFor="em-add-from-name">Sender name</label>
+                    <label htmlFor="em-add-from-name">{t('admin.emailDialogs.senderName')}</label>
                     <Input
                       id="em-add-from-name"
                       value={fromName}
@@ -734,12 +737,12 @@ export function AddEmailServiceDialog({
 
               {savedService && (
                 <p className="adm-muted" style={{ marginTop: 8 }}>
-                  {savedService.label} is saved. Enter your password to send the test email again.
+                  {t('admin.emailDialogs.savedPasswordPrompt', { label: savedService.label })}
                 </p>
               )}
 
               <div className="adm-dialog-field">
-                <label htmlFor="em-add-password">Your Zentra password</label>
+                <label htmlFor="em-add-password">{t('admin.emailDialogs.passwordLabel')}</label>
                 <Input
                   ref={passwordRef}
                   id="em-add-password"
@@ -755,7 +758,7 @@ export function AddEmailServiceDialog({
                   ? <span id="em-add-password-err" className="adm-field-error" role="alert">{fieldErrors.currentPassword}</span>
                   : (
                     <small id="em-add-password-help">
-                      The test email goes to {ownerEmail || 'your email address'}, your own address.
+                      {t('admin.emailDialogs.passwordTestHelp', { email: ownerEmail || t('admin.emailDialogs.yourEmail') })}
                     </small>
                   )}
               </div>
@@ -763,14 +766,14 @@ export function AddEmailServiceDialog({
 
             {provider === 'ses' && (
               <p className="em-sandbox-note">
-                A new Amazon SES account only delivers to addresses you verified there. Ask Amazon for production access before you invite people.
+                {t('admin.emailDialogs.sesNote')}
               </p>
             )}
 
             {phase.kind === 'running' && (
               <p className="em-test-progress" role="status">
                 <LoaderCircle aria-hidden="true" strokeWidth={1.9} />
-                <span>{phase.state === 'queued' ? 'Waiting to send test email…' : 'Sending test email…'}</span>
+                <span>{phase.state === 'queued' ? t('admin.emailDialogs.waitingToSend') : t('admin.emailDialogs.sendingTest')}</span>
               </p>
             )}
 
@@ -779,19 +782,19 @@ export function AddEmailServiceDialog({
             <DialogFooter className="mt-5">
               {!savedService && !initialProvider ? (
                 <Button type="button" variant="outline" className="settings-button settings-button-secondary" disabled={isBusy} onClick={() => setStep('pick')}>
-                  Back
+                  {t('admin.emailDialogs.back')}
                 </Button>
               ) : (
                 <Button type="button" variant="outline" className="settings-button settings-button-secondary" disabled={createMutation.isPending} onClick={handleClose}>
-                  Cancel
+                  {t('admin.emailDialogs.cancel')}
                 </Button>
               )}
               <Button type="submit" className="settings-button settings-button-primary" disabled={isBusy}>
                 {phase.kind === 'running'
-                  ? 'Sending test email…'
+                  ? t('admin.emailDialogs.sendingTest')
                   : savedService
-                    ? 'Send test email'
-                    : 'Save and send test email'}
+                    ? t('admin.emailDialogs.sendTest')
+                    : t('admin.emailDialogs.saveAndSend')}
               </Button>
             </DialogFooter>
           </form>
@@ -810,6 +813,7 @@ export function EditEmailServiceDialog({
   activeService: EmailServiceItem | null
   onClose: () => void
 }) {
+  const { t } = useTranslation('settings')
   const updateMutation = useUpdateEmailService()
   const spec = getProviderSpec(service.provider)
 
@@ -900,7 +904,7 @@ export function EditEmailServiceDialog({
         onClose()
         return
       }
-      const mapped = mapServerError(error)
+      const mapped = mapServerError(error, t)
       if (mapped.fieldErrors) setFieldErrors((prev) => ({ ...prev, ...mapped.fieldErrors }))
       if (mapped.passwordError) {
         setFieldErrors((prev) => ({ ...prev, currentPassword: mapped.passwordError }))
@@ -928,17 +932,17 @@ export function EditEmailServiceDialog({
           <DialogHeader>
             <DialogTitle className="em-dialog-title">
               <EmailProviderLogo provider={service.provider} size={24} />
-              <span>Edit {service.label}</span>
+              <span>{t('admin.emailDialogs.editTitle', { label: service.label })}</span>
             </DialogTitle>
             <DialogDescription>
-              {activeService ? `${activeService.label} stays in use.` : 'Saved keys are never shown again.'}
+              {activeService ? t('admin.emailDialogs.staysInUse', { name: activeService.label }) : t('admin.emailDialogs.savedKeysNever')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="em-form-grid">
             {service.provider === 'ses' && (
               <div className="adm-dialog-field">
-                <label htmlFor="em-edit-region">Region</label>
+                <label htmlFor="em-edit-region">{t('admin.emailDialogs.region')}</label>
                 <Select
                   value={region}
                   onValueChange={(value) => { if (value) { setRegion(value); clearFieldError('region') } }}
@@ -958,7 +962,7 @@ export function EditEmailServiceDialog({
             {service.provider === 'other' && (
               <>
                 <div className="adm-dialog-field">
-                  <label htmlFor="em-edit-label">Name</label>
+                  <label htmlFor="em-edit-label">{t('admin.emailDialogs.nameLabel')}</label>
                   <Input
                     id="em-edit-label"
                     value={label}
@@ -970,7 +974,7 @@ export function EditEmailServiceDialog({
                 </div>
                 <div className="em-form-two">
                   <div className="adm-dialog-field">
-                    <label htmlFor="em-edit-host">Server address</label>
+                    <label htmlFor="em-edit-host">{t('admin.emailDialogs.serverAddress')}</label>
                     <Input
                       id="em-edit-host"
                       value={host}
@@ -983,7 +987,7 @@ export function EditEmailServiceDialog({
                     {fieldErrors.host && <span className="adm-field-error" role="alert">{fieldErrors.host}</span>}
                   </div>
                   <div className="adm-dialog-field">
-                    <label htmlFor="em-edit-port">Port</label>
+                    <label htmlFor="em-edit-port">{t('admin.emailDialogs.port')}</label>
                     <InputNumber
                       id="em-edit-port"
                       value={port}
@@ -1001,7 +1005,7 @@ export function EditEmailServiceDialog({
                   </div>
                 </div>
                 <div className="adm-dialog-field">
-                  <label htmlFor="em-edit-tls">Encryption</label>
+                  <label htmlFor="em-edit-tls">{t('admin.emailDialogs.encryption')}</label>
                   <Select
                     value={tlsMode}
                     onValueChange={(value) => { if (value === 'starttls' || value === 'implicit') { setTlsMode(value); clearFieldError('tlsMode') } }}
@@ -1009,8 +1013,8 @@ export function EditEmailServiceDialog({
                   >
                     <SelectTrigger id="em-edit-tls" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="starttls">STARTTLS (ports 587 and 2525)</SelectItem>
-                      <SelectItem value="implicit">Implicit TLS (port 465)</SelectItem>
+                      <SelectItem value="starttls">{t('admin.emailDialogs.tlsStarttls')}</SelectItem>
+                      <SelectItem value="implicit">{t('admin.emailDialogs.tlsImplicit')}</SelectItem>
                     </SelectContent>
                   </Select>
                   {fieldErrors.tlsMode && <span className="adm-field-error" role="alert">{fieldErrors.tlsMode}</span>}
@@ -1020,7 +1024,7 @@ export function EditEmailServiceDialog({
 
             {spec.usernameLabel && (
               <div className="adm-dialog-field">
-                <label htmlFor="em-edit-username">New {spec.usernameLabel.toLowerCase()}</label>
+                <label htmlFor="em-edit-username">{t('admin.emailDialogs.newUsername', { label: spec.usernameLabel.toLowerCase() })}</label>
                 <Input
                   id="em-edit-username"
                   value={username}
@@ -1036,8 +1040,8 @@ export function EditEmailServiceDialog({
                   : (
                     <small id="em-edit-username-help">
                       {service.hasSecret && !hostChanged
-                        ? 'Leave this empty to keep the saved login.'
-                        : 'Enter the login again for the new server.'}
+                        ? t('admin.emailDialogs.leaveEmptyLogin')
+                        : t('admin.emailDialogs.enterLoginAgain')}
                     </small>
                   )}
               </div>
@@ -1060,16 +1064,16 @@ export function EditEmailServiceDialog({
                 : (
                   <small id="em-edit-secret-help">
                     {!service.hasSecret
-                      ? 'The saved key can’t be read. Enter a new key.'
+                      ? t('admin.emailDialogs.secretCantRead')
                       : hostChanged
-                        ? 'Enter the key again for the new server.'
-                        : 'A key is saved. Leave this empty to keep it.'}
+                        ? t('admin.emailDialogs.secretAgainNewServer')
+                        : t('admin.emailDialogs.secretSavedEmptyKeep')}
                   </small>
                 )}
             </div>
 
             <div className="adm-dialog-field">
-              <label htmlFor="em-edit-from">Send emails from</label>
+              <label htmlFor="em-edit-from">{t('admin.emailDialogs.sendFrom')}</label>
               <Input
                 id="em-edit-from"
                 type="email"
@@ -1087,7 +1091,7 @@ export function EditEmailServiceDialog({
             </div>
 
             <div className="adm-dialog-field">
-              <label htmlFor="em-edit-from-name">Sender name</label>
+              <label htmlFor="em-edit-from-name">{t('admin.emailDialogs.senderName')}</label>
               <Input
                 id="em-edit-from-name"
                 value={fromName}
@@ -1100,7 +1104,7 @@ export function EditEmailServiceDialog({
             </div>
 
             <div className="adm-dialog-field">
-              <label htmlFor="em-edit-password">Your Zentra password</label>
+              <label htmlFor="em-edit-password">{t('admin.emailDialogs.passwordLabel')}</label>
               <Input
                 ref={passwordRef}
                 id="em-edit-password"
@@ -1114,7 +1118,7 @@ export function EditEmailServiceDialog({
               />
               {fieldErrors.currentPassword
                 ? <span id="em-edit-password-err" className="adm-field-error" role="alert">{fieldErrors.currentPassword}</span>
-                : <small id="em-edit-password-help">Zentra asks again before it changes a saved service.</small>}
+                : <small id="em-edit-password-help">{t('admin.emailDialogs.passwordReask')}</small>}
             </div>
           </div>
 
@@ -1122,10 +1126,10 @@ export function EditEmailServiceDialog({
 
           <DialogFooter className="mt-5">
             <Button type="button" variant="outline" className="settings-button settings-button-secondary" disabled={updateMutation.isPending} onClick={handleClose}>
-              Cancel
+              {t('admin.emailDialogs.cancel')}
             </Button>
             <Button type="submit" className="settings-button settings-button-primary" disabled={updateMutation.isPending}>
-              {updateMutation.isPending ? 'Saving…' : 'Save'}
+              {updateMutation.isPending ? t('admin.emailDialogs.saving') : t('admin.emailDialogs.save')}
             </Button>
           </DialogFooter>
         </form>
@@ -1151,6 +1155,7 @@ export function TestEmailDialog({
   onActivated: (label: string) => void
   onEditInstead?: (service: EmailServiceItem) => void
 }) {
+  const { t } = useTranslation('settings')
   const testMutation = useStartEmailTest()
   const activeMutation = useSetActiveEmail()
   const refreshEmailStatus = useRefreshEmailStatus()
@@ -1183,7 +1188,7 @@ export function TestEmailDialog({
     setPasswordError(null)
     setFormError(null)
     if (!password) {
-      setPasswordError('Enter your Zentra password.')
+      setPasswordError(t('admin.emailDialogs.passwordRequired'))
       passwordRef.current?.focus()
       return
     }
@@ -1230,7 +1235,7 @@ export function TestEmailDialog({
         handleClose()
         return
       }
-      const mapped = mapServerError(error)
+      const mapped = mapServerError(error, t)
       if (mapped.passwordError) {
         setPasswordError(mapped.passwordError)
         passwordRef.current?.focus()
@@ -1256,8 +1261,8 @@ export function TestEmailDialog({
         handleClose()
         return
       }
-      const mapped = mapServerError(error)
-      setFormError(mapped.formError ?? 'Couldn’t switch email services. Try again.')
+      const mapped = mapServerError(error, t)
+      setFormError(mapped.formError ?? t('admin.emailDialogs.switchFailed'))
     }
   }
 
@@ -1273,21 +1278,21 @@ export function TestEmailDialog({
             <DialogHeader>
               <DialogTitle className="em-dialog-title">
                 <EmailProviderLogo provider={service.provider} size={24} />
-                <span>Did the test email arrive?</span>
+                <span>{t('admin.emailDialogs.titleArrive')}</span>
               </DialogTitle>
               <DialogDescription>
-                Look for “Zentra test email” in the inbox of {ownerEmail || 'your email address'}, and in the spam folder.
+                {t('admin.emailDialogs.lookFor', { email: ownerEmail || t('admin.emailDialogs.yourEmail') })}
               </DialogDescription>
             </DialogHeader>
             <p className="adm-muted" style={{ marginTop: 8 }}>
               {activeService
-                ? `${activeService.label} is still in use. It stays saved after you switch.`
-                : 'Email stays off until you confirm.'}
+                ? t('admin.emailDialogs.staysSavedAfterSwitch', { name: activeService.label })
+                : t('admin.emailDialogs.emailStaysOffUntilConfirm')}
             </p>
             {formError && <p className="adm-field-error" style={{ marginTop: 10 }} role="alert">{formError}</p>}
             <DialogFooter className="mt-5">
               <Button type="button" variant="outline" className="settings-button settings-button-secondary" disabled={activeMutation.isPending} onClick={handleClose}>
-                It didn’t arrive
+                {t('admin.emailDialogs.didNotArrive')}
               </Button>
               <Button
                 type="button"
@@ -1295,7 +1300,7 @@ export function TestEmailDialog({
                 disabled={activeMutation.isPending}
                 onClick={() => void handleConfirmSwitch(phase.result)}
               >
-                {activeMutation.isPending ? 'Switching…' : `It arrived, use ${service.label}`}
+                {activeMutation.isPending ? t('admin.emailDialogs.switching') : t('admin.emailDialogs.arrivedUse', { label: service.label })}
               </Button>
             </DialogFooter>
           </>
@@ -1304,15 +1309,15 @@ export function TestEmailDialog({
             <DialogHeader>
               <DialogTitle className="em-dialog-title">
                 <EmailProviderLogo provider={service.provider} size={24} />
-                <span>Test email accepted</span>
+                <span>{t('admin.emailDialogs.testAccepted')}</span>
               </DialogTitle>
               <DialogDescription>
-                {service.label} accepted the test email to {ownerEmail || 'your email address'}. Check your inbox and spam folder.
+                {t('admin.emailDialogs.acceptedTo', { label: service.label, email: ownerEmail || t('admin.emailDialogs.yourEmail') })}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter className="mt-5">
               <Button type="button" className="settings-button settings-button-primary" onClick={handleClose}>
-                Done
+                {t('admin.emailDialogs.done')}
               </Button>
             </DialogFooter>
           </>
@@ -1321,20 +1326,20 @@ export function TestEmailDialog({
             <DialogHeader>
               <DialogTitle className="em-dialog-title">
                 <EmailProviderLogo provider={service.provider} size={24} />
-                <span>Test email is taking longer than expected</span>
+                <span>{t('admin.emailDialogs.titlePending')}</span>
               </DialogTitle>
               <DialogDescription>
-                Zentra is still waiting for the result. It will show on the Email page once the mail server answers.
+                {t('admin.emailDialogs.waitingResult')}
               </DialogDescription>
             </DialogHeader>
             {isSwitch && (
               <p className="adm-muted" style={{ marginTop: 8 }}>
-                {activeService ? `${activeService.label} stays in use.` : 'Email stays off until a test email succeeds.'}
+                {activeService ? t('admin.emailDialogs.staysInUse', { name: activeService.label }) : t('admin.emailDialogs.emailStaysOffUntilSuccess')}
               </p>
             )}
             <DialogFooter className="mt-5">
               <Button type="button" className="settings-button settings-button-primary" onClick={handleClose}>
-                Close
+                {t('admin.emailDialogs.close')}
               </Button>
             </DialogFooter>
           </>
@@ -1343,10 +1348,10 @@ export function TestEmailDialog({
             <DialogHeader>
               <DialogTitle className="em-dialog-title">
                 <EmailProviderLogo provider={service.provider} size={24} />
-                <span>{phase.result.delivery.state === 'cancelled' ? 'Test email was cancelled' : `${service.label} can’t send email`}</span>
+                <span>{phase.result.delivery.state === 'cancelled' ? t('admin.emailDialogs.titleCancelled') : t('admin.emailDialogs.titleCantSend', { name: service.label })}</span>
               </DialogTitle>
               <DialogDescription>
-                {isSwitch ? 'Zentra didn’t switch.' : 'The test email wasn’t accepted.'}
+                {isSwitch ? t('admin.emailDialogs.failedSwitched') : t('admin.emailDialogs.failedNotAccepted')}
               </DialogDescription>
             </DialogHeader>
             <ul className="em-fail-list">
@@ -1354,7 +1359,7 @@ export function TestEmailDialog({
                 icon={<EmailProviderLogo provider={service.provider} size={22} />}
                 name={service.label}
                 meta={phase.result.delivery.state === 'cancelled'
-                  ? 'The test email was cancelled before it finished.'
+                  ? t('admin.emailDialogs.cancelledBefore')
                   : emailFailureReason(phase.result.delivery.failureCode, service.label)}
                 status="cant-send"
               />
@@ -1362,16 +1367,16 @@ export function TestEmailDialog({
                 <FeatureStatusRow
                   icon={<EmailProviderLogo provider={activeService.provider} size={22} />}
                   name={activeService.label}
-                  meta="In use"
+                  meta={t('admin.emailDialogs.inUse')}
                   status="connected"
                 />
               )}
             </ul>
             <DialogFooter className="mt-5">
-              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>Close</Button>
+              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>{t('admin.emailDialogs.close')}</Button>
               {isSwitch && onEditInstead && (
                 <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={() => onEditInstead(service)}>
-                  Edit {service.label}
+                  {t('admin.emailDialogs.editLabel', { label: service.label })}
                 </Button>
               )}
               <Button
@@ -1382,7 +1387,7 @@ export function TestEmailDialog({
                   setFormError(null)
                 }}
               >
-                Try again
+                {t('admin.emailDialogs.tryAgain')}
               </Button>
             </DialogFooter>
           </>
@@ -1391,16 +1396,18 @@ export function TestEmailDialog({
             <DialogHeader>
               <DialogTitle className="em-dialog-title">
                 <EmailProviderLogo provider={service.provider} size={24} />
-                <span>{isSwitch ? `Switch to ${service.label}?` : 'Send a test email'}</span>
+                <span>{isSwitch ? t('admin.emailDialogs.switchTo', { label: service.label }) : t('admin.emailDialogs.sendTestTitle')}</span>
               </DialogTitle>
               <DialogDescription>
                 {isSwitch
-                  ? `Zentra sends a test email first.${activeService ? ` ${activeService.label} stays in use until it arrives.` : ''}`
-                  : `Zentra sends a test email through ${service.label}.`}
+                  ? (activeService
+                    ? t('admin.emailDialogs.switchDescTwo', { name: activeService.label })
+                    : t('admin.emailDialogs.switchDescOne'))
+                  : t('admin.emailDialogs.testDesc', { label: service.label })}
               </DialogDescription>
             </DialogHeader>
             <div className="adm-dialog-field">
-              <label htmlFor="em-test-password">Your Zentra password</label>
+              <label htmlFor="em-test-password">{t('admin.emailDialogs.passwordLabel')}</label>
               <Input
                 ref={passwordRef}
                 id="em-test-password"
@@ -1420,7 +1427,7 @@ export function TestEmailDialog({
                 ? <span id="em-test-password-err" className="adm-field-error" role="alert">{passwordError}</span>
                 : (
                   <small id="em-test-password-help">
-                    The test email goes to {ownerEmail || 'your email address'}, your own address.
+                    {t('admin.emailDialogs.passwordTestHelp', { email: ownerEmail || t('admin.emailDialogs.yourEmail') })}
                   </small>
                 )}
             </div>
@@ -1428,16 +1435,16 @@ export function TestEmailDialog({
             {phase.kind === 'running' && (
               <p className="em-test-progress" role="status">
                 <LoaderCircle aria-hidden="true" strokeWidth={1.9} />
-                <span>{phase.state === 'queued' ? 'Waiting to send test email…' : 'Sending test email…'}</span>
+                <span>{phase.state === 'queued' ? t('admin.emailDialogs.waitingToSend') : t('admin.emailDialogs.sendingTest')}</span>
               </p>
             )}
 
             {formError && <p className="adm-field-error" style={{ marginTop: 12 }} role="alert">{formError}</p>}
 
             <DialogFooter className="mt-5">
-              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>Cancel</Button>
+              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>{t('admin.emailDialogs.cancel')}</Button>
               <Button type="submit" className="settings-button settings-button-primary" disabled={isBusy}>
-                {phase.kind === 'running' ? 'Sending test email…' : 'Send test email'}
+                {phase.kind === 'running' ? t('admin.emailDialogs.sendingTest') : t('admin.emailDialogs.sendTest')}
               </Button>
             </DialogFooter>
           </form>
@@ -1456,6 +1463,7 @@ export function TurnOffEmailDialog({
   generation: number
   onClose: () => void
 }) {
+  const { t } = useTranslation('settings')
   const activeMutation = useSetActiveEmail()
   const [error, setError] = useState<string | null>(null)
   const keepRef = useRef<HTMLButtonElement>(null)
@@ -1475,8 +1483,8 @@ export function TurnOffEmailDialog({
         onClose()
         return
       }
-      const mapped = mapServerError(err)
-      setError(mapped.formError ?? 'Couldn’t turn off email. Try again.')
+      const mapped = mapServerError(err, t)
+      setError(mapped.formError ?? t('admin.emailDialogs.turnOffFailed'))
     }
   }
 
@@ -1484,24 +1492,24 @@ export function TurnOffEmailDialog({
     <AlertDialog open={open} onOpenChange={(next) => { if (!next && !activeMutation.isPending) onClose() }}>
       <AlertDialogContent initialFocus={keepRef}>
         <AlertDialogHeader>
-          <AlertDialogTitle>Turn off email?</AlertDialogTitle>
-          <AlertDialogDescription>Your saved services stay here.</AlertDialogDescription>
+          <AlertDialogTitle>{t('admin.emailDialogs.turnOffTitle')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('admin.emailDialogs.turnOffDesc')}</AlertDialogDescription>
         </AlertDialogHeader>
         <div>
-          <p className="em-confirm-subhead">Can’t use without email</p>
+          <p className="em-confirm-subhead">{t('admin.emailDialogs.cantUseWithoutEmail')}</p>
           <EmailFeatureRows available={false} reason="confirm_off" audience="owner" tipSide="bottom" />
-          <p className="em-confirm-subhead">Still works</p>
+          <p className="em-confirm-subhead">{t('admin.emailDialogs.stillWorks')}</p>
           <StillWorksRows />
         </div>
         {error && <p className="adm-field-error" role="alert">{error}</p>}
         <AlertDialogFooter>
-          <AlertDialogCancel ref={keepRef} disabled={activeMutation.isPending}>Keep it on</AlertDialogCancel>
+          <AlertDialogCancel ref={keepRef} disabled={activeMutation.isPending}>{t('admin.emailDialogs.keepItOn')}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             disabled={activeMutation.isPending}
             onClick={() => void handleTurnOff()}
           >
-            {activeMutation.isPending ? 'Turning off…' : 'Turn off email'}
+            {activeMutation.isPending ? t('admin.emailDialogs.turningOff') : t('admin.emailDialogs.turnOffEmail')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -1518,6 +1526,7 @@ export function DeleteEmailServiceDialog({
   activeService: EmailServiceItem | null
   onClose: () => void
 }) {
+  const { t } = useTranslation('settings')
   const deleteMutation = useDeleteEmailService()
   const [error, setError] = useState<string | null>(null)
   const keepRef = useRef<HTMLButtonElement>(null)
@@ -1533,8 +1542,8 @@ export function DeleteEmailServiceDialog({
         onClose()
         return
       }
-      const mapped = mapServerError(err)
-      setError(mapped.formError ?? 'Couldn’t delete this service. Try again.')
+      const mapped = mapServerError(err, t)
+      setError(mapped.formError ?? t('admin.emailDialogs.deleteFailed'))
     }
   }
 
@@ -1544,21 +1553,21 @@ export function DeleteEmailServiceDialog({
         <AlertDialogHeader>
           <AlertDialogTitle className="em-dialog-title">
             <EmailProviderLogo provider={service.provider} size={22} />
-            <span>Delete {service.label}?</span>
+            <span>{t('admin.emailDialogs.deleteTitle', { label: service.label })}</span>
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Zentra forgets its key.{activeService ? ` ${activeService.label} stays in use.` : ''}
+            {activeService ? t('admin.emailDialogs.deleteDescStays', { name: activeService.label }) : t('admin.emailDialogs.deleteDesc')}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error && <p className="adm-field-error" role="alert">{error}</p>}
         <AlertDialogFooter>
-          <AlertDialogCancel ref={keepRef} disabled={deleteMutation.isPending}>Keep it</AlertDialogCancel>
+          <AlertDialogCancel ref={keepRef} disabled={deleteMutation.isPending}>{t('admin.emailDialogs.keepIt')}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             disabled={deleteMutation.isPending}
             onClick={() => void handleDelete()}
           >
-            {deleteMutation.isPending ? 'Deleting…' : `Delete ${service.label}`}
+            {deleteMutation.isPending ? t('admin.emailDialogs.deleting') : t('admin.emailDialogs.deleteLabel', { label: service.label })}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

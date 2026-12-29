@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ChevronDown, CircleHelp, CircleX } from 'lucide-react'
 import { dayHeading, formatClock, localDayKey } from '@/libs/audit-log/dates'
 import { categoryLabel, describeEntry, outcomeBadge } from '@/libs/audit-log/describe'
@@ -11,6 +12,7 @@ type Props = { entries: AuditEntry[]; onSearch: (q: string) => void; defaultOpen
 
 /** Newest first, grouped by the day it was for the reader. */
 export function EntryList({ entries, onSearch, defaultOpen }: Props) {
+  const { t } = useTranslation('settings')
   const headingId = useId()
   const now = new Date()
   const days = new Map<string, AuditEntry[]>()
@@ -26,7 +28,7 @@ export function EntryList({ entries, onSearch, defaultOpen }: Props) {
     {[...days].map(([key, items]) => {
       const { title, date } = dayHeading(key, now)
       return <section key={key} className="audit-day" aria-labelledby={`${headingId}-${key}`}>
-        <h2 id={`${headingId}-${key}`}><span>{title || 'Unknown day'}</span> <span className="audit-day-date">{date}</span></h2>
+        <h2 id={`${headingId}-${key}`}><span>{title || t('auditLog.entryList.unknownDay')}</span> <span className="audit-day-date">{date}</span></h2>
         <ol>{items.map((entry) => <EntryRow key={entry.id} entry={entry} onSearch={onSearch} defaultOpen={defaultOpen} />)}</ol>
       </section>
     })}

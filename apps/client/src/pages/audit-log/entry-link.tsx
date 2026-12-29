@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useApiKeys } from '@/libs/api-keys/hooks'
 import type { AuditEntry } from '@/libs/audit-log/types'
@@ -38,47 +39,55 @@ function Open({ to, children }: { to: string; children: string }) {
 }
 
 function PolicyLink({ id }: { id: string }) {
+  const { t } = useTranslation('settings')
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { data: exists } = useQuery({ queryKey: policyQueryKeys.list(workspaceId), queryFn: () => listPolicies(workspaceId), select: (policies) => policies.some((policy) => policy.id === id) })
-  return exists ? <Open to={`/policies/${encodeURIComponent(id)}`}>Open policy</Open> : null
+  return exists ? <Open to={`/policies/${encodeURIComponent(id)}`}>{t('auditLog.entryLinks.openPolicy')}</Open> : null
 }
 
 function LabelLink({ name }: { name: string }) {
+  const { t } = useTranslation('settings')
   const { data: exists } = useLabelLibrary((labels) => labels.some((label) => label.name === name))
-  return exists ? <Open to={`/labels?label=${encodeURIComponent(name)}`}>Open label</Open> : null
+  return exists ? <Open to={`/labels?label=${encodeURIComponent(name)}`}>{t('auditLog.entryLinks.openLabel')}</Open> : null
 }
 
 function MemberLink({ id }: { id: string }) {
+  const { t } = useTranslation('settings')
   const { role } = useWorkspaceRole()
   const { members } = useWorkspaceMembers()
-  return canViewWorkspaceSettings(role) && members.some((member) => member.id === id) ? <Open to="/workspace-management?section=members">Open members</Open> : null
+  return canViewWorkspaceSettings(role) && members.some((member) => member.id === id) ? <Open to="/workspace-management?section=members">{t('auditLog.entryLinks.openMembers')}</Open> : null
 }
 
 function ApiKeyLink({ id }: { id: string }) {
+  const { t } = useTranslation('settings')
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { keys } = useApiKeys(workspaceId, { enabled: true })
-  return keys.some((key) => key.id === id) ? <Open to="/api-keys">Open API keys</Open> : null
+  return keys.some((key) => key.id === id) ? <Open to="/api-keys">{t('auditLog.entryLinks.openApiKeys')}</Open> : null
 }
 
 function PullRequestLink({ id }: { id: string }) {
+  const { t } = useTranslation('settings')
   const { request } = useReviewRequest(id)
-  return request ? <Open to={`/repositories/${encodeURIComponent(request.repositoryId)}/${encodeURIComponent(request.id)}`}>Open pull request</Open> : null
+  return request ? <Open to={`/repositories/${encodeURIComponent(request.repositoryId)}/${encodeURIComponent(request.id)}`}>{t('auditLog.entryLinks.openPullRequest')}</Open> : null
 }
 
 function ReviewLink({ id }: { id: string }) {
+  const { t } = useTranslation('settings')
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { data } = useQuery({ queryKey: scanReviewKeys.detail(workspaceId, id), queryFn: () => getScanReview(workspaceId, id), retry: false })
-  return data ? <Open to={`/security-reviews/${encodeURIComponent(id)}`}>Open review</Open> : null
+  return data ? <Open to={`/security-reviews/${encodeURIComponent(id)}`}>{t('auditLog.entryLinks.openReview')}</Open> : null
 }
 
 function RepositoryLink({ id, name }: { id: string; name: string }) {
+  const { t } = useTranslation('settings')
   const { connections } = useRepositoryConnections()
   // An unlinked repository has no page: it says the repository is not available.
   const found = connections.flatMap((connection) => connection.repositories).find((repository) => repository.isLinked && (repository.id === id || repository.fullName === name))
-  return found ? <Open to={`/repositories/${encodeURIComponent(found.id)}`}>Open repository</Open> : null
+  return found ? <Open to={`/repositories/${encodeURIComponent(found.id)}`}>{t('auditLog.entryLinks.openRepository')}</Open> : null
 }
 
 function RetentionLink() {
+  const { t } = useTranslation('settings')
   const { role } = useWorkspaceRole()
-  return canAccessTrainingData(role) ? <Open to="/workspace-management?section=training-data">Open retention settings</Open> : null
+  return canAccessTrainingData(role) ? <Open to="/workspace-management?section=training-data">{t('auditLog.entryLinks.openRetention')}</Open> : null
 }

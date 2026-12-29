@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { Blocks, Bell, ClipboardCheck, Database, Megaphone, Settings2, TriangleAlert, Users, type LucideIcon } from 'lucide-react'
 
 export type SectionId = 'general' | 'members' | 'policy-review' | 'integrations' | 'notifications' | 'announcements' | 'training-data' | 'danger'
@@ -44,3 +45,10 @@ export function isOpenableSection(value: string | null, canAdminister: boolean):
   if (value === 'danger' || value === 'announcements') return canAdminister
   return ['general', 'members', 'policy-review', 'integrations', 'notifications'].includes(value)
 }
+
+const asText = (t: TFunction<'settings'>) => t as unknown as (key: string) => string
+
+export const sectionLabelText = (id: SectionId, t: TFunction<'settings'>) => asText(t)(`workspace.sectionsLabel.${id}`)
+export const sectionTitleText = (id: SectionId, t: TFunction<'settings'>) => asText(t)(`workspace.title.${id}`)
+export const sectionDescriptionText = (id: SectionId, t: TFunction<'settings'>) => asText(t)(`workspace.description.${id}`)
+export const subsectionLabelText = (id: string, t: TFunction<'settings'>) => asText(t)(`workspace.sub.${id}`)

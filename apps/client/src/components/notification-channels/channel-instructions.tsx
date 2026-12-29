@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { Link } from 'react-router'
 import type { ChannelProvider } from '@/libs/notification-channels/types'
@@ -12,19 +13,18 @@ export function ChannelSetupInstructions({
   provider: ChannelProvider
   mode?: 'connect' | 'replace'
 }) {
+  const { t } = useTranslation('settings')
   if (provider === 'slack') {
     return (
       <div className="nc-guide">
         <h3 className="nc-guide-title">
           <ChannelLogo provider="slack" size={16} />
-          <span>{mode === 'replace' ? 'Get a new address from Slack' : 'Get the address from Slack'}</span>
+          <span>{t(mode === 'replace' ? 'notificationChannels.instructions.slackReplaceTitle' : 'notificationChannels.instructions.slackTitle')}</span>
         </h3>
         <ol className="nc-steps">
           <li>
             <div>
-              {mode === 'replace'
-                ? 'Open your app on Slack’s app page.'
-                : 'Create a small Slack app for incoming webhooks.'}
+              {t(mode === 'replace' ? 'notificationChannels.instructions.slackReplaceStep' : 'notificationChannels.instructions.slackStep')}
               <div>
                 <a
                   href={SLACK_APPS_URL}
@@ -32,29 +32,27 @@ export function ChannelSetupInstructions({
                   rel="noopener noreferrer"
                   className="settings-button settings-button-secondary settings-button-sm nc-guide-btn"
                 >
-                  {mode === 'replace' ? 'Open Slack’s app page' : 'Create the Slack app'}
+                  {t(mode === 'replace' ? 'notificationChannels.instructions.slackReplaceLink' : 'notificationChannels.instructions.slackLink')}
                   <ExternalLink aria-hidden="true" />
                 </a>
               </div>
             </div>
           </li>
-          {mode === 'connect' && <li><div>Choose your Slack workspace.</div></li>}
+          {mode === 'connect' && <li><div>{t('notificationChannels.instructions.slackChoose')}</div></li>}
           <li>
             <div>
-              Open <strong>Incoming Webhooks</strong>, select <strong>Add New Webhook to Workspace</strong> and choose the channel.
+              {t('notificationChannels.instructions.slackWebhooks')} <strong>{t('notificationChannels.instructions.slackWebhooksStrong')}</strong>{t('notificationChannels.instructions.slackAdd')} <strong>{t('notificationChannels.instructions.slackAddStrong')}</strong> {t('notificationChannels.instructions.slackAddTail')}
             </div>
           </li>
           <li>
             <div>
-              {mode === 'replace'
-                ? 'Copy the new webhook address and paste it here. Remove the old webhook in Slack.'
-                : 'Copy the webhook address and paste it here.'}
+              {t(mode === 'replace' ? 'notificationChannels.instructions.slackReplaceCopy' : 'notificationChannels.instructions.slackCopy')}
             </div>
           </li>
         </ol>
         <p className="nc-guide-note">
-          Private channel? You must be a member. A Slack admin may have to approve the app.{' '}
-          <Link to="/help/channels" className="nc-inline-link">Read the setup guide</Link>
+          {t('notificationChannels.instructions.slackNoteBefore')}{' '}
+          <Link to="/help/channels" className="nc-inline-link">{t('notificationChannels.instructions.guide')}</Link>
         </p>
       </div>
     )
@@ -64,30 +62,28 @@ export function ChannelSetupInstructions({
     <div className="nc-guide">
       <h3 className="nc-guide-title">
         <ChannelLogo provider="discord" size={16} />
-        <span>{mode === 'replace' ? 'Get a new address from Discord' : 'Get the address from Discord'}</span>
+        <span>{t(mode === 'replace' ? 'notificationChannels.instructions.discordReplaceTitle' : 'notificationChannels.instructions.discordTitle')}</span>
       </h3>
       <ol className="nc-steps">
         <li>
           <div>
-            In Discord, open <strong>Server Settings</strong>, then <strong>Integrations</strong>.
+            {t('notificationChannels.instructions.discordSettings')} <strong>{t('notificationChannels.instructions.discordSettingsStrong')}</strong>{t('notificationChannels.instructions.discordThen')} <strong>{t('notificationChannels.instructions.discordIntegrationsStrong')}</strong>{t('notificationChannels.instructions.discordWebhooksTail')}
           </div>
         </li>
         <li>
           <div>
-            Select <strong>Webhooks</strong>, then <strong>New Webhook</strong> and choose the channel.
+            {t('notificationChannels.instructions.discordWebhooks')} <strong>{t('notificationChannels.instructions.discordWebhooksStrong')}</strong>{t('notificationChannels.instructions.discordThen2')} <strong>{t('notificationChannels.instructions.discordNewStrong')}</strong>{t('notificationChannels.instructions.discordChannelTail')}
           </div>
         </li>
         <li>
           <div>
-            {mode === 'replace'
-              ? 'Select Copy Webhook URL and paste it here. Delete the old webhook in Discord.'
-              : 'Select Copy Webhook URL and paste it here.'}
+            {t(mode === 'replace' ? 'notificationChannels.instructions.discordReplaceCopy' : 'notificationChannels.instructions.discordCopy')}
           </div>
         </li>
       </ol>
       <p className="nc-guide-note">
-        You need the Manage Webhooks permission in Discord.{' '}
-        <Link to="/help/channels" className="nc-inline-link">Read the setup guide</Link>
+        {t('notificationChannels.instructions.discordNoteBefore')}{' '}
+        <Link to="/help/channels" className="nc-inline-link">{t('notificationChannels.instructions.guide')}</Link>
       </p>
     </div>
   )

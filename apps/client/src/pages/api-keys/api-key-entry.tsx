@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useCopyText } from '@/libs/hooks/use-copy-text'
 import { CopySelectionDialog } from '@/components/ui/copy-selection'
 import { useState } from 'react'
@@ -29,9 +30,6 @@ import {
 import type { ApiKey } from '@/libs/api-keys/types'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 
-const UNAVAILABLE_TOOLTIP = 'This person left the workspace or their profile isn’t visible to you.'
-const AT_CAP_REASON = 'No free slot. Revoke an unused key first.'
-
 export interface ApiKeyEntryProps {
   apiKey: ApiKey
   now: Date
@@ -51,13 +49,14 @@ export function ApiKeyEntry({
   onReplace,
   onRevoke,
 }: ApiKeyEntryProps) {
+  const { t } = useTranslation('settings')
   const isMobile = useIsMobile()
   const [sheetOpen, setSheetOpen] = useState(false)
   const info = describeApiKey(apiKey, now)
   const creator = resolveCreatorName(apiKey.createdBy, memberNames)
 
   const prefixCopy = useCopyText({ onCopyChange: (copied) => {
-    if (copied) toast.success('Copied prefix', { description: apiKey.prefix })
+    if (copied) toast.success(t('apiKeys.entry.copied'), { description: apiKey.prefix })
   } })
   const CopyIcon = prefixCopy.selectMode ? TextSelect : Copy
   function copyPrefix() {
@@ -68,9 +67,9 @@ export function ApiKeyEntry({
   const creatorNode = creator.unavailable ? (
     <Tooltip>
       <TooltipTrigger render={<span className="api-key-creator-unavailable" tabIndex={0} />}>
-        Unavailable
+        {t('apiKeys.describe.unavailable')}
       </TooltipTrigger>
-      <TooltipContent>{UNAVAILABLE_TOOLTIP}</TooltipContent>
+      <TooltipContent>{t('apiKeys.entry.unavailableTooltip')}</TooltipContent>
     </Tooltip>
   ) : (
     creator.name
@@ -81,9 +80,9 @@ export function ApiKeyEntry({
       <div className="api-key-main">
         <p className="api-key-name">
           <span>{apiKey.name}</span>
-          {info.status === 'revoked' && <span className="api-key-badge is-revoked">Revoked</span>}
-          {info.status === 'expired' && <span className="api-key-badge is-expired">Expired</span>}
-          {info.isActive && isNew && <span className="api-key-badge is-new">New</span>}
+          {info.status === 'revoked' && <span className="api-key-badge is-revoked">{t('apiKeys.entry.revokedBadge')}</span>}
+          {info.status === 'expired' && <span className="api-key-badge is-expired">{t('apiKeys.entry.expiredBadge')}</span>}
+          {info.isActive && isNew && <span className="api-key-badge is-new">{t('apiKeys.entry.newBadge')}</span>}
         </p>
         <p className="api-key-id-line">
           <span className="api-key-type">{getApiKeyTypeLabel(apiKey.scopes)}</span>
@@ -99,10 +98,10 @@ export function ApiKeyEntry({
               variant="ghost"
               size="sm"
               className="api-key-revoke-btn"
-              aria-label={`Revoke ${apiKey.name}`}
+              aria-label={t('apiKeys.entry.revokeAria', { name: apiKey.name })}
               onClick={() => onRevoke(apiKey)}
             >
-              Revoke
+              {t('apiKeys.entry.revoke')}
             </Button>
           )}
           {isMobile ? (
@@ -111,7 +110,7 @@ export function ApiKeyEntry({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={`More for ${apiKey.name}`}
+                aria-label={t('apiKeys.entry.moreAria', { name: apiKey.name })}
                 onClick={() => setSheetOpen(true)}
               >
                 <MoreHorizontal aria-hidden="true" />
@@ -137,13 +136,13 @@ export function ApiKeyEntry({
                     >
                       <RefreshCw aria-hidden="true" />
                       <span>
-                        Replace with a new key
-                        <small>{atCap ? AT_CAP_REASON : 'Create a new one, switch your tool, then revoke this'}</small>
+                        {t('apiKeys.entry.replaceTitle')}
+                        <small>{atCap ? t('apiKeys.entry.atCapReason') : t('apiKeys.entry.replaceHelp')}</small>
                       </span>
                     </button>
                     <button type="button" className="api-key-menu-row" onClick={() => void copyPrefix()}>
                       <CopyIcon aria-hidden="true" />
-                      <span>{prefixCopy.selectMode ? 'Select text' : 'Copy prefix'}</span>
+                      <span>{prefixCopy.selectMode ? t('apiKeys.entry.selectText') : t('apiKeys.entry.copyPrefix')}</span>
                       <span className="api-key-menu-end">{apiKey.prefix}</span>
                     </button>
                     <div className="my-1 border-t border-(--border-subtle)" />
@@ -156,7 +155,7 @@ export function ApiKeyEntry({
                       }}
                     >
                       <Ban aria-hidden="true" />
-                      <span>Revoke…</span>
+                      <span>{t('apiKeys.entry.revokeMenu')}</span>
                     </button>
                   </div>
                 </SheetContent>
@@ -170,7 +169,7 @@ export function ApiKeyEntry({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label={`More for ${apiKey.name}`}
+                    aria-label={t('apiKeys.entry.moreAria', { name: apiKey.name })}
                   />
                 }
               >
@@ -183,15 +182,15 @@ export function ApiKeyEntry({
                 >
                   <RefreshCw aria-hidden="true" />
                   <span className="flex flex-col">
-                    <span>Replace with a new key</span>
+                    <span>{t('apiKeys.entry.replaceTitle')}</span>
                     <span className="text-xs text-muted-foreground">
-                      {atCap ? AT_CAP_REASON : 'Create a new one, switch your tool, then revoke this'}
+                      {atCap ? t('apiKeys.entry.atCapReason') : t('apiKeys.entry.replaceHelp')}
                     </span>
                   </span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void copyPrefix()}>
                   <CopyIcon aria-hidden="true" />
-                  <span>{prefixCopy.selectMode ? 'Select text' : 'Copy prefix'}</span>
+                  <span>{prefixCopy.selectMode ? t('apiKeys.entry.selectText') : t('apiKeys.entry.copyPrefix')}</span>
                   <span className="ml-auto font-mono text-xs text-muted-foreground">{apiKey.prefix}</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -200,7 +199,7 @@ export function ApiKeyEntry({
                   onClick={() => onRevoke(apiKey)}
                 >
                   <Ban aria-hidden="true" />
-                  <span>Revoke…</span>
+                  <span>{t('apiKeys.entry.revokeMenu')}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -232,14 +231,14 @@ export function ApiKeyEntry({
                   style={{ color: 'inherit' }}
                   onClick={() => onReplace(apiKey)}
                 >
-                  Replace it
+                  {t('apiKeys.entry.replaceIt')}
                 </button>
               </>
             )}
           </span>
         )}
         <span title={formatFullDateTime(apiKey.createdAt)}>
-          {info.createdDateLabel} by {creatorNode}
+          {info.createdDateLabel} {t('apiKeys.entry.by')} {creatorNode}
         </span>
       </p>
 
@@ -249,8 +248,8 @@ export function ApiKeyEntry({
           <span>{info.staleMessage}</span>
         </p>
       )}
-      {prefixCopy.dialogValue !== null && <CopySelectionDialog value={prefixCopy.dialogValue} label="start of the key"
-        title="Start of this API key" onClose={prefixCopy.closeDialog} />}
+      {prefixCopy.dialogValue !== null && <CopySelectionDialog value={prefixCopy.dialogValue} label={t('apiKeys.entry.copySelectionLabel')}
+        title={t('apiKeys.entry.copySelectionTitle')} onClose={prefixCopy.closeDialog} />}
     </li>
   )
 }

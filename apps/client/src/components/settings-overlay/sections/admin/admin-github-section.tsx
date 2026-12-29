@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router'
 import { ExternalLink } from 'lucide-react'
 import {
@@ -37,6 +38,7 @@ import './admin.css'
 import '@/components/settings/settings-button.css'
 
 export default function AdminGithubSection() {
+  const { t } = useTranslation('settings')
   const section = sectionById('admin-github')
   const query = usePlatformGithub()
   const manifestMutation = useStartPlatformGithubManifest()
@@ -60,11 +62,11 @@ export default function AdminGithubSection() {
   // GitHub just sent the owner back saying it worked: until the server agrees, this is neither done nor failed.
   const cameBack = result === 'connected' || result === 'already_connected'
   const unconfirmed = cameBack && !data?.connected
-  const resultText = unconfirmed ? null : result === 'connected' ? 'GitHub App connected.' : result === 'already_connected'
-    ? 'A GitHub App is already connected. Check the connection below.' : result === 'cancelled'
-      ? 'You cancelled on GitHub. Nothing was changed.' : result === 'expired'
-        ? 'The GitHub link expired. Start again from this section.' : result === 'github_error'
-          ? 'GitHub couldn’t finish connecting the app. Try again from this section.' : null
+  const resultText = unconfirmed ? null : result === 'connected' ? t('admin.github.resultConnected') : result === 'already_connected'
+    ? t('admin.github.resultAlready') : result === 'cancelled'
+      ? t('admin.github.resultCancelled') : result === 'expired'
+        ? t('admin.github.resultExpired') : result === 'github_error'
+          ? t('admin.github.resultError') : null
 
   function openReplaceDialog() {
     setConfirmSlug('')
@@ -96,7 +98,7 @@ export default function AdminGithubSection() {
         setReplaceOpen(false)
         return
       }
-      setReplaceError(error instanceof Error ? error.message : 'Couldn’t start GitHub App replacement.')
+      setReplaceError(error instanceof Error ? error.message : t('admin.github.replaceFailed'))
     }
   }
 
@@ -108,12 +110,12 @@ export default function AdminGithubSection() {
         const next = new URLSearchParams(current)
         next.delete('github-result')
         return next
-      }, { replace: true, state })}>Dismiss</Button></div>
+      }, { replace: true, state })}>{t('admin.github.dismiss')}</Button></div>
     </div>}
 
     {query.isPending || (unconfirmed && query.isFetching && !query.isError) ? (
       <div className="adm-skeleton" aria-busy="true">
-        {cameBack ? <p role="status" className="adm-muted">Finishing the connection…</p> : <span className="sr-only">Loading GitHub App</span>}
+        {cameBack ? <p role="status" className="adm-muted">{t('admin.github.finishing')}</p> : <span className="sr-only">{t('admin.github.loading')}</span>}
         <Skeleton className="adm-skeleton-bar" style={{ width: '28%' }} />
         <Skeleton className="adm-skeleton-bar" style={{ width: '50%' }} />
         <Skeleton className="adm-skeleton-bar" style={{ width: '40%' }} />
@@ -122,21 +124,21 @@ export default function AdminGithubSection() {
     ) : query.isError || !data ? (
       <PlainState
         role="alert"
-        title="Couldn’t load GitHub App"
-        body="Check your connection and try again."
-        action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button>}
+        title={t('admin.github.loadError')}
+        body={t('admin.github.loadErrorBody')}
+        action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>{t('admin.github.tryAgain')}</Button>}
       />
     ) : unconfirmed ? (
       <PlainState
         role="status"
-        title="Finishing the connection…"
-        body="GitHub said the app was created, but it isn’t showing here yet."
-        action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Check again</Button>}
+        title={t('admin.github.finishing')}
+        body={t('admin.github.unconfirmedBody')}
+        action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>{t('admin.github.checkAgain')}</Button>}
       />
     ) : !data.connected ? (
       <PlainState
-        title="GitHub isn’t connected"
-        body="Connect a GitHub App so Zentra can review pull requests. Policies work without it."
+        title={t('admin.github.notConnectedTitle')}
+        body={t('admin.github.notConnectedBody')}
         action={
           <Button
             type="button"
@@ -144,7 +146,7 @@ export default function AdminGithubSection() {
             className="settings-button settings-button-primary settings-button-sm"
             onClick={() => setConnectOpen(true)}
           >
-            Connect GitHub
+            {t('admin.github.connectGithub')}
           </Button>
         }
       />
@@ -153,13 +155,13 @@ export default function AdminGithubSection() {
         {data.checkError && (
           <div className="adm-block">
             <div className="adm-act">
-              <span className="adm-status is-danger" role="alert"><i aria-hidden="true" />Couldn’t reach GitHub</span>
+              <span className="adm-status is-danger" role="alert"><i aria-hidden="true" />{t('admin.github.cantReach')}</span>
               <p className="adm-act-lead">
-                Showing what Zentra knew at {formatTimeOnly(data.checkedAt) || 'the last check'}.
+                {t('admin.github.showingKnew', { time: formatTimeOnly(data.checkedAt) || t('admin.github.lastCheck') })}
               </p>
               <div className="adm-act-btns">
                 <Button type="button" variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
-                  {query.isFetching ? 'Checking…' : 'Try again'}
+                  {query.isFetching ? t('admin.github.checking') : t('admin.github.tryAgain')}
                 </Button>
               </div>
             </div>
@@ -173,15 +175,15 @@ export default function AdminGithubSection() {
         <SettingsSection
           id="adm-github-replace"
           headingLevel="h3"
-          title="Replace the GitHub App"
+          title={t('admin.github.replaceTitle')}
           description={data.canReplace
-            ? 'Creates a new app. Every workspace has to connect its repositories again.'
+            ? t('admin.github.replaceDesc')
             : ''}
         >
           <div id="settings-row-github-replace" className="adm-act">
             {!data.canReplace && (
               <p id="adm-replace-disabled-reason" className="adm-muted">
-                This app is set in the server’s settings (<code className="adm-code">GITHUB_APP_ID</code>), so it can’t be replaced here.
+                {t('admin.github.replaceDisabledPrefix')}<code className="adm-code">GITHUB_APP_ID</code>{t('admin.github.replaceDisabledSuffix')}
               </p>
             )}
             <div className="adm-act-btns">
@@ -194,7 +196,7 @@ export default function AdminGithubSection() {
                 aria-describedby={!data.canReplace ? 'adm-replace-disabled-reason' : undefined}
                 onClick={openReplaceDialog}
               >
-                Replace GitHub App…
+                {t('admin.github.replaceButton')}
               </Button>
             </div>
           </div>
@@ -218,14 +220,14 @@ export default function AdminGithubSection() {
         finalFocus={replaceTriggerRef}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>Replace the GitHub App?</AlertDialogTitle>
+          <AlertDialogTitle>{t('admin.github.confirmTitle')}</AlertDialogTitle>
           <AlertDialogDescription>
-            Zentra creates a new GitHub App and stops using <strong>{data?.app?.name ?? appSlug}</strong>. Repositories in every workspace stop syncing until their owners connect them again. The old app stays on GitHub until you delete it there.
+            {t('admin.github.confirmBodyBefore')} <strong>{data?.app?.name ?? appSlug}</strong>{t('admin.github.confirmBodyAfter')}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="adm-dialog-field">
           <label htmlFor="adm-replace-slug">
-            Type <span className="adm-mono">{appSlug}</span> to confirm
+            {t('admin.github.typePrefix')} <span className="adm-mono">{appSlug}</span> {t('admin.github.typeSuffix')}
           </label>
           <Input
             id="adm-replace-slug"
@@ -242,13 +244,13 @@ export default function AdminGithubSection() {
           {replaceError && <p className="adm-field-error" role="alert">{replaceError}</p>}
         </div>
         <AlertDialogFooter>
-          <AlertDialogCancel ref={cancelButtonRef} disabled={manifestMutation.isPending}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel ref={cancelButtonRef} disabled={manifestMutation.isPending}>{t('admin.github.cancel')}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             disabled={!slugMatched || manifestMutation.isPending}
             onClick={() => void handleReplace()}
           >
-            {manifestMutation.isPending ? 'Opening GitHub…' : 'Replace GitHub App'}
+            {manifestMutation.isPending ? t('admin.github.opening') : t('admin.github.replaceConfirm')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -257,31 +259,32 @@ export default function AdminGithubSection() {
 }
 
 function ConnectionRows({ data }: { data: PlatformGithubInfo }) {
+  const { t } = useTranslation('settings')
   const manageUrl = safeHttpsUrl(data.manageUrl) ?? safeHttpsUrl(data.app?.url)
   return <>
-    <SettingsRow rowId="github-connection" label="Connection">
+    <SettingsRow rowId="github-connection" label={t('admin.github.connection')}>
       <div className="adm-col">
-        <span className="adm-status is-ok"><i aria-hidden="true" />Connected</span>
+        <span className="adm-status is-ok"><i aria-hidden="true" />{t('admin.github.connected')}</span>
       </div>
     </SettingsRow>
     {data.app && (
-      <SettingsRow label="App">
+      <SettingsRow label={t('admin.github.app')}>
         <div className="adm-inline">
           <strong>{data.app.name}</strong>
           {manageUrl && (
             <a className="adm-link" href={manageUrl} target="_blank" rel="noopener noreferrer">
-              Manage on GitHub
+              {t('admin.github.manage')}
               <ExternalLink aria-hidden="true" strokeWidth={1.75} />
             </a>
           )}
         </div>
       </SettingsRow>
     )}
-    <SettingsRow rowId="github-visibility" label="Who can install it">
+    <SettingsRow rowId="github-visibility" label={t('admin.github.whoInstall')}>
       <InstallAccess data={data} />
     </SettingsRow>
     {data.app?.createdAt && (
-      <SettingsRow label="Connected on">
+      <SettingsRow label={t('admin.github.connectedOn')}>
         <span className="so-tabular">{formatLongDate(data.app.createdAt)}</span>
       </SettingsRow>
     )}
@@ -290,27 +293,28 @@ function ConnectionRows({ data }: { data: PlatformGithubInfo }) {
 
 /** A private App can only be installed on the account it is registered under. GitHub has no API to change that. */
 function InstallAccess({ data }: { data: PlatformGithubInfo }) {
+  const { t } = useTranslation('settings')
   const { visibility, isChecking, recheck } = useGithubAppVisibility()
-  if (visibility === null) return <span className="adm-muted">Checking…</span>
-  if (visibility === 'public') return <span>Any GitHub account</span>
+  if (visibility === null) return <span className="adm-muted">{t('admin.github.checking')}</span>
+  if (visibility === 'public') return <span>{t('admin.github.anyAccount')}</span>
   const settingsUrl = safeHttpsUrl(data.manageUrl)
   const advancedUrl = settingsUrl?.endsWith('/permissions') ? settingsUrl.replace(/permissions$/, 'advanced') : settingsUrl
   return <div className="adm-col">
     {visibility === 'private' ? <>
-      <strong>Only {data.target?.login ?? 'the account that owns it'} can install this app</strong>
-      <p className="adm-muted" style={{ marginTop: 6 }}>Workspace owners can’t connect their own accounts. In the app’s Advanced settings on GitHub, click <strong>Make public</strong>.</p>
+      <strong>{t('admin.github.onlyAccount', { account: data.target?.login ?? t('admin.github.defaultAccount') })}</strong>
+      <p className="adm-muted" style={{ marginTop: 6 }}>{t('admin.github.privateNoteBefore')} <strong>{t('admin.github.makePublic')}</strong>.</p>
       {advancedUrl && (
         <a className="adm-link" style={{ marginTop: 8 }} href={advancedUrl} target="_blank" rel="noopener noreferrer">
-          Open Advanced settings on GitHub
+          {t('admin.github.openAdvanced')}
           <ExternalLink aria-hidden="true" strokeWidth={1.75} />
         </a>
       )}
     </> : <>
-      <span>Couldn’t check</span>
-      <p className="adm-muted" style={{ marginTop: 6 }}>GitHub didn’t say. It may be rate limiting or unreachable.</p>
+      <span>{t('admin.github.cantCheck')}</span>
+      <p className="adm-muted" style={{ marginTop: 6 }}>{t('admin.github.cantCheckBody')}</p>
     </>}
     <div className="adm-act-btns" style={{ marginTop: 10 }}>
-      <Button type="button" variant="outline" size="sm" disabled={isChecking} onClick={recheck}>{isChecking ? 'Checking…' : 'Check again'}</Button>
+      <Button type="button" variant="outline" size="sm" disabled={isChecking} onClick={recheck}>{isChecking ? t('admin.github.checking') : t('admin.github.checkAgain')}</Button>
     </div>
   </div>
 }

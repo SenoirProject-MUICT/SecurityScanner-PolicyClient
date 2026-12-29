@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useOpenSettings } from '@/components/shell/open-settings'
@@ -15,6 +16,7 @@ import './admin.css'
 import '@/components/settings/settings-button.css'
 
 export default function OwnershipOfferSection() {
+  const { t } = useTranslation('settings')
   const offerQuery = useOwnershipOffer()
   const acceptMutation = useAcceptOwnershipOffer()
   const declineMutation = useDeclineOwnershipOffer()
@@ -36,17 +38,17 @@ export default function OwnershipOfferSection() {
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === HttpStatus.Gone) {
-          setErrorMessage('This request has expired.')
+          setErrorMessage(t('admin.ownershipOffer.expired'))
           void offerQuery.refetch()
           return
         }
         if (error.status === HttpStatus.NotFound) {
-          setErrorMessage('This request is no longer available.')
+          setErrorMessage(t('admin.ownershipOffer.gone'))
           void offerQuery.refetch()
           return
         }
       }
-      setErrorMessage('Couldn’t complete the request. Check your connection and try again.')
+      setErrorMessage(t('admin.ownershipOffer.failed'))
     }
   }
 
@@ -59,18 +61,18 @@ export default function OwnershipOfferSection() {
       openSettings('account')
     } catch (error) {
       if (error instanceof ApiError && error.status === HttpStatus.Gone) {
-        setErrorMessage('This request has expired.')
+        setErrorMessage(t('admin.ownershipOffer.expired'))
         void offerQuery.refetch()
         return
       }
-      setErrorMessage('Couldn’t decline the request. Check your connection and try again.')
+      setErrorMessage(t('admin.ownershipOffer.declineFailed'))
     }
   }
 
   if (offerQuery.isPending && !offer) {
     return (
       <div className="adm-skeleton" aria-busy="true">
-        <span className="sr-only">Loading ownership request</span>
+        <span className="sr-only">{t('admin.ownershipOffer.loading')}</span>
         <Skeleton className="adm-skeleton-bar" style={{ width: '44%' }} />
         <Skeleton className="adm-skeleton-bar" style={{ width: '68%' }} />
         <Skeleton className="adm-skeleton-bar" style={{ width: '52%' }} />
@@ -81,11 +83,11 @@ export default function OwnershipOfferSection() {
   if (!offer) {
     return (
       <PlainState
-        title="No pending ownership request"
-        body="There isn’t an active request to become the platform owner."
+        title={t('admin.ownershipOffer.noRequestTitle')}
+        body={t('admin.ownershipOffer.noRequestBody')}
         action={
           <Button type="button" variant="outline" size="sm" onClick={() => openSettings('account')}>
-            Go to Account
+            {t('admin.ownershipOffer.goToAccount')}
           </Button>
         }
       />
@@ -94,20 +96,20 @@ export default function OwnershipOfferSection() {
 
   return <>
     <header className="so-section-head">
-      <h2 id="so-heading-ownership-offer" tabIndex={-1}>Become the platform owner?</h2>
+      <h2 id="so-heading-ownership-offer" tabIndex={-1}>{t('admin.ownershipOffer.title')}</h2>
       <p>
-        {offer.fromName} asked you to take over this Zentra. The request expires on {formatLongDate(offer.expiresAt)}.
+        {t('admin.ownershipOffer.summary', { name: offer.fromName, date: formatLongDate(offer.expiresAt) })}
       </p>
     </header>
 
     <ul className="adm-plain-list">
-      <li>Update Zentra</li>
-      <li>Connect or replace the GitHub App</li>
-      <li>Change rate limits, feature flags and maintenance mode</li>
+      <li>{t('admin.ownershipOffer.update')}</li>
+      <li>{t('admin.ownershipOffer.github')}</li>
+      <li>{t('admin.ownershipOffer.limits')}</li>
     </ul>
 
     <p className="adm-muted" style={{ marginTop: 12, maxWidth: '56ch' }}>
-      You won’t get into any workspace you aren’t a member of. {offer.fromName} stops being the platform owner when you accept.
+      {t('admin.ownershipOffer.note', { name: offer.fromName })}
     </p>
 
     {errorMessage && (
@@ -122,7 +124,7 @@ export default function OwnershipOfferSection() {
           disabled={busy}
           onClick={() => void handleAccept()}
         >
-          {acceptMutation.isPending ? 'Accepting…' : 'Accept and become owner'}
+          {acceptMutation.isPending ? t('admin.ownershipOffer.accepting') : t('admin.ownershipOffer.accept')}
         </Button>
         <Button
           type="button"
@@ -130,7 +132,7 @@ export default function OwnershipOfferSection() {
           disabled={busy}
           onClick={() => void handleDecline()}
         >
-          {declineMutation.isPending ? 'Declining…' : 'Decline'}
+          {declineMutation.isPending ? t('admin.ownershipOffer.declining') : t('admin.ownershipOffer.decline')}
         </Button>
       </div>
     </div>

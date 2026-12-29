@@ -1,4 +1,5 @@
 import { lazy, Suspense, useRef, useState, type DragEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -18,6 +19,7 @@ const BannerUploadWindow = lazy(loadWindow)
 
 /** The workspace banner: one picture that shows wide here and as the square sidebar image. */
 export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; canEdit: boolean }) {
+  const { t } = useTranslation('settings')
   const { removeBanner } = useWorkspaces()
   const phone = useIsMobile()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -50,10 +52,10 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
     setRemoving(true)
     try {
       await removeBanner(workspace.id)
-      toast.success('Banner removed')
+      toast.success(t('workspace.banner.removed'))
       uploadRef.current?.focus()
     } catch (cause) {
-      setError(cause instanceof Error && cause.message ? cause.message : 'Couldn’t remove the banner. Try again.')
+      setError(cause instanceof Error && cause.message ? cause.message : t('workspace.banner.removeFailed'))
     } finally {
       setRemoving(false)
     }
@@ -85,7 +87,7 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
     },
   } : {}
 
-  return <SettingsRow label="Banner image" help={canEdit ? 'PNG, JPEG or WebP, up to 10 MB.' : 'Only the workspace owner can change the banner.'} helpId="workspace-banner-help" wide>
+  return <SettingsRow label={t('workspace.banner.imageLabel')} help={canEdit ? t('workspace.banner.help') : t('workspace.banner.helpLocked')} helpId="workspace-banner-help" wide>
     <div className="ws-banner">
       <div className="ws-banner-previews">
         <div className={`ws-banner-wide${dragging ? ' is-dragging' : ''}`} data-testid="banner-preview" {...drag}>
@@ -93,7 +95,7 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
         </div>
         <div className="ws-banner-square" data-testid="banner-square">
           <Avatar name={workspace.name} src={safeImageUrl(bannerIcon(workspace))} shape="workspace" size={40} />
-          <small>Sidebar</small>
+          <small>{t('workspace.banner.sidebar')}</small>
         </div>
       </div>
       {canEdit && <div className="ws-banner-actions">
@@ -107,9 +109,9 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
           onPointerEnter={() => void loadWindow()}
           onFocus={() => void loadWindow()}
           onClick={start}
-        ><Upload aria-hidden="true" data-icon="inline-start" />{hasBanner ? 'Change banner' : 'Upload banner'}</Button>
-        {hasBanner && <Button ref={removeRef} type="button" variant="ghost" size="sm" className="settings-button settings-button-ghost settings-button-sm settings-button-danger" disabled={removing} onClick={() => setAsking(true)}>Remove</Button>}
-        {dragging && <span className="ws-banner-drop-hint" aria-live="polite">Drop to start</span>}
+        ><Upload aria-hidden="true" data-icon="inline-start" />{hasBanner ? t('workspace.banner.change') : t('workspace.banner.upload')}</Button>
+        {hasBanner && <Button ref={removeRef} type="button" variant="ghost" size="sm" className="settings-button settings-button-ghost settings-button-sm settings-button-danger" disabled={removing} onClick={() => setAsking(true)}>{t('workspace.banner.remove')}</Button>}
+        {dragging && <span className="ws-banner-drop-hint" aria-live="polite">{t('workspace.banner.drop')}</span>}
         <input
           ref={inputRef}
           type="file"
@@ -138,10 +140,10 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
     </Suspense>}
     <AlertDialog open={asking} onOpenChange={setAsking}>
       <AlertDialogContent finalFocus={() => removeRef.current ?? uploadRef.current}>
-        <AlertDialogHeader><AlertDialogTitle>Remove the banner?</AlertDialogTitle><AlertDialogDescription>Everyone will see the workspace’s initials instead. To use it again, you need to upload it again.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogHeader><AlertDialogTitle>{t('workspace.banner.removeTitle')}</AlertDialogTitle><AlertDialogDescription>{t('workspace.banner.removeBody')}</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className={phone ? 'h-11' : undefined}>Keep banner</AlertDialogCancel>
-          <AlertDialogAction className={phone ? 'h-11' : undefined} variant="destructive" onClick={() => void remove()}>Remove banner</AlertDialogAction>
+          <AlertDialogCancel className={phone ? 'h-11' : undefined}>{t('workspace.banner.keep')}</AlertDialogCancel>
+          <AlertDialogAction className={phone ? 'h-11' : undefined} variant="destructive" onClick={() => void remove()}>{t('workspace.banner.removeBanner')}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

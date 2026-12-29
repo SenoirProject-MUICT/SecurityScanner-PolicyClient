@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CircleAlert, Megaphone, X } from 'lucide-react'
 import { AnnouncementContent } from '@/components/announcements/announcement-content'
 import { AnnouncementIllustration } from '@/components/announcements/announcement-illustration'
@@ -54,31 +55,32 @@ function PlatformAnnouncementPreview({ level, headline, details, linkUrl, endsAt
   endsAt: string
   author: string
 }) {
-  const title = headline.trim() || 'Your headline'
+  const { t } = useTranslation('settings')
+  const title = headline.trim() || t('admin.announcementForm.headlinePlaceholder')
   const content = { scope: 'platform' as const, createdByName: author, details, linkUrl: linkUrl.trim() || null, endsAt }
-  const until = endsAt && Number.isFinite(Date.parse(endsAt)) ? `, until ${formatShortDateTime(endsAt)}` : ''
+  const until = endsAt && Number.isFinite(Date.parse(endsAt)) ? t('admin.announcementForm.untilSuffix', { time: formatShortDateTime(endsAt) }) : ''
 
-  if (level === 'important') return <section className="announcement-preview" aria-label="Preview">
-    <h3>In Zentra</h3>
+  if (level === 'important') return <section className="announcement-preview" aria-label={t('admin.announcementForm.preview')}>
+    <h3>{t('admin.announcementForm.inZentra')}</h3>
     <div className="announcement-preview-frame">
       <div className="announcement-preview-strip">
-        <span className="announcement-level"><Megaphone aria-hidden="true" />Important</span>
+        <span className="announcement-level"><Megaphone aria-hidden="true" />{t('admin.announcementForm.important')}</span>
         <p className="announcement-preview-strip-text"><strong>{title}</strong><span>{author}{until}</span></p>
-        <span className="announcement-preview-read">Read</span>
+        <span className="announcement-preview-read">{t('admin.announcementForm.read')}</span>
       </div>
       <div className="announcement-preview-window">
         <div className="announcement-preview-win">
           <AnnouncementIllustration className="announcement-preview-illo" />
           <h4>{title}</h4>
           <AnnouncementContent item={content} />
-          <span className="announcement-preview-go">I have read this</span>
+          <span className="announcement-preview-go">{t('admin.announcementForm.haveRead')}</span>
         </div>
       </div>
     </div>
   </section>
 
-  return <section className="announcement-preview" aria-label="Preview">
-    <h3>In Zentra</h3>
+  return <section className="announcement-preview" aria-label={t('admin.announcementForm.preview')}>
+    <h3>{t('admin.announcementForm.inZentra')}</h3>
     <div className="announcement-preview-frame">
       <div className="announcement-preview-note">
         <AnnouncementIllustration className="announcement-preview-illo" />
@@ -86,8 +88,8 @@ function PlatformAnnouncementPreview({ level, headline, details, linkUrl, endsAt
           <h4>{title}</h4>
           <AnnouncementContent item={content} />
           <div className="announcement-preview-actions">
-            <span className="announcement-preview-button is-secondary">Read more</span>
-            <span className="announcement-preview-button">Got it</span>
+            <span className="announcement-preview-button is-secondary">{t('admin.announcementForm.readMore')}</span>
+            <span className="announcement-preview-button">{t('admin.announcementForm.gotIt')}</span>
           </div>
         </div>
       </div>
@@ -104,6 +106,7 @@ type Props = {
 }
 
 export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onSave }: Props) {
+  const { t } = useTranslation('settings')
   const editing = Boolean(existing && !reuse)
   const id = useId()
   const [openedAt] = useState(Date.now)
@@ -133,11 +136,11 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
   const endValue = joinDayTime(end.day, end.time)
   const endIso = endValue?.toISOString() ?? ''
   const scheduled = Boolean(startValue && startValue.getTime() > openedAt)
-  const heading = editing ? 'Edit announcement' : 'Write an announcement for everyone'
+  const heading = editing ? t('admin.announcementForm.editTitle') : t('admin.announcementForm.writeTitle')
   const headlineLength = length(headline)
   const detailsLength = length(details)
   const footNote = startValue
-    ? `Everyone in every workspace ${level === 'important' ? 'has to confirm' : 'sees'} it from ${formatShortDateTime(startValue.toISOString())}.`
+    ? t(level === 'important' ? 'admin.announcementForm.footConfirm' : 'admin.announcementForm.footSees', { date: formatShortDateTime(startValue.toISOString()) })
     : ''
 
   function clearError(...keys: FieldKey[]) {
@@ -160,16 +163,16 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
 
   function buildValue(): AnnouncementInput | null {
     const next: Partial<Record<FieldKey, string>> = {}
-    if (!headlineLength) next.headline = 'Write a headline.'
-    else if (headlineLength > headlineMax) next.headline = 'Keep the headline to 90 characters.'
-    if (detailsLength > detailsMax) next.details = 'Keep the details to 1,000 characters.'
-    if (link.trim() && !announcementLink(link.trim())) next.link = 'Use a full address that starts with https://'
-    if (!startValue) next.start = 'Enter a start date and time.'
-    if (!endValue) next.end = 'Enter an end date and time.'
+    if (!headlineLength) next.headline = t('admin.announcementForm.errorHeadlineRequired')
+    else if (headlineLength > headlineMax) next.headline = t('admin.announcementForm.errorHeadlineLong')
+    if (detailsLength > detailsMax) next.details = t('admin.announcementForm.errorDetailsLong')
+    if (link.trim() && !announcementLink(link.trim())) next.link = t('admin.announcementForm.errorLink')
+    if (!startValue) next.start = t('admin.announcementForm.errorStartRequired')
+    if (!endValue) next.end = t('admin.announcementForm.errorEndRequired')
     if (startValue && endValue) {
-      if (endValue.getTime() <= startValue.getTime()) next.end = 'The end must be after the start.'
-      else if (endValue.getTime() <= Date.now()) next.end = 'The end must be in the future.'
-      else if (level === 'important' && endValue.getTime() - startValue.getTime() > importantMax) next.end = 'Important announcements can last up to 14 days.'
+      if (endValue.getTime() <= startValue.getTime()) next.end = t('admin.announcementForm.errorEndAfterStart')
+      else if (endValue.getTime() <= Date.now()) next.end = t('admin.announcementForm.errorEndFuture')
+      else if (level === 'important' && endValue.getTime() - startValue.getTime() > importantMax) next.end = t('admin.announcementForm.errorImportantMax')
     }
     if (Object.keys(next).length) {
       setErrors(next)
@@ -204,7 +207,7 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
     } catch (failure) {
       setPending(null)
       setStartPassed(false)
-      setFormError(failure instanceof Error ? failure.message : 'Couldn’t save the announcement. Try again.')
+      setFormError(failure instanceof Error ? failure.message : t('admin.announcementForm.saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -218,9 +221,9 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
   function windowProblem(value: AnnouncementInput, now: number): string | null {
     const startMs = value.startsAt ? Date.parse(value.startsAt) : now
     const endMs = Date.parse(value.endsAt)
-    if (!Number.isFinite(endMs) || endMs <= now) return 'The end must be in the future.'
-    if (endMs <= startMs) return 'The end must be after the start.'
-    if (value.level === 'important' && endMs - startMs > importantMax) return 'Important announcements can last up to 14 days.'
+    if (!Number.isFinite(endMs) || endMs <= now) return t('admin.announcementForm.errorEndFuture')
+    if (endMs <= startMs) return t('admin.announcementForm.errorEndAfterStart')
+    if (value.level === 'important' && endMs - startMs > importantMax) return t('admin.announcementForm.errorImportantMax')
     return null
   }
 
@@ -261,37 +264,37 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
       <DialogContent className="announcement-dialog announcement-writer" showCloseButton={false}>
         <div className="announcement-form-head">
           <div><DialogTitle className="announcement-form-title">{heading}</DialogTitle></div>
-          <DialogClose render={<Button type="button" variant="ghost" size="icon-sm" className="announcement-close" />} aria-label="Close">
+          <DialogClose render={<Button type="button" variant="ghost" size="icon-sm" className="announcement-close" />} aria-label={t('admin.announcementForm.close')}>
             <X aria-hidden="true" />
           </DialogClose>
         </div>
-        <DialogDescription className="sr-only">Write and preview an announcement for everyone.</DialogDescription>
+        <DialogDescription className="sr-only">{t('admin.announcementForm.dialogDescription')}</DialogDescription>
         <form className="announcement-form" onSubmit={submit} noValidate>
           <div className="announcement-form-body">
             <div className="announcement-form-grid">
               <div className="announcement-fields">
                 {!editing && <fieldset className="announcement-levels">
-                  <legend>How important is it?</legend>
+                  <legend>{t('admin.announcementForm.importanceLegend')}</legend>
                   <label className={level === 'normal' ? 'is-on' : undefined}>
                     <input type="radio" name={`${id}-level`} checked={level === 'normal'} onChange={() => setLevel('normal')} />
-                    <span><b>Normal</b><small>A note at the top. People close it.</small></span>
+                    <span><b>{t('admin.announcementForm.levelNormal')}</b><small>{t('admin.announcementForm.levelNormalHelp')}</small></span>
                     <ChoiceDrawing window={false} />
                   </label>
                   <label className={level === 'important' ? 'is-on' : undefined}>
                     <input type="radio" name={`${id}-level`} checked={level === 'important'} onChange={() => setLevel('important')} />
-                    <span><b><Megaphone aria-hidden="true" />Important</b><small>A window everyone confirms. A solid line stays until the end.</small></span>
+                    <span><b><Megaphone aria-hidden="true" />{t('admin.announcementForm.important')}</b><small>{t('admin.announcementForm.levelImportantHelp')}</small></span>
                     <ChoiceDrawing window />
                   </label>
                 </fieldset>}
 
                 <div className="announcement-field">
-                  <label htmlFor={`${id}-headline`}>Headline</label>
+                  <label htmlFor={`${id}-headline`}>{t('admin.announcementForm.headline')}</label>
                   <Input
                     ref={headlineRef}
                     id={`${id}-headline`}
                     className="announcement-input"
                     value={headline}
-                    placeholder="What should everyone know?"
+                    placeholder={t('admin.announcementForm.headlinePlaceholder')}
                     onChange={(event) => { setHeadline(event.target.value); clearError('headline') }}
                     aria-invalid={Boolean(errors.headline) || undefined}
                     aria-describedby={errors.headline ? `${id}-headline-error` : undefined}
@@ -305,7 +308,7 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
                 </div>
 
                 <div className="announcement-field">
-                  <label htmlFor={`${id}-details`}>Details <i>(optional)</i></label>
+                  <label htmlFor={`${id}-details`}>{t('admin.announcementForm.details')} <i>{t('admin.announcementForm.optional')}</i></label>
                   <Textarea
                     ref={detailsRef}
                     id={`${id}-details`}
@@ -319,13 +322,13 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
                   <div className="announcement-field-meta">
                     {errors.details
                       ? <FieldError id={`${id}-details-error`} message={errors.details} />
-                      : <p className="announcement-help">Plain text</p>}
+                      : <p className="announcement-help">{t('admin.announcementForm.plainText')}</p>}
                     <span className="announcement-count">{detailsLength} / 1,000</span>
                   </div>
                 </div>
 
                 <div className="announcement-field">
-                  <label htmlFor={`${id}-link`}>Link <i>(optional)</i></label>
+                  <label htmlFor={`${id}-link`}>{t('admin.announcementForm.link')} <i>{t('admin.announcementForm.optional')}</i></label>
                   <Input
                     ref={linkRef}
                     id={`${id}-link`}
@@ -342,11 +345,11 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
 
                 <div className="announcement-dates">
                   <div className="announcement-field announcement-when">
-                    <span className="announcement-label">Starts</span>
+                    <span className="announcement-label">{t('admin.announcementForm.starts')}</span>
                     <DateTimePicker
                       id={`${id}-start`}
                       required
-                      label="Starts"
+                      label={t('admin.announcementForm.starts')}
                       value={start}
                       onChange={(value) => { setStart(value); clearError('start', 'end') }}
                       invalid={Boolean(errors.start)}
@@ -356,11 +359,11 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
                     {errors.start && <FieldError id={`${id}-start-error`} message={errors.start} />}
                   </div>
                   <div className="announcement-field announcement-when">
-                    <span className="announcement-label">Ends</span>
+                    <span className="announcement-label">{t('admin.announcementForm.ends')}</span>
                     <DateTimePicker
                       id={`${id}-end`}
                       required
-                      label="Ends"
+                      label={t('admin.announcementForm.ends')}
                       value={end}
                       onChange={(value) => { setEnd(value); clearError('end') }}
                       invalid={Boolean(errors.end)}
@@ -373,7 +376,7 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
 
                 {editing && level === 'important' && existing?.level === 'important' && <label className="announcement-checkbox">
                   <input type="checkbox" checked={reconfirm} onChange={(event) => setReconfirm(event.target.checked)} />
-                  <span><strong>Ask everyone to confirm again</strong><small>For real changes, not for a typo.</small></span>
+                  <span><strong>{t('admin.announcementForm.askAgain')}</strong><small>{t('admin.announcementForm.askAgainHelp')}</small></span>
                 </label>}
               </div>
               <PlatformAnnouncementPreview
@@ -389,8 +392,8 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
           </div>
           <div className="announcement-form-foot">
             <p className="announcement-foot-note">{footNote}</p>
-            <Button type="button" variant="outline" className="announcement-foot-button" onClick={onClose} disabled={saving}>Cancel</Button>
-            <Button type="submit" className="announcement-foot-button" aria-disabled={saving}>{editing ? 'Save changes' : 'Continue'}</Button>
+            <Button type="button" variant="outline" className="announcement-foot-button" onClick={onClose} disabled={saving}>{t('admin.announcementForm.cancel')}</Button>
+            <Button type="submit" className="announcement-foot-button" aria-disabled={saving}>{editing ? t('admin.announcementForm.saveChanges') : t('admin.announcementForm.continue')}</Button>
           </div>
         </form>
       </DialogContent>
@@ -398,19 +401,23 @@ export function PlatformAnnouncementForm({ existing, reuse, author, onClose, onS
 
     {pending && <Dialog open onOpenChange={(open) => { if (!open && !saving) closePending() }}>
       <DialogContent className="announcement-dialog announcement-people-dialog announcement-platform-ask" layer="nested" showCloseButton={false}>
-        <DialogTitle className="announcement-form-title">Show this to everyone?</DialogTitle>
+        <DialogTitle className="announcement-form-title">{t('admin.announcementForm.confirmTitle')}</DialogTitle>
         {startPassed
           ? <DialogDescription className="announcement-platform-ask-text">
-            The start time for “{pending.headline}” has passed. Publishing now shows it to everyone immediately.
+            {t('admin.announcementForm.startPassed', { headline: pending.headline })}
           </DialogDescription>
           : <DialogDescription className="announcement-platform-ask-text">
-            {pending.level === 'important' ? 'Everyone in every workspace has to confirm' : 'Everyone in every workspace sees'} “{pending.headline}”, from {formatShortDateTime(pending.startsAt ?? pending.endsAt)}.
+            {t('admin.announcementForm.confirmBody', {
+              who: t(pending.level === 'important' ? 'admin.announcementForm.confirmImportant' : 'admin.announcementForm.confirmSees'),
+              headline: pending.headline,
+              date: formatShortDateTime(pending.startsAt ?? pending.endsAt),
+            })}
           </DialogDescription>}
-        <p className="announcement-platform-ask-note">This reaches every workspace on this Zentra.</p>
+        <p className="announcement-platform-ask-note">{t('admin.announcementForm.reachesAll')}</p>
         {formError && <p className="announcement-error" role="alert">{formError}</p>}
         <div className="announcement-platform-actions">
-          <Button type="button" variant="outline" disabled={saving} onClick={closePending}>Back</Button>
-          <Button type="button" aria-disabled={saving} onClick={confirmPending}>{startPassed ? 'Publish' : scheduled ? 'Schedule' : 'Publish'}</Button>
+          <Button type="button" variant="outline" disabled={saving} onClick={closePending}>{t('admin.announcementForm.back')}</Button>
+          <Button type="button" aria-disabled={saving} onClick={confirmPending}>{startPassed ? t('admin.announcementForm.publish') : scheduled ? t('admin.announcementForm.schedule') : t('admin.announcementForm.publish')}</Button>
         </div>
       </DialogContent>
     </Dialog>}

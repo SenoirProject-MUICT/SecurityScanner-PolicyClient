@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { Check, Ellipsis, Link2, Mail, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -62,6 +63,7 @@ export function InvitationsSection({
   onEmailUnavailable,
   fallbackFocusRef,
 }: InvitationsSectionProps) {
+  const { t } = useTranslation('settings')
   const { isPlatformOwner } = usePlatformRole()
   const [searchParams, setSearchParams] = useSearchParams()
   const plainHttp = isPlainHttpInviteEnvironment()
@@ -166,7 +168,7 @@ export function InvitationsSection({
       } else if (issued.invite.delivery.state === 'failed') {
         onShowIssued('failed', issued, trigger)
       } else {
-        setStatusMessage(`A new email is on its way to ${invite.email}. The old link no longer works.`)
+        setStatusMessage(t('workspace.invitations.newEmailOnWay', { email: invite.email }))
       }
     } catch (cause) {
       const code = cause && typeof cause === 'object' && 'code' in cause ? (cause as { code?: string }).code : undefined
@@ -175,12 +177,12 @@ export function InvitationsSection({
         setExtraCursor(undefined)
         setAutoLoadCount(0)
         await refetch()
-        setErrorMessage('This invitation has changed. Look again.')
+        setErrorMessage(t('workspace.invitations.changed'))
         return
       }
       if (delivery === 'email' && code === 'email_unavailable') {
         onEmailUnavailable()
-        setErrorMessage('Email isn’t available right now. Use “Copy new link” instead.')
+        setErrorMessage(t('workspace.invitations.emailUnavailable'))
         return
       }
       setErrorMessage(inviteCreateErrorMessage(cause))
@@ -233,7 +235,7 @@ export function InvitationsSection({
         setAutoLoadCount(0)
         await refetch()
         setConfirmCancelOpen(false)
-        setErrorMessage('This invitation has changed. Look again.')
+        setErrorMessage(t('workspace.invitations.changed'))
         return
       }
       setErrorMessage(inviteCreateErrorMessage(cause))
@@ -292,7 +294,7 @@ export function InvitationsSection({
       )}
 
       {isLoading ? (
-        <LoadingStatus className="team-list" label="Loading invitations">
+        <LoadingStatus className="team-list" label={t('workspace.invitations.loading')}>
           {[0, 1].map((item) => (
             <div className="invite-row" key={item}>
               <div className="invite-identity">
@@ -303,11 +305,11 @@ export function InvitationsSection({
           ))}
         </LoadingStatus>
       ) : showEmpty ? (
-        <p className="invite-empty-line">No open invitations yet. Use “Invite people” to share a personal link.</p>
+        <p className="invite-empty-line">{t('workspace.invitations.empty')}</p>
       ) : (
         <>
           {totalVisible > 0 && (
-            <ul className="team-list invite-list" aria-label="Invitations">
+            <ul className="team-list invite-list" aria-label={t('workspace.invitations.listLabel')}>
               {combined.map((invite) => (
                 <InviteRow
                   key={invite.id}
@@ -332,7 +334,7 @@ export function InvitationsSection({
           {activeCursor && (
             <div className="invite-load-more">
               <Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={() => void handleLoadMore()}>
-                {loadingMore ? 'Loading…' : 'Show more'}
+                {loadingMore ? t('workspace.invitations.loadingMore') : t('workspace.invitations.showMore')}
               </Button>
             </div>
           )}
@@ -342,15 +344,15 @@ export function InvitationsSection({
       <Dialog open={confirmRotateOpen} onOpenChange={(open) => { if (!open && !busy) setConfirmRotateOpen(false) }}>
         <DialogContent className="invite-dialog" finalFocus={() => returnFocusRef.current ?? true}>
           <DialogHeader>
-            <DialogTitle>Make a new link?</DialogTitle>
+            <DialogTitle>{t('workspace.invitations.rotateTitle')}</DialogTitle>
             <DialogDescription>
-              Zentra can’t show the old link again. The new link works for 7 days, and the old one, also in the email, stops working right away.
+              {t('workspace.invitations.rotateDescription')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmRotateOpen(false)}>Keep the old link</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmRotateOpen(false)}>{t('workspace.invitations.keepOld')}</Button>
             <Button type="button" className="primary-action" disabled={busy} onClick={() => { void confirmMakeNewLink() }}>
-              {busy ? 'Making link…' : 'Make new link'}
+              {busy ? t('workspace.invitations.making') : t('workspace.invitations.makeNew')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -359,15 +361,15 @@ export function InvitationsSection({
       <Dialog open={confirmCancelOpen} onOpenChange={(open) => { if (!open && !busy) setConfirmCancelOpen(false) }}>
         <DialogContent className="invite-dialog" finalFocus={() => returnFocusRef.current ?? true}>
           <DialogHeader>
-            <DialogTitle>Cancel this invitation?</DialogTitle>
+            <DialogTitle>{t('workspace.invitations.cancelTitle')}</DialogTitle>
             <DialogDescription>
-              The link for {confirmCancel?.email} stops working right away. You can invite them again later.
+              {t('workspace.invitations.cancelDescription', { email: confirmCancel?.email ?? '' })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmCancelOpen(false)}>Keep invitation</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmCancelOpen(false)}>{t('workspace.invitations.keepInvitation')}</Button>
             <Button type="button" className="invite-danger-confirm" disabled={busy} onClick={() => { void confirmCancelInvite() }}>
-              {busy ? 'Cancelling…' : 'Cancel invitation'}
+              {busy ? t('workspace.invitations.cancelling') : t('workspace.invitations.cancelInvitation')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -376,15 +378,15 @@ export function InvitationsSection({
       <Dialog open={confirmLegacyOpen} onOpenChange={(open) => { if (!open && !busy) setConfirmLegacyOpen(false) }}>
         <DialogContent className="invite-dialog" finalFocus={() => returnFocusRef.current ?? true}>
           <DialogHeader>
-            <DialogTitle>Cancel this invitation?</DialogTitle>
+            <DialogTitle>{t('workspace.invitations.cancelTitle')}</DialogTitle>
             <DialogDescription>
-              The older invitation for {confirmLegacy?.email} will be removed. They can’t accept it anyway, and you can send a personal link whenever you like.
+              {t('workspace.invitations.legacyDescription', { email: confirmLegacy?.email ?? '' })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmLegacyOpen(false)}>Keep invitation</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmLegacyOpen(false)}>{t('workspace.invitations.keepInvitation')}</Button>
             <Button type="button" className="invite-danger-confirm" disabled={busy} onClick={() => { void confirmCancelLegacyInvite() }}>
-              {busy ? 'Cancelling…' : 'Cancel invitation'}
+              {busy ? t('workspace.invitations.cancelling') : t('workspace.invitations.cancelInvitation')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -402,13 +404,14 @@ function LegacyInviteRow({
   busy: boolean
   onCancel: (trigger: HTMLElement | null) => void
 }) {
+  const { t } = useTranslation('settings')
   const buttonRef = useRef<HTMLButtonElement>(null)
   return (
     <li className="invite-row is-expired">
       <div className="invite-identity">
         <strong className="invite-email">{member.email}</strong>
         <div className="invite-meta">
-          <span>Older invitation · Can’t be accepted anymore</span>
+          <span>{t('workspace.invitations.legacyMeta')}</span>
         </div>
       </div>
       <div className="invite-actions">
@@ -420,7 +423,7 @@ function LegacyInviteRow({
           disabled={busy}
           onClick={() => onCancel(buttonRef.current)}
         >
-          Cancel invitation
+          {t('workspace.invitations.cancelInvitation')}
         </Button>
       </div>
     </li>
@@ -442,6 +445,7 @@ function InviteRow({
   onSendNewEmail: (trigger: HTMLElement | null) => void
   onCancel: (trigger: HTMLElement | null) => void
 }) {
+  const { t } = useTranslation('settings')
   const copyRef = useRef<HTMLButtonElement>(null)
   const sendRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
@@ -460,15 +464,15 @@ function InviteRow({
         <strong className="invite-email">{invite.email}</strong>
         <div className="invite-meta">
           {expired ? (
-            <span>Expired {inviteShortDate(invite.expiresAt)}</span>
+            <span>{t('workspace.invitations.expired', { date: inviteShortDate(invite.expiresAt) })}</span>
           ) : sending ? (
-            <span>Sending… · Works until {inviteShortDate(invite.expiresAt)}</span>
+            <span>{t('workspace.invitations.sending', { date: inviteShortDate(invite.expiresAt) })}</span>
           ) : submitted ? (
-            <span>Emailed {inviteDayLabel(invite.delivery.updatedAt || invite.createdAt)} · Works until {inviteShortDate(invite.expiresAt)}</span>
+            <span>{t('workspace.invitations.emailed', { when: inviteDayLabel(invite.delivery.updatedAt || invite.createdAt), until: inviteShortDate(invite.expiresAt) })}</span>
           ) : failed ? (
-            <span>Works until {inviteShortDate(invite.expiresAt)}</span>
+            <span>{t('workspace.invitations.worksUntil', { date: inviteShortDate(invite.expiresAt) })}</span>
           ) : (
-            <span>Made {inviteDayLabel(invite.createdAt)} · Works until {inviteShortDate(invite.expiresAt)}</span>
+            <span>{t('workspace.invitations.made', { when: inviteDayLabel(invite.createdAt), until: inviteShortDate(invite.expiresAt) })}</span>
           )}
           {failed && failureCopy && (
             <>
@@ -494,7 +498,7 @@ function InviteRow({
             disabled={busy}
             onClick={() => onSendNewEmail(sendRef.current)}
           >
-            Send a new email
+            {t('workspace.invitations.sendNewEmail')}
           </Button>
         ) : (
           <Button
@@ -505,7 +509,7 @@ function InviteRow({
             disabled={busy}
             onClick={() => onCopyNewLink(copyRef.current)}
           >
-            Copy new link
+            {t('workspace.invitations.copyNewLink')}
           </Button>
         )}
 
@@ -517,7 +521,7 @@ function InviteRow({
                 variant="ghost"
                 size="icon-sm"
                 className="team-menu"
-                aria-label={`Actions for ${invite.email}`}
+                aria-label={t('workspace.invitations.actionsFor', { email: invite.email })}
               />
             }
           >
@@ -527,7 +531,7 @@ function InviteRow({
             {emailAvailable && !expired && (
               <>
                 <DropdownMenuItem disabled={busy} onClick={() => onSendNewEmail(menuRef.current)}>
-                  <Mail /> Send a new email
+                  <Mail /> {t('workspace.invitations.sendNewEmail')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </>
@@ -535,13 +539,13 @@ function InviteRow({
             {emailAvailable && expired && (
               <>
                 <DropdownMenuItem disabled={busy} onClick={() => onCopyNewLink(menuRef.current)}>
-                  <Link2 /> Copy new link
+                  <Link2 /> {t('workspace.invitations.copyNewLink')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </>
             )}
             <DropdownMenuItem className="team-menu-danger" disabled={busy} onClick={() => onCancel(menuRef.current)}>
-              <Trash2 /> Cancel invitation…
+              <Trash2 /> {t('workspace.invitations.cancelInvitationMenu')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

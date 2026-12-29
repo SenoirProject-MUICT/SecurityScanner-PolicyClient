@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 import { ChevronRight } from 'lucide-react'
-import { administrationGroup, workspaceGroup, type SectionDefinition, type SectionId } from './sections'
+import { administrationGroup, subsectionLabelText, sectionLabelText, workspaceGroup, type SectionDefinition, type SectionId } from './sections'
 
 type SettingsNavProps = {
   current: SectionId | null
@@ -11,10 +12,11 @@ type SettingsNavProps = {
 
 /** The section menu: links, so a section can be opened in a new tab or copied. */
 export function SettingsNav({ current, canAdminister, phone }: SettingsNavProps) {
-  return <nav className="ws-nav" aria-label="Workspace settings">
-    <span id="ws-nav-soon-note" className="settings-visually-hidden">Coming in a later update</span>
-    <NavGroup id="ws-nav-workspace" label="Workspace" items={workspaceGroup} current={current} phone={phone} />
-    {canAdminister && <NavGroup id="ws-nav-admin" label="Administration" items={administrationGroup} current={current} phone={phone} />}
+  const { t } = useTranslation('settings')
+  return <nav className="ws-nav" aria-label={t('workspace.nav.label')}>
+    <span id="ws-nav-soon-note" className="settings-visually-hidden">{t('workspace.nav.coming')}</span>
+    <NavGroup id="ws-nav-workspace" label={t('workspace.nav.workspace')} items={workspaceGroup} current={current} phone={phone} />
+    {canAdminister && <NavGroup id="ws-nav-admin" label={t('workspace.nav.administration')} items={administrationGroup} current={current} phone={phone} />}
   </nav>
 }
 
@@ -28,11 +30,12 @@ function NavGroup({ id, label, items, current, phone }: { id: string; label: str
 }
 
 function NavItem({ item, active, phone }: { item: SectionDefinition; active: boolean; phone: boolean }) {
+  const { t } = useTranslation('settings')
   const Icon = item.icon
-  const content = <><Icon aria-hidden="true" /><span>{item.label}</span></>
+  const content = <><Icon aria-hidden="true" /><span>{sectionLabelText(item.id, t)}</span></>
   if (item.soon) {
     return <>
-      <span className="ws-nav-item is-soon" role="link" aria-disabled="true" tabIndex={0} aria-describedby="ws-nav-soon-note" title="Coming in a later update">{content}<small>Soon</small></span>
+      <span className="ws-nav-item is-soon" role="link" aria-disabled="true" tabIndex={0} aria-describedby="ws-nav-soon-note" title={t('workspace.nav.coming')}>{content}<small>{t('workspace.nav.soon')}</small></span>
     </>
   }
   const to = `?section=${item.id}`
@@ -46,6 +49,7 @@ function NavItem({ item, active, phone }: { item: SectionDefinition; active: boo
 
 /** Anchors inside the open section. The one in view is marked as the current location. */
 function SubNav({ item }: { item: SectionDefinition }) {
+  const { t } = useTranslation('settings')
   const location = useLocation()
   const [inView, setInView] = useState(item.subsections?.[0]?.id ?? '')
   useEffect(() => {
@@ -60,7 +64,7 @@ function SubNav({ item }: { item: SectionDefinition }) {
     return () => observer.disconnect()
   }, [item, location.search])
 
-  return <ul className="ws-subnav" aria-label={`${item.label} sections`}>
+  return <ul className="ws-subnav" aria-label={t('workspace.nav.subnav', { label: sectionLabelText(item.id, t) })}>
     {item.subsections?.map((sub) => <li key={sub.id}>
       <a href={`#${sub.id}`} className={inView === sub.id ? 'is-in-view' : undefined} aria-current={inView === sub.id ? 'location' : undefined} onClick={(event) => {
         event.preventDefault()
@@ -71,7 +75,7 @@ function SubNav({ item }: { item: SectionDefinition }) {
         window.history.replaceState(window.history.state, '', `${location.pathname}${location.search}#${sub.id}`)
         target.focus({ preventScroll: true })
         setInView(sub.id)
-      }}>{sub.label}</a>
+      }}>{subsectionLabelText(sub.id, t)}</a>
     </li>)}
   </ul>
 }

@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CircleAlert, LoaderCircle, X } from 'lucide-react'
 import { BrandMark } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,7 @@ export function ReplaceWebhookDialog({
   onClose,
   onReplaced,
 }: Props) {
+  const { t } = useTranslation('settings')
   const id = useId()
   const [step, setStep] = useState<'url' | 'confirm'>('url')
   const [webhookUrl, setWebhookUrl] = useState('')
@@ -46,7 +48,7 @@ export function ReplaceWebhookDialog({
   const providerName = CHANNEL_PROVIDER_LABEL[channel.provider]
   const clock = testedAt
     ? formatHourMinute(testedAt)
-    : 'now'
+    : t('notificationChannels.replace.now')
 
   async function sendTest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -70,7 +72,7 @@ export function ReplaceWebhookDialog({
       })
       if (requestId !== testRequestRef.current) return
       if (!result.ok || !result.testToken) {
-        setUrlError(result.errorDetail || `${providerName} rejected the test message. Check the new address and try again.`)
+        setUrlError(result.errorDetail || t('notificationChannels.replace.rejected', { provider: providerName }))
         urlRef.current?.focus()
         return
       }
@@ -83,7 +85,7 @@ export function ReplaceWebhookDialog({
         setUrlError(error.message)
         urlRef.current?.focus()
       } else {
-        setFormError(apiErrorMessage(error, { fallback: 'Couldn’t send the test message. Try again.' }))
+        setFormError(apiErrorMessage(error, { fallback: t('notificationChannels.replace.sendFailed') }))
       }
     } finally {
       if (requestId === testRequestRef.current) setBusy(false)
@@ -108,9 +110,9 @@ export function ReplaceWebhookDialog({
       if (error instanceof ApiError && error.code === 'successful_test_required') {
         setTestToken(null)
         setStep('url')
-        setFormError('Your test expired. Send a new test message before replacing the address.')
+        setFormError(t('notificationChannels.replace.testExpired'))
       } else {
-        setFormError(apiErrorMessage(error, { fallback: 'Couldn’t replace the address. Try again.' }))
+        setFormError(apiErrorMessage(error, { fallback: t('notificationChannels.replace.replaceFailed') }))
       }
     } finally {
       setBusy(false)
@@ -127,18 +129,18 @@ export function ReplaceWebhookDialog({
           <div>
             <DialogTitle className="nc-dialog-title">
               {step === 'url'
-                ? `Replace the address of ${handle}`
-                : `Did the test message arrive in ${handle}?`}
+                ? t('notificationChannels.replace.titleUrl', { handle })
+                : t('notificationChannels.replace.titleConfirm', { handle })}
             </DialogTitle>
             <DialogDescription className="nc-dialog-desc">
               {step === 'url'
-                ? 'Your message choices stay. The old address works until the new one is tested.'
-                : `Look in ${providerName}. It says:`}
+                ? t('notificationChannels.replace.descUrl')
+                : t('notificationChannels.replace.descConfirm', { provider: providerName })}
             </DialogDescription>
           </div>
           <DialogClose
             render={<Button type="button" variant="ghost" size="icon-sm" className="nc-close" />}
-            aria-label="Close"
+            aria-label={t('notificationChannels.replace.close')}
             disabled={busy}
           >
             <X aria-hidden="true" />
@@ -151,7 +153,7 @@ export function ReplaceWebhookDialog({
               <div className="nc-two">
                 <div>
                   <div className="nc-field">
-                    <label htmlFor={`${id}-new-url`}>New webhook address</label>
+                    <label htmlFor={`${id}-new-url`}>{t('notificationChannels.replace.newAddress')}</label>
                     <input
                       ref={urlRef}
                       id={`${id}-new-url`}
@@ -183,7 +185,7 @@ export function ReplaceWebhookDialog({
                       </p>
                     )}
                     <p id={`${id}-new-url-help`} className="nc-help">
-                      Keep it secret like a password. Zentra encrypts it and never shows it again.
+                      {t('notificationChannels.replace.secretHelp')}
                     </p>
                   </div>
                   {formError && (
@@ -206,7 +208,7 @@ export function ReplaceWebhookDialog({
                 disabled={busy}
                 onClick={onClose}
               >
-                Cancel
+                {t('notificationChannels.replace.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -214,7 +216,7 @@ export function ReplaceWebhookDialog({
                 disabled={busy}
               >
                 {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-                {busy ? 'Sending…' : 'Send test message'}
+                {busy ? t('notificationChannels.replace.sending') : t('notificationChannels.replace.sendTest')}
               </Button>
             </div>
           </form>
@@ -233,7 +235,7 @@ export function ReplaceWebhookDialog({
                       <time>{clock}</time>
                     </div>
                     <p>
-                      Test message from Zentra. Messages sent to this channel will appear here.
+                      {t('notificationChannels.replace.testMessage')}
                     </p>
                   </div>
                 </div>
@@ -255,10 +257,10 @@ export function ReplaceWebhookDialog({
                 onClick={() => {
                   setTestToken(null)
                   setStep('url')
-                  setFormError('The old address is still saved. Check the new address and try again.')
+                  setFormError(t('notificationChannels.replace.stillSaved'))
                 }}
               >
-                It didn’t arrive
+                {t('notificationChannels.replace.didNotArrive')}
               </Button>
               <Button
                 type="button"
@@ -267,7 +269,7 @@ export function ReplaceWebhookDialog({
                 onClick={() => void confirmReplace()}
               >
                 {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-                {busy ? 'Saving…' : 'Yes, it arrived'}
+                {busy ? t('notificationChannels.replace.saving') : t('notificationChannels.replace.arrived')}
               </Button>
             </div>
           </>

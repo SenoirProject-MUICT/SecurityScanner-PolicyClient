@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Search, X } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { LogbookIllustration } from '@/components/illustrations/logbook-illustration'
@@ -28,6 +29,7 @@ const SEARCH_PAUSE_MS = 250
 const status = (error: unknown) => error instanceof ApiError ? error.status : 0
 
 export function AuditLogPage() {
+  const { t } = useTranslation('settings')
   const navigate = useWorkspaceNavigate()
   const { user } = useAuth()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -49,17 +51,17 @@ export function AuditLogPage() {
 
   if (!roleLoading && (!allowed || status(list.error) === 403 || status(single.error) === 403)) {
     return <MainPage className="audit-page">
-      <StateView kind="no-access" headingLevel={1} title="You can’t open the audit log"
-        description="Only the workspace owner and security admins can read it. Ask one of them if you need to know about a change."
-        action={{ label: 'Back to Overview', onClick: () => navigate('/') }} />
+      <StateView kind="no-access" headingLevel={1} title={t('auditLog.page.noAccessTitle')}
+        description={t('auditLog.page.noAccessDescription')}
+        action={{ label: t('auditLog.page.backOverview'), onClick: () => navigate('/') }} />
     </MainPage>
   }
 
-  const personName = people.data?.find((person) => person.id === filters.actorId)?.name ?? 'One person'
+  const personName = people.data?.find((person) => person.id === filters.actorId)?.name ?? t('auditLog.page.personFallback')
   const entries = list.data?.pages.flatMap((page) => page.items) ?? []
   const shown = entryId ? (single.data ? [single.data] : []) : entries
   const chips = entryId
-    ? [{ key: 'entry', label: `Entry ${(single.data?.id ?? entryId).slice(0, 20)}`, next: noFilters }]
+    ? [{ key: 'entry', label: t('auditLog.page.entryChip', { id: (single.data?.id ?? entryId).slice(0, 20) }), next: noFilters }]
     : activeFilters(filters, personName, new Date()).map((item) => ({ ...item, next: withoutFilter(filters, item.key) }))
   const filtered = chips.length > 0 || filters.q.trim().length >= 2
   const loaded = entryId ? Boolean(single.data) : Boolean(list.data) && !list.isPlaceholderData
@@ -68,13 +70,13 @@ export function AuditLogPage() {
 
   let count: string | null = null
   if (loaded) {
-    const many = `${shown.length} ${shown.length === 1 ? 'entry' : 'entries'}`
-    count = !entryId && list.hasNextPage ? `Showing the latest ${many}` : many
+    const many = t(shown.length === 1 ? 'auditLog.page.entryOne' : 'auditLog.page.entryMany', { count: shown.length })
+    count = !entryId && list.hasNextPage ? t('auditLog.page.showingLatest', { entries: many }) : many
   }
 
   return <MainPage className="audit-page">
-    <MainPageHeader title="Audit log"
-      description="Who changed what in this workspace, and when. Entries can’t be changed or deleted in Zentra."
+    <MainPageHeader title={t('auditLog.page.title')}
+      description={t('auditLog.page.description')}
       actions={<>
         <AuditFiltersSheet open={filtersOpen} onOpenChange={setFiltersOpen} active={chips.length}
           filters={filters} people={people.data ?? []} peopleFailed={people.isError}
@@ -86,15 +88,15 @@ export function AuditLogPage() {
     <div className="audit-toolbar">
       <label className="audit-search">
         <Search aria-hidden="true" />
-        <input type="search" aria-label="Search what was changed" placeholder="Search what was changed" autoComplete="off" maxLength={100}
+        <input type="search" aria-label={t('auditLog.page.searchLabel')} placeholder={t('auditLog.page.searchLabel')} autoComplete="off" maxLength={100}
           value={search.value} onChange={(event) => search.change(event.target.value)} />
       </label>
       <p className="audit-count" role="status" data-testid="audit-count">{count}</p>
-      {chips.map((item) => <button key={item.key} type="button" className="audit-chip" aria-label={`Remove filter: ${item.label}`} onClick={() => update(item.next)}>
+      {chips.map((item) => <button key={item.key} type="button" className="audit-chip" aria-label={t('auditLog.page.removeFilter', { label: item.label })} onClick={() => update(item.next)}>
         {item.label}<X aria-hidden="true" />
       </button>)}
-      {chips.length > 0 && <button type="button" className="audit-clear" onClick={clearAll}>Clear all</button>}
-      {shown.length > 0 && <p className="audit-zone">Times in your time zone, {zoneName(new Date(shown[0].occurred_at))}</p>}
+      {chips.length > 0 && <button type="button" className="audit-clear" onClick={clearAll}>{t('auditLog.page.clearAll')}</button>}
+      {shown.length > 0 && <p className="audit-zone">{t('auditLog.page.timesInZone', { zone: zoneName(new Date(shown[0].occurred_at)) })}</p>}
     </div>
 
     {entryId ? <SingleEntry query={single} valid={isEntryId(entryId)} onSearch={searchFor} onWholeLog={clearAll} /> : wholeLog()}
@@ -104,37 +106,37 @@ export function AuditLogPage() {
   function wholeLogBody(): ReactNode {
     if (!list.data) {
       return list.isError
-        ? <StateView kind="error" title="Couldn’t load the audit log" description="The log itself is not affected. Check your connection, then try again."
-          action={{ label: 'Try again', onClick: () => void list.refetch(), busy: list.isFetching }} />
+        ? <StateView kind="error" title={t('auditLog.page.loadErrorTitle')} description={t('auditLog.page.loadErrorDescription')}
+          action={{ label: t('auditLog.page.tryAgain'), onClick: () => void list.refetch(), busy: list.isFetching }} />
         : <EntrySkeleton />
     }
     if (entries.length === 0 && filtered) {
-      return <StateView kind="no-results" title="No entries match"
-        description={filters.q.trim().length >= 2 ? 'Search looks only at the names of what was changed. Try another name, or remove a filter.' : 'Try a longer time range, or remove a filter.'}
-        action={{ label: 'Clear filters', onClick: clearAll }} />
+      return <StateView kind="no-results" title={t('auditLog.page.noMatchTitle')}
+        description={filters.q.trim().length >= 2 ? t('auditLog.page.noMatchSearch') : t('auditLog.page.noMatchFilter')}
+        action={{ label: t('auditLog.page.clearFilters'), onClick: clearAll }} />
     }
     const nothingSince = !filtered && !list.hasNextPage && (entries.length === 0 || (entries.length === 1 && FIRST_ENTRIES.has(entries[0].action)))
     return <>
       {entries.length > 0 && <EntryList entries={entries} onSearch={searchFor} />}
-      {nothingSince && <StateView kind="empty" illustration={<LogbookIllustration />} title="Nothing has changed yet"
-        description="The next change in this workspace will be written here."
-        action={{ label: 'Open policies', onClick: () => navigate('/policies') }} />}
+      {nothingSince && <StateView kind="empty" illustration={<LogbookIllustration />} title={t('auditLog.page.emptyTitle')}
+        description={t('auditLog.page.emptyDescription')}
+        action={{ label: t('auditLog.page.openPolicies'), onClick: () => navigate('/policies') }} />}
       {list.isFetchNextPageError
-        ? <StateNotice kind="error" className="audit-notice" message="Older entries couldn’t be loaded."
-          action={{ label: 'Try again', onClick: () => void list.fetchNextPage() }} />
+        ? <StateNotice kind="error" className="audit-notice" message={t('auditLog.page.olderFailed')}
+          action={{ label: t('auditLog.page.tryAgain'), onClick: () => void list.fetchNextPage() }} />
         : list.hasNextPage && <div className="audit-more">
           <Button type="button" variant="outline" className="audit-action" disabled={list.isFetchingNextPage} focusableWhenDisabled onClick={() => void list.fetchNextPage()}>
-            {list.isFetchingNextPage ? 'Loading older entries…' : 'Show older entries'}
+            {list.isFetchingNextPage ? t('auditLog.page.loadingOlder') : t('auditLog.page.showOlder')}
           </Button>
         </div>}
-      {!list.hasNextPage && filtered && <p className="audit-end">No older entries match.</p>}
+      {!list.hasNextPage && filtered && <p className="audit-end">{t('auditLog.page.noOlder')}</p>}
     </>
   }
 
   function wholeLog() {
     return <div aria-busy={list.isPlaceholderData || undefined}>
-      {list.isRefetchError && <StateNotice kind="error" className="audit-notice" message="New entries couldn’t be loaded. The list below may be out of date."
-        action={{ label: 'Try again', onClick: () => void list.refetch() }} />}
+      {list.isRefetchError && <StateNotice kind="error" className="audit-notice" message={t('auditLog.page.refreshFailed')}
+        action={{ label: t('auditLog.page.tryAgain'), onClick: () => void list.refetch() }} />}
       {wholeLogBody()}
     </div>
   }
@@ -144,21 +146,22 @@ type SingleProps = { query: ReturnType<typeof useAuditEntry>; valid: boolean; on
 
 /** A link to one entry shows only it, already open. */
 function SingleEntry({ query, valid, onSearch, onWholeLog }: SingleProps) {
+  const { t } = useTranslation('settings')
   const entry: AuditEntry | undefined = query.data
   if (!entry) {
     if (!valid || status(query.error) === 404 || status(query.error) === 422) {
-      return <StateView kind="not-found" title="This entry isn’t in this log" description="It may belong to another workspace."
-        action={{ label: 'Show the whole log', onClick: onWholeLog }} />
+      return <StateView kind="not-found" title={t('auditLog.page.notFoundTitle')} description={t('auditLog.page.notFoundDescription')}
+        action={{ label: t('auditLog.page.showWholeLog'), onClick: onWholeLog }} />
     }
     if (query.isError) {
-      return <StateView kind="error" title="Couldn’t load the audit log" description="The log itself is not affected. Check your connection, then try again."
-        action={{ label: 'Try again', onClick: () => void query.refetch(), busy: query.isFetching }} />
+      return <StateView kind="error" title={t('auditLog.page.loadErrorTitle')} description={t('auditLog.page.loadErrorDescription')}
+        action={{ label: t('auditLog.page.tryAgain'), onClick: () => void query.refetch(), busy: query.isFetching }} />
     }
     return <EntrySkeleton />
   }
   return <>
     <EntryList key={entry.id} entries={[entry]} onSearch={onSearch} defaultOpen />
-    <div className="audit-more"><Button type="button" variant="outline" className="audit-action" onClick={onWholeLog}>Show the whole log</Button></div>
+    <div className="audit-more"><Button type="button" variant="outline" className="audit-action" onClick={onWholeLog}>{t('auditLog.page.showWholeLog')}</Button></div>
   </>
 }
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ChevronDown, Clock, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { MainPage, MainPageHeader } from '@/components/main-page'
@@ -38,16 +39,15 @@ import { ApiKeyEntry } from './api-key-entry'
 import { ApiKeyRevokeDialog } from './api-key-revoke-dialog'
 import './api-keys.css'
 
-const SORT_LABELS: Record<ApiKeySort, string> = {
-  'expires-soonest': 'Expires soonest',
-  'last-used': 'Last used',
-  newest: 'Newest first',
-  name: 'Name',
-}
-
-const CAP_REASON = 'This workspace holds 25 active keys. Revoke a key you no longer use first.'
+const SORT_KEYS = {
+  'expires-soonest': 'apiKeys.page.sortExpiresSoonest',
+  'last-used': 'apiKeys.page.sortLastUsed',
+  newest: 'apiKeys.page.sortNewest',
+  name: 'apiKeys.page.sortName',
+} as const satisfies Record<ApiKeySort, string>
 
 export function ApiKeysPage() {
+  const { t } = useTranslation('settings')
   const isMobile = useIsMobile()
   const navigate = useWorkspaceNavigate()
   const { user } = useAuth()
@@ -55,7 +55,7 @@ export function ApiKeysPage() {
   const { workspaces } = useWorkspaces()
   const { role, isLoading: roleLoading } = useWorkspaceRole()
   const roleAllowed = canManageApiKeys(role)
-  const workspaceName = workspaces.find((w) => w.id === workspaceId)?.name ?? 'this workspace'
+  const workspaceName = workspaces.find((w) => w.id === workspaceId)?.name ?? t('apiKeys.page.workspaceFallback')
 
   const [forcedNoAccess, setForcedNoAccess] = useState(false)
   const hasAccess = roleAllowed && !forcedNoAccess
@@ -132,8 +132,8 @@ export function ApiKeysPage() {
     setNewKeyIds((prev) => new Set(prev).add(key.id))
     setPendingCreatedToast(
       replaced
-        ? `Created ‘${key.name}’. Revoke the old one when your tool uses the new key.`
-        : `Created ‘${key.name}’.`,
+        ? t('apiKeys.page.replacedToast', { name: key.name })
+        : t('apiKeys.page.createdToast', { name: key.name }),
     )
   }
 
@@ -158,10 +158,10 @@ export function ApiKeysPage() {
         <StateView
           kind="no-access"
           headingLevel={1}
-          title="You can’t open API keys in this workspace"
-          description="Only the workspace owner and security admins can create or manage keys. Ask one of them for the key your tool needs."
-          action={{ label: 'Back to policies', onClick: () => navigate('/policies') }}
-          secondaryAction={{ label: 'Read the API guide', href: '/help/api', newTab: true }}
+          title={t('apiKeys.page.noAccessTitle')}
+          description={t('apiKeys.page.noAccessDescription')}
+          action={{ label: t('apiKeys.page.backToPolicies'), onClick: () => navigate('/policies') }}
+          secondaryAction={{ label: t('apiKeys.page.readApiGuide'), href: '/help/api', newTab: true }}
         />
       </MainPage>
     )
@@ -173,27 +173,27 @@ export function ApiKeysPage() {
       type="button"
       size={isMobile ? 'sm' : 'default'}
       disabled={createButtonDisabled}
-      aria-label="Create API key"
+      aria-label={t('apiKeys.page.createApiKey')}
       onClick={() => openCreate(null)}
     >
       <Plus data-icon="inline-start" aria-hidden="true" />
-      {isMobile ? 'Create' : 'Create API key'}
+      {isMobile ? t('apiKeys.page.create') : t('apiKeys.page.createApiKey')}
     </Button>
   )
 
   return (
     <MainPage className="api-keys-page">
       <MainPageHeader
-        title="API keys"
+        title={t('apiKeys.page.title')}
         description={<p>
-          Read-only keys for your tools.{' '}
+          {t('apiKeys.page.description')}{' '}
           <a className="api-keys-link whitespace-nowrap" href="/help/api" {...newTabProps('How to use a key')}>
-            How to use a key
+            {t('apiKeys.page.howToUse')}
           </a>
         </p>}
         actions={<>
           <span className={`api-keys-capacity${atCap ? ' is-full' : ''}`}>
-            <strong>{hasLoaded ? counts.active : '—'}</strong> of {API_KEY_MAX_ACTIVE} active keys
+            <strong>{hasLoaded ? counts.active : '—'}</strong> {t('apiKeys.page.capacityOf', { max: API_KEY_MAX_ACTIVE })}
           </span>
           {!isEmptyWorkspace && (
             atCap ? (
@@ -201,7 +201,7 @@ export function ApiKeysPage() {
                 <TooltipTrigger render={<span className="inline-flex" tabIndex={0} />}>
                   {createButton}
                 </TooltipTrigger>
-                <TooltipContent>{CAP_REASON}</TooltipContent>
+                <TooltipContent>{t('apiKeys.page.capReason')}</TooltipContent>
               </Tooltip>
             ) : createButton
           )}
@@ -212,12 +212,12 @@ export function ApiKeysPage() {
         <p className="api-keys-limit-line">
           <Clock aria-hidden="true" />
           <span>
-            This workspace holds the most active keys it can. Revoke a key you no longer use, or wait for one to expire, before creating or replacing one.
+            {t('apiKeys.page.limitLine')}
             {counts.stale > 0 && (
               <>
                 {' '}
                 <button type="button" className="api-keys-link whitespace-nowrap" onClick={() => handleTabChange('stale')}>
-                  Show the {counts.stale} not used in 90 days
+                  {t('apiKeys.page.showStale', { count: counts.stale })}
                 </button>
               </>
             )}
@@ -229,14 +229,14 @@ export function ApiKeysPage() {
         <div className="api-keys-notice-wrap">
           <StateNotice
             kind="error"
-            message={`Couldn’t refresh. You’re seeing the list from ${formatClockTime(dataUpdatedAt)}.`}
-            action={{ label: 'Try again', onClick: () => void refetch() }}
+            message={t('apiKeys.page.refreshError', { time: formatClockTime(dataUpdatedAt) })}
+            action={{ label: t('apiKeys.page.tryAgain'), onClick: () => void refetch() }}
           />
         </div>
       )}
 
       {roleLoading || isLoading ? (
-        <LoadingStatus label="Loading API keys" className="api-keys-skeleton-list">
+        <LoadingStatus label={t('apiKeys.page.loading')} className="api-keys-skeleton-list">
           {[0, 1, 2].map((index) => (
             <div className="api-keys-skeleton-item" key={index}>
               <Skeleton className="h-4 w-56" />
@@ -248,23 +248,23 @@ export function ApiKeysPage() {
       ) : !hasLoaded && error ? (
         <StateView
           kind="error"
-          title="We couldn’t load your API keys"
-          description="The server didn’t answer. Your keys still work. Check your connection, then try again."
-          action={{ label: 'Try again', icon: RefreshCw, onClick: () => void refetch() }}
+          title={t('apiKeys.page.loadErrorTitle')}
+          description={t('apiKeys.page.loadErrorDescription')}
+          action={{ label: t('apiKeys.page.tryAgain'), icon: RefreshCw, onClick: () => void refetch() }}
         />
       ) : isEmptyWorkspace ? (
         <StateView
           kind="empty"
           illustration={<KeyIllustration />}
-          title="No API keys yet"
-          description="Create a key so a tool or scanner can read this workspace’s policies."
-          action={{ label: 'Create API key', icon: Plus, onClick: () => openCreate(null) }}
-          secondaryAction={{ label: 'How keys work', href: '/help/api', newTab: true }}
+          title={t('apiKeys.page.emptyTitle')}
+          description={t('apiKeys.page.emptyDescription')}
+          action={{ label: t('apiKeys.page.createApiKey'), icon: Plus, onClick: () => openCreate(null) }}
+          secondaryAction={{ label: t('apiKeys.page.howKeysWork'), href: '/help/api', newTab: true }}
         />
       ) : (
         <>
           <div className="api-keys-bar">
-            <div className="api-keys-tabs" role="tablist" aria-label="API key status">
+            <div className="api-keys-tabs" role="tablist" aria-label={t('apiKeys.page.statusLabel')}>
               <button
                 type="button"
                 role="tab"
@@ -272,7 +272,7 @@ export function ApiKeysPage() {
                 aria-selected={tab === 'active'}
                 onClick={() => handleTabChange('active')}
               >
-                <span>Active</span>
+                <span>{t('apiKeys.page.tabActive')}</span>
                 <span className="api-keys-tab-count">{counts.active}</span>
               </button>
               <button
@@ -282,7 +282,7 @@ export function ApiKeysPage() {
                 aria-selected={tab === 'stale'}
                 onClick={() => handleTabChange('stale')}
               >
-                <span>Not used in 90 days</span>
+                <span>{t('apiKeys.page.tabStale')}</span>
                 <span className={`api-keys-tab-count${counts.stale > 0 ? ' is-warn' : ''}`}>{counts.stale}</span>
               </button>
               <button
@@ -292,7 +292,7 @@ export function ApiKeysPage() {
                 aria-selected={tab === 'history'}
                 onClick={() => handleTabChange('history')}
               >
-                <span>{isMobile ? 'History' : 'Revoked and expired'}</span>
+                <span>{isMobile ? t('apiKeys.page.tabHistoryMobile') : t('apiKeys.page.tabHistory')}</span>
                 <span className="api-keys-tab-count">{counts.history}</span>
               </button>
             </div>
@@ -303,8 +303,8 @@ export function ApiKeysPage() {
                   <Search aria-hidden="true" />
                   <input
                     type="search"
-                    aria-label="Find a key"
-                    placeholder="Find a key"
+                    aria-label={t('apiKeys.page.searchLabel')}
+                    placeholder={t('apiKeys.page.searchLabel')}
                     value={query}
                     onChange={(event) => setQuery(event.currentTarget.value)}
                   />
@@ -312,7 +312,7 @@ export function ApiKeysPage() {
                     <button
                       type="button"
                       className="api-keys-search-clear"
-                      aria-label="Clear search"
+                      aria-label={t('apiKeys.page.clearSearch')}
                       onClick={() => setQuery('')}
                     >
                       <X className="size-3.5" aria-hidden="true" />
@@ -325,17 +325,17 @@ export function ApiKeysPage() {
                 <DropdownMenuTrigger
                   render={
                     <Button type="button" variant="outline" size="sm" className="h-[34px] gap-1.5">
-                      <span>{SORT_LABELS[effectiveSort]}</span>
+                      <span>{t(SORT_KEYS[effectiveSort])}</span>
                       <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
                     </Button>
                   }
                 />
                 <DropdownMenuContent align="end" className="w-48">
                   <DropdownMenuRadioGroup value={effectiveSort} onValueChange={(value) => setSort(value as ApiKeySort)}>
-                    <DropdownMenuRadioItem value="expires-soonest" closeOnClick>Expires soonest</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="last-used" closeOnClick>Last used</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="newest" closeOnClick>Newest first</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="name" closeOnClick>Name</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="expires-soonest" closeOnClick>{t('apiKeys.page.sortExpiresSoonest')}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="last-used" closeOnClick>{t('apiKeys.page.sortLastUsed')}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="newest" closeOnClick>{t('apiKeys.page.sortNewest')}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="name" closeOnClick>{t('apiKeys.page.sortName')}</DropdownMenuRadioItem>
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -344,10 +344,10 @@ export function ApiKeysPage() {
 
           {query.trim() && visibleKeys.length === 0 ? (
             <p className="api-keys-empty-search" role="status">
-              No {tab === 'history' ? 'revoked or expired' : tab === 'stale' ? 'stale' : 'active'} keys match “{query.trim()}”.{' '}
+              {t(tab === 'history' ? 'apiKeys.page.noMatchHistory' : tab === 'stale' ? 'apiKeys.page.noMatchStale' : 'apiKeys.page.noMatchActive', { query: query.trim() })}{' '}
               {tab !== 'history' && (
                 <button type="button" className="api-keys-link" onClick={() => handleTabChange('history')}>
-                  Search history too
+                  {t('apiKeys.page.searchHistory')}
                 </button>
               )}
             </p>
@@ -356,27 +356,27 @@ export function ApiKeysPage() {
               kind="empty"
               size="section"
               illustration={<KeyHistoryIllustration />}
-              title="No revoked or expired keys"
-              description="Keys you revoke, or that reach their expiry date, stay here as a record."
+              title={t('apiKeys.page.historyEmptyTitle')}
+              description={t('apiKeys.page.historyEmptyDescription')}
             />
           ) : tab === 'stale' && visibleKeys.length === 0 ? (
             <StateView
               kind="done"
               size="section"
-              title="Every active key has been used recently"
-              description="Keys with no recorded use for 90 days appear here so you can review them."
+              title={t('apiKeys.page.staleEmptyTitle')}
+              description={t('apiKeys.page.staleEmptyDescription')}
             />
           ) : tab === 'active' && visibleKeys.length === 0 ? (
             <StateView
               kind="empty"
               size="section"
               illustration={<KeyIllustration />}
-              title="No active API keys"
-              description="All previous keys are revoked or expired. You can create a replacement key at any time."
-              action={{ label: 'Create API key', icon: Plus, onClick: () => openCreate(null) }}
+              title={t('apiKeys.page.activeEmptyTitle')}
+              description={t('apiKeys.page.activeEmptyDescription')}
+              action={{ label: t('apiKeys.page.createApiKey'), icon: Plus, onClick: () => openCreate(null) }}
             />
           ) : (
-            <ul className="api-keys-list" aria-label="API keys">
+            <ul className="api-keys-list" aria-label={t('apiKeys.page.listLabel')}>
               {visibleKeys.map((apiKey) => (
                 <ApiKeyEntry
                   key={apiKey.id}
@@ -417,7 +417,7 @@ export function ApiKeysPage() {
         onClose={() => setRevokingKey(null)}
         onRevoke={(keyId) => revokeMutation.mutateAsync(keyId)}
         onRefreshKeys={handleRefreshKeys}
-        onRevoked={(key) => toast.success(`Revoked ‘${key.name}’.`)}
+        onRevoked={(key) => toast.success(t('apiKeys.page.revokedToast', { name: key.name }))}
         onForbidden={handleForbidden}
       />
     </MainPage>

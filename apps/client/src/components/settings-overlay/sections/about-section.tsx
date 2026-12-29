@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -25,28 +26,29 @@ function useApiHealth(enabled: boolean) {
 }
 
 export default function AboutSection() {
+  const { t } = useTranslation('settings')
   const isProd = useRuntimeModeStore((state) => state.isProd)
   const version = useRef<HTMLSpanElement>(null)
   const health = useApiHealth(isProd)
   const openSettings = useOpenSettings()
   return <>
     <SectionHeader section={sectionById('about')} />
-    <SettingsSection id="about-zentra" headingLevel="h3" title="This installation" description="Zentra, policy review for pull requests.">
-      <SettingsRow rowId="version" label="Version" help="Zentra, policy review for pull requests.">
-        <div className="so-inline flex-wrap"><span ref={version} className="so-tabular select-text">{APP_BUILD_LABEL}</span><CopyButton content={APP_BUILD_LABEL} selectTarget={version} selectionLabel="version" variant="outline" aria-label="Copy version" hintClassName="basis-full text-xs text-muted-foreground" /></div>
+    <SettingsSection id="about-zentra" headingLevel="h3" title={t('aboutSection.installationTitle')} description={t('aboutSection.tagline')}>
+      <SettingsRow rowId="version" label={t('aboutSection.versionLabel')} help={t('aboutSection.tagline')}>
+        <div className="so-inline flex-wrap"><span ref={version} className="so-tabular select-text">{APP_BUILD_LABEL}</span><CopyButton content={APP_BUILD_LABEL} selectTarget={version} selectionLabel={t('aboutSection.versionSelection')} variant="outline" aria-label={t('aboutSection.copyVersion')} hintClassName="basis-full text-xs text-muted-foreground" /></div>
       </SettingsRow>
-      <SettingsRow rowId="server" label="Server status" help="Sign-in and data go through the Zentra API.">
+      <SettingsRow rowId="server" label={t('aboutSection.serverLabel')} help={t('aboutSection.serverHelp')}>
         {isProd
-          ? health.isPending ? <span className="so-status">Checking…</span>
-            : health.isError ? <span className="so-status is-danger" role="status">Can’t reach the server</span>
-            : <span className="so-status is-success" role="status">Connected</span>
+          ? health.isPending ? <span className="so-status">{t('aboutSection.checking')}</span>
+            : health.isError ? <span className="so-status is-danger" role="status">{t('aboutSection.cantReach')}</span>
+            : <span className="so-status is-success" role="status">{t('aboutSection.connected')}</span>
           : <div>
-              <span className="so-status is-warning" role="status">Local demo mode</span>
-              <p className="text-sm text-muted-foreground">Your policies and account stay in this browser.</p>
+              <span className="so-status is-warning" role="status">{t('aboutSection.localDemo')}</span>
+              <p className="text-sm text-muted-foreground">{t('aboutSection.localDemoBody')}</p>
             </div>}
       </SettingsRow>
-      <SettingsRow rowId="release-notes" label="Release notes" help="What changed in each version.">
-        <div><Button type="button" variant="outline" size="sm" className="settings-button settings-button-secondary settings-button-sm" onClick={() => openSettings('whats-new')}>Open What’s new</Button></div>
+      <SettingsRow rowId="release-notes" label={t('aboutSection.releaseNotesLabel')} help={t('aboutSection.releaseNotesHelp')}>
+        <div><Button type="button" variant="outline" size="sm" className="settings-button settings-button-secondary settings-button-sm" onClick={() => openSettings('whats-new')}>{t('aboutSection.openWhatsNew')}</Button></div>
       </SettingsRow>
     </SettingsSection>
     <GithubReturnDialog headingId="so-heading-about" />

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Megaphone } from 'lucide-react'
 import { BrandMark } from '@/components/brand-logo'
 import { ChannelLogo } from '@/components/notification-channels/channel-logos'
@@ -38,17 +39,18 @@ function ChatAnnouncementPreview({
   author: string
   clock: string
 }) {
+  const { t } = useTranslation('settings')
   const providerName = CHANNEL_PROVIDER_LABEL[provider]
   const intro = level === 'important'
-    ? `Important announcement from ${author}`
-    : `Announcement from ${author}`
+    ? t('announcements.preview.chatImportant', { author })
+    : t('announcements.preview.chatAnnouncement', { author })
   const bodyText = neutralizeMentionPreview(details.trim())
 
   return (
-    <section className="announcement-preview-chat" aria-label={`In ${providerName}`}>
+    <section className="announcement-preview-chat" aria-label={t('announcements.preview.inProvider', { provider: providerName })}>
       <h3 className="announcement-preview-chat-heading">
         <ChannelLogo provider={provider} size={16} />
-        <span>In {providerName}</span>
+        <span>{t('announcements.preview.inProvider', { provider: providerName })}</span>
       </h3>
       <div className={`nc-chat is-${provider}`}>
         <div className="nc-chat-msg">
@@ -65,7 +67,7 @@ function ChatAnnouncementPreview({
             <p>{title}</p>
             {bodyText && <p>{bodyText}</p>}
             {safeLink && <p><a href={safeLink.href} target="_blank" rel="noopener noreferrer">{safeLink.href}</a></p>}
-            <p><span className="announcement-chat-link">Open in Zentra</span></p>
+            <p><span className="announcement-chat-link">{t('announcements.preview.openInZentra')}</span></p>
           </div>
         </div>
       </div>
@@ -85,7 +87,8 @@ export function AnnouncementPreview({
   scope,
   providers = [],
 }: Props) {
-  const title = headline.trim() || 'Your headline'
+  const { t } = useTranslation('settings')
+  const title = headline.trim() || t('announcements.preview.headlinePlaceholder')
   const safeLink = announcementLink(linkUrl.trim() || null)
   const content = {
     scope,
@@ -95,7 +98,7 @@ export function AnnouncementPreview({
     endsAt,
   }
   const until = endsAt && Number.isFinite(Date.parse(endsAt))
-    ? `, until ${formatShortDateTime(endsAt)}`
+    ? t('announcements.preview.untilSuffix', { time: formatShortDateTime(endsAt) })
     : ''
   const clock = startsAt && Number.isFinite(Date.parse(startsAt))
     ? formatHourMinute(startsAt)
@@ -103,21 +106,21 @@ export function AnnouncementPreview({
 
   return (
     <div className="announcement-preview-column">
-      <section className="announcement-preview" aria-label="Preview">
-        <h3>In Zentra</h3>
+      <section className="announcement-preview" aria-label={t('announcements.preview.preview')}>
+        <h3>{t('announcements.preview.inZentra')}</h3>
         {level === 'important' ? (
           <div className="announcement-preview-frame">
             <div className="announcement-preview-strip">
-              <span className="announcement-level"><Megaphone aria-hidden="true" />Important</span>
+              <span className="announcement-level"><Megaphone aria-hidden="true" />{t('announcements.preview.important')}</span>
               <p className="announcement-preview-strip-text"><strong>{title}</strong><span>{author}{until}</span></p>
-              <span className="announcement-preview-read">Read</span>
+              <span className="announcement-preview-read">{t('announcements.preview.read')}</span>
             </div>
             <div className="announcement-preview-window">
               <div className="announcement-preview-win">
                 <AnnouncementIllustration className="announcement-preview-illo" />
                 <h4>{title}</h4>
                 <AnnouncementContent item={content} />
-                <span className="announcement-preview-go">I have read this</span>
+                <span className="announcement-preview-go">{t('announcements.preview.haveRead')}</span>
               </div>
             </div>
           </div>
@@ -129,8 +132,8 @@ export function AnnouncementPreview({
                 <h4>{title}</h4>
                 <AnnouncementContent item={content} />
                 <div className="announcement-preview-actions">
-                  <span className="announcement-preview-button is-secondary">Read more</span>
-                  <span className="announcement-preview-button">Got it</span>
+                  <span className="announcement-preview-button is-secondary">{t('announcements.preview.readMore')}</span>
+                  <span className="announcement-preview-button">{t('announcements.preview.gotIt')}</span>
                 </div>
               </div>
             </div>
@@ -151,7 +154,7 @@ export function AnnouncementPreview({
         />
       ))}
       {providers.length > 0 && (
-        <p className="nc-chat-note">@everyone and @here are sent as plain text.</p>
+        <p className="nc-chat-note">{t('announcements.preview.everyoneNote')}</p>
       )}
     </div>
   )

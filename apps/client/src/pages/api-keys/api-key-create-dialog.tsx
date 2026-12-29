@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { CopyButton } from '@/components/ui/copy-button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
@@ -79,6 +80,7 @@ export function ApiKeyCreateDialog({
   onCreatedMetadata,
   onForbidden,
 }: ApiKeyCreateDialogProps) {
+  const { t } = useTranslation('settings')
   const isMobile = useIsMobile()
   const [name, setName] = useState(replacingKey?.name ?? '')
   const [expiryChoice, setExpiryChoice] = useState<ExpiryChoice>(String(API_KEY_DEFAULT_EXPIRY_DAYS) as ExpiryChoice)
@@ -163,10 +165,10 @@ export function ApiKeyCreateDialog({
 
     let hasError = false
     if (!trimmedName) {
-      setNameError('Enter a tool name.')
+      setNameError(t('apiKeys.create.nameRequired'))
       hasError = true
     } else if (trimmedName.length > API_KEY_MAX_NAME_LENGTH) {
-      setNameError(`Use ${API_KEY_MAX_NAME_LENGTH} characters or fewer.`)
+      setNameError(t('apiKeys.create.nameLong', { max: API_KEY_MAX_NAME_LENGTH }))
       hasError = true
     } else {
       setNameError('')
@@ -178,7 +180,7 @@ export function ApiKeyCreateDialog({
       daysValue < API_KEY_MIN_EXPIRY_DAYS ||
       daysValue > API_KEY_MAX_EXPIRY_DAYS
     ) {
-      setExpiryError(`Choose ${API_KEY_MIN_EXPIRY_DAYS} to ${API_KEY_MAX_EXPIRY_DAYS} days.`)
+      setExpiryError(t('apiKeys.create.expiryRange', { min: API_KEY_MIN_EXPIRY_DAYS, max: API_KEY_MAX_EXPIRY_DAYS }))
       hasError = true
     } else {
       setExpiryError('')
@@ -210,9 +212,7 @@ export function ApiKeyCreateDialog({
       }
       if (cause instanceof ApiError && cause.status === HttpStatus.Conflict) {
         setCapReached(true)
-        setSubmitError(
-          `The workspace reached ${API_KEY_MAX_ACTIVE} active keys while you were filling this in, so no key was created. Revoke a key you don’t use, then create this one.`,
-        )
+        setSubmitError(t('apiKeys.create.capDuring', { max: API_KEY_MAX_ACTIVE }))
         void onRefreshKeys()
         return
       }
@@ -222,8 +222,8 @@ export function ApiKeyCreateDialog({
       }
       setSubmitError(
         cause instanceof Error
-          ? `${cause.message} We refreshed the list so you can check before trying again.`
-          : 'Could not create the API key. Check your connection and try again.',
+          ? `${cause.message} ${t('apiKeys.create.createFailedTail')}`
+          : t('apiKeys.create.createFailed'),
       )
       void onRefreshKeys()
     } finally {
@@ -232,21 +232,21 @@ export function ApiKeyCreateDialog({
   }
 
   const titleText = revealed
-    ? 'Copy your new key'
+    ? t('apiKeys.create.titleCopy')
     : replacingKey
-      ? `Replace ‘${replacingKey.name}’`
-      : 'Create API key'
+      ? t('apiKeys.create.titleReplace', { name: replacingKey.name })
+      : t('apiKeys.create.titleCreate')
 
   const headerSubtitle = revealed ? (
-    `${revealed.metadata.name} · ${getApiKeyTypeLabel(revealed.metadata.scopes)} · Expires ${formatShortDate(revealed.metadata.expiresAt)}`
+    t('apiKeys.create.subtitle', { name: revealed.metadata.name, type: getApiKeyTypeLabel(revealed.metadata.scopes), date: formatShortDate(revealed.metadata.expiresAt) })
   ) : replacingKey ? (
     <>
-      For <strong>{workspaceName}</strong>. The old key (
-      <code className="api-key-prefix">{replacingKey.prefix}</code>) keeps working until you revoke it.
+      {t('apiKeys.create.for')} <strong>{workspaceName}</strong>. {t('apiKeys.create.oldKeyBefore')}
+      <code className="api-key-prefix">{replacingKey.prefix}</code>{t('apiKeys.create.oldKeyAfter')}
     </>
   ) : (
     <>
-      For <strong>{workspaceName}</strong>.
+      {t('apiKeys.create.for')} <strong>{workspaceName}</strong>.
     </>
   )
 
@@ -254,15 +254,15 @@ export function ApiKeyCreateDialog({
     <form id="api-key-create-form" className="api-key-dialog-body" onSubmit={(event) => void handleSubmit(event)} noValidate>
       {replacingKey && (
         <ol className="api-key-steps">
-          <li className="is-current">Create the new key here.</li>
-          <li>Put it in your tool and check that a request succeeds.</li>
-          <li>Revoke the old key once its “last used” stops changing.</li>
+          <li className="is-current">{t('apiKeys.create.step1')}</li>
+          <li>{t('apiKeys.create.step2')}</li>
+          <li>{t('apiKeys.create.step3')}</li>
         </ol>
       )}
 
       <div className="api-key-field">
         <label className="api-key-label" htmlFor="api-key-name-input">
-          <span>Tool name</span>
+          <span>{t('apiKeys.create.toolName')}</span>
           {showCounter && (
             <span className={`api-key-counter${nameOver ? ' is-over' : ''}`}>
               {trimmedName.length} / {API_KEY_MAX_NAME_LENGTH}
@@ -273,7 +273,7 @@ export function ApiKeyCreateDialog({
           id="api-key-name-input"
           autoFocus={!isMobile}
           autoComplete="off"
-          placeholder="e.g. Jenkins nightly scan"
+          placeholder={t('apiKeys.create.namePlaceholder')}
           value={name}
           aria-invalid={Boolean(nameError) || undefined}
           onChange={(event) => {
@@ -284,12 +284,12 @@ export function ApiKeyCreateDialog({
         {nameError ? (
           <p className="api-key-error" role="alert">{nameError}</p>
         ) : (
-          <p className="api-key-help">Shown in this list so you know which tool uses the key.</p>
+          <p className="api-key-help">{t('apiKeys.create.nameHelp')}</p>
         )}
       </div>
 
       <fieldset className="api-key-types" disabled={Boolean(replacingKey)}>
-        <legend className="api-key-label">Key type</legend>
+        <legend className="api-key-label">{t('apiKeys.create.keyType')}</legend>
         {typeOptions.map((type, index) => (
           <label className="api-key-type-option" key={type.scope}>
             <input
@@ -306,11 +306,11 @@ export function ApiKeyCreateDialog({
             </span>
           </label>
         ))}
-        {replacingKey && <p className="api-key-help">A replacement keeps the type of the old key.</p>}
+        {replacingKey && <p className="api-key-help">{t('apiKeys.create.keepsType')}</p>}
       </fieldset>
 
       <div className="api-key-field">
-        <span className="api-key-label">Expires after</span>
+        <span className="api-key-label">{t('apiKeys.create.expiresAfter')}</span>
         <ToggleGroup
           className="api-key-expiry-group"
           value={[expiryChoice]}
@@ -320,22 +320,22 @@ export function ApiKeyCreateDialog({
             setExpiryChoice(next)
             setExpiryError('')
           }}
-          aria-label="Expires after"
+          aria-label={t('apiKeys.create.expiresAfter')}
           spacing={0}
         >
           {API_KEY_EXPIRY_PRESETS.map((days) => (
             <ToggleGroupItem key={days} value={String(days)}>
-              {isMobile ? `${days} d` : `${days} days`}
+              {isMobile ? t('apiKeys.create.dayShort', { days }) : t('apiKeys.create.dayCount', { days })}
             </ToggleGroupItem>
           ))}
-          <ToggleGroupItem value="custom">Custom</ToggleGroupItem>
+          <ToggleGroupItem value="custom">{t('apiKeys.create.custom')}</ToggleGroupItem>
         </ToggleGroup>
 
         {expiryChoice === 'custom' && (
           <div className="api-key-custom-days">
             <InputNumber
               id="api-key-custom-days-input"
-              aria-label="Custom expiry in days"
+              aria-label={t('apiKeys.create.customAria')}
               value={customDays}
               aria-invalid={Boolean(expiryError) || undefined}
               onValueChange={(draft) => {
@@ -345,7 +345,7 @@ export function ApiKeyCreateDialog({
                 if (expiryError) setExpiryError('')
               }}
             />
-            <span className="text-sm text-(--text-secondary)">days</span>
+            <span className="text-sm text-(--text-secondary)">{t('apiKeys.create.days')}</span>
           </div>
         )}
 
@@ -354,8 +354,8 @@ export function ApiKeyCreateDialog({
         ) : (
           <p className="api-key-help">
             {expiryChoice === 'custom'
-              ? `${API_KEY_MIN_EXPIRY_DAYS} to ${API_KEY_MAX_EXPIRY_DAYS} whole days.${previewDate ? ` Expires on ${previewDate}.` : ''}`
-              : `${previewDate ? `Expires on ${previewDate}. ` : ''}You can replace it before then.`}
+              ? `${t('apiKeys.create.expiryHelpCustom', { min: API_KEY_MIN_EXPIRY_DAYS, max: API_KEY_MAX_EXPIRY_DAYS })}${previewDate ? ` ${t('apiKeys.create.expiresOn', { date: previewDate })}` : ''}`
+              : `${previewDate ? `${t('apiKeys.create.expiresOn', { date: previewDate })} ` : ''}${t('apiKeys.create.replaceBefore')}`}
           </p>
         )}
       </div>
@@ -375,19 +375,19 @@ export function ApiKeyCreateDialog({
           data-testid="api-key-secret"
           data-sentry-mask="true"
           tabIndex={0}
-          aria-label="New API key secret"
+          aria-label={t('apiKeys.create.secretAria')}
         >
           {revealed.secret}
         </div>
         <CopyButton key={revealed.metadata.id} variant="outline" size="default" className="api-key-secret-copy"
-          content={revealed.secret} selectTarget={secretRef} selectionLabel="key" delay={0} copiedLabel="Copied"
+          content={revealed.secret} selectTarget={secretRef} selectionLabel={t('apiKeys.create.selectionLabel')} delay={0} copiedLabel={t('apiKeys.create.copied')}
           hintClassName="col-span-full text-xs leading-relaxed text-muted-foreground">
-          {isMobile ? 'Copy key' : 'Copy'}
+          {isMobile ? t('apiKeys.create.copyKey') : t('apiKeys.create.copy')}
         </CopyButton>
       </div>
 
       <p className="api-key-warning-line">
-        Save this key in your tool’s secret store now. You won’t see it again. Clipboard history may retain it.
+        {t('apiKeys.create.warning')}
       </p>
 
       <p className="flex flex-wrap gap-x-5 gap-y-1">
@@ -396,17 +396,17 @@ export function ApiKeyCreateDialog({
           href={findApiKeyType(revealed.metadata.scopes)?.guidePath ?? '/help/api'}
           {...newTabProps('See how to call it')}
         >
-          See how to call it
+          {t('apiKeys.create.seeHow')}
         </a>
         <a
           className="api-keys-link"
           href={findApiKeyType(revealed.metadata.scopes)?.tryPath ?? '/help/api/try'}
           {...newTabProps('Try it')}
         >
-          Try it
+          {t('apiKeys.create.tryIt')}
         </a>
       </p>
-      <p className="api-key-help">Opens in a new tab. The key is not passed along; you paste it.</p>
+      <p className="api-key-help">{t('apiKeys.create.opensNew')}</p>
     </div>
   ) : null
 
@@ -414,30 +414,30 @@ export function ApiKeyCreateDialog({
     confirmingClose ? (
       <div className="api-key-guard-footer">
         <p className="api-key-guard-question">
-          Have you saved this key?
-          <small>Once this closes, no one can see it again.</small>
+          {t('apiKeys.create.guardQuestion')}
+          <small>{t('apiKeys.create.guardSmall')}</small>
         </p>
         <Button type="button" variant="outline" onClick={() => setConfirmingClose(false)}>
-          Go back
+          {t('apiKeys.create.goBack')}
         </Button>
         <Button type="button" onClick={clearAndClose}>
-          Yes, close
+          {t('apiKeys.create.yesClose')}
         </Button>
       </div>
     ) : (
       <Button type="button" className={isMobile ? 'h-11 w-full' : undefined} onClick={handleRequestClose}>
-        Done
+        {t('apiKeys.create.done')}
       </Button>
     )
   ) : (
     <>
       {replacingKey && !isMobile && (
         <span className="api-keys-capacity mr-auto">
-          Uses 1 free slot · {activeCount} of {API_KEY_MAX_ACTIVE} now
+          {t('apiKeys.create.freeSlot', { active: activeCount, max: API_KEY_MAX_ACTIVE })}
         </span>
       )}
       <Button type="button" variant="outline" className={isMobile ? 'h-11 w-full' : undefined} disabled={busy} onClick={clearAndClose}>
-        {capReached ? 'Close' : 'Cancel'}
+        {capReached ? t('apiKeys.create.close') : t('apiKeys.create.cancel')}
       </Button>
       <Button
         type="submit"
@@ -445,7 +445,7 @@ export function ApiKeyCreateDialog({
         className={isMobile ? 'h-11 w-full' : undefined}
         disabled={busy || capReached}
       >
-        {busy ? 'Creating…' : replacingKey ? 'Create replacement' : 'Create key'}
+        {busy ? t('apiKeys.create.creating') : replacingKey ? t('apiKeys.create.createReplacement') : t('apiKeys.create.createKey')}
       </Button>
     </>
   )
@@ -465,7 +465,7 @@ export function ApiKeyCreateDialog({
                 <SheetTitle>{titleText}</SheetTitle>
                 <SheetDescription>{headerSubtitle}</SheetDescription>
               </div>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Close" onClick={handleRequestClose}>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t('apiKeys.create.close')} onClick={handleRequestClose}>
                 <X aria-hidden="true" />
               </Button>
             </div>
@@ -485,7 +485,7 @@ export function ApiKeyCreateDialog({
             <DialogTitle>{titleText}</DialogTitle>
             <DialogDescription>{headerSubtitle}</DialogDescription>
           </div>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Close" onClick={handleRequestClose}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('apiKeys.create.close')} onClick={handleRequestClose}>
             <X aria-hidden="true" />
           </Button>
         </DialogHeader>

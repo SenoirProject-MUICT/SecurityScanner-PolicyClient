@@ -1,3 +1,8 @@
+import i18n from '@/libs/i18n'
+
+const tr = (key: string) =>
+  (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(`settings:${key}`, { lng: i18n.language })
+
 export type ReturnTimeDraft = { day?: Date; time: string }
 
 const pad = (value: number) => String(value).padStart(2, '0')
@@ -20,7 +25,7 @@ export function resolveReturnTime(draft: ReturnTimeDraft, savedIso?: string | nu
   const { day, time } = draft
   if (!day) return { iso: null }
   const parsed = parseTime(time)
-  if (!parsed) return { iso: null, error: time ? 'Enter a time from 00:00 to 23:59.' : 'Enter a return time or clear the date.' }
+  if (!parsed) return { iso: null, error: time ? tr('admin.returnTime.invalidRange') : tr('admin.returnTime.missingTime') }
   const { hours, minutes } = parsed
   // Keep the original instant if the displayed date/time hasn’t changed, including the second
   // occurrence of a repeated hour and any seconds not represented in the editor.
@@ -33,7 +38,7 @@ export function resolveReturnTime(draft: ReturnTimeDraft, savedIso?: string | nu
   const date = new Date(day)
   date.setHours(hours, minutes, 0, 0)
   if (date.getHours() !== hours || date.getMinutes() !== minutes || date.toDateString() !== day.toDateString()) {
-    return { iso: null, error: 'That local time does not exist on this date. Choose another time.' }
+    return { iso: null, error: tr('admin.returnTime.notLocal') }
   }
   return { iso: date.toISOString() }
 }

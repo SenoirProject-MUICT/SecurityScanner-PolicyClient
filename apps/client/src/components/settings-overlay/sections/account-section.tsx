@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsSection } from '@/components/settings/settings-section'
@@ -17,13 +18,15 @@ import '@/components/settings/account/account.css'
 import '@/components/settings/settings-button.css'
 
 export default function AccountSection() {
+  const { t } = useTranslation('settings')
   const { user } = useAuth()
   const section = sectionById('account')
-  if (!user) return <><SectionHeader section={section} /><div aria-busy="true" aria-label="Loading account"><Skeleton className="settings-skeleton settings-skeleton-title" /><Skeleton className="settings-skeleton settings-skeleton-description" /><Skeleton className="settings-skeleton settings-skeleton-input" /></div></>
+  if (!user) return <><SectionHeader section={section} /><div aria-busy="true" aria-label={t('accountSection.loading')}><Skeleton className="settings-skeleton settings-skeleton-title" /><Skeleton className="settings-skeleton settings-skeleton-description" /><Skeleton className="settings-skeleton settings-skeleton-input" /></div></>
   return <AccountBody key={user.id} user={user} />
 }
 
 function AccountBody({ user }: { user: AuthUser }) {
+  const { t } = useTranslation('settings')
   const { signOut } = useAuthMutations()
   const navigate = useNavigate()
   const reportDirty = useReportDirty()
@@ -44,11 +47,11 @@ function AccountBody({ user }: { user: AuthUser }) {
 
   return <>
     <SectionHeader section={sectionById('account')} />
-    <SettingsSection id="account-profile" headingLevel="h3" title="Profile" description="How teammates see you next to policies and reviews.">
+    <SettingsSection id="account-profile" headingLevel="h3" title={t('accountSection.profile')} description={t('accountSection.profileDescription')}>
       <PhotoRow user={user} />
       <NameRow savedName={user.name} onDirtyChange={setNameDirty} />
     </SettingsSection>
-    <SettingsSection id="account-sign-in" headingLevel="h3" title="Sign-in" description="The details you use to get into Zentra.">
+    <SettingsSection id="account-sign-in" headingLevel="h3" title={t('accountSection.signIn')} description={t('accountSection.signInDescription')}>
       <EmailRow user={user} />
       <PasswordRow onDirtyChange={setPasswordDirty} onChanged={() => setDevicesNotice({ kind: 'password' })} />
     </SettingsSection>
