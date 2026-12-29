@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { Worker } from 'node:worker_threads'
 import { DEFAULT_BACKUP_DIR, createBackup, parsePostgresMajor } from './backup.mjs'
 import { runCompose } from './compose.mjs'
-import { fail, version } from './release.mjs'
+import { fail, readFile, version } from './release.mjs'
 import { ownsCommand, writeAsset } from './recovery.mjs'
 import {
   cleanupFailedVolumes,
@@ -999,8 +999,47 @@ export async function repairUpdate({
       }, owner)
       fail('unfinished-update', 'An interrupted update has no recovery journal. Check the server before opening Zentra.')
     }
+    const processingPath = path.join(updateDir, '.request.processing')
+    let claimed = null
+    try {
+      claimed = readRequestFile(processingPath)
+    } catch {
+      claimed = null
+    }
+    if (claimed) {
+      let existingStatus = null
+      try {
+        const bytes = readFile(path.join(updateDir, 'status.json'), 256 * 1024, 'bad-status')
+        existingStatus = bytes ? JSON.parse(bytes.toString('utf8')) : null
+      } catch {
+        existingStatus = null
+      }
+      const alreadyTerminal = existingStatus
+        && typeof existingStatus === 'object'
+        && existingStatus.token === claimed.token
+        && existingStatus.paused !== true
+        && (existingStatus.state === 'succeeded' || existingStatus.state === 'failed')
+      if (!alreadyTerminal) {
+        prepareUpdateDir(updateDir, owner)
+        writeStatus(updateDir, {
+          token: claimed.token,
+          ...(state?.installed ? { from: state.installed } : {}),
+          to: claimed.version.slice(1),
+          state: 'failed',
+          paused: false,
+          rolledBack: false,
+          message: 'Previous interrupted update check was cleaned up.',
+          steps: [],
+          log: [],
+          finishedAt: now().toISOString(),
+        }, owner)
+      }
+      fs.rmSync(processingPath, { force: true })
+      print('Cleaned up an interrupted update check.')
+      return { ok: true, recovered: true, action: 'cleaned' }
+    }
+    fs.rmSync(processingPath, { force: true })
     if (!onBoot) print('No interrupted update to repair.')
-    fs.rmSync(path.join(updateDir, '.request.processing'), { force: true })
     return { ok: true, recovered: false }
   }
 

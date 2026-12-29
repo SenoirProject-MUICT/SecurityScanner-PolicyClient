@@ -156,6 +156,12 @@ def start_platform(user: AuthenticatedUser, version: str, request: Request) -> d
         payload: dict[str, str] = {"version": version, "token": token}
         if server:
             payload["askedBy"] = user.id
+            previous_status = _job_file(directory / "status.json")
+            if previous_status and not _record_outcome_if_new_locked(directory, previous_status):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Could not record the previous update result. Try again.",
+                )
         _record_update(user, "update.requested", version)
         # The previous result would otherwise be read back as this update's.
         (directory / "status.json").unlink(missing_ok=True)
@@ -168,7 +174,12 @@ def cancel_platform(user: AuthenticatedUser, request: Request, token: str | None
     if not _enabled():
         raise HTTPException(status_code=403, detail="Updates from the app are turned off here.")
     settings = get_settings()
-    server = settings.install_kind == "server"
+    if settings.install_kind != "server":
+        raise HTTPException(
+            status_code=403,
+            detail="Cancelling updates from the app is only available on server installs.",
+        )
+    server = True
     reason, steps = _blocked(request, f"v{APP_VERSION}")
     if reason or not _is_app_origin(request.headers.get("origin"), allow_remote=server):
         default_msg = (
@@ -283,7 +294,7 @@ def platform_info(request: Request, *, force: bool = False) -> dict:
     }
 
 
-def _record_outcome_if_new(directory: Path, status: dict) -> None:
+def _record_outcome_if_new_locked(directory: Path, status: dict) -> bool:
     state = status.get("state")
     token = status.get("token")
     if (
@@ -293,39 +304,44 @@ def _record_outcome_if_new(directory: Path, status: dict) -> None:
         or not token
         or not _is_valid_dir(directory)
     ):
-        return
+        return True
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     marker_path = directory / "audited.json"
+    previous = _job_file(marker_path, limit=MAX_REQUEST_BYTES)
+    if previous.get("tokenHash") == token_hash and previous.get("state") == state:
+        return True
+    after: dict[str, object] = {}
+    from_ver = status.get("from")
+    to_ver = status.get("to")
+    if isinstance(from_ver, str) and PLAIN_VERSION.fullmatch(from_ver):
+        after["from"] = from_ver
+    if isinstance(to_ver, str) and PLAIN_VERSION.fullmatch(to_ver):
+        after["version"] = f"v{to_ver}"
+    after["rolledBack"] = status.get("rolledBack") is True
+    try:
+        administration.insert_update_audit(
+            actor_id=None,
+            actor_name=UPDATE_HELPER_ACTOR,
+            action=f"update.{state}",
+            after=after,
+        )
+    except Exception:  # noqa: BLE001 - retry on the next status poll
+        logger.warning("Could not record update.%s audit event", state)
+        return False
+    try:
+        _write_atomic_json(
+            marker_path,
+            {"tokenHash": token_hash, "state": state},
+            mode=0o600,
+        )
+    except OSError:
+        logger.warning("Could not persist update audit marker")
+    return True
+
+
+def _record_outcome_if_new(directory: Path, status: dict) -> None:
     with _starting:
-        previous = _job_file(marker_path, limit=MAX_REQUEST_BYTES)
-        if previous.get("tokenHash") == token_hash and previous.get("state") == state:
-            return
-        after: dict[str, object] = {}
-        from_ver = status.get("from")
-        to_ver = status.get("to")
-        if isinstance(from_ver, str) and PLAIN_VERSION.fullmatch(from_ver):
-            after["from"] = from_ver
-        if isinstance(to_ver, str) and PLAIN_VERSION.fullmatch(to_ver):
-            after["version"] = f"v{to_ver}"
-        after["rolledBack"] = status.get("rolledBack") is True
-        try:
-            administration.insert_update_audit(
-                actor_id=None,
-                actor_name=UPDATE_HELPER_ACTOR,
-                action=f"update.{state}",
-                after=after,
-            )
-        except Exception:  # noqa: BLE001 - retry on the next status poll
-            logger.warning("Could not record update.%s audit event", state)
-            return
-        try:
-            _write_atomic_json(
-                marker_path,
-                {"tokenHash": token_hash, "state": state},
-                mode=0o600,
-            )
-        except OSError:
-            logger.warning("Could not persist update audit marker")
+        _record_outcome_if_new_locked(directory, status)
 
 
 PROCESSING_FILE = ".request.processing"

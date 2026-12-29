@@ -522,3 +522,57 @@ test('withLock waits for lock when waitSeconds is set and service allows lock wa
   const match = serviceUnit.match(/TimeoutStartSec=(\d+)/)
   assert.ok(match && Number(match[1]) >= 5400)
 })
+
+test('repairUpdate records failed status for orphaned valid .request.processing and preserves matching terminal status', async t => {
+  const env = setupServer(t)
+  const processing = path.join(env.updateDir, '.request.processing')
+  const statusPath = path.join(env.updateDir, 'status.json')
+
+  // Orphaned claim with no journal and no matching terminal status -> writes failed status with token.
+  fs.writeFileSync(processing, JSON.stringify({ version: 'v1.5.0', token: TOKEN }), { mode: 0o600 })
+  const repaired = await repairUpdate({
+    etcDir: env.etcDir,
+    updateDir: env.updateDir,
+    backupsDir: env.backupsDir,
+    releasesRoot: env.releasesRoot,
+    commandPath: env.commandPath,
+    owner: me,
+  })
+  assert.equal(repaired.ok, true)
+  assert.equal(repaired.recovered, true)
+  assert.equal(repaired.action, 'cleaned')
+  assert.equal(fs.existsSync(processing), false)
+  const recorded = JSON.parse(fs.readFileSync(statusPath, 'utf8'))
+  assert.equal(recorded.token, TOKEN)
+  assert.equal(recorded.state, 'failed')
+  assert.equal(recorded.paused, false)
+  assert.equal(recorded.to, '1.5.0')
+
+  // Matching terminal status already written -> keep it intact while removing stale claim.
+  const succeeded = { token: TOKEN, state: 'succeeded', paused: false, to: '1.5.0', from: '1.4.0' }
+  fs.writeFileSync(statusPath, JSON.stringify(succeeded), { mode: 0o640 })
+  fs.writeFileSync(processing, JSON.stringify({ version: 'v1.5.0', token: TOKEN }), { mode: 0o600 })
+  await repairUpdate({
+    etcDir: env.etcDir,
+    updateDir: env.updateDir,
+    backupsDir: env.backupsDir,
+    releasesRoot: env.releasesRoot,
+    commandPath: env.commandPath,
+    owner: me,
+  })
+  assert.equal(fs.existsSync(processing), false)
+  assert.deepEqual(JSON.parse(fs.readFileSync(statusPath, 'utf8')), succeeded)
+
+  // Invalid/hostile orphaned claim -> remove without overwriting status.json.
+  fs.writeFileSync(processing, '{bad-json', { mode: 0o600 })
+  await repairUpdate({
+    etcDir: env.etcDir,
+    updateDir: env.updateDir,
+    backupsDir: env.backupsDir,
+    releasesRoot: env.releasesRoot,
+    commandPath: env.commandPath,
+    owner: me,
+  })
+  assert.equal(fs.existsSync(processing), false)
+  assert.deepEqual(JSON.parse(fs.readFileSync(statusPath, 'utf8')), succeeded)
+})

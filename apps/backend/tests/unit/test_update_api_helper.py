@@ -591,3 +591,69 @@ def test_server_update_recognizes_claimed_request_processing_file(
         == 409
     )
     assert processing.exists()
+
+
+def test_trial_install_refuses_update_cancel(monkeypatch, settings_env, tmp_path):
+    settings_env(update_dir=str(tmp_path), update_check="true")
+    owner = make_user("platform-owner")
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: owner)
+    monkeypatch.setattr(platform_setup, "is_platform_owner", lambda _: True)
+    req_path = tmp_path / "request.json"
+    req_path.write_text(json.dumps({"version": "v1.9.0", "token": VALID_TOKEN}), "utf-8")
+
+    local = TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 54321))
+    resp = local.delete("/api/v1/platform/update", headers={"Origin": "http://localhost:5173"})
+
+    assert resp.status_code == 403
+    assert req_path.exists()
+
+
+def test_server_update_reconciles_unaudited_outcome_before_replacing_status(
+    monkeypatch, settings_env, tmp_path
+):
+    _, rpc_calls, audit_calls = _server_setup(monkeypatch, settings_env, tmp_path)
+    status_path = tmp_path / "status.json"
+    status_path.write_text(
+        json.dumps(
+            {
+                "token": VALID_TOKEN,
+                "from": "1.0.0",
+                "to": "1.5.0",
+                "state": "failed",
+                "paused": False,
+                "rolledBack": True,
+            }
+        ),
+        "utf-8",
+    )
+
+    def fail_once(**kwargs):
+        raise OSError("temporary db failure")
+
+    monkeypatch.setattr(updates.administration, "insert_update_audit", fail_once)
+    client = _client()
+    # Audit failure keeps status.json intact and refuses replacement.
+    resp = client.post("/api/v1/platform/update", json={"version": "v1.9.0"}, headers=SERVER_ORIGIN)
+    assert resp.status_code == 503
+    assert status_path.exists()
+    assert not (tmp_path / "request.json").exists()
+    assert rpc_calls == []
+
+    # Once audit succeeds, previous failure is audited before status.json is replaced.
+    monkeypatch.setattr(
+        updates.administration,
+        "insert_update_audit",
+        lambda **kwargs: audit_calls.append(kwargs),
+    )
+    resp = client.post("/api/v1/platform/update", json={"version": "v1.9.0"}, headers=SERVER_ORIGIN)
+    assert resp.status_code == 202
+    assert not status_path.exists()
+    assert (tmp_path / "request.json").exists()
+    assert audit_calls == [
+        {
+            "actor_id": None,
+            "actor_name": "Update helper",
+            "action": "update.failed",
+            "after": {"from": "1.0.0", "version": "v1.5.0", "rolledBack": True},
+        }
+    ]
