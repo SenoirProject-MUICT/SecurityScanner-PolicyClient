@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
+import https from 'node:https'
 import path from 'node:path'
 import { test } from 'node:test'
 import { folder, me } from './fixtures.mjs'
 import { prepareFolders, readSettings, writeSettings } from './config.mjs'
-import { changeAddress, finishAddress, forgetOldAddress, readAddressState, undoAddress } from './address.mjs'
+import {
+  changeAddress,
+  finishAddress,
+  forgetOldAddress,
+  probeAddress,
+  readAddressState,
+  resolveConnectHost,
+  undoAddress,
+} from './address.mjs'
 
 function setupEtc(t, initial = { address: '192.168.1.20', connection: 'own' }) {
   const root = folder(t)
@@ -19,9 +29,10 @@ function setupEtc(t, initial = { address: '192.168.1.20', connection: 'own' }) {
 function makeCert(dir, cn, prefix = '') {
   const certPath = path.join(dir, `${prefix}cert.pem`)
   const keyPath = path.join(dir, `${prefix}key.pem`)
+  const san = /^\d+\.\d+\.\d+\.\d+$/.test(cn) ? `IP:${cn}` : `DNS:${cn}`
   execFileSync('openssl', [
     'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30',
-    '-subj', `/CN=${cn}`, '-addext', `subjectAltName=DNS:${cn}`,
+    '-subj', `/CN=${cn}`, '-addext', `subjectAltName=${san}`,
     '-out', certPath, '-keyout', keyPath,
   ], { stdio: 'ignore' })
   return { certPath, keyPath }
@@ -274,4 +285,176 @@ test('address.change: switching from files with webhooks to own clears webhooks 
   const settings = readSettings(etcDir)
   assert.equal(settings.ZENTRA_CONNECTION, 'own')
   assert.equal(settings.ZENTRA_GITHUB_WEBHOOKS, 'false')
+})
+
+test('probeAddress captures peer certificate on response arrival and never crashes on detached socket', async t => {
+  const dir = folder(t)
+  const { certPath, keyPath } = makeCert(dir, '127.0.0.1')
+  const server = https.createServer({
+    cert: fs.readFileSync(certPath),
+    key: fs.readFileSync(keyPath),
+  }, (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json', Connection: 'keep-alive' })
+    res.write('{"status":')
+    setTimeout(() => res.end('"ok"}'), 10)
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const { port } = server.address()
+
+  const result = await probeAddress({
+    host: '127.0.0.1',
+    ip: '127.0.0.1',
+    connection: 'files',
+    certPem: fs.readFileSync(certPath, 'utf8'),
+    port,
+    attempts: 1,
+  })
+  assert.equal(result.ok, true)
+  assert.match(result.fingerprint256, /^[0-9A-F]{2}(?::[0-9A-F]{2}){31}$/)
+})
+
+test('probeAddress always uses 127.0.0.1 for proxy mode', async t => {
+  assert.equal(resolveConnectHost({ connection: 'proxy', bindAddress: '192.168.1.20', ip: '192.168.1.20' }), '127.0.0.1')
+  assert.equal(resolveConnectHost({ connection: 'auto', bindAddress: '192.168.1.20', ip: '10.0.0.5' }), '192.168.1.20')
+  assert.equal(resolveConnectHost({ connection: 'auto', ip: '10.0.0.5' }), '10.0.0.5')
+
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end('{"status":"ok"}')
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const { port } = server.address()
+
+  const result = await probeAddress({
+    host: 'zentra.company.com',
+    ip: '203.0.113.7',
+    connection: 'proxy',
+    port,
+    attempts: 1,
+  })
+  assert.equal(result.ok, true)
+})
+
+test('failed move from B to C preserves A undo and forwarding cert pairs', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: 'a.company.com', connection: 'files' })
+  const dirB = folder(t)
+  const dirC = folder(t)
+  const certA = makeCert(certDir, 'a.company.com')
+  const pemA = fs.readFileSync(certA.certPath, 'utf8')
+  const certB = makeCert(dirB, 'b.company.com')
+  const pemB = fs.readFileSync(certB.certPath, 'utf8')
+  const certC = makeCert(dirC, 'c.company.com')
+
+  // Move A -> B succeeds.
+  const first = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'b.company.com', '--https', 'files', '--cert', certB.certPath, '--key', certB.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  assert.equal(first.ok, true)
+
+  // Failed staging check for C leaves previous-* and old-* at A and live cert at B.
+  const stagingFail = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'c.company.com', '--https', 'files', '--cert', certC.certPath, '--key', certC.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder({ probeFn: async () => ({ ok: false, reason: 'certificate check failed' }) }),
+  })
+  assert.equal(stagingFail.ok, false)
+  assert.equal(fs.readFileSync(path.join(certDir, 'cert.pem'), 'utf8'), pemB)
+  assert.equal(fs.readFileSync(path.join(certDir, 'previous-cert.pem'), 'utf8'), pemA)
+  assert.equal(fs.readFileSync(path.join(certDir, 'old-cert.pem'), 'utf8'), pemA)
+  assert.match(fs.readFileSync(path.join(certDir, 'old.caddy'), 'utf8'), /^https:\/\/a\.company\.com \{/)
+
+  // Failed cutover (restartApi) for C restores live cert B, old-* A, old.caddy A->B, and keeps previous-* A.
+  const cutoverFail = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'c.company.com', '--https', 'files', '--cert', certC.certPath, '--key', certC.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder({ failAction: (action, calls) => action === 'restartApi' && calls.filter(c => c === 'restartApi').length === 1 }),
+  })
+  assert.equal(cutoverFail.ok, false)
+  assert.equal(fs.readFileSync(path.join(certDir, 'cert.pem'), 'utf8'), pemB)
+  assert.equal(fs.readFileSync(path.join(certDir, 'previous-cert.pem'), 'utf8'), pemA)
+  assert.equal(fs.readFileSync(path.join(certDir, 'old-cert.pem'), 'utf8'), pemA)
+  assert.match(fs.readFileSync(path.join(certDir, 'old.caddy'), 'utf8'), /^https:\/\/a\.company\.com \{/)
+  assert.equal(fs.existsSync(path.join(certDir, 'next-previous-cert.pem')), false)
+  assert.equal(fs.existsSync(path.join(certDir, 'saved-old-cert.pem')), false)
+
+  // Undo still restores A with A's certificate.
+  await undoAddress({ etcDir, ip: '192.168.1.20', owner: me, ...recorder() })
+  assert.equal(readSettings(etcDir).SITE_URL, 'https://a.company.com')
+  assert.equal(fs.readFileSync(path.join(certDir, 'cert.pem'), 'utf8'), pemA)
+})
+
+test('moving from own-certificate IP to domain keeps old IP as default_sni until forget-old', async t => {
+  const { etcDir } = setupEtc(t, { address: '192.168.1.20', connection: 'own' })
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'zentra.company.com', '--https', 'auto'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  assert.equal(readSettings(etcDir).ZENTRA_DEFAULT_SNI, '192.168.1.20')
+
+  // Unchanged re-run still preserves ZENTRA_DEFAULT_SNI and exits early.
+  const noop = recorder()
+  const unchanged = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'zentra.company.com', '--https', 'auto'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...noop,
+  })
+  assert.equal(unchanged.unchanged, true)
+  assert.deepEqual(noop.calls, [])
+
+  // Forgetting the old address resets ZENTRA_DEFAULT_SNI and restarts web.
+  const forget = recorder()
+  await forgetOldAddress({ etcDir, ...forget })
+  assert.equal(readSettings(etcDir).ZENTRA_DEFAULT_SNI, undefined)
+  assert.deepEqual(forget.calls, ['restartWeb'])
+})
+
+test('address.change skips destructive cleanup when settings and certs are unchanged', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: 'zentra.company.com', connection: 'auto' })
+  const noop = recorder()
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...noop,
+  })
+  assert.deepEqual(res, { ok: true, unchanged: true })
+  assert.deepEqual(noop.calls, [])
+  assert.equal(readAddressState(etcDir), null)
+  assert.match(noop.getOutput(), /Nothing was changed\./)
+
+  // Same files cert and key -> unchanged; different cert -> proceeds.
+  writeSettings(etcDir, { address: 'zentra.company.com', connection: 'files' })
+  const firstCert = makeCert(certDir, 'zentra.company.com')
+  const sameFiles = recorder()
+  const sameRes = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'zentra.company.com', '--https', 'files', '--cert', firstCert.certPath, '--key', firstCert.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...sameFiles,
+  })
+  assert.deepEqual(sameRes, { ok: true, unchanged: true })
+  assert.deepEqual(sameFiles.calls, [])
+
+  const replacementDir = folder(t)
+  const replacementCert = makeCert(replacementDir, 'zentra.company.com')
+  const replaceRec = recorder()
+  const replaceRes = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'zentra.company.com', '--https', 'files', '--cert', replacementCert.certPath, '--key', replacementCert.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...replaceRec,
+  })
+  assert.equal(replaceRes.ok, true)
+  assert.equal(replaceRes.unchanged, undefined)
+  assert.ok(replaceRec.calls.includes('endLinks'))
 })

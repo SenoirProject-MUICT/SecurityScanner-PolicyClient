@@ -59,7 +59,7 @@ function networkSettings(appSubnet, appRange, webIp) {
 }
 
 export function buildSettings({ address, connection, trustedProxy, webhooks = connection === 'auto',
-  bindAddress, appSubnet, appRange, webIp, ...extra }) {
+  bindAddress, appSubnet, appRange, webIp, defaultSni, ...extra }) {
   const { host, isIp } = parseAddress(address)
   const proxy = connection === 'proxy'
   const http = connection === 'http'
@@ -72,6 +72,12 @@ export function buildSettings({ address, connection, trustedProxy, webhooks = co
     if (proxy) fail('bad-setting')
     ipv4Number(bindAddress)
   }
+  if (defaultSni !== undefined) {
+    if (proxy || http) fail('bad-setting')
+    const parsedSni = parseAddress(defaultSni)
+    if (!parsedSni.isIp) fail('bad-setting')
+  }
+  const effectiveSni = defaultSni ?? (connection === 'own' ? host : undefined)
   const site = (http ? 'http://' : 'https://') + host
   return {
     SITE_URL: site,
@@ -80,7 +86,7 @@ export function buildSettings({ address, connection, trustedProxy, webhooks = co
     ZENTRA_CONNECTION: connection,
     ZENTRA_SITE_ADDRESS: http || proxy ? ':8080' : site,
     ZENTRA_GITHUB_WEBHOOKS: String(webhooks),
-    ...(connection === 'own' && { ZENTRA_DEFAULT_SNI: host }),
+    ...(effectiveSni && { ZENTRA_DEFAULT_SNI: effectiveSni }),
     ...(proxy && { ZENTRA_TRUSTED_PROXY: trustedProxy + '/32' }),
   }
 }
@@ -113,12 +119,18 @@ function readEnv(file, code) {
 export function readSettings(dir) {
   const data = readEnv(path.join(dir, 'settings.env'), 'bad-setting')
   if (!data) return null
+  const siteHost = data.SITE_URL ? (() => { try { return new URL(data.SITE_URL).hostname } catch { return null } })() : null
+  const defaultSni = data.ZENTRA_DEFAULT_SNI
+    && (data.ZENTRA_CONNECTION !== 'own' || data.ZENTRA_DEFAULT_SNI !== siteHost)
+    ? data.ZENTRA_DEFAULT_SNI
+    : undefined
   const expected = buildSettings({
     bindAddress: data.ZENTRA_BIND_ADDRESS, appSubnet: data.ZENTRA_APP_SUBNET,
     appRange: data.ZENTRA_APP_RANGE, webIp: data.ZENTRA_WEB_IP,
     address: data.SITE_URL, connection: data.ZENTRA_CONNECTION,
     trustedProxy: data.ZENTRA_TRUSTED_PROXY?.replace(/\/32$/, ''),
     webhooks: data.ZENTRA_GITHUB_WEBHOOKS === 'true',
+    defaultSni,
   })
   if (Object.keys(expected).length !== Object.keys(data).length
     || Object.entries(expected).some(([key, value]) => data[key] !== value)) fail('bad-setting')

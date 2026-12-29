@@ -127,6 +127,19 @@ export function removeCertificateFiles(certDir, prefix = '') {
   fs.rmSync(path.join(certDir, `${prefix}key.pem`), { force: true })
 }
 
+export function ensureInstalledCertificate({ certDir, choice, owner = API_IDS }) {
+  if (choice.connection !== 'files') return
+  if (choice.certPem && choice.keyPem) {
+    installCertificateFiles({ certDir, certPem: choice.certPem, keyPem: choice.keyPem, owner })
+    return
+  }
+  validateCertificate({
+    certPath: path.join(certDir, 'cert.pem'),
+    keyPath: path.join(certDir, 'key.pem'),
+    host: choice.address,
+  })
+}
+
 export function copyCertificateFiles({ certDir, fromPrefix = '', toPrefix, owner = API_IDS }) {
   validatePrefix(fromPrefix)
   validatePrefix(toPrefix)

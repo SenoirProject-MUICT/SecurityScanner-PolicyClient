@@ -7,6 +7,7 @@ import { folder } from './fixtures.mjs'
 import {
   buildCandidateCaddy,
   buildOldAddressCaddy,
+  ensureInstalledCertificate,
   installCertificateFiles,
   parseTrustedProxy,
   proxyInstructions,
@@ -222,4 +223,38 @@ test('installer supports non-interactive flags for files, own and proxy domains'
     ['--yes', '--address', domain, '--https', 'proxy', '--proxy-ip', '172.18.0.1'],
   )
   assert.deepEqual(proxyChoice.choice, { address: domain, connection: 'proxy', trustedProxy: '172.18.0.1', webhooks: false })
+})
+
+test('resuming an unfinished files install validates and reuses the saved certificate pair', t => {
+  const dir = folder(t)
+  const certDir = path.join(dir, 'certs')
+  fs.mkdirSync(certDir)
+  const { certPath, keyPath } = makeCert(dir, { cn: domain })
+  const me = { uid: process.getuid(), gid: process.getgid() }
+
+  // Fresh install writes the pair.
+  ensureInstalledCertificate({
+    certDir,
+    choice: {
+      address: domain,
+      connection: 'files',
+      certPem: fs.readFileSync(certPath, 'utf8'),
+      keyPem: fs.readFileSync(keyPath, 'utf8'),
+    },
+    owner: me,
+  })
+  assert.equal(fs.existsSync(path.join(certDir, 'cert.pem')), true)
+
+  // Resume without certPem/keyPem reuses and validates the saved pair.
+  ensureInstalledCertificate({
+    certDir,
+    choice: { address: domain, connection: 'files' },
+    owner: me,
+  })
+
+  // Wrong host is rejected on resume.
+  assert.throws(
+    () => ensureInstalledCertificate({ certDir, choice: { address: 'other.company.com', connection: 'files' }, owner: me }),
+    /This certificate is for zentra\.company\.com, not other\.company\.com\./,
+  )
 })

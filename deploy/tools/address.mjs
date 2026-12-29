@@ -52,6 +52,11 @@ export function writeAddressState(etcDir, state) {
 }
 
 function settingsToOptions(settings) {
+  const siteHost = new URL(settings.SITE_URL).hostname
+  const defaultSni = settings.ZENTRA_DEFAULT_SNI
+    && (settings.ZENTRA_CONNECTION !== 'own' || settings.ZENTRA_DEFAULT_SNI !== siteHost)
+    ? settings.ZENTRA_DEFAULT_SNI
+    : undefined
   return {
     address: settings.SITE_URL,
     connection: settings.ZENTRA_CONNECTION,
@@ -61,7 +66,25 @@ function settingsToOptions(settings) {
     appSubnet: settings.ZENTRA_APP_SUBNET,
     appRange: settings.ZENTRA_APP_RANGE,
     webIp: settings.ZENTRA_WEB_IP,
+    defaultSni,
   }
+}
+
+function settingsEqual(a, b) {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key])
+}
+
+function certsEqual(certDir, certPem, keyPem) {
+  const certFile = path.join(certDir, 'cert.pem')
+  const keyFile = path.join(certDir, 'key.pem')
+  if (!fs.existsSync(certFile) || !fs.existsSync(keyFile)) return false
+  return fs.readFileSync(certFile, 'utf8') === certPem && fs.readFileSync(keyFile, 'utf8') === keyPem
+}
+
+export function resolveConnectHost({ connection, bindAddress, ip }) {
+  if (connection === 'proxy') return '127.0.0.1'
+  return bindAddress ?? ip ?? '127.0.0.1'
 }
 
 export function impactSummary(newSiteUrl) {
@@ -89,32 +112,47 @@ export function githubAppSummary(siteUrl, webhooks) {
   return lines.join('\n')
 }
 
-function probeOnce({ host, connectHost, connection, certPem, staging = false, timeoutMs = 4000 }) {
+function probeOnce({ host, connectHost, connection, certPem, staging = false, port, timeoutMs = 4000 }) {
   const isHttp = connection === 'http' || connection === 'proxy'
-  const port = connection === 'proxy' ? 8080 : isHttp ? 80 : 443
+  const targetPort = port ?? (connection === 'proxy' ? 8080 : isHttp ? 80 : 443)
   return new Promise(resolve => {
+    let settled = false
+    const finish = result => {
+      if (settled) return
+      settled = true
+      resolve(result)
+    }
     const onResponse = res => {
+      // Capture the peer certificate immediately: keep-alive agents can detach res.socket before 'end'.
+      let cert = null
+      if (!isHttp) {
+        try {
+          cert = res.socket?.getPeerX509Certificate?.() ?? null
+        } catch {
+          cert = null
+        }
+      }
       const chunks = []
       res.on('data', chunk => chunks.push(chunk))
+      res.on('error', err => finish({ ok: false, reason: err.message || 'response interrupted' }))
       res.on('end', () => {
         const body = Buffer.concat(chunks).toString('utf8')
         if (res.statusCode !== 200 || !body.includes('"status":"ok"')) {
-          return resolve({ ok: false, reason: `Zentra answered with status ${res.statusCode}` })
+          return finish({ ok: false, reason: `Zentra answered with status ${res.statusCode}` })
         }
-        if (isHttp) return resolve({ ok: true })
-        const cert = res.socket.getPeerX509Certificate?.()
-        if (!cert) return resolve({ ok: false, reason: 'the server did not send a certificate' })
+        if (isHttp) return finish({ ok: true })
+        if (!cert) return finish({ ok: false, reason: 'the server did not send a certificate' })
         const hostOk = isIPv4(host) ? Boolean(cert.checkIP(host)) : Boolean(cert.checkHost(host))
-        if (!hostOk) return resolve({ ok: false, reason: `the certificate is not for ${host}` })
+        if (!hostOk) return finish({ ok: false, reason: `the certificate is not for ${host}` })
         if (Date.now() > new Date(cert.validTo).getTime()) {
-          return resolve({ ok: false, reason: 'the certificate has expired' })
+          return finish({ ok: false, reason: 'the certificate has expired' })
         }
-        resolve({ ok: true, fingerprint256: cert.fingerprint256 })
+        finish({ ok: true, fingerprint256: cert.fingerprint256 })
       })
     }
     const options = {
       host: connectHost,
-      port,
+      port: targetPort,
       path: '/api/v1/health/ready',
       headers: { Host: host },
       timeout: timeoutMs,
@@ -128,23 +166,23 @@ function probeOnce({ host, connectHost, connection, certPem, staging = false, ti
     }
     const mod = isHttp ? http : https
     const req = mod.get(options, onResponse)
-    req.on('timeout', () => { req.destroy(); resolve({ ok: false, reason: `port ${port} did not answer in time` }) })
+    req.on('timeout', () => { req.destroy(); finish({ ok: false, reason: `port ${targetPort} did not answer in time` }) })
     req.on('error', err => {
       const reason = err.code === 'ECONNREFUSED'
-        ? `port ${port} could not be reached`
+        ? `port ${targetPort} could not be reached`
         : err.code === 'DEPTH_ZERO_SELF_SIGNED_CERT' || err.code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
           ? 'the certificate is not trusted yet'
           : (connection === 'auto' ? "port 80 or 443 can't be reached from the internet" : err.message)
-      resolve({ ok: false, reason })
+      finish({ ok: false, reason })
     })
   })
 }
 
-export async function probeAddress({ host, ip, bindAddress, connection, certPem, staging = false, attempts = 15, delayMs = 2000 }) {
-  const connectHost = bindAddress ?? ip ?? '127.0.0.1'
+export async function probeAddress({ host, ip, bindAddress, connection, certPem, staging = false, port, attempts = 15, delayMs = 2000 }) {
+  const connectHost = resolveConnectHost({ connection, bindAddress, ip })
   let last = { ok: false, reason: 'no response' }
   for (let i = 0; i < attempts; i++) {
-    last = await probeOnce({ host, connectHost, connection, certPem, staging })
+    last = await probeOnce({ host, connectHost, connection, certPem, staging, port })
     if (last.ok) return last
     if (i < attempts - 1) await delay(delayMs)
   }
@@ -160,12 +198,22 @@ function cleanupCandidate(certDir) {
   removeCertificateFiles(certDir, 'candidate-')
 }
 
-function restorePrevious({ etcDir, certDir, previous, previousOldCaddy, owner }) {
+function cleanupStaging(certDir) {
+  removeCertificateFiles(certDir, 'next-previous-')
+  removeCertificateFiles(certDir, 'saved-old-')
+}
+
+function restorePrevious({ etcDir, certDir, previous, hadSavedOldCerts, previousOldCaddy, owner }) {
   writeSettings(etcDir, settingsToOptions(previous.settings))
   if (previous.hadCerts) {
-    copyCertificateFiles({ certDir, fromPrefix: 'previous-', toPrefix: '', owner })
+    copyCertificateFiles({ certDir, fromPrefix: 'next-previous-', toPrefix: '', owner })
   } else {
     removeCertificateFiles(certDir, '')
+  }
+  if (hadSavedOldCerts) {
+    copyCertificateFiles({ certDir, fromPrefix: 'saved-old-', toPrefix: 'old-', owner })
+  } else {
+    removeCertificateFiles(certDir, 'old-')
   }
   const oldPath = path.join(certDir, OLD_FILE)
   if (previousOldCaddy !== null) {
@@ -174,6 +222,7 @@ function restorePrevious({ etcDir, certDir, previous, previousOldCaddy, owner })
     fs.rmSync(oldPath, { force: true })
   }
   cleanupCandidate(certDir)
+  cleanupStaging(certDir)
 }
 
 export async function changeAddress({
@@ -231,6 +280,19 @@ export async function changeAddress({
     return { ok: false, cancelled: true }
   }
 
+  const priorState = readAddressState(etcDir)
+  const newHost = choice.address
+  const sameHost = newHost === currentHost
+  const overlayChanges = (current.ZENTRA_CONNECTION === 'proxy') !== (choice.connection === 'proxy')
+  const tlsTerminated = !['proxy', 'http'].includes(choice.connection)
+  // Keep an old own-certificate IP as Caddy's default_sni so clients without SNI reach the redirect.
+  const preservedDefaultSni = !tlsTerminated
+    ? undefined
+    : !sameHost && current.ZENTRA_CONNECTION === 'own' && isIPv4(currentHost)
+      ? currentHost
+      : sameHost && !overlayChanges && priorState?.old?.connection === 'own' && isIPv4(priorState.old.host)
+        ? priorState.old.host
+        : undefined
   const nextSettings = buildSettings({
     ...settingsToOptions(current),
     address: choice.address,
@@ -238,10 +300,18 @@ export async function changeAddress({
     trustedProxy: choice.trustedProxy,
     webhooks: choice.webhooks ?? (choice.connection === 'auto'),
     bindAddress: choice.connection === 'proxy' ? undefined : current.ZENTRA_BIND_ADDRESS,
+    defaultSni: preservedDefaultSni,
   })
   const newSiteUrl = nextSettings.SITE_URL
-  const newHost = choice.address
-  const sameHost = newHost === currentHost
+
+  const certUnchanged = choice.connection !== 'files' || certsEqual(certDir, choice.certPem, choice.keyPem)
+  if (settingsEqual(current, nextSettings) && certUnchanged) {
+    print(`Zentra is already using ${current.SITE_URL} (${connectionLabel(current.ZENTRA_CONNECTION)}). Nothing was changed.`)
+    if (priorState?.pendingEndLinks) {
+      print('Run  sudo zentra address --finish  to end open links and sessions from the previous change.')
+    }
+    return { ok: true, unchanged: true }
+  }
 
   print('\n' + impactSummary(newSiteUrl))
   if (!automatic && !yes(await ask('  Continue? [y/N] '))) {
@@ -249,16 +319,11 @@ export async function changeAddress({
     return { ok: false, cancelled: true }
   }
 
-  // Step 2: save current settings (and live certs, if any) as the undo copy.
+  // Record current state without overwriting previous-* / old-* until cutover succeeds.
   const hadCerts = fs.existsSync(path.join(certDir, 'cert.pem')) && fs.existsSync(path.join(certDir, 'key.pem'))
   const oldCaddyPath = path.join(certDir, OLD_FILE)
   const previousOldCaddy = fs.existsSync(oldCaddyPath) ? fs.readFileSync(oldCaddyPath, 'utf8') : null
   const previous = { settings: current, hadCerts }
-  if (hadCerts) {
-    copyCertificateFiles({ certDir, fromPrefix: '', toPrefix: 'previous-', owner })
-  } else {
-    removeCertificateFiles(certDir, 'previous-')
-  }
 
   const failAndKeepOld = reason => {
     print(`The new address doesn't work yet: ${reason}. Zentra still runs at ${current.SITE_URL}. Nothing was changed.`)
@@ -266,7 +331,6 @@ export async function changeAddress({
   }
 
   // Steps 3–5: add candidate site next to old address and verify it (only when port overlay matches).
-  const overlayChanges = (current.ZENTRA_CONNECTION === 'proxy') !== (choice.connection === 'proxy')
   if (!overlayChanges && !sameHost) {
     try {
       if (choice.connection === 'files') {
@@ -317,13 +381,24 @@ export async function changeAddress({
     }
   }
 
-  // Steps 6–7: cut over settings, preserve old cert if needed, restart API/jobs/web, and re-test.
-  const priorState = readAddressState(etcDir)
+  // Steps 6–7: stage backups separately, cut over, restart API/jobs/web, and re-test.
+  const hadSavedOldCerts = fs.existsSync(path.join(certDir, 'old-cert.pem')) && fs.existsSync(path.join(certDir, 'old-key.pem'))
+  if (hadCerts) {
+    copyCertificateFiles({ certDir, fromPrefix: '', toPrefix: 'next-previous-', owner })
+  } else {
+    removeCertificateFiles(certDir, 'next-previous-')
+  }
+  if (hadSavedOldCerts) {
+    copyCertificateFiles({ certDir, fromPrefix: 'old-', toPrefix: 'saved-old-', owner })
+  } else {
+    removeCertificateFiles(certDir, 'saved-old-')
+  }
+
   let oldInfo = null
   try {
     const hasOldCerts = !sameHost && current.ZENTRA_CONNECTION === 'files' && hadCerts
     if (hasOldCerts) {
-      copyCertificateFiles({ certDir, fromPrefix: 'previous-', toPrefix: 'old-', owner })
+      copyCertificateFiles({ certDir, fromPrefix: 'next-previous-', toPrefix: 'old-', owner })
     } else if (!sameHost) {
       removeCertificateFiles(certDir, 'old-')
     }
@@ -355,7 +430,7 @@ export async function changeAddress({
       connection: choice.connection, certPem: choice.certPem, staging: false,
     })
     if (!finalProbe.ok) {
-      restorePrevious({ etcDir, certDir, previous, previousOldCaddy, owner })
+      restorePrevious({ etcDir, certDir, previous, hadSavedOldCerts, previousOldCaddy, owner })
       compose('restartApi')
       compose('restartJobs')
       compose('restartWeb')
@@ -363,13 +438,21 @@ export async function changeAddress({
     }
   } catch (error) {
     try {
-      restorePrevious({ etcDir, certDir, previous, previousOldCaddy, owner })
+      restorePrevious({ etcDir, certDir, previous, hadSavedOldCerts, previousOldCaddy, owner })
       compose('restartApi')
       compose('restartJobs')
       compose('restartWeb')
     } catch { /* Caller sees failure below. */ }
     return failAndKeepOld(error.message || 'could not apply the new address')
   }
+
+  // Promote staged undo certs only after cutover and verification succeed.
+  if (hadCerts) {
+    copyCertificateFiles({ certDir, fromPrefix: 'next-previous-', toPrefix: 'previous-', owner })
+  } else {
+    removeCertificateFiles(certDir, 'previous-')
+  }
+  cleanupStaging(certDir)
 
   // Persist undo/old state before step 8 so a step 8 failure can always be retried cleanly.
   writeAddressState(etcDir, { previous, old: oldInfo, pendingEndLinks: true })
@@ -408,6 +491,13 @@ export async function forgetOldAddress({ etcDir, print, compose }) {
   const certDir = path.join(etcDir, 'certs')
   fs.rmSync(path.join(certDir, OLD_FILE), { force: true })
   removeCertificateFiles(certDir, 'old-')
+  const current = readSettings(etcDir)
+  if (current) {
+    const options = settingsToOptions(current)
+    if (options.defaultSni !== undefined) {
+      writeSettings(etcDir, { ...options, defaultSni: undefined })
+    }
+  }
   writeAddressState(etcDir, { ...state, old: null })
   compose('restartWeb')
   print(`The old address ${state.old.siteUrl} is no longer served.`)

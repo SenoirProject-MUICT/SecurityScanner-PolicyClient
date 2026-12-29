@@ -12,7 +12,7 @@ import { fail, version } from './release.mjs'
 import { cleanEnv, verifyRelease } from './verify.mjs'
 import { runCompose } from './compose.mjs'
 import { questions } from './questions.mjs'
-import { installCertificateFiles } from './https.mjs'
+import { ensureInstalledCertificate } from './https.mjs'
 import { changeAddress, finishAddress, forgetOldAddress, undoAddress } from './address.mjs'
 import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
 
@@ -186,7 +186,7 @@ async function main() {
     const choice = await questions({ args, ip, addresses, ask, print, previous })
     if (!choice) return
     if (choice.connection === 'files') {
-      installCertificateFiles({ certDir: path.join(etc, 'certs'), certPem: choice.certPem, keyPem: choice.keyPem })
+      ensureInstalledCertificate({ certDir: path.join(etc, 'certs'), choice })
     }
     writeSettings(etc, {
       address: choice.address,
