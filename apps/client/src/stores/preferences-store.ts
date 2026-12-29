@@ -77,6 +77,9 @@ async function drainLanguage(ownerId: string, sync: LanguageSync): Promise<void>
           }
           continue
         }
+        // Terminal failure: drop this pending choice (if nothing newer was selected) so a
+        // later successful GET can reconcile the account's saved language again.
+        if (sync.selection === selection) sync.desired = null
         break
       }
       const serverLanguage: LanguagePreference = saved?.language === 'th' ? 'th' : saved?.language === 'en' ? 'en' : target
@@ -118,11 +121,10 @@ export const usePreferencesStore = create<PreferencesState>()(persist((set, get)
     const startedLanguage = languageChanges
     const syncAtStart = languageSyncs.get(userId)
     const confirmedSeqAtStart = syncAtStart?.confirmedSeq ?? 0
-    // If a language write is already in flight (or waiting), this GET can read the value from
-    // before that write. Its language answer is stale; still apply checksLabel below.
-    const languageBusyAtStart = Boolean(
-      syncAtStart && (syncAtStart.writing || (syncAtStart.desired !== null && syncAtStart.desired !== syncAtStart.confirmed)),
-    )
+    // If a language write is already in flight, this GET can read the value from before that
+    // write. Its language answer is stale; still apply checksLabel below. A terminal failure
+    // clears `writing`, so a later successful GET can reconcile the preference.
+    const languageBusyAtStart = Boolean(syncAtStart?.writing)
     try {
       const saved = await getPreferences()
       if (get().ownerId !== userId) return
