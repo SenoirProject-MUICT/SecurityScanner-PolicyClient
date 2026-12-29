@@ -69,6 +69,7 @@ EXEMPT = {
     "policy_versions": "Snapshots of a policy; the change to the policy itself is what is recorded.",
     "repository_scanner_connection_probes": "A cached connection check and its lock.",
     "repository_scanner_trust_events": "The history of the trust switch, which is captured.",
+    "scan_blocked_alert_state": "Server-only marker for the last blocked-PR alert so event retention never repeats it without a pass.",
     "scan_check_deliveries": "A queue for publishing the check on a commit.",
     "scan_pull_authors": "Who GitHub says opened a pull request: a mirror of GitHub.",
     "scan_reconciliation_claims": "Bookkeeping for a background read of GitHub.",
