@@ -241,12 +241,25 @@ def list_connections(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
 def sync_connection(user: AuthenticatedUser, workspace_id: str, connection_id: str) -> dict:
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     connection = _get_connection(user, workspace_id, connection_id)
-    if connection["status"] == "suspended":
-        raise HTTPException(
-            status_code=409,
-            detail="This GitHub installation is suspended. Unsuspend it on GitHub, then sync again.",
-        )
     paused_at = connection.get("paused_at")
+    if connection["status"] == "suspended":
+        # An unsuspend event may have arrived while the workspace was deleted and been ignored.
+        # Verify live installation status on GitHub before refusing an explicit owner sync.
+        if paused_at is not None:
+            try:
+                installation = _configured_app().get_installation(connection["installation_id"])
+            except GitHubError as error:
+                raise HTTPException(status_code=502, detail=str(error)) from error
+            if not installation.suspended:
+                repository.update_connection_status(
+                    get_admin_client(), connection_id, workspace_id, "active"
+                )
+                connection = {**connection, "status": "active"}
+        if connection["status"] == "suspended":
+            raise HTTPException(
+                status_code=409,
+                detail="This GitHub installation is suspended. Unsuspend it on GitHub, then sync again.",
+            )
     try:
         repository_sync.sync_connection(connection)
     except GitHubError as error:

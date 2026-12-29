@@ -45,9 +45,10 @@ def _linked_repo(user: CurrentUser, workspace: str, repository_id: UUID) -> dict
 
 
 def _connection(user: CurrentUser, repo: dict) -> dict | None:
-    return repositories.get_connection_row(
+    connection = repositories.get_connection_row(
         user.supabase, repo["connection_id"], repo["workspace_id"]
     )
+    return connection if repositories.is_connection_usable(connection) else None
 
 
 def _settings(user: CurrentUser, repo: dict) -> ScannerSettings:

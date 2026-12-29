@@ -856,3 +856,119 @@ def test_sync_connection_passes_initial_paused_at_to_clear(monkeypatch):
 
     assert repository_connections.sync_connection(make_user(USER_1), WS_1, "c1") == {"ok": True}
     assert cleared == [("c1", WS_1, ts)]
+
+
+def test_scanner_repository_connection_hides_paused_connection(monkeypatch):
+    from policydesk_api.api.v1.routes import scanner_repository
+
+    paused = {
+        "id": "c1",
+        "workspace_id": WS_1,
+        "status": "active",
+        "paused_at": "2026-12-29T12:00:00+00:00",
+    }
+    active = {"id": "c1", "workspace_id": WS_1, "status": "active", "paused_at": None}
+    repo = {"connection_id": "c1", "workspace_id": WS_1}
+
+    monkeypatch.setattr(scanner_repository.repositories, "get_connection_row", lambda *_a: paused)
+    assert scanner_repository._connection(make_user(USER_1), repo) is None
+
+    monkeypatch.setattr(scanner_repository.repositories, "get_connection_row", lambda *_a: active)
+    assert scanner_repository._connection(make_user(USER_1), repo) == active
+
+
+def test_sync_connection_refreshes_live_status_for_paused_suspended_connection(monkeypatch):
+    from policydesk_api.services import repository_connections
+
+    ts = "2026-12-29T12:00:00.123456+00:00"
+    conn = {
+        "id": "c1",
+        "workspace_id": WS_1,
+        "installation_id": 77,
+        "status": "suspended",
+        "paused_at": ts,
+    }
+    status_updates = []
+    synced = []
+    cleared = []
+
+    app = SimpleNamespace(get_installation=lambda _iid: SimpleNamespace(suspended=False))
+    monkeypatch.setattr(
+        repository_connections, "require_github_connection_manager", lambda *_a: None
+    )
+    monkeypatch.setattr(repository_connections, "_get_connection", lambda *_a: conn)
+    monkeypatch.setattr(repository_connections, "_configured_app", lambda: app)
+    monkeypatch.setattr(repository_connections, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        repository_connections.repository,
+        "update_connection_status",
+        lambda _a, cid, wid, status: status_updates.append((cid, wid, status)),
+    )
+    monkeypatch.setattr(
+        repository_connections.repository_sync,
+        "sync_connection",
+        lambda c: synced.append(c["status"]),
+    )
+    monkeypatch.setattr(
+        repository_connections.repository,
+        "clear_connection_pause",
+        lambda _a, cid, wid, expected: cleared.append((cid, wid, expected)),
+    )
+    monkeypatch.setattr(repository_connections, "list_connection", lambda *_a: {"ok": True})
+
+    assert repository_connections.sync_connection(make_user(USER_1), WS_1, "c1") == {"ok": True}
+    assert status_updates == [("c1", WS_1, "active")]
+    assert synced == ["active"]
+    assert cleared == [("c1", WS_1, ts)]
+
+
+def test_sync_connection_keeps_paused_suspended_connection_blocked_if_still_suspended(monkeypatch):
+    from policydesk_api.services import repository_connections
+
+    ts = "2026-12-29T12:00:00.123456+00:00"
+    conn = {
+        "id": "c1",
+        "workspace_id": WS_1,
+        "installation_id": 77,
+        "status": "suspended",
+        "paused_at": ts,
+    }
+    cleared = []
+    app = SimpleNamespace(get_installation=lambda _iid: SimpleNamespace(suspended=True))
+    monkeypatch.setattr(
+        repository_connections, "require_github_connection_manager", lambda *_a: None
+    )
+    monkeypatch.setattr(repository_connections, "_get_connection", lambda *_a: conn)
+    monkeypatch.setattr(repository_connections, "_configured_app", lambda: app)
+    monkeypatch.setattr(
+        repository_connections.repository,
+        "clear_connection_pause",
+        lambda *_a: cleared.append(True),
+    )
+
+    with pytest.raises(HTTPException) as err:
+        repository_connections.sync_connection(make_user(USER_1), WS_1, "c1")
+    assert err.value.status_code == 409
+    assert cleared == []
+
+
+def test_installation_webhook_ignored_while_workspace_inactive(monkeypatch):
+    conn = {
+        "id": "c1",
+        "workspace_id": WS_1,
+        "installation_id": 99,
+        "status": "suspended",
+        "paused_at": "2026-12-29T12:00:00+00:00",
+    }
+    monkeypatch.setattr(
+        github_webhooks.repository, "get_connection_by_installation", lambda _a, _i: conn
+    )
+    monkeypatch.setattr(github_webhooks.workspaces_repo, "is_active", lambda _a, _w: False)
+    monkeypatch.setattr(
+        github_webhooks, "get_admin_client", lambda: _client_with_rpc(lambda *_: False)
+    )
+
+    status, delivery = github_webhooks.record_delivery(
+        "del-inactive", "installation", {"installation": {"id": 99}, "action": "unsuspend"}
+    )
+    assert (status, delivery) == ("ignored", None)
