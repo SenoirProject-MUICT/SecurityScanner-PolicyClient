@@ -135,7 +135,7 @@ def _validate_item(admin: Any, item: dict) -> tuple[bool, dict | None]:
             return False, None
         return True, None
 
-    if event_type == "app.announcement":
+    if event_type in {"app.announcement", "workspace.announcement"}:
         ann_id = data.get("announcement_id")
         if not ann_id:
             return False, None
@@ -144,6 +144,11 @@ def _validate_item(admin: Any, item: dict) -> tuple[bool, dict | None]:
             return False, None
         expected_version = data.get("announcement_version")
         if expected_version is not None and int(row.get("version") or 0) != int(expected_version):
+            return False, None
+        if event_type == "workspace.announcement":
+            if not row.get("workspace_id"):
+                return False, None
+        elif row.get("workspace_id") is not None:
             return False, None
         return True, row
 
@@ -184,7 +189,14 @@ def _format_batch(
     announcement_row: dict | None = None,
 ) -> dict[str, Any]:
     provider = str(channel["provider"])
-    if len(items) == 1 and items[0].get("event_type") == "app.announcement" and announcement_row:
+    if (
+        len(items) == 1
+        and items[0].get("event_type") in {"app.announcement", "workspace.announcement"}
+        and announcement_row
+    ):
+        scope = (
+            "workspace" if items[0].get("event_type") == "workspace.announcement" else "platform"
+        )
         return webhook_payloads.format_announcement_payload(
             provider,
             level=str(announcement_row.get("level") or "normal"),
@@ -192,6 +204,7 @@ def _format_batch(
             headline=str(announcement_row.get("headline") or ""),
             details=str(announcement_row.get("details") or ""),
             hide_names=hide_names,
+            scope=scope,
         )
     event_type = str(items[0]["event_type"]) if mode != "summary" else None
     return webhook_payloads.format_event_batch_payload(
@@ -221,8 +234,15 @@ def deliver_next(*, transport: httpx.BaseTransport | None = None) -> bool:
     active_items: list[dict] = []
     stale_ids: list[str] = []
     announcement_rows: dict[str, dict] = {}
+    channel_workspace_id = str(channel["workspace_id"])
     for item in items:
         valid, ann_row = _validate_item(admin, item)
+        if valid and item.get("event_type") == "workspace.announcement" and ann_row is not None:
+            allowed_channels = {str(cid) for cid in (ann_row.get("channel_ids") or [])}
+            valid = (
+                str(ann_row.get("workspace_id") or "") == channel_workspace_id
+                and channel_id in allowed_channels
+            )
         if valid:
             active_items.append(item)
             if ann_row is not None:
@@ -285,7 +305,8 @@ def deliver_next(*, transport: httpx.BaseTransport | None = None) -> bool:
     disabled_ids = [
         str(item["id"])
         for item in active_items
-        if str(item.get("event_type") or "") not in current_enabled
+        if str(item.get("event_type") or "") != "workspace.announcement"
+        and str(item.get("event_type") or "") not in current_enabled
     ]
     if disabled_ids:
         active_items = [item for item in active_items if str(item["id"]) not in set(disabled_ids)]

@@ -11,7 +11,6 @@ route and review pass can inspect them in one place:
 import logging
 import math
 import threading
-import unicodedata
 from datetime import UTC, datetime
 from typing import Any
 
@@ -30,9 +29,11 @@ from policydesk_api.core.rate_limit import get_announcement_write_limiter
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import announcements as repo
 from policydesk_api.schemas.announcements import (
-    _HIDDEN_FORMAT_RE,
     AnnouncementCreateInput,
     AnnouncementUpdateInput,
+    has_disallowed_hidden_chars,
+    sanitize_platform_author_name,
+    sanitize_workspace_author_name,
     validate_window,
 )
 from policydesk_api.services import notifications, platform_setup
@@ -47,10 +48,11 @@ IMPORTANT_CONFLICT = "Another important announcement is already scheduled during
 WORKSPACE_LIMIT_DETAIL = (
     "This workspace already has 20 active or scheduled announcements. End or delete one first."
 )
+INVALID_CHANNEL_DETAIL = "One or more selected channels are not active in this workspace."
+PLATFORM_CHANNELS_FORBIDDEN = "Channels can only be selected for workspace announcements."
 WRITES_PER_HOUR = 20
 BELL_TITLE_LIMIT = 140
 BELL_BODY_LIMIT = 280
-_RESERVED_WORKSPACE_AUTHOR_TERMS = ("platformowner", "administrator", "zentra")
 _write_lock = threading.Lock()
 
 
@@ -138,6 +140,12 @@ def present_announcement(
     receipt_version = int(latest_receipt["announcement_version"]) if latest_receipt else None
     matched = latest_receipt if receipt_version == version else None
     workspace_id = row.get("workspace_id")
+    raw_author = row.get("created_by_name") or ""
+    created_by_name = (
+        sanitize_platform_author_name(raw_author)
+        if workspace_id is None
+        else sanitize_workspace_author_name(raw_author)
+    )
     return {
         "id": row["id"],
         "scope": "platform" if workspace_id is None else "workspace",
@@ -151,40 +159,22 @@ def present_announcement(
         "endedAt": row.get("ended_at"),
         "state": state,
         "version": version,
-        "createdByName": row.get("created_by_name") or "",
+        "createdByName": created_by_name,
         "createdAt": row["created_at"],
         "updatedAt": row["updated_at"],
         "acknowledgedVersion": int(matched["announcement_version"]) if matched else None,
         "acknowledgedAt": matched.get("acknowledged_at") if matched else None,
         "acknowledgedAction": matched.get("action") if matched else None,
         "needsAcknowledgement": state == "active" and matched is None,
+        "channelIds": [str(cid) for cid in (row.get("channel_ids") or [])],
     }
-
-
-def sanitize_workspace_author_name(raw: str | None) -> str:
-    """Keep workspace announcement author names plain and distinct from server-wide wording."""
-    if not raw or _HIDDEN_FORMAT_RE.search(raw):
-        return "Workspace owner"
-    head = raw.split(",", 1)[0]
-    cleaned = " ".join(head.split())
-    if not cleaned:
-        return "Workspace owner"
-    decomposed = unicodedata.normalize("NFKD", cleaned).casefold()
-    folded = "".join(
-        ch
-        for ch in decomposed
-        if not unicodedata.category(ch).startswith(("M", "P", "S", "Z", "C"))
-    )
-    if any(term in folded for term in _RESERVED_WORKSPACE_AUTHOR_TERMS):
-        return "Workspace owner"
-    return cleaned[:120]
 
 
 def _author_display_name(admin: Any, user: AuthenticatedUser, *, scope: str) -> str:
     """Use the account's explicit display name, never falling back to an email prefix."""
     fallback = "Platform owner" if scope == "platform" else "Workspace owner"
     found = repo.get_profile_display_name(admin, user.id)
-    if not found or _HIDDEN_FORMAT_RE.search(found):
+    if not found or has_disallowed_hidden_chars(found):
         return fallback
     cleaned = " ".join(found.split())
     if not cleaned:
@@ -194,7 +184,20 @@ def _author_display_name(admin: Any, user: AuthenticatedUser, *, scope: str) -> 
         return fallback
     if scope == "workspace":
         return sanitize_workspace_author_name(cleaned)
-    return cleaned[:120]
+    return sanitize_platform_author_name(cleaned)
+
+
+def _validate_workspace_channel_ids(
+    admin: Any, workspace_id: str | None, channel_ids: list[str]
+) -> list[str]:
+    if not channel_ids:
+        return []
+    if workspace_id is None:
+        raise HTTPException(status_code=422, detail=PLATFORM_CHANNELS_FORBIDDEN)
+    active = repo.list_active_workspace_channel_ids(admin, workspace_id, channel_ids)
+    if any(channel_id not in active for channel_id in channel_ids):
+        raise HTTPException(status_code=422, detail=INVALID_CHANNEL_DETAIL)
+    return channel_ids
 
 
 def _write_scope_key(workspace_id: str | None) -> str:
@@ -245,12 +248,19 @@ def _handle_db_error(error: APIError) -> None:
 def format_bell_title(*, scope: str, level: str, actor_name: str, headline: str) -> str:
     clean_headline = " ".join(headline.split())
     if scope == "platform":
-        clean_actor = " ".join(actor_name.split()) or "Platform owner"
-        prefix = (
-            f"Important announcement from {clean_actor}, platform owner: "
-            if level == "important"
-            else f"Announcement from {clean_actor}, platform owner: "
-        )
+        clean_actor = sanitize_platform_author_name(actor_name)
+        if clean_actor == "Platform owner":
+            prefix = (
+                "Important announcement from the platform owner: "
+                if level == "important"
+                else "Announcement from the platform owner: "
+            )
+        else:
+            prefix = (
+                f"Important announcement from {clean_actor}, platform owner: "
+                if level == "important"
+                else f"Announcement from {clean_actor}, platform owner: "
+            )
     else:
         clean_actor = sanitize_workspace_author_name(actor_name)
         prefix = (
@@ -311,6 +321,24 @@ def _notify_announcement(
         }
 
         if workspace_id is not None:
+            event_id: str | None = None
+            channel_ids = [str(cid) for cid in (row.get("channel_ids") or [])]
+            if channel_ids:
+                event_id = notifications.record_event(
+                    "workspace.announcement",
+                    workspace_id=workspace_id,
+                    subject_type="announcement",
+                    subject_id=row["id"],
+                    actor_id=actor_id or None,
+                    link=f"/{workspace_id}/settings?section=announcements",
+                    data={
+                        "announcement_id": row["id"],
+                        "announcement_version": int(row["version"]),
+                        "level": row["level"],
+                    },
+                    dedupe_key=dedupe_key,
+                    raise_on_error=raise_on_error,
+                )
             members = repo.list_active_member_rows(admin, workspace_id)
             user_ids = [member["user_id"] for member in members if member.get("user_id")]
             if raise_on_error:
@@ -324,6 +352,7 @@ def _notify_announcement(
                         dedupe_key=dedupe_key,
                         title=title,
                         body=body,
+                        event_id=event_id,
                         raise_on_error=True,
                     )
                 )
@@ -336,6 +365,7 @@ def _notify_announcement(
                 dedupe_key=dedupe_key,
                 title=title,
                 body=body,
+                event_id=event_id,
             )
 
         sent = 0
@@ -426,6 +456,9 @@ def _build_create_values(
     if payload.ends_at <= now:
         raise HTTPException(status_code=422, detail="End time must be in the future.")
     scope = "platform" if workspace_id is None else "workspace"
+    channel_ids = _validate_workspace_channel_ids(
+        admin, workspace_id, [str(cid) for cid in (payload.channel_ids or [])]
+    )
     return {
         "workspace_id": workspace_id,
         "level": payload.level,
@@ -438,6 +471,7 @@ def _build_create_values(
         "created_by": user.id,
         "created_by_name": _author_display_name(admin, user, scope=scope),
         "updated_by": user.id,
+        "channel_ids": channel_ids,
     }
 
 
@@ -501,6 +535,13 @@ def _apply_update(
         updates["starts_at"] = _iso(starts_at)
     if ends_at != _parse_dt(existing["ends_at"]):
         updates["ends_at"] = _iso(ends_at)
+    if "channel_ids" in fields:
+        next_channels = _validate_workspace_channel_ids(
+            admin, workspace_id, [str(cid) for cid in (payload.channel_ids or [])]
+        )
+        existing_channels = [str(cid) for cid in (existing.get("channel_ids") or [])]
+        if next_channels != existing_channels:
+            updates["channel_ids"] = next_channels
     promoted_to_important = existing["level"] != "important" and level == "important"
     reconfirm = payload.require_reconfirm or promoted_to_important
     if reconfirm:
@@ -962,6 +1003,8 @@ __all__ = [
     "require_workspace_announcement_confirmations_viewer",
     "require_workspace_announcement_reader",
     "require_workspace_announcement_writer",
+    "sanitize_platform_author_name",
+    "sanitize_workspace_author_name",
     "update_platform_announcement",
     "update_workspace_announcement",
 ]

@@ -235,6 +235,49 @@ def test_scan_blocked_rules_once_per_pr_pass_then_block_daily_and_no_initial_imp
     assert not notifications.notify_scan_blocked(repo, 8, 1)
 
 
+def test_scan_blocked_skips_closed_and_merged_pull_requests(db, scanner_workspace):
+    _, _, _, _, workspace, _, repo, _ = scanner_workspace
+    connection = db.select("repositories", id=repo)[0]["connection_id"]
+    assert db.update("repositories", {"is_linked": True}, id=repo).is_success
+
+    for pr_num, run_id, pr_state in ((11, 101, "closed"), (12, 102, "merged")):
+        ins = db.insert(
+            "merge_requests",
+            {
+                "workspace_id": workspace,
+                "repository_id": repo,
+                "provider": "github",
+                "provider_request_id": 9000 + pr_num,
+                "number": pr_num,
+                "title": f"PR {pr_num}",
+                "state": pr_state,
+                "head_sha": f"{run_id:040x}",
+                "source_branch": f"feat-{pr_num}",
+                "target_branch": "main",
+                "html_url": f"https://github.com/org/repo/pull/{pr_num}",
+                "provider_created_at": _now(hours=-1),
+                "provider_updated_at": _now(minutes=-1),
+            },
+        )
+        assert ins.status_code == 201, ins.text
+        _store_scan(
+            db,
+            workspace=workspace,
+            repo=repo,
+            connection=connection,
+            run_id=run_id,
+            pr=pr_num,
+            verdict="block",
+            completed_at=_now(minutes=-2),
+        )
+        assert not notifications.notify_scan_blocked(repo, run_id, 1)
+
+    assert not db.select(
+        "notification_events", workspace_id=workspace, type="workspace.scan_blocked"
+    )
+    assert not db.select("notifications", workspace_id=workspace, type="workspace.scan_blocked")
+
+
 def test_policy_notifications_approval_change_cooldown_and_defaults(person, db):
     owner, admin, reviewer = person("Owner"), person("Admin"), person("Reviewer")
     workspace = owner.new_workspace("Acme")
