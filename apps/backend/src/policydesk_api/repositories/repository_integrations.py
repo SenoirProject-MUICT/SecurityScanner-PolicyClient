@@ -84,6 +84,7 @@ def list_active_connection_rows(admin: Any) -> list[dict]:
         .select("*")
         .eq("provider", PROVIDER)
         .eq("status", "active")
+        .is_("paused_at", "null")
         .execute()
         .data
         or []
@@ -112,6 +113,13 @@ def update_connection_status(
     admin.table("repository_connections").update({"status": status, "updated_at": _now()}).eq(
         "id", connection_id
     ).eq("workspace_id", workspace_id).execute()
+
+
+def clear_connection_pause(admin: Any, connection_id: str, workspace_id: str) -> None:
+    """Clear the restore pause after an owner-triggered verification and sync succeeded."""
+    admin.table("repository_connections").update({"paused_at": None, "updated_at": _now()}).eq(
+        "id", connection_id
+    ).eq("workspace_id", workspace_id).not_.is_("paused_at", "null").execute()
 
 
 def update_connection_sync(

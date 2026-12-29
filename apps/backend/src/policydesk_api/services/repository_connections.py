@@ -25,6 +25,7 @@ from policydesk_api.integrations.github import (
 )
 from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.repositories import scan_history
+from policydesk_api.repositories import workspaces as workspaces_repo
 from policydesk_api.services import repository_sync
 from policydesk_api.services.state_tokens import InvalidState, sign_state, verify_state
 
@@ -128,8 +129,9 @@ def complete_github_installation(
         workspace_id = install_state.workspace_id
         # The state was signed for this workspace's owner, but ownership may have changed while they
         # were on GitHub. Checked through the admin client because no user token travels with the redirect.
-        if not is_active_owner(
-            get_admin_client(), install_state.workspace_id, install_state.user_id
+        admin = get_admin_client()
+        if not workspaces_repo.is_active(admin, install_state.workspace_id) or not is_active_owner(
+            admin, install_state.workspace_id, install_state.user_id
         ):
             raise CallbackRejected("not_admin")
         record_user(install_state.user_id)
@@ -248,6 +250,8 @@ def sync_connection(user: AuthenticatedUser, workspace_id: str, connection_id: s
         repository_sync.sync_connection(connection)
     except GitHubError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
+    if connection.get("paused_at") is not None:
+        repository.clear_connection_pause(get_admin_client(), connection_id, workspace_id)
     return list_connection(user, workspace_id, connection_id)
 
 

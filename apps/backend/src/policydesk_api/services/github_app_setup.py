@@ -33,6 +33,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import GitHubError, get_github_app
 from policydesk_api.repositories import github_app_credentials as repository
 from policydesk_api.repositories import repository_integrations
+from policydesk_api.repositories import workspaces as workspaces_repo
 from policydesk_api.services import github_app_credentials as credentials
 from policydesk_api.services import platform_setup
 from policydesk_api.services.repository_connections import OWNER_ONLY, sign_install_state
@@ -242,7 +243,9 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
             raise SetupRejected("invalid_state", workspace_id)
         # Roles may have changed while the owner was on GitHub. Same rule that issued the state, checked
         # against the workspace in the state (which is signed) and never one named in the request.
-        if not is_active_owner(admin, data["w"], data["u"]):
+        if not workspaces_repo.is_active(admin, data["w"]) or not is_active_owner(
+            admin, data["w"], data["u"]
+        ):
             raise SetupRejected("not_admin", workspace_id)
         record_user(data["u"])
         if error:
@@ -430,7 +433,9 @@ def _may_replace(admin, connected_workspace_id: str | None, user_id: str) -> boo
     # workspace. One with no workspace was made by the Platform owner in the first-run wizard (or its workspace
     # was deleted, which looks the same), so only the Platform owner may replace it: a workspace Owner is
     # something anyone can become by creating a workspace.
-    if connected_workspace_id is None:
+    if connected_workspace_id is None or not workspaces_repo.is_active(
+        admin, connected_workspace_id
+    ):
         return platform_setup.is_platform_owner(user_id)
     return is_active_owner(admin, connected_workspace_id, user_id)
 

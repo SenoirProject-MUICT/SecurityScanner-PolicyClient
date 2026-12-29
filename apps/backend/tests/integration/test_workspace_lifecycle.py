@@ -154,6 +154,11 @@ def test_restore_before_deadline_keeps_revoked_credentials_revoked(team, person,
         f"""
         insert into public.workspace_email_invites (workspace_id, email, creator, digest)
         values ('{uuid.UUID(ws)}', 'invitee@example.com', '{uuid.UUID(owner.id)}', repeat('b', 64));
+        insert into public.repository_connections (
+            workspace_id, provider, installation_id, account_login, account_type, status
+        ) values (
+            '{uuid.UUID(ws)}', 'github', 990001, 'acme-org', 'Organization', 'active'
+        );
         """
     )
 
@@ -176,7 +181,16 @@ def test_restore_before_deadline_keeps_revoked_credentials_revoked(team, person,
     assert restored.json()["state"] == "active"
     assert restored.json()["name"] == "Restored Team"
     assert restored.json()["revision"] == deleted["revision"] + 1
+    assert restored.json()["integrationState"] == "paused"
     assert "workspace.restored" in audit_actions(ws)
+
+    # Retained GitHub connection stays paused and excluded from reconciliation until owner sync.
+    from policydesk_api.repositories import repository_integrations
+
+    conns = db.select("repository_connections", workspace_id=ws)
+    assert conns and conns[0]["paused_at"] is not None
+    active_conns = repository_integrations.list_active_connection_rows(get_admin_client())
+    assert all(row["workspace_id"] != ws for row in active_conns)
 
     # Workspace is visible again.
     listed = owner.members("list-workspaces").json()["workspaces"]

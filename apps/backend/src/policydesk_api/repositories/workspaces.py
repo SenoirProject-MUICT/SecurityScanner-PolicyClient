@@ -67,17 +67,21 @@ def filter_active_ids(client: Any, workspace_ids: list[str]) -> set[str]:
     unique = list(dict.fromkeys(workspace_ids))
     if not unique:
         return set()
-    rows = (
-        client.table("workspaces")
-        .select("id")
-        .in_("id", unique)
-        .eq("lifecycle_state", "active")
-        .is_("deleted_at", "null")
-        .execute()
-        .data
-        or []
-    )
-    return {row["id"] for row in rows}
+    active: set[str] = set()
+    for start in range(0, len(unique), 200):
+        chunk = unique[start : start + 200]
+        rows = (
+            client.table("workspaces")
+            .select("id")
+            .in_("id", chunk)
+            .eq("lifecycle_state", "active")
+            .is_("deleted_at", "null")
+            .execute()
+            .data
+            or []
+        )
+        active.update(row["id"] for row in rows)
+    return active
 
 
 def soft_delete(

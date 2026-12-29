@@ -255,6 +255,10 @@ def _connection_for(admin: Any, payload: dict) -> dict | None:
     if not installation_id:
         return None
     connection = repository.get_connection_by_installation(admin, int(installation_id))
-    if not connection or not workspaces_repo.is_active(admin, connection["workspace_id"]):
+    if (
+        not connection
+        or connection.get("paused_at") is not None
+        or not workspaces_repo.is_active(admin, connection["workspace_id"])
+    ):
         return None
     return connection

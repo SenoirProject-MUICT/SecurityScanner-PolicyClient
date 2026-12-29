@@ -492,9 +492,15 @@ def test_purge_due_deletes_row_then_storage_and_finishes(monkeypatch):
     storage.objects[(BANNERS, f"{WS_2}/keep.webp")] = b"y"
     calls = []
 
+    claimed = False
+
     def rpc(name, params):
+        nonlocal claimed
         calls.append((name, params))
         if name == "claim_due_workspace_purges":
+            if claimed:
+                return []
+            claimed = True
             return [
                 {
                     "workspace_id": WS_1,
@@ -523,8 +529,9 @@ def test_purge_due_deletes_row_then_storage_and_finishes(monkeypatch):
         "claim_due_workspace_purges",
         "purge_workspace_row",
         "finish_workspace_purge",
+        "claim_due_workspace_purges",
     ]
-    assert calls[-1][1]["p_error_type"] is None
+    assert calls[2][1]["p_error_type"] is None
 
 
 def test_purge_due_retries_after_storage_failure_and_skips_deleted_row(monkeypatch):
@@ -533,9 +540,15 @@ def test_purge_due_retries_after_storage_failure_and_skips_deleted_row(monkeypat
     storage.fail.add(("remove", WS_1))
     calls = []
 
+    claimed = False
+
     def rpc(name, params):
+        nonlocal claimed
         calls.append((name, params))
         if name == "claim_due_workspace_purges":
+            if claimed:
+                return []
+            claimed = True
             return [
                 {
                     "workspace_id": WS_1,
@@ -556,8 +569,12 @@ def test_purge_due_retries_after_storage_failure_and_skips_deleted_row(monkeypat
     failures = workspace_lifecycle.purge_due()
 
     assert failures == 1
-    assert [name for name, _ in calls] == ["claim_due_workspace_purges", "finish_workspace_purge"]
-    assert calls[-1][1]["p_error_type"] == "RuntimeError"
+    assert [name for name, _ in calls] == [
+        "claim_due_workspace_purges",
+        "finish_workspace_purge",
+        "claim_due_workspace_purges",
+    ]
+    assert calls[1][1]["p_error_type"] == "RuntimeError"
 
 
 def test_remove_all_files_checked_raises_when_storage_fails():
@@ -575,3 +592,105 @@ def test_purge_deleted_workspaces_job_registered_and_runs_as_system():
 
     assert any(job.name == "purge_deleted_workspaces" for job in runner.JOBS)
     assert callable(purge_deleted_workspaces.main)
+
+
+def test_purge_due_drains_multiple_batches(monkeypatch):
+    storage = FakeStorage()
+    batches = [
+        [
+            {
+                "workspace_id": WS_1,
+                "workspace_name": "First",
+                "state": "purging",
+                "attempts": 1,
+                "lease_token": "l1",
+            }
+        ],
+        [
+            {
+                "workspace_id": WS_2,
+                "workspace_name": "Second",
+                "state": "purging",
+                "attempts": 1,
+                "lease_token": "l2",
+            }
+        ],
+        [],
+    ]
+    purged = []
+
+    def rpc(name, params):
+        if name == "claim_due_workspace_purges":
+            return batches.pop(0)
+        if name == "purge_workspace_row":
+            purged.append(params["p_workspace_id"])
+            return {"result": "db_deleted"}
+        if name == "finish_workspace_purge":
+            return {"result": "completed"}
+        raise AssertionError(name)
+
+    monkeypatch.setattr(
+        workspace_lifecycle, "get_admin_client", lambda: _client_with_rpc(rpc, storage=storage)
+    )
+
+    assert workspace_lifecycle.purge_due(batch_size=1) == 0
+    assert purged == [WS_1, WS_2]
+
+
+def test_github_app_may_replace_treats_deleted_workspace_as_platform_only(monkeypatch):
+    from policydesk_api.services import github_app_setup
+
+    monkeypatch.setattr(github_app_setup.workspaces_repo, "is_active", lambda _a, _w: False)
+    monkeypatch.setattr(github_app_setup, "is_active_owner", lambda _a, _w, _u: True)
+    monkeypatch.setattr(
+        github_app_setup.platform_setup, "is_platform_owner", lambda uid: uid == USER_2
+    )
+    admin = _client_with_rpc(lambda *_: False)
+
+    assert github_app_setup._may_replace(admin, WS_1, USER_1) is False
+    assert github_app_setup._may_replace(admin, WS_1, USER_2) is True
+
+
+def test_github_webhook_ignores_paused_connection_on_active_workspace(monkeypatch):
+    monkeypatch.setattr(
+        github_webhooks.repository,
+        "get_connection_by_installation",
+        lambda _admin, _inst: {
+            "id": "c1",
+            "workspace_id": WS_1,
+            "status": "active",
+            "paused_at": "2026-12-29T12:00:00+00:00",
+        },
+    )
+    monkeypatch.setattr(github_webhooks.workspaces_repo, "is_active", lambda _admin, wid: True)
+    admin = _client_with_rpc(lambda *_: True)
+
+    assert github_webhooks._connection_for(admin, {"installation": {"id": 99}}) is None
+
+
+def test_list_policies_ending_on_excludes_deleted_workspaces(monkeypatch):
+    from policydesk_api.repositories import policies as policies_repo
+
+    rows = [
+        {
+            "id": "p1",
+            "workspace_id": WS_1,
+            "owner_id": USER_1,
+            "name": "A",
+            "effective_until": "2027-01-01",
+        },
+        {
+            "id": "p2",
+            "workspace_id": WS_2,
+            "owner_id": USER_2,
+            "name": "B",
+            "effective_until": "2027-01-01",
+        },
+    ]
+    monkeypatch.setattr(policies_repo, "fetch_all_rows_by_id", lambda _fn: rows)
+    monkeypatch.setattr(policies_repo.workspaces_repo, "filter_active_ids", lambda _c, _ids: {WS_2})
+
+    result = policies_repo.list_policies_ending_on(
+        _client_with_rpc(lambda *_: True), ["2027-01-01"]
+    )
+    assert [row["id"] for row in result] == ["p2"]

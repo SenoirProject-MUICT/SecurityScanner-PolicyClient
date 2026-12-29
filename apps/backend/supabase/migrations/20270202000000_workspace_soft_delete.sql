@@ -36,6 +36,11 @@ create index workspaces_purging_idx
   on public.workspaces (id)
   where lifecycle_state = 'purging';
 
+-- Retained GitHub connections stay paused across soft-delete and restore until the owner
+-- explicitly verifies and syncs them again.
+alter table public.repository_connections
+  add column paused_at timestamptz;
+
 -- 2) Shared active-workspace helpers (no RLS recursion, no UUID existence oracle) ----------------
 
 -- Service-role only helper for RPCs and trusted backend guards.
@@ -1300,6 +1305,13 @@ begin
     and state in ('queued', 'sending');
   get diagnostics v_cancelled_deliveries = row_count;
 
+  -- Pause retained GitHub connections so restore never silently resumes sync or webhooks.
+  update public.repository_connections
+  set paused_at = v_now,
+      updated_at = v_now
+  where workspace_id = p_workspace_id
+    and paused_at is null;
+
   perform public.audit_record(
     p_workspace_id,
     'workspace.deleted',
@@ -1475,8 +1487,12 @@ begin
   end if;
 
   -- Revoked API keys, join codes, invitations, and cancelled deliveries stay revoked.
+  -- Retained GitHub connections stay paused until owner-triggered verification/sync.
   select exists (
-    select 1 from public.repository_connections where workspace_id = p_workspace_id
+    select 1
+    from public.repository_connections
+    where workspace_id = p_workspace_id
+      and paused_at is not null
   ) into v_has_integrations;
 
   perform public.audit_record(

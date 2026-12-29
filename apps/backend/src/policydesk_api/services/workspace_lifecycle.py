@@ -161,37 +161,49 @@ def restore(
     }
 
 
-def purge_due(*, batch_size: int = 25, lease_seconds: int = 300) -> int:
+def purge_due(*, batch_size: int = 25, lease_seconds: int = 300, max_batches: int = 100) -> int:
     """Permanently purge workspaces past purge_after and remove their banner files.
 
+    Drains successive due batches until none remain (or ``max_batches`` is reached).
     Returns the number of claimed workspaces whose cleanup failed and was scheduled for retry.
     """
     admin = get_admin_client()
-    jobs = repo.claim_due_purges(admin, limit=batch_size, lease_seconds=lease_seconds)
     failures = 0
-    for job in jobs:
-        workspace_id = str(job["workspace_id"])
-        lease_token = str(job["lease_token"])
-        state = job["state"]
-        try:
-            if state != "db_deleted":
-                row_result = repo.purge_row(admin, workspace_id, lease_token)
-                if row_result.get("result") == "lease_lost":
-                    continue
-            workspace_images.remove_all_files_checked(admin, workspace_id)
-        except Exception as error:
-            failures += 1
-            error_type = type(error).__name__
-            logger.warning(
-                "Workspace purge retry scheduled workspace_id=%s state=%s error_type=%s",
-                workspace_id,
-                state,
-                error_type,
-            )
-            repo.finish_purge(admin, workspace_id, lease_token, error_type=error_type)
-            continue
-        repo.finish_purge(admin, workspace_id, lease_token)
-        logger.info("Workspace permanently purged workspace_id=%s", workspace_id)
+    seen: set[str] = set()
+    for _ in range(max_batches):
+        jobs = repo.claim_due_purges(admin, limit=batch_size, lease_seconds=lease_seconds)
+        if not jobs:
+            break
+        progressed = False
+        for job in jobs:
+            workspace_id = str(job["workspace_id"])
+            if workspace_id in seen:
+                continue
+            seen.add(workspace_id)
+            progressed = True
+            lease_token = str(job["lease_token"])
+            state = job["state"]
+            try:
+                if state != "db_deleted":
+                    row_result = repo.purge_row(admin, workspace_id, lease_token)
+                    if row_result.get("result") == "lease_lost":
+                        continue
+                workspace_images.remove_all_files_checked(admin, workspace_id)
+            except Exception as error:
+                failures += 1
+                error_type = type(error).__name__
+                logger.warning(
+                    "Workspace purge retry scheduled workspace_id=%s state=%s error_type=%s",
+                    workspace_id,
+                    state,
+                    error_type,
+                )
+                repo.finish_purge(admin, workspace_id, lease_token, error_type=error_type)
+                continue
+            repo.finish_purge(admin, workspace_id, lease_token)
+            logger.info("Workspace permanently purged workspace_id=%s", workspace_id)
+        if not progressed:
+            break
     return failures
 
 
