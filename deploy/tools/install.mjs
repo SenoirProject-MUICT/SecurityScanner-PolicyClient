@@ -27,6 +27,7 @@ import {
   writeOffsiteConfig,
 } from './backup.mjs'
 import { classifyRestoreTarget, formatBackupList, listBackups, restoreBackup } from './restore.mjs'
+import { COMMAND_HELP, isServerCommand, runServerCommand } from './commands.mjs'
 import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
 
 const [number, tools, mode, ...args] = process.argv.slice(2)
@@ -229,6 +230,10 @@ async function manage(compose, settings, owned) {
     if (!result.ok) process.exitCode = 1
     return
   }
+  if (isServerCommand(action)) {
+    await runServerCommand({ action, args: args.slice(1), compose, print })
+    return
+  }
   if (args.length > 2) stop('Run sudo zentra help.')
   if (action === 'uninstall') {
     if (option && option !== '--delete-data') stop('Run sudo zentra help.')
@@ -262,7 +267,7 @@ async function manage(compose, settings, owned) {
 async function main() {
   if (!version(number)) stop('Download install.sh from a published release.')
   if (mode === 'command' && (!args.length || args[0] === 'help')) {
-    return print('sudo zentra status | start | stop | logs [service] | setup-code | address | backup [options] | restore [options] | help | uninstall [--delete-data]')
+    return print(COMMAND_HELP)
   }
   const existing = fs.lstatSync(command, { throwIfNoEntry: false })
   if (existing && (!existing.isFile() || !ownsCommand(fs.readFileSync(command, 'utf8')))) {
@@ -337,7 +342,7 @@ async function main() {
 try {
   await withLock('/var/lib/zentra/server.lock', main)
 } catch (error) {
-  const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy',
+  const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy', 'command',
     'bad-command', 'damaged-backup', 'incompatible-backup', 'backup-failed', 'backup-db-failed',
     'backup-verify-failed', 'backup-copy-failed', 'restore-failed', 'restore-test-failed',
     'restore-volume-failed', 'restore-switch-failed', 'restore-rollback-failed', 'restore-cancelled',
