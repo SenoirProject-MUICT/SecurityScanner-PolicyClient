@@ -164,11 +164,16 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
         member.post("/me/avatar", files={"file": ("avatar.png", PNG_1PX, "image/png")}).status_code
         == 200
     )
-    # Seed a policy version, join code, GitHub link, and personal notification.
+    # Seed a policy version, a join code authored by member (e.g. before ownership transfer),
+    # GitHub link, and personal notification.
     member.policy(ws)
-    member_join_code = member.join_code(ws, days=7)["code"]
+    member_join = owner.join_code(ws, days=7)
+    member_join_code = member_join["code"]
     sql(
         f"""
+        update public.workspace_join_codes
+        set created_by = '{uuid.UUID(member.id)}'
+        where id = '{uuid.UUID(member_join["id"])}';
         insert into public.github_user_links (user_id, github_user_id, github_login, access_token)
         values ('{uuid.UUID(member.id)}', 999999, 'delete-me-gh', 'enc-token');
         insert into public.notifications (user_id, workspace_id, category, type, title, link)
@@ -240,15 +245,16 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
         == "0"
     )
 
-    # Join code issued by deleted member was revoked.
+    # Join code issued by deleted member was revoked and creator link cleared.
     bystander = person("JoinAttempt")
     assert bystander.join(member_join_code).status_code in (400, 404, 410)
     assert (
         sql(
-            f"select count(*) from public.workspace_join_codes where workspace_id = '{uuid.UUID(ws)}' "
-            "and revoked_at is null and created_by is null;"
+            "select count(*) from public.workspace_join_codes "
+            f"where id = '{uuid.UUID(member_join['id'])}' "
+            "and revoked_at is not null and created_by is null;"
         )
-        == "0"
+        == "1"
     )
 
     # Owner received an in-app notification about revoked API keys without key material.
