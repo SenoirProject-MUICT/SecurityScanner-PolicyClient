@@ -176,3 +176,35 @@ test('the CLI passes on the real files and fails on broken ones', () => {
     assert.match(bad.stdout + bad.stderr, /placeholders differ/)
   })
 })
+
+test('the Thai locale files follow the approved glossary and state words', () => {
+  const thDir = path.join(LOCALES, 'th')
+  const flatten = (value, out = []) => {
+    if (typeof value === 'string') out.push(value)
+    else if (value && typeof value === 'object') for (const child of Object.values(value)) flatten(child, out)
+    return out
+  }
+  const values = fs.readdirSync(thDir).filter((name) => name.endsWith('.json')).sort()
+    .flatMap((name) => flatten(JSON.parse(fs.readFileSync(path.join(thDir, name), 'utf8'))))
+  const joined = values.join('\n')
+
+  for (const term of ['เจ้าของแพลตฟอร์ม', 'การตรวจสอบความปลอดภัย', 'สแกนไม่สำเร็จ', 'branch']) {
+    assert.ok(joined.includes(term), `glossary term missing: ${term}`)
+  }
+  for (const wrong of ['ผู้ดูแลแพลตฟอร์ม', 'เจ้าของระบบ', 'สาขา']) {
+    assert.ok(!joined.includes(wrong), `glossary violation: ${wrong}`)
+  }
+
+  const policies = JSON.parse(fs.readFileSync(path.join(thDir, 'policies.json'), 'utf8'))
+  assert.deepEqual(policies.status.word, {
+    on: 'เปิด',
+    off: 'ปิด',
+    starts: 'เริ่ม',
+    ended: 'สิ้นสุดแล้ว',
+    draft: 'ฉบับร่าง',
+    waiting: 'รอการอนุมัติ',
+    sentBack: 'ส่งกลับแก้ไข',
+    offOrEnded: 'ปิดหรือสิ้นสุดแล้ว',
+    startsOn: 'เริ่ม {{date}}',
+  })
+})

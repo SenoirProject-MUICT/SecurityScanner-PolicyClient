@@ -48,6 +48,7 @@ export type PlatformUpdateJobSummary = {
 }
 
 export type PlatformUpdateInfo = import('@/libs/updates/api').UpdateInfo & {
+  installKind?: 'trial' | 'server'
   installedAt: string | null
   releasesBehind: number
   checkedAt: string | null
@@ -289,9 +290,17 @@ export interface PlatformService {
   createPasswordResetLink(input: CreatePasswordResetLinkInput, idempotencyKey: string): Promise<PasswordResetLinkResult>
 }
 
+export type PlatformServerGithubApp = {
+  homepageUrl: string
+  callbackUrl: string
+  webhookUrl: string | null
+}
+
 export type PlatformServer = {
   installKind: 'trial' | 'server'
   connection: 'auto' | 'files' | 'own' | 'proxy' | 'http' | null
   appUrl: string
   apiUrl: string
+  /** The addresses a GitHub App needs from this server. */
+  githubApp?: PlatformServerGithubApp
 }

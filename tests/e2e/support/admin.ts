@@ -9,6 +9,7 @@ export type FakeAuditItem = {
 }
 
 export type FakeUpdateData = {
+  installKind?: 'trial' | 'server'
   currentVersion: string
   installedAt: string | null
   latest: { version: string; tag: string; publishedAt: string | null; url: string; notes?: string; breaking?: boolean; hasMigrations?: boolean } | null
@@ -118,13 +119,16 @@ export type FakeEmailTestData = {
 }
 
 export type FakeProgressData = {
-  state: 'running' | 'restarting' | 'succeeded' | 'failed' | 'rollback-failed'
+  state: 'waiting' | 'running' | 'restarting' | 'succeeded' | 'failed' | 'rollback-failed'
   from: string
   to: string
-  steps: Array<{ id: string; label: string; state: 'pending' | 'running' | 'done' | 'failed' }>
+  steps: Array<{ id: string; label: string; state: 'pending' | 'running' | 'done' | 'failed'; detail?: string }>
   message: string
   log: string[]
   rolledBack: boolean
+  installKind?: 'trial' | 'server'
+  paused?: boolean
+  startedAt?: string | null
 }
 
 export const defaultUpdateData = (): FakeUpdateData => ({
@@ -240,6 +244,7 @@ export type FakePlatformAdminOptions = {
   update?: Partial<FakeUpdateData> | (() => { status?: number; body: unknown })
   updateCheck?: () => { status?: number; body: unknown }
   startUpdate?: (body: { version: string }) => { status?: number; body: unknown }
+  cancelUpdate?: (token: string | undefined) => { status?: number; body: unknown }
   progress?: FakeProgressData | (() => { status?: number; body: unknown })
   github?: Partial<FakeGithubData> | (() => { status?: number; body: unknown })
   githubManifest?: (body: Record<string, unknown>) => { status?: number; body: unknown }
@@ -277,6 +282,7 @@ export async function fakePlatformAdmin(page: Page, options: FakePlatformAdminOp
   const calls = {
     updateChecks: 0,
     updateStarts: [] as Array<{ version: string }>,
+    updateCancels: [] as Array<{ token: string | undefined }>,
     githubManifests: [] as Array<Record<string, unknown>>,
     rateLimitPuts: [] as Array<Record<string, unknown>>,
     rateLimitResets: 0,
@@ -389,6 +395,17 @@ export async function fakePlatformAdmin(page: Page, options: FakePlatformAdminOp
         { token: 'e2e-update-token', from: state.update?.currentVersion ?? '1.8.0', to: body.version.replace(/^v/, '') },
         202,
       )
+    }
+
+    if (pathname === '/api/v1/platform/update' && method === 'DELETE') {
+      const token = request.headers()['x-update-token']
+      calls.updateCancels.push({ token })
+      if (options.cancelUpdate) {
+        const res = options.cancelUpdate(token)
+        return answerJson(route, res.body, res.status ?? 200)
+      }
+      if (state.update) state.update = { ...state.update, job: null }
+      return answerJson(route, { cancelled: true, version: 'v1.9.0' }, 200)
     }
 
     if (pathname === '/api/v1/platform/github' && method === 'GET') {

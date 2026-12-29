@@ -249,3 +249,29 @@ def test_no_job_starts_during_the_pause(folder, tmp_path_factory):
     scheduler.tick()
     assert "send_email" in scheduler.running
     assert len(workers) > started
+
+
+@pytest.mark.parametrize(
+    "saved",
+    [
+        status(state="rollback-failed", rolledBack=False, message="internal path /etc/zentra"),
+        status(state="failed", rolledBack=False, message="restarting Zentra 0.2.0 did not finish"),
+    ],
+)
+def test_unrecovered_paused_failure_reports_sanitized_rollback_failed_state(
+    folder, no_database, saved
+):
+    write(folder, saved)
+
+    response = client().get("/api/v1/workspaces")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": {
+            "reason": "updating",
+            "state": "rollback-failed",
+            "message": "Zentra isn’t available right now.",
+        }
+    }
+    assert "internal path" not in response.text
+    assert "/etc/zentra" not in response.text

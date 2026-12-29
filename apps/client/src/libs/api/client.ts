@@ -4,6 +4,7 @@ import { apiBaseUrl } from './config'
 import { captureApiSession, checkDisplayedApiSession, clearApiSession, isSameApiSession, notifyApiAuthChange, readApiSession, saveApiSession, type ApiSession, type SessionSnapshot } from '@/libs/auth/session'
 import { BRAND } from '@/constants/brand'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
+import { useUpdatingStore } from '@/stores/updating-store'
 import { queryClient } from './query-client'
 
 export { apiBaseUrl } from './config'
@@ -152,6 +153,12 @@ function toApiError(error: unknown, redactCause = false): unknown {
     const message = errorDetail(data?.detail) || data?.error || error.message || 'API request failed.'
     if (error.response.status === HttpStatus.ServiceUnavailable && reason === 'maintenance') {
       useMaintenanceStore.getState().activate({ message, backAt })
+    }
+    if (error.response.status === HttpStatus.ServiceUnavailable && reason === 'updating') {
+      useUpdatingStore.getState().activate({
+        message,
+        unavailable: errorBody(data?.detail)?.state === 'rollback-failed',
+      })
     }
     return new ApiError(message, error.response.status, {
       ...(redactCause ? {} : { cause: error }),

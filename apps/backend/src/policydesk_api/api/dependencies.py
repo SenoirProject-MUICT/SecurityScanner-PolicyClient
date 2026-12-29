@@ -88,10 +88,11 @@ CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 def require_platform_owner(user: CurrentUser) -> AuthenticatedUser:
     """For platform-wide Administration endpoints. Everyone else, including workspace Owners, gets
     403. Being the Platform owner grants no access to any workspace's data."""
-    from policydesk_api.services import platform_setup
+    from policydesk_api.services import platform_setup, two_step
 
     if not platform_setup.is_platform_owner(user.id):
         raise HTTPException(status_code=403, detail="Only the Platform owner can do this.")
+    two_step.enforce_platform_mfa(user.id)
     return user
 
 

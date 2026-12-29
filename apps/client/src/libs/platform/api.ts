@@ -60,6 +60,12 @@ export async function startPlatformUpdate(version: string): Promise<UpdateJob> {
   }
 }
 
+export const cancelPlatformUpdate = (token?: string) =>
+  apiRequest<{ cancelled: boolean; version: string | null }>(ApiRoute.platform.update, {
+    method: HttpMethod.Delete,
+    ...(token ? { headers: { 'X-Update-Token': token } } : {}),
+  })
+
 export const getPlatformGithub = () => apiRequest<PlatformGithubInfo>(ApiRoute.platform.github)
 
 export function startPlatformGithubManifest(input: PlatformGithubManifestInput) {

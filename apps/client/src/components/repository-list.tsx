@@ -282,7 +282,7 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, re
     repository.language,
     t('repositories.list.aria.stars', { count: starsCount }),
     t('repositories.list.aria.forks', { count: forksCount }),
-    rowStatus(scanner).label,
+    rowStatus(scanner, t).label,
   ].filter(Boolean).join(', ')
 
   return <Link

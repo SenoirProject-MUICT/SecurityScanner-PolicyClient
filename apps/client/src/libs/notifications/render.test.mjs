@@ -67,6 +67,14 @@ const samples = {
   'account.password_changed': { data: {}, en: ['Your password was changed', "If this wasn't you, reset your password now."] },
   'account.email_changed': { data: {}, en: ['Your sign-in email was changed', "If this wasn't you, contact your Platform owner."] },
   'account.platform_owner_granted': { data: {}, en: ['You are now the Platform owner', null] },
+  'account.mfa_enabled': { data: {}, en: ['Two-step sign-in was turned on', 'Save your backup codes somewhere safe.'] },
+  'account.mfa_disabled': { data: {}, en: ['Two-step sign-in was turned off', "If this wasn't you, contact your Platform owner now."] },
+  'account.mfa_recovery_scheduled': {
+    data: { when: '2026-12-30T12:00:00Z' },
+    en: ['Two-step sign-in reset scheduled for 2026-12-30T12:00:00Z', "If this wasn't you, cancel it before the 24-hour wait ends."],
+  },
+  'account.mfa_recovery_cancelled': { data: {}, en: ['Two-step sign-in reset was cancelled', 'Your current authenticator and backup codes stay active.'] },
+  'account.mfa_recovery_completed': { data: {}, en: ['Two-step sign-in was reset', 'Sign in with your password to set up a new authenticator.'] },
 }
 
 test('the sample list covers every catalogue type (the 20+ real notifications)', () => {

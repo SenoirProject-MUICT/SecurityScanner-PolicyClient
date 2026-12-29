@@ -5,6 +5,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -144,8 +145,8 @@ def get_capabilities(response: Response) -> Capabilities:
     return capabilities.read()
 
 
-@router.post("/sign-in")
-async def sign_in(payload: SignInInput, request: Request) -> dict:
+@router.post("/sign-in", response_model=None)
+async def sign_in(payload: SignInInput, request: Request) -> dict | JSONResponse:
     try:
         data = await verify_sign_in(payload.email, payload.password, request)
     except HTTPException as exc:
@@ -153,6 +154,57 @@ async def sign_in(payload: SignInInput, request: Request) -> dict:
             raise _sign_in_refusal(exc) from exc
         raise
     await _enforce_maintenance_for_session(data)
+    from policydesk_api.services import two_step
+
+    user_id = str((data.get("user") or {}).get("id") or "")
+    try:
+        gate = await run_in_threadpool(two_step.sign_in_gate, user_id) if user_id else None
+    except BaseException:
+        await discard_session(data)
+        raise
+    if gate and (
+        gate.get("mustReEnroll")
+        or gate.get("enrolled")
+        or (not gate.get("enrolled") and gate.get("requiredByPlatform"))
+    ):
+        token = str(data.get("access_token") or "")
+        session_id = sessions.verified_session_id(token, user_id)
+        if gate.get("mustReEnroll") or (
+            not gate.get("enrolled") and gate.get("requiredByPlatform")
+        ):
+            pending_token, expires_at = await run_in_threadpool(
+                two_step.create_pending_sign_in,
+                user_id=user_id,
+                session_id=session_id,
+                purpose="mfa_re_enroll",
+                upstream_tokens=data,
+            )
+            return JSONResponse(
+                status_code=202,
+                content={
+                    "step": "mfa_re_enroll",
+                    "pendingToken": pending_token,
+                    "expiresAt": expires_at,
+                },
+                headers={"Cache-Control": "no-store"},
+            )
+        pending_token, expires_at = await run_in_threadpool(
+            two_step.create_pending_sign_in,
+            user_id=user_id,
+            session_id=session_id,
+            purpose="mfa_verify",
+            upstream_tokens=data,
+        )
+        return JSONResponse(
+            status_code=202,
+            content={
+                "step": "mfa",
+                "pendingToken": pending_token,
+                "expiresAt": expires_at,
+                "methods": ["totp", "backup_code"],
+            },
+            headers={"Cache-Control": "no-store"},
+        )
     return await _session_with_avatar(data, request)
 
 
@@ -256,6 +308,23 @@ async def refresh(payload: RefreshInput) -> dict:
             raise sessions.invalid_session() from exc
         raise
     await _enforce_maintenance_for_session(data)
+    from policydesk_api.services import two_step
+
+    user_id = str((data.get("user") or {}).get("id") or "")
+    try:
+        gate = await run_in_threadpool(two_step.sign_in_gate, user_id) if user_id else None
+    except BaseException:
+        await discard_session(data)
+        raise
+    if gate and (
+        gate.get("mustReEnroll") or (not gate.get("enrolled") and gate.get("requiredByPlatform"))
+    ):
+        await discard_session(data)
+        raise CodedError(
+            403,
+            "mfa_enrollment_required",
+            "Turn on two-step sign-in to continue.",
+        )
     return await _session_with_avatar(data)
 
 

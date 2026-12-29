@@ -165,8 +165,17 @@ export function renderNotification(item: Item, language: string = i18n.language)
     case 'account.password_changed':
     case 'account.email_changed':
     case 'account.platform_owner_granted':
+    case 'account.mfa_enabled':
+    case 'account.mfa_disabled':
+    case 'account.mfa_recovery_cancelled':
+    case 'account.mfa_recovery_completed':
       values = {}
       break
+    case 'account.mfa_recovery_scheduled': {
+      const base = required(data, ['when'])
+      if (base) values = { when: base.when }
+      break
+    }
     case 'workspace.scan_review_overdue':
     case 'workspace.scan_blocked': {
       const base = required(data, ['number', 'repository'])

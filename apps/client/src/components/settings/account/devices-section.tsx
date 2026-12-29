@@ -1,4 +1,6 @@
 import { useRef, useState, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Check, LoaderCircle, Monitor, Smartphone, X } from 'lucide-react'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -24,6 +26,7 @@ type DevicesSectionProps = {
 }
 
 export function DevicesSection({ userId, notice, onNotice, signingOutHere, onSignOutHere }: DevicesSectionProps) {
+  const { t } = useTranslation('settings')
   const { data, isPending, isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError, refetch } = useDevices(userId)
   const forget = useForgetDevices(userId)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -34,11 +37,11 @@ export function DevicesSection({ userId, notice, onNotice, signingOutHere, onSig
 
   // After a password change, say the others are signed out only once the list shows it.
   const message = notice?.kind === 'signed-out' ? notice.text
-    : notice?.kind === 'password' && onlyHere && !isFetching ? 'Password changed. You’re still signed in here. Your other devices are signed out.'
+    : notice?.kind === 'password' && onlyHere && !isFetching ? t('accountSettings.devicesNoticePassword')
       : ''
 
   return <div id="settings-row-devices" className="devices">
-    <SettingsSection id="account-devices" headingLevel="h3" headingRef={headingRef} headingTabIndex={-1} title="Where you’re signed in" description="If you don’t know a device, sign it out and change your password.">
+    <SettingsSection id="account-devices" headingLevel="h3" headingRef={headingRef} headingTabIndex={-1} title={t('accountSettings.devicesTitle')} description={t('accountSettings.devicesDescription')}>
       <p role="status" className="devices-notice">{message && <><Check aria-hidden="true" />{message}</>}</p>
       {devices ? <>
         <ul className="devices-list">
@@ -50,26 +53,26 @@ export function DevicesSection({ userId, notice, onNotice, signingOutHere, onSig
             headingRef={headingRef}
             forget={async () => {
               await forget((other) => other.id !== device.id)
-              onNotice({ kind: 'signed-out', text: `${device.deviceLabel} is signed out.` })
+              onNotice({ kind: 'signed-out', text: t('accountSettings.devicesNoticeSignedOut', { device: device.deviceLabel }) })
             }}
           />)}
         </ul>
-        {isFetchNextPageError && <p role="alert" className="devices-error devices-more-error">Couldn’t load more devices. Check your connection and try again.</p>}
-        {hasNextPage && <Button type="button" variant="ghost" size="sm" className="settings-button settings-button-ghost devices-more" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>{isFetchingNextPage ? 'Loading…' : 'Show more'}</Button>}
+        {isFetchNextPageError && <p role="alert" className="devices-error devices-more-error">{t('accountSettings.devicesLoadMoreFailed')}</p>}
+        {hasNextPage && <Button type="button" variant="ghost" size="sm" className="settings-button settings-button-ghost devices-more" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>{isFetchingNextPage ? t('accountSettings.devicesLoadingMore') : t('accountSettings.devicesShowMore')}</Button>}
         {onlyHere
-          ? <p className="devices-only">You’re not signed in anywhere else.</p>
-          : <Button type="button" variant="outline" size="sm" className={`${DANGER_BUTTON} devices-others`} onClick={() => setAsking(true)}>Sign out all other devices</Button>}
-      </> : isPending ? <div role="status" aria-label="Loading your devices">
+          ? <p className="devices-only">{t('accountSettings.devicesOnlyHere')}</p>
+          : <Button type="button" variant="outline" size="sm" className={`${DANGER_BUTTON} devices-others`} onClick={() => setAsking(true)}>{t('accountSettings.devicesSignOutAll')}</Button>}
+      </> : isPending ? <div role="status" aria-label={t('accountSettings.devicesLoading')}>
         {[0, 1, 2].map((row) => <div key={row} className="devices-row">
           <Skeleton className="settings-skeleton devices-skeleton-icon" />
           <div className="devices-text"><Skeleton className="settings-skeleton devices-skeleton-name" /><Skeleton className="settings-skeleton devices-skeleton-meta" /></div>
         </div>)}
       </div> : <div role="alert" className="devices-failed">
-        <h4>Couldn’t load your devices</h4>
-        <p>Check your connection and try again.</p>
+        <h4>{t('accountSettings.devicesLoadFailedTitle')}</h4>
+        <p>{t('accountSettings.devicesLoadFailedBody')}</p>
         <div className="devices-failed-actions">
-          <Button type="button" variant="outline" size="sm" className="settings-button settings-button-secondary settings-button-sm" disabled={isFetching} onClick={() => void refetch()}>Try again</Button>
-          <Button type="button" variant="outline" size="sm" className={DANGER_BUTTON} disabled={signingOutHere} onClick={onSignOutHere}>Sign out here</Button>
+          <Button type="button" variant="outline" size="sm" className="settings-button settings-button-secondary settings-button-sm" disabled={isFetching} onClick={() => void refetch()}>{t('accountSettings.devicesTryAgain')}</Button>
+          <Button type="button" variant="outline" size="sm" className={DANGER_BUTTON} disabled={signingOutHere} onClick={onSignOutHere}>{t('accountSettings.devicesSignOutHere')}</Button>
         </div>
       </div>}
     </SettingsSection>
@@ -80,7 +83,7 @@ export function DevicesSection({ userId, notice, onNotice, signingOutHere, onSig
       onDone={async () => {
         await forget((device) => device.isCurrent)
         setAsking(false)
-        onNotice({ kind: 'signed-out', text: 'Your other devices are signed out.' })
+        onNotice({ kind: 'signed-out', text: t('accountSettings.devicesOthersSignedOut') })
         headingRef.current?.focus()
       }}
     />
@@ -96,6 +99,7 @@ type DeviceRowProps = {
 }
 
 function DeviceRow({ device, signingOutHere, onSignOutHere, headingRef, forget }: DeviceRowProps) {
+  const { t } = useTranslation('settings')
   const { mutateAsync, isPending, isError } = useSignOutDevice()
   const row = useRef<HTMLLIElement>(null)
   const busy = device.isCurrent ? signingOutHere : isPending
@@ -115,25 +119,26 @@ function DeviceRow({ device, signingOutHere, onSignOutHere, headingRef, forget }
   return <li ref={row} className="devices-row">
     <Icon className="devices-icon" aria-hidden="true" />
     <div className="devices-text">
-      <p className="devices-name"><span>{device.deviceLabel}</span>{device.isCurrent && <span className="devices-here">This device</span>}</p>
-      <p className="devices-meta">{activity(device)} · Signed in <time dateTime={device.createdAt}>{formatMonthDayAutoYear(device.createdAt)}</time></p>
-      {isError && <p role="alert" className="devices-error">Couldn’t sign it out. Check your connection and try again.</p>}
+      <p className="devices-name"><span>{device.deviceLabel}</span>{device.isCurrent && <span className="devices-here">{t('accountSettings.devicesThisDevice')}</span>}</p>
+      <p className="devices-meta">{activity(device, t)} · {t('accountSettings.devicesSignedIn')} <time dateTime={device.createdAt}>{formatMonthDayAutoYear(device.createdAt)}</time></p>
+      {isError && <p role="alert" className="devices-error">{t('accountSettings.devicesSignOutFailed')}</p>}
     </div>
     <Button
       type="button"
       variant="outline"
       size="sm"
       className={DANGER_BUTTON}
-      aria-label={device.isCurrent ? undefined : `Sign out ${device.deviceLabel}`}
+      aria-label={device.isCurrent ? undefined : t('accountSettings.devicesSignOutDevice', { device: device.deviceLabel })}
       aria-disabled={busy || undefined}
       onClick={() => void signOut()}
     >
-      {busy ? <><LoaderCircle className="devices-spin" aria-hidden="true" />Signing out…</> : 'Sign out'}
+      {busy ? <><LoaderCircle className="devices-spin" aria-hidden="true" />{t('accountSettings.devicesSigningOut')}</> : t('accountSettings.devicesSignOut')}
     </Button>
   </li>
 }
 
 function SignOutOthersDialog({ open, onOpenChange, count, onDone }: { open: boolean; onOpenChange: (open: boolean) => void; count: number | null; onDone: () => Promise<void> }) {
+  const { t } = useTranslation('settings')
   const { mutateAsync, isPending, isError, reset } = useSignOutOtherDevices()
 
   async function confirm() {
@@ -141,21 +146,29 @@ function SignOutOthersDialog({ open, onOpenChange, count, onDone }: { open: bool
     await onDone()
   }
 
-  const who = count === null ? 'Your other devices need' : count === 1 ? 'The other device needs' : `The other ${count} devices need`
-  const action = count === null ? 'Sign out other devices' : `Sign out ${count} ${count === 1 ? 'device' : 'devices'}`
+  const body = count === null
+    ? t('accountSettings.devicesSignOutBodyUnknown')
+    : count === 1
+      ? t('accountSettings.devicesSignOutBodyOne')
+      : t('accountSettings.devicesSignOutBodyMany', { count })
+  const action = count === null
+    ? t('accountSettings.devicesSignOutActionUnknown')
+    : count === 1
+      ? t('accountSettings.devicesSignOutActionOne', { count })
+      : t('accountSettings.devicesSignOutActionMany', { count })
 
   return <AlertDialog open={open} onOpenChange={(next) => { if (isPending) return; if (next) reset(); onOpenChange(next) }} onOpenChangeComplete={(next) => { if (!next) reset() }}>
     <AlertDialogContent className="devices-confirm">
       <span className="devices-confirm-handle" aria-hidden="true" />
-      <AlertDialogCancel variant="ghost" size="icon-sm" className="devices-confirm-close" aria-label="Close" disabled={isPending}><X aria-hidden="true" /></AlertDialogCancel>
+      <AlertDialogCancel variant="ghost" size="icon-sm" className="devices-confirm-close" aria-label={t('accountSettings.devicesClose')} disabled={isPending}><X aria-hidden="true" /></AlertDialogCancel>
       <AlertDialogHeader className="devices-confirm-header">
-        <AlertDialogTitle>Sign out all other devices?</AlertDialogTitle>
-        <AlertDialogDescription>You stay signed in here. {who} your password to get back in.</AlertDialogDescription>
+        <AlertDialogTitle>{t('accountSettings.devicesSignOutAllTitle')}</AlertDialogTitle>
+        <AlertDialogDescription>{body}</AlertDialogDescription>
       </AlertDialogHeader>
-      {isError && <p role="alert" className="devices-error">Couldn’t sign them out. Check your connection and try again.</p>}
+      {isError && <p role="alert" className="devices-error">{t('accountSettings.devicesSignOutAllFailed')}</p>}
       <AlertDialogFooter>
-        <AlertDialogCancel variant="ghost" className="max-sm:h-11" disabled={isPending}>Cancel</AlertDialogCancel>
-        <Button type="button" focusableWhenDisabled disabled={isPending} className="border-(--danger-strong) bg-(--danger-strong) text-(--danger-confirm-text) hover:border-(--danger-hover) hover:bg-(--danger-hover) focus-visible:ring-(--danger-strong)/25 aria-disabled:opacity-50 max-sm:h-11" onClick={() => void confirm()}>{isPending ? 'Signing out…' : action}</Button>
+        <AlertDialogCancel variant="ghost" className="max-sm:h-11" disabled={isPending}>{t('accountSettings.devicesCancel')}</AlertDialogCancel>
+        <Button type="button" focusableWhenDisabled disabled={isPending} className="border-(--danger-strong) bg-(--danger-strong) text-(--danger-confirm-text) hover:border-(--danger-hover) hover:bg-(--danger-hover) focus-visible:ring-(--danger-strong)/25 aria-disabled:opacity-50 max-sm:h-11" onClick={() => void confirm()}>{isPending ? t('accountSettings.devicesSigningOut') : action}</Button>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
@@ -164,12 +177,12 @@ function SignOutOthersDialog({ open, onOpenChange, count, onDone }: { open: bool
 const FIVE_MINUTES = 5 * 60_000
 
 /** The server keeps activity to about five minutes, so anything newer is "now". */
-function activity({ isCurrent, lastActiveAt }: Device) {
+function activity({ isCurrent, lastActiveAt }: Device, t: TFunction<'settings'>) {
   const age = Date.now() - new Date(lastActiveAt).getTime()
-  if (isCurrent || age < FIVE_MINUTES) return 'Active now'
+  if (isCurrent || age < FIVE_MINUTES) return t('accountSettings.devicesActivityActiveNow')
   const minutes = Math.floor(age / 60_000)
-  if (minutes < 60) return `Last active ${minutes} minutes ago`
+  if (minutes < 60) return t(minutes === 1 ? 'accountSettings.devicesActivityMinutesOne' : 'accountSettings.devicesActivityMinutesMany', { count: minutes })
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `Last active ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
-  return `Last active ${formatMonthDayAutoYear(lastActiveAt)}`
+  if (hours < 24) return t(hours === 1 ? 'accountSettings.devicesActivityHoursOne' : 'accountSettings.devicesActivityHoursMany', { count: hours })
+  return t('accountSettings.devicesActivityDate', { date: formatMonthDayAutoYear(lastActiveAt) })
 }

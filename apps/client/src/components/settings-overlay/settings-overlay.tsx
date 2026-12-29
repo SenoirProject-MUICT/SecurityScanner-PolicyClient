@@ -370,7 +370,7 @@ function DesktopSettings({
     <Dialog.Portal>
       <Dialog.Backdrop className="so-scrim" />
       <Dialog.Popup ref={popup} className="so-panel" onKeyDown={handleDialogKeyDown} finalFocus={finalFocus} initialFocus={() => document.querySelector<HTMLElement>('.so-nav [role="tab"][aria-selected="true"]') ?? true}>
-        <Dialog.Title className="sr-only">Settings</Dialog.Title>
+        <Dialog.Title className="sr-only">{t('title')}</Dialog.Title>
         <Tabs.Root className="so-layout" orientation="vertical" value={section} onValueChange={(value) => choose(value as SectionId)}>
           <div className="so-nav">
             <div className="so-nav-head">
@@ -444,7 +444,7 @@ function PhoneSettings({
   return <Dialog.Root open onOpenChange={(next) => { if (!next && !ignoreOutsideClose) guard(closeSettings) }}>
     <Dialog.Portal>
       <Dialog.Popup className="so-phone" finalFocus={finalFocus} initialFocus={() => (section ? document.getElementById(`so-heading-${section}`) : listHeading.current) ?? true}>
-        <Dialog.Title className="sr-only">Settings</Dialog.Title>
+        <Dialog.Title className="sr-only">{t('title')}</Dialog.Title>
         {section
           ? <>
             <div className="so-phone-bar">

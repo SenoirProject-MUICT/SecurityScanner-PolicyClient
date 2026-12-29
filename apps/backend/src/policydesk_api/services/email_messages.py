@@ -87,6 +87,16 @@ def compose(
             "It wasn’t you? You can ignore this email. Your password stays the same.",
             f"Sent by Zentra at {link.split('/reset-password#')[0]}",
         )
+    elif purpose == "mfa_recovery" and link:
+        subject = "Two-step sign-in reset scheduled for your Zentra account"
+        paragraphs = (
+            "Your Platform owner scheduled a reset of two-step sign-in for your Zentra account.",
+            "It will take effect after 24 hours, sign you out everywhere, and ask you to set up a "
+            "new authenticator at your next sign-in. Your password stays the same.",
+            "If you did not ask for this reset, cancel it right away using this link:",
+            link,
+            "This link can only cancel the reset. It cannot sign you in.",
+        )
     else:
         subject, paragraphs = _TEMPLATES[purpose]
     if not _TOKEN.fullmatch(token):

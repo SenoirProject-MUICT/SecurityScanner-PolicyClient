@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigation, useNavigationType } from 'react-router'
 import { useTheme } from 'next-themes'
 import { Moon, Sun } from 'lucide-react'
@@ -18,6 +19,7 @@ import './help.css'
  * the app's guards, so it opens signed out, during first-run setup and in maintenance.
  */
 export function HelpShell() {
+  const { t } = useTranslation()
   const location = useLocation()
   const { pathname } = location
   // Only chooses the header button. Read from this device, so nothing is requested: asking the server
@@ -59,22 +61,22 @@ export function HelpShell() {
     {/* It decodes the address too, and would break the page on one that cannot be decoded. */}
     {section !== null && <ScrollRestoration />}
     {/* Moves focus itself: following the address would leave a history entry that Back cannot restore. */}
-    <a className="help-skip" href="#help-main" onClick={(event) => { event.preventDefault(); main.current?.focus() }}>Skip to content</a>
+    <a className="help-skip" href="#help-main" onClick={(event) => { event.preventDefault(); main.current?.focus() }}>{t('help.skip')}</a>
     <header className="help-header">
-      <Link className="help-brand" to="/help"><BrandMark />{BRAND.name} <span>Help</span></Link>
+      <Link className="help-brand" to="/help"><BrandMark />{BRAND.name} <span>{t('help.brand')}</span></Link>
       {/* Links appear only where there is a choice: two or more. */}
-      {helpTopics.length > 1 && <nav className="help-topics" aria-label="Topics">
+      {helpTopics.length > 1 && <nav className="help-topics" aria-label={t('help.topicsAria')}>
         {helpTopics.map(({ slug, name, pages }) => <Link key={slug} to={pages[0].route} aria-current={slug === topic?.slug ? 'page' : undefined}>{name}</Link>)}
       </nav>}
       <div className="help-header-end">
         <ThemeButton />
         {/* A link that looks like a button: Button would announce it as one. */}
         <Link className={buttonVariants({ variant: signedIn ? 'outline' : 'default', className: 'help-action' })} to={signedIn ? '/' : '/login'}>
-          {signedIn ? 'Open app' : 'Sign in'}
+          {signedIn ? t('help.openApp') : t('help.signIn')}
         </Link>
       </div>
     </header>
-    {topic && topic.pages.length > 1 && <nav className="help-pages" aria-label={`${topic.name} pages`}>
+    {topic && topic.pages.length > 1 && <nav className="help-pages" aria-label={t('help.pagesAria', { topic: topic.name })}>
       {topic.pages.map(({ route, menu }) => <NavLink key={route} to={route} end>{menu}</NavLink>)}
     </nav>}
     <main id="help-main" ref={main} className="help-main" tabIndex={-1} data-loading={loading || undefined}>
@@ -85,10 +87,11 @@ export function HelpShell() {
 
 /** Light or dark, saved in the same setting the app uses. */
 function ThemeButton() {
+  const { t } = useTranslation()
   const { resolvedTheme, setTheme } = useTheme()
   const next = resolvedTheme === 'dark' ? 'light' : 'dark'
   const Icon = next === 'dark' ? Moon : Sun
-  return <Button type="button" className="help-action" variant="outline" aria-label={`Theme: switch to ${next}`} onClick={() => setTheme(next)}>
-    <Icon aria-hidden="true" />Theme
+  return <Button type="button" className="help-action" variant="outline" aria-label={t(next === 'dark' ? 'help.themeSwitchDark' : 'help.themeSwitchLight')} onClick={() => setTheme(next)}>
+    <Icon aria-hidden="true" />{t('help.themeLabel')}
   </Button>
 }

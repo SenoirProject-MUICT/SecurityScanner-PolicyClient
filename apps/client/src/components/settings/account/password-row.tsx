@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18n from '@/libs/i18n'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm, useFormState, useWatch } from 'react-hook-form'
 import { z } from 'zod'
@@ -15,21 +17,26 @@ import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MES
 import { isSignInRateLimited, signInRetryText } from '@/libs/auth/rate-limit'
 import '@/components/settings/settings-button.css'
 
-const passwordSchema = z.object({
-  currentPassword: z.string().min(1, 'Enter your current password.'),
-  newPassword: z.string()
-    .min(MIN_PASSWORD_LENGTH, 'Use at least 8 characters.')
-    .refine(isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE),
-  confirmPassword: z.string().min(1, 'Re-enter your new password.'),
-}).superRefine((values, ctx) => {
-  if (values.newPassword && values.newPassword === values.currentPassword) {
-    ctx.addIssue({ code: 'custom', path: ['newPassword'], message: "Choose a password you haven't used here." })
-  }
-  if (values.confirmPassword && values.confirmPassword !== values.newPassword) {
-    ctx.addIssue({ code: 'custom', path: ['confirmPassword'], message: "Passwords don't match." })
-  }
-})
-type PasswordValues = z.infer<typeof passwordSchema>
+const tr = (key: string, options?: Record<string, unknown>) =>
+  (i18n.t as unknown as (key: string, options?: Record<string, unknown>) => string)(`settings:accountSettings.${key}`, { ...(options ?? {}), lng: i18n.language })
+
+function makePasswordSchema() {
+  return z.object({
+    currentPassword: z.string().min(1, tr('passwordCurrentRequired')),
+    newPassword: z.string()
+      .min(MIN_PASSWORD_LENGTH, tr('passwordNewMin'))
+      .refine(isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE),
+    confirmPassword: z.string().min(1, tr('passwordConfirmRequired')),
+  }).superRefine((values, ctx) => {
+    if (values.newPassword && values.newPassword === values.currentPassword) {
+      ctx.addIssue({ code: 'custom', path: ['newPassword'], message: tr('passwordReused') })
+    }
+    if (values.confirmPassword && values.confirmPassword !== values.newPassword) {
+      ctx.addIssue({ code: 'custom', path: ['confirmPassword'], message: tr('passwordsDontMatch') })
+    }
+  })
+}
+type PasswordValues = z.infer<ReturnType<typeof makePasswordSchema>>
 
 type ServerError = { title: string; body: string }
 type ServerField = 'currentPassword' | 'newPassword' | null
@@ -39,21 +46,22 @@ function describeServerError(cause: unknown): { error: ServerError; field: Serve
   // it; the wait comes from Retry-After when the server sent one.
   if (isSignInRateLimited(cause)) {
     return {
-      error: { title: 'Too many attempts.', body: `${signInRetryText(cause)} Nothing was changed.` },
+      error: { title: tr('passwordTooManyTitle'), body: tr('passwordTooManyBody', { retry: signInRetryText(cause) }) },
       field: 'currentPassword',
     }
   }
   const message = cause instanceof Error ? cause.message : ''
   if (/current password is incorrect/i.test(message)) {
-    return { error: { title: 'Current password is wrong.', body: 'Check it and try again. Nothing was changed.' }, field: 'currentPassword' }
+    return { error: { title: tr('passwordCurrentWrongTitle'), body: tr('passwordCurrentWrongBody') }, field: 'currentPassword' }
   }
   if (/new password must be different/i.test(message)) {
-    return { error: { title: 'New password must be different.', body: "Choose a password you haven't used here." }, field: 'newPassword' }
+    return { error: { title: tr('passwordNewDifferentTitle'), body: tr('passwordNewDifferentBody') }, field: 'newPassword' }
   }
-  return { error: { title: "Couldn't update your password.", body: message || 'Check your connection and try again. Nothing was changed.' }, field: null }
+  return { error: { title: tr('passwordUpdateFailedTitle'), body: tr('passwordUpdateFailedBody', { message: message || tr('passwordUpdateFailedFallback') }) }, field: null }
 }
 
 export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirty: boolean) => void; onChanged: () => void }) {
+  const { t } = useTranslation('settings')
   const { changePassword } = useAuthMutations()
   const [open, setOpen] = useState(false)
   const [showIdle, setShowIdle] = useState(true)
@@ -65,7 +73,7 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
   const shouldFocusTrigger = useRef(false)
   const formRef = useRef<HTMLFormElement>(null)
   const form = useForm<PasswordValues>({
-    resolver: zodResolver(passwordSchema),
+    resolver: zodResolver(makePasswordSchema()),
     defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
     mode: 'onSubmit',
   })
@@ -116,7 +124,7 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
     setUpdating(true)
     try {
       await changePassword(values.currentPassword, values.newPassword)
-      toast.success('Password updated')
+      toast.success(t('accountSettings.passwordUpdated'))
       onChanged()
       closeForm(true)
     } catch (cause) {
@@ -150,7 +158,7 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
   ].filter(Boolean).join(' ')
   const confirmDescribedBy = errors.confirmPassword ? 'password-confirm-error' : undefined
 
-  return <SettingsRow rowId="password" label="Password" help="Changing it keeps you signed in here and signs out your other devices." wide={open}>
+  return <SettingsRow rowId="password" label={t('accountSettings.passwordLabel')} help={t('accountSettings.passwordHelp')} wide={open}>
     <Collapsible open={open} onOpenChange={(next) => { if (next) openForm(); else closeForm(true) }} className="settings-password-collapsible">
       {showIdle && !open && <div className="settings-password-idle">
         <span className="settings-password-mask" aria-hidden="true">••••••••</span>
@@ -163,7 +171,7 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
           aria-expanded={open}
           aria-controls="account-password-panel"
           onClick={openForm}
-        >Change password</Button>
+        >{t('accountSettings.changePassword')}</Button>
       </div>}
       <CollapsibleContent id="account-password-panel" className="settings-password-panel">
         <form ref={formRef} className="settings-password-form" onSubmit={(event) => void form.handleSubmit(submit)(event)} onKeyDown={onFormKeyDown} noValidate>
@@ -172,7 +180,7 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
             <span>{serverError.body}</span>
           </div>}
           <div className="settings-password-field">
-            <label htmlFor="password-current">Current password</label>
+            <label htmlFor="password-current">{t('accountSettings.currentPassword')}</label>
             <div className="settings-password-input">
               <Input
                 {...currentReg}
@@ -189,20 +197,20 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
                 <TooltipTrigger render={<button
                   type="button"
                   className="settings-password-toggle"
-                  aria-label={visible.current ? 'Hide current password' : 'Show current password'}
+                  aria-label={visible.current ? t('accountSettings.hideCurrentPassword') : t('accountSettings.showCurrentPassword')}
                   aria-pressed={visible.current}
                   disabled={updating}
                   onClick={() => setVisible((current) => ({ ...current, current: !current.current }))}
                 />}>
                   {visible.current ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                 </TooltipTrigger>
-                <TooltipContent>{visible.current ? 'Hide password' : 'Show password'}</TooltipContent>
+                <TooltipContent>{visible.current ? t('accountSettings.hidePassword') : t('accountSettings.showPassword')}</TooltipContent>
               </Tooltip>
             </div>
             {errors.currentPassword && <p id="password-current-error" role="alert" className="settings-field-error"><AlertCircle aria-hidden="true" />{errors.currentPassword.message}</p>}
           </div>
           <div className="settings-password-field">
-            <label htmlFor="password-new">New password</label>
+            <label htmlFor="password-new">{t('accountSettings.newPassword')}</label>
             <div className="settings-password-input">
               <Input
                 {...nextReg}
@@ -219,21 +227,21 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
                 <TooltipTrigger render={<button
                   type="button"
                   className="settings-password-toggle"
-                  aria-label={visible.next ? 'Hide new password' : 'Show new password'}
+                  aria-label={visible.next ? t('accountSettings.hideNewPassword') : t('accountSettings.showNewPassword')}
                   aria-pressed={visible.next}
                   disabled={updating}
                   onClick={() => setVisible((current) => ({ ...current, next: !current.next }))}
                 />}>
                   {visible.next ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                 </TooltipTrigger>
-                <TooltipContent>{visible.next ? 'Hide password' : 'Show password'}</TooltipContent>
+                <TooltipContent>{visible.next ? t('accountSettings.hidePassword') : t('accountSettings.showPassword')}</TooltipContent>
               </Tooltip>
             </div>
-            <p id="password-new-help" className="settings-password-help">At least 8 characters.</p>
+            <p id="password-new-help" className="settings-password-help">{t('accountSettings.passwordHint')}</p>
             {errors.newPassword && <p id="password-new-error" role="alert" className="settings-field-error"><AlertCircle aria-hidden="true" />{errors.newPassword.message}</p>}
           </div>
           <div className="settings-password-field">
-            <label htmlFor="password-confirm">Confirm new password</label>
+            <label htmlFor="password-confirm">{t('accountSettings.confirmPassword')}</label>
             <div className="settings-password-input">
               <Input
                 {...confirmReg}
@@ -250,21 +258,21 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
                 <TooltipTrigger render={<button
                   type="button"
                   className="settings-password-toggle"
-                  aria-label={visible.confirm ? 'Hide confirm new password' : 'Show confirm new password'}
+                  aria-label={visible.confirm ? t('accountSettings.hideConfirmPassword') : t('accountSettings.showConfirmPassword')}
                   aria-pressed={visible.confirm}
                   disabled={updating}
                   onClick={() => setVisible((current) => ({ ...current, confirm: !current.confirm }))}
                 />}>
                   {visible.confirm ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                 </TooltipTrigger>
-                <TooltipContent>{visible.confirm ? 'Hide password' : 'Show password'}</TooltipContent>
+                <TooltipContent>{visible.confirm ? t('accountSettings.hidePassword') : t('accountSettings.showPassword')}</TooltipContent>
               </Tooltip>
             </div>
             {errors.confirmPassword && <p id="password-confirm-error" role="alert" className="settings-field-error"><AlertCircle aria-hidden="true" />{errors.confirmPassword.message}</p>}
           </div>
           <div className="settings-password-actions">
-            <Button type="button" variant="ghost" size="sm" className="settings-button settings-button-ghost" disabled={updating} onClick={() => closeForm(true)}>Cancel</Button>
-            <Button type="submit" className="settings-button settings-button-primary" disabled={updating}>{updating ? 'Updating…' : 'Update password'}</Button>
+            <Button type="button" variant="ghost" size="sm" className="settings-button settings-button-ghost" disabled={updating} onClick={() => closeForm(true)}>{t('accountSettings.cancel')}</Button>
+            <Button type="submit" className="settings-button settings-button-primary" disabled={updating}>{updating ? t('accountSettings.updating') : t('accountSettings.updatePassword')}</Button>
           </div>
         </form>
       </CollapsibleContent>

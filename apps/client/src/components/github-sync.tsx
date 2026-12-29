@@ -1,4 +1,6 @@
 import { useState, type Ref } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import dayjs from 'dayjs'
 import { Link } from 'react-router'
 import { AlertCircle, Check, ChevronDown, Clock, ExternalLink, GitPullRequest, LoaderCircle, RefreshCw, Settings } from 'lucide-react'
@@ -25,19 +27,20 @@ type SyncMenuProps = {
 }
 
 export function GithubSyncMenu({ connections, problem, canManage, isSyncing, triggerRef, onSync, settingsPath }: SyncMenuProps) {
+  const { t } = useTranslation('reviews')
   const [open, setOpen] = useState(false)
   const lastSyncedAt = oldestSync(connections)
-  const summary = summarize(connections, lastSyncedAt, problem, isSyncing)
+  const summary = summarize(connections, lastSyncedAt, problem, isSyncing, t)
   const isStale = problem === 'stale'
   const showQuickSync = canManage && connections.some((connection) => connection.status === 'active' && !isFirstImport(connection))
-  const accounts = connections.length === 1 ? connections[0]!.accountLogin : `${connections.length} accounts`
+  const accounts = connections.length === 1 ? connections[0]!.accountLogin : t('github.sync.accountMany', { count: connections.length })
   const tooltipText = isStale
     ? lastSyncedAt
-      ? `Last full sync ${formatRelative(lastSyncedAt)} (${formatAsOf(lastSyncedAt)}). Pull requests opened or closed since then may be missing.`
-      : 'No full sync yet. Pull requests may be missing.'
+      ? t('github.sync.tooltipLastFullSync', { when: formatRelative(lastSyncedAt), date: formatAsOf(lastSyncedAt) })
+      : t('github.sync.tooltipNoFullSync')
     : lastSyncedAt
-      ? `Last full sync ${formatRelative(lastSyncedAt)} · ${accounts}`
-      : 'Not synced yet'
+      ? t('github.sync.tooltipLastFullSyncAccounts', { when: formatRelative(lastSyncedAt), accounts })
+      : t('github.sync.notSynced')
 
   return <TooltipProvider>
     <div className="flex items-center gap-1.5">
@@ -67,21 +70,21 @@ export function GithubSyncMenu({ connections, problem, canManage, isSyncing, tri
           {connections.map((connection) => <DropdownMenuGroup key={connection.id}>
             <DropdownMenuLabel className="leading-5">
               <span className="block text-sm font-medium text-foreground [overflow-wrap:anywhere]">GitHub · {connection.accountLogin}</span>
-              <span className="block">{connection.accountType === 'Organization' ? 'Organization' : 'Personal account'} · connected {formatRelative(connection.connectedAt)}</span>
-              <span className="block">{connection.lastSyncedAt ? `Last full sync ${formatRelative(connection.lastSyncedAt)}` : 'Not synced yet'}</span>
+              <span className="block">{t(connection.accountType === 'Organization' ? 'github.organization' : 'github.personalAccount')} · {t('github.sync.connected', { when: formatRelative(connection.connectedAt) })}</span>
+              <span className="block">{connection.lastSyncedAt ? t('github.sync.lastFullSync', { when: formatRelative(connection.lastSyncedAt) }) : t('github.sync.notSynced')}</span>
             </DropdownMenuLabel>
           </DropdownMenuGroup>)}
           <DropdownMenuSeparator />
           {canManage
             ? <>
-                <DropdownMenuItem disabled={isSyncing} className="max-sm:min-h-11" onClick={onSync}><RefreshCw aria-hidden="true" />Sync now</DropdownMenuItem>
+                <DropdownMenuItem disabled={isSyncing} className="max-sm:min-h-11" onClick={onSync}><RefreshCw aria-hidden="true" />{t('github.sync.syncNow')}</DropdownMenuItem>
                 {connections.map((connection) => <DropdownMenuLinkItem key={connection.id} href={connection.manageUrl} target="_blank" rel="noreferrer" className="max-sm:min-h-11 [overflow-wrap:anywhere]">
-                  <ExternalLink aria-hidden="true" />{connections.length === 1 ? 'Manage access on GitHub' : `Manage ${connection.accountLogin} on GitHub`}
+                  <ExternalLink aria-hidden="true" />{connections.length === 1 ? t('github.sync.manageAccess') : t('github.sync.manageAccessOther', { login: connection.accountLogin })}
                 </DropdownMenuLinkItem>)}
                 <DropdownMenuSeparator />
-                <DropdownMenuLinkItem closeOnClick className="max-sm:min-h-11" render={<Link to={settingsPath} />}><Settings aria-hidden="true" />GitHub settings</DropdownMenuLinkItem>
+                <DropdownMenuLinkItem closeOnClick className="max-sm:min-h-11" render={<Link to={settingsPath} />}><Settings aria-hidden="true" />{t('github.sync.settings')}</DropdownMenuLinkItem>
               </>
-            : <p className="px-2 py-1.5 text-xs text-muted-foreground">Only the workspace owner can connect, sync, or disconnect GitHub.</p>}
+            : <p className="px-2 py-1.5 text-xs text-muted-foreground">{t('github.sync.ownerOnly')}</p>}
         </DropdownMenuContent>
       </DropdownMenu>
       {showQuickSync && <Tooltip>
@@ -89,7 +92,7 @@ export function GithubSyncMenu({ connections, problem, canManage, isSyncing, tri
           type="button"
           variant="outline"
           size="icon"
-          aria-label="Sync now"
+          aria-label={t('github.sync.syncNow')}
           disabled={isSyncing}
           onClick={onSync}
           className={cn(
@@ -99,7 +102,7 @@ export function GithubSyncMenu({ connections, problem, canManage, isSyncing, tri
         />}>
           <RefreshCw aria-hidden="true" className={cn('size-4', isSyncing && 'animate-spin motion-reduce:animate-none')} />
         </TooltipTrigger>
-        <TooltipContent side="bottom" align="end">{isSyncing ? 'Syncing…' : 'Sync now'}</TooltipContent>
+        <TooltipContent side="bottom" align="end">{isSyncing ? t('github.sync.syncing') : t('github.sync.syncNow')}</TooltipContent>
       </Tooltip>}
     </div>
   </TooltipProvider>
@@ -111,18 +114,19 @@ function oldestSync(connections: RepositoryConnection[]) {
   return synced.includes(null) ? null : (synced as string[]).sort()[0] ?? null
 }
 
-function summarize(connections: RepositoryConnection[], lastSyncedAt: string | null, problem: ConnectionProblem | null, isSyncing: boolean) {
+function summarize(connections: RepositoryConnection[], lastSyncedAt: string | null, problem: ConnectionProblem | null, isSyncing: boolean, t: TFunction<'reviews'>) {
   if (problem === 'failed' || problem === 'suspended') return { icon: GitPullRequest, label: 'GitHub', isError: true }
   const linked = connections.flatMap((connection) => connection.repositories).filter((repository) => repository.isLinked)
   const busy = linked.filter((repository) => repository.syncStatus === 'syncing').length
-  if (connections.some(isFirstImport)) return { icon: LoaderCircle, label: 'Syncing from GitHub…', isBusy: true }
-  if (busy) return { icon: LoaderCircle, label: `Syncing · ${linked.length - busy} of ${linked.length} done`, isBusy: true }
-  if (isSyncing) return { icon: LoaderCircle, label: 'Syncing…', isBusy: true }
+  if (connections.some(isFirstImport)) return { icon: LoaderCircle, label: t('github.sync.syncingFromGithub'), isBusy: true }
+  if (busy) return { icon: LoaderCircle, label: t('github.sync.syncingProgress', { done: linked.length - busy, total: linked.length }), isBusy: true }
+  if (isSyncing) return { icon: LoaderCircle, label: t('github.sync.syncing'), isBusy: true }
   const failed = linked.filter((repository) => repository.syncStatus === 'failed').length
-  if (failed) return { icon: AlertCircle, label: `${failed} ${failed === 1 ? 'repository' : 'repositories'} failed to sync`, isError: true }
-  if (!lastSyncedAt) return { icon: Clock, label: 'Not synced yet' }
-  if (problem === 'stale') return { icon: Clock, label: `Synced ${formatRelative(lastSyncedAt)}` }
-  return { icon: Check, label: `Synced ${formatRelative(lastSyncedAt)}` }
+  if (failed) return { icon: AlertCircle, label: t(failed === 1 ? 'github.sync.failedOne' : 'github.sync.failedMany', { count: failed }), isError: true }
+  if (!lastSyncedAt) return { icon: Clock, label: t('github.sync.notSynced') }
+  const when = formatRelative(lastSyncedAt)
+  if (problem === 'stale') return { icon: Clock, label: t('github.sync.synced', { when }) }
+  return { icon: Check, label: t('github.sync.synced', { when }) }
 }
 
 type SyncNoticeProps = {
@@ -139,30 +143,47 @@ type SyncNoticeProps = {
 
 /** The one place the page says that GitHub data as a whole failed or is suspended. */
 export function GithubSyncNotice({ connection, problem, nameAccount, asOf, canManage, isSyncing, onSync }: SyncNoticeProps) {
-  const counts = asOf ? ` These counts are from ${formatAsOf(asOf)}${dayjs().isSame(asOf, 'day') ? '' : `, ${formatRelative(asOf)}`}.` : ''
+  const { t } = useTranslation('reviews')
+  const relative = asOf && !dayjs().isSame(asOf, 'day') ? `, ${formatRelative(asOf)}` : ''
+  const counts = asOf ? t('github.sync.noticeCounts', { date: formatAsOf(asOf), relative }) : ''
   const copy = {
-    suspended: { title: `GitHub suspended ${nameAccount ? connection.accountLogin : 'this installation'}.${counts}`, body: 'Unsuspend it on GitHub, then sync.' },
-    failed: { title: `Sync failed${nameAccount ? ` for ${connection.accountLogin}` : ''}.${counts}`, body: connection.syncError },
+    suspended: {
+      title: nameAccount ? t('github.sync.noticeSuspendedNamed', { login: connection.accountLogin, counts }) : t('github.sync.noticeSuspendedSelf', { counts }),
+      body: t('github.sync.noticeUnsuspend'),
+    },
+    failed: {
+      title: nameAccount ? t('github.sync.noticeFailedNamed', { login: connection.accountLogin, counts }) : t('github.sync.noticeFailedSelf', { counts }),
+      body: connection.syncError,
+    },
     stale: {
-      title: connection.lastSyncedAt ? `No full sync for ${dayjs(connection.lastSyncedAt).fromNow(true)}.` : 'No full sync yet.',
-      body: `Pull requests opened or closed since ${asOf ? formatAsOf(asOf) : 'then'} may be missing.`,
+      title: connection.lastSyncedAt ? t('github.sync.noticeStaleTitleWithDate', { duration: durationSince(connection.lastSyncedAt, t) }) : t('github.sync.noticeStaleTitleNoDate'),
+      body: asOf ? t('github.sync.noticeStaleBodyWithDate', { date: formatAsOf(asOf) }) : t('github.sync.noticeStaleBodyNoDate'),
     },
   }[problem]
   const isError = problem !== 'stale'
   const Icon = isError ? AlertCircle : Clock
   const tone = isError ? 'text-destructive' : 'text-[var(--warning-text)]'
 
-  return <div role="status" aria-label="Sync problem" className="mb-5 flex flex-wrap items-start gap-3 rounded-xl border bg-card px-3.5 py-3">
+  return <div role="status" aria-label={t('github.sync.noticeLabel')} className="mb-5 flex flex-wrap items-start gap-3 rounded-xl border bg-card px-3.5 py-3">
     <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', tone)} />
     <div className="min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
       <p className={cn('font-medium', tone)}>{copy.title}</p>
-      <p className="max-w-[62ch] text-muted-foreground">{copy.body}{canManage ? '' : ' Ask the workspace owner to sync.'}</p>
+      <p className="max-w-[62ch] text-muted-foreground">{copy.body}{canManage ? '' : ` ${t('github.sync.noticeAskOwner')}`}</p>
     </div>
     {canManage && (problem === 'suspended'
-      ? <Button variant="outline" size="sm" className="rounded-full max-sm:ml-7 max-sm:h-11" nativeButton={false} render={<a role="link" href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />Open GitHub</Button>
+      ? <Button variant="outline" size="sm" className="rounded-full max-sm:ml-7 max-sm:h-11" nativeButton={false} render={<a role="link" href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />{t('github.sync.openGithub')}</Button>
       : <Button variant="outline" size="sm" focusableWhenDisabled className="rounded-full aria-disabled:opacity-50 max-sm:ml-7 max-sm:h-11" disabled={isSyncing} onClick={onSync}>
           {isSyncing ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <RefreshCw aria-hidden="true" data-icon="inline-start" />}
-          {isSyncing ? 'Syncing…' : problem === 'failed' ? 'Try again' : 'Sync now'}
+          {isSyncing ? t('github.sync.syncing') : problem === 'failed' ? t('github.sync.tryAgain') : t('github.sync.syncNow')}
         </Button>)}
   </div>
+}
+
+function durationSince(timestamp: string, t: TFunction<'reviews'>) {
+  const minutes = Math.max(1, Math.round((Date.now() - new Date(timestamp).getTime()) / 60_000))
+  if (minutes < 60) return t(minutes === 1 ? 'github.sync.durationMinuteOne' : 'github.sync.durationMinuteMany', { count: minutes })
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return t(hours === 1 ? 'github.sync.durationHourOne' : 'github.sync.durationHourMany', { count: hours })
+  const days = Math.round(hours / 24)
+  return t(days === 1 ? 'github.sync.durationDayOne' : 'github.sync.durationDayMany', { count: days })
 }

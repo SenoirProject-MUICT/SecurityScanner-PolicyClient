@@ -109,6 +109,8 @@ def test_list_flags_returns_launch_flags_with_overrides(owner_client, monkeypatc
         "notifications",
         "thaiLanguage",
         *REGISTRATION_KEYS,
+        "twoStepSignIn",
+        "requireTwoStepForAdmins",
     ]
     assert flags[0]["enabled"] is False
     assert flags[0]["isDefault"] is False
@@ -142,6 +144,7 @@ REGISTRATION_KEYS = ["openRegistration", "allowWorkspaceCreationWhenClosed"]
 
 def test_registration_switches_are_hidden_when_disabled(owner_client, monkeypatch):
     monkeypatch.setattr(feature_flags, "OFFER_REGISTRATION_SWITCHES", False)
+    monkeypatch.setattr(feature_flags, "OFFER_TWO_STEP_SWITCHES", False)
     client, _ = owner_client
     writes = []
     stored = [{"key": "openRegistration", "enabled": True, "updated_at": None}]
@@ -476,6 +479,10 @@ def test_sign_in_during_maintenance_returns_503_for_non_owner_and_200_for_owner(
     monkeypatch.setattr(auth, "verify_sign_in", fake_verify)
     monkeypatch.setattr(auth, "_session_with_avatar", fake_session)
     monkeypatch.setattr(auth, "discard_session", fake_discard)
+    monkeypatch.setattr(
+        "policydesk_api.services.two_step.sign_in_gate",
+        lambda _uid: None,
+    )
 
     client = TestClient(app)
     non_owner = client.post(
@@ -528,6 +535,7 @@ def test_refresh_during_maintenance_revokes_session_and_returns_503_for_non_owne
     monkeypatch.setattr(auth, "_auth_request", fake_auth_request)
     monkeypatch.setattr(auth, "_session_with_avatar", fake_session)
     monkeypatch.setattr(auth, "discard_session", fake_discard)
+    monkeypatch.setattr("policydesk_api.services.two_step.sign_in_gate", lambda _uid: None)
 
     client = TestClient(app)
     non_owner = client.post("/api/v1/auth/refresh", json={"refreshToken": "member-refresh"})

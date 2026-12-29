@@ -118,6 +118,7 @@ def test_sign_in_captures_only_a_label_and_refresh_checks_liveness(api, monkeypa
         return {"user": {"id": USER}, "access_token": token(), "refresh_token": "refresh"}
 
     monkeypatch.setattr(auth, "_auth_request", issue)
+    monkeypatch.setattr("policydesk_api.services.two_step.sign_in_gate", lambda _uid: None)
     response = api.client.post(
         AUTH + "/sign-in",
         json={"email": "ada@example.com", "password": "pw"},
@@ -187,6 +188,7 @@ def test_failed_check_discards_only_new_grants(api, monkeypatch, path):
         return {"user": {"id": USER}, "access_token": token(), "refresh_token": "refresh"}
 
     monkeypatch.setattr(auth, "_auth_request", grant)
+    monkeypatch.setattr("policydesk_api.services.two_step.sign_in_gate", lambda _uid: None)
     api.live = False
     body = {"email": "ada@example.com", "password": "valid-password", "name": "Ada"}
     if path == "/refresh":
