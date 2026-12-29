@@ -9,8 +9,92 @@ unset DOCKER_CONTEXT
 [ "$(id -u)" = 0 ] || { echo 'Run sudo zentra help.' >&2; exit 1; }
 tty=
 if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
-exec docker run --rm --init -i $tty --log-driver none --network host \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  -v /etc/zentra:/etc/zentra -v /var/lib/zentra:/var/lib/zentra \
-  -v /opt/zentra/releases:/opt/zentra/releases -v /usr/local/bin:/host-bin \
-  "$tools" install.mjs "$version" "$tools" command "$@"
+systemd_mount=
+if [ -d /etc/systemd/system ]; then systemd_mount='-v /etc/systemd/system:/host-systemd'; fi
+storage_mount=
+if { [ "${1:-}" = backup ] || [ "${1:-}" = restore ]; } && docker volume inspect zentra_storage >/dev/null 2>&1; then
+  storage_mount='-v zentra_storage:/mnt/zentra-storage:ro'
+fi
+
+run_tools() {
+  docker run --rm --init -i $tty --log-driver none --network host \
+    -v /var/run/docker.sock:/var/run/docker.sock \
+    -v /etc/zentra:/etc/zentra -v /var/lib/zentra:/var/lib/zentra \
+    -v /opt/zentra/releases:/opt/zentra/releases -v /usr/local/bin:/host-bin \
+    $systemd_mount $storage_mount \
+    "$tools" install.mjs "$version" "$tools" command "$@"
+}
+
+cleanup_backup_schedule() {
+  removed=0
+  if command -v systemctl >/dev/null 2>&1; then
+    for unit in zentra-backup.timer zentra-backup-test.timer; do
+      if [ -f "/etc/systemd/system/$unit" ]; then
+        systemctl disable --now "$unit" >/dev/null 2>&1 || true
+      fi
+    done
+  fi
+  for unit in zentra-backup.service zentra-backup.timer zentra-backup-test.service zentra-backup-test.timer; do
+    if [ -f "/etc/systemd/system/$unit" ]; then
+      rm -f "/etc/systemd/system/$unit"
+      removed=1
+    fi
+  done
+  if [ "$removed" = 1 ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+  fi
+}
+
+if [ "${1:-}" = uninstall ]; then
+  if run_tools "$@"; then
+    cleanup_backup_schedule
+    exit 0
+  else
+    exit $?
+  fi
+fi
+
+if [ "${1:-}" = backup ] && [ "${2:-}" = schedule ]; then
+  if [ "$#" -gt 3 ]; then
+    echo 'Use: sudo zentra backup schedule enable | disable | status' >&2
+    exit 1
+  fi
+  sub="${3:-status}"
+  case "$sub" in
+    enable)
+      command -v systemctl >/dev/null 2>&1 || { echo 'systemd is not available on this server.' >&2; exit 1; }
+      tty=
+      run_tools backup schedule install-units
+      systemctl daemon-reload
+      systemctl enable --now zentra-backup.timer zentra-backup-test.timer
+      echo 'Backup schedule: every night at 01:30. Restore test: once a month on the 1st at 03:30.'
+      exit 0
+      ;;
+    disable)
+      command -v systemctl >/dev/null 2>&1 || { echo 'systemd is not available on this server.' >&2; exit 1; }
+      systemctl disable --now zentra-backup.timer zentra-backup-test.timer
+      echo 'Zentra backup timers disabled.'
+      exit 0
+      ;;
+    status)
+      command -v systemctl >/dev/null 2>&1 || { echo 'systemd is not available on this server.' >&2; exit 1; }
+      backup_ok=0
+      test_ok=0
+      systemctl is-enabled zentra-backup.timer >/dev/null 2>&1 && backup_ok=1
+      systemctl is-enabled zentra-backup-test.timer >/dev/null 2>&1 && test_ok=1
+      if [ "$backup_ok" = 1 ] && [ "$test_ok" = 1 ]; then
+        echo 'Backup schedule: every night at 01:30. Restore test: once a month on the 1st at 03:30.'
+        exit 0
+      fi
+      if [ "$backup_ok" != 1 ]; then echo 'Nightly backup timer is disabled or missing.'; fi
+      if [ "$test_ok" != 1 ]; then echo 'Monthly restore test timer is disabled or missing.'; fi
+      exit 1
+      ;;
+    *)
+      echo 'Use: sudo zentra backup schedule enable | disable | status' >&2
+      exit 1
+      ;;
+  esac
+fi
+
+run_tools "$@"

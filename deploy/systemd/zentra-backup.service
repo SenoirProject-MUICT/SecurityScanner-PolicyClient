@@ -1,0 +1,12 @@
+[Unit]
+Description=Zentra nightly backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/zentra backup --kind daily
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=3600

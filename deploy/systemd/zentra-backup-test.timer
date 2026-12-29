@@ -1,0 +1,11 @@
+[Unit]
+Description=Test the newest Zentra backup once a month
+
+[Timer]
+OnCalendar=*-*-01 03:30:00
+Persistent=true
+AccuracySec=5m
+Unit=zentra-backup-test.service
+
+[Install]
+WantedBy=timers.target

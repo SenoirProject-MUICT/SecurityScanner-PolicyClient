@@ -14,6 +14,19 @@ import { runCompose } from './compose.mjs'
 import { questions } from './questions.mjs'
 import { ensureInstalledCertificate } from './https.mjs'
 import { changeAddress, finishAddress, forgetOldAddress, undoAddress } from './address.mjs'
+import {
+  DEFAULT_BACKUP_DIR,
+  createBackup,
+  evaluateBackupHealth,
+  finalizeBackupRun,
+  formatBackupWarnings,
+  manageSchedule,
+  parsePostgresMajor,
+  pruneBackups,
+  readOffsiteConfig,
+  writeOffsiteConfig,
+} from './backup.mjs'
+import { classifyRestoreTarget, formatBackupList, listBackups, restoreBackup } from './restore.mjs'
 import { COMMAND_HELP, isServerCommand, runServerCommand } from './commands.mjs'
 import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
 
@@ -111,8 +124,101 @@ function setupCode(compose) {
   return code ? '  Setup code   ' + code + '   (works once, for 24 hours)' : 'Zentra already has an owner.'
 }
 
+async function manageBackup(rest, release) {
+  const backupsDir = DEFAULT_BACKUP_DIR
+  if (rest[0] === 'schedule') {
+    const sub = rest[1] ?? 'status'
+    const targetDir = fs.existsSync('/host-systemd') ? '/host-systemd' : '/etc/systemd/system'
+    const result = manageSchedule({ action: sub, targetDir })
+    print(result.message)
+    if (!result.ok) process.exitCode = 1
+    return
+  }
+  if (rest[0] === 'offsite') {
+    const repoIdx = rest.indexOf('--repo')
+    const pwIdx = rest.indexOf('--password-file')
+    const keyIdx = rest.indexOf('--ssh-key')
+    const hostsIdx = rest.indexOf('--known-hosts')
+    if (repoIdx < 0 || pwIdx < 0 || !rest[repoIdx + 1] || !rest[pwIdx + 1]) {
+      stop('Use: sudo zentra backup offsite --repo <folder-or-sftp> --password-file <file> [--ssh-key <file> --known-hosts <file>]')
+    }
+    writeOffsiteConfig(etc, {
+      repository: rest[repoIdx + 1],
+      passwordFile: rest[pwIdx + 1],
+      sshKeyFile: keyIdx >= 0 ? rest[keyIdx + 1] : undefined,
+      knownHostsFile: hostsIdx >= 0 ? rest[hostsIdx + 1] : undefined,
+    })
+    return print('Off-server backup location saved. Keep the backup password somewhere safe.')
+  }
+  if (rest.includes('--list')) return print(formatBackupList(listBackups({ backupsDir })))
+  if (rest.includes('--prune')) {
+    const pruned = pruneBackups({ backupsDir })
+    return print(`Removed ${pruned.removed.length} old backup(s). Kept ${pruned.kept.length}.`)
+  }
+  if (rest.includes('--status')) {
+    const health = evaluateBackupHealth({ backups: listBackups({ backupsDir }), offsiteConfig: readOffsiteConfig(etc) })
+    print(health.lastGoodAt ? `Last good backup: ${health.lastGoodAt}` : 'No good backup yet.')
+    if (!health.ok) print(formatBackupWarnings(health))
+    return
+  }
+  const kindIdx = rest.indexOf('--kind')
+  const kind = kindIdx >= 0 ? rest[kindIdx + 1] : 'manual'
+  const paused = rest.includes('--paused')
+  const storageDir = fs.existsSync('/mnt/zentra-storage') ? '/mnt/zentra-storage' : undefined
+  const created = createBackup({ etcDir: etc, backupsDir, storageDir, version: number, postgres: release.postgres, kind, paused, print })
+  finalizeBackupRun({ etcDir: etc, backupsDir, backupDir: created.backupDir, manifest: created.manifest, kind, print })
+}
+
+async function manageRestore(rest, release, compose, owned) {
+  const backupsDir = DEFAULT_BACKUP_DIR
+  if (rest.includes('--list')) return print(formatBackupList(listBackups({ backupsDir })))
+  const expectedPostgresMajor = parsePostgresMajor(release.postgres)
+  const yes = rest.includes('--yes')
+  const fromIdx = rest.indexOf('--from')
+  const from = fromIdx >= 0 ? rest[fromIdx + 1] : undefined
+  const target = classifyRestoreTarget(owned)
+  if (target === 'partial' && from) {
+    stop('Zentra still has data volumes without zentra_db. Back up or remove them before restoring with --from.')
+  }
+  const hasLiveData = target === 'live'
+  if (rest.includes('--test-latest')) {
+    const latest = listBackups({ backupsDir }).find(item => item.valid)
+    if (!latest) stop('No valid backup found to test.')
+    await restoreBackup({
+      backupId: latest.id, backupsDir, etcDir: etc, version: number, postgres: release.postgres,
+      postgresImage: release.images?.db, expectedPostgresMajor, hasLiveData, testOnly: true, print, compose,
+    })
+    return
+  }
+  const testIdx = rest.indexOf('--test')
+  if (testIdx >= 0) {
+    const id = rest[testIdx + 1]
+    if (!id) stop('Use: sudo zentra restore --test <backup-id>')
+    await restoreBackup({
+      backupId: id, backupsDir, etcDir: etc, version: number, postgres: release.postgres,
+      postgresImage: release.images?.db, expectedPostgresMajor, hasLiveData, testOnly: true, print, compose,
+    })
+    return
+  }
+  const backupIdx = rest.indexOf('--backup')
+  let backupId = backupIdx >= 0 ? rest[backupIdx + 1] : undefined
+  if (!from && !backupId) {
+    const items = listBackups({ backupsDir })
+    print(formatBackupList(items))
+    if (!items.some(item => item.valid)) stop('No valid backup found to restore.')
+    backupId = await ask('Backup ID to restore: ')
+  }
+  const storageDir = fs.existsSync('/mnt/zentra-storage') ? '/mnt/zentra-storage' : undefined
+  await restoreBackup({
+    backupId, from, backupsDir, etcDir: etc, storageDir, version: number, postgres: release.postgres,
+    postgresImage: release.images?.db, expectedPostgresMajor, hasLiveData, yes, ask, print, compose,
+  })
+}
+
 async function manage(compose, settings, owned) {
   const [action, option] = args
+  if (action === 'backup') return manageBackup(args.slice(1), compose.release)
+  if (action === 'restore') return manageRestore(args.slice(1), compose.release, compose, owned)
   if (action === 'address') {
     const rest = args.slice(1)
     const addresses = Object.values(os.networkInterfaces()).flat().filter(Boolean).map(item => item.address)
@@ -147,7 +253,13 @@ async function manage(compose, settings, owned) {
   if (action === 'logs') return process.stdout.write(compose('logs', option))
   if (option !== undefined) stop('Run sudo zentra help.')
   if (action === 'setup-code') return print(setupCode(compose))
-  if (action === 'status') return print(settings.SITE_URL, '\n' + compose('status'))
+  if (action === 'status') {
+    print(settings.SITE_URL, '\n' + compose('status'))
+    const health = evaluateBackupHealth({ backups: listBackups(), offsiteConfig: readOffsiteConfig(etc) })
+    const warnings = formatBackupWarnings(health)
+    if (warnings) print('\n' + warnings)
+    return
+  }
   if (action === 'start' || action === 'stop') return compose(action === 'start' ? 'up' : 'stop')
   stop('Run sudo zentra help.')
 }
@@ -168,11 +280,15 @@ async function main() {
   const owned = volumes()
   const task = recovery(state, number, owned.length > 0, complete(readSecrets(etc)))
   let settings = readSettings(etc)
-  if (state && !settings) stop('Restore the Zentra settings and try again.')
-  if ((task === 'repair' || fs.existsSync(marked)) && !owned.includes('zentra_db')) stop('Restore the Zentra database before continuing.')
+  const restoringFromPlace = mode === 'command' && args[0] === 'restore' && args.includes('--from')
+  if (state && !settings && !restoringFromPlace) stop('Restore the Zentra settings and try again.')
+  if ((task === 'repair' || fs.existsSync(marked)) && !owned.includes('zentra_db') && !restoringFromPlace) stop('Restore the Zentra database before continuing.')
   const release = await getRelease(state?.installed)
   if (release.images.tools !== tools) stop('Download install.sh for this release.')
-  const compose = (action, service, options) => runCompose({ action, service, ...options, release, releaseDir, etcDir: etc })
+  const compose = Object.assign(
+    (action, service, options) => runCompose({ action, service, ...options, release, releaseDir, etcDir: etc }),
+    { release },
+  )
   if (mode === 'command') return manage(compose, settings, owned)
 
   const ip = args.shift()
@@ -226,7 +342,12 @@ async function main() {
 try {
   await withLock('/var/lib/zentra/server.lock', main)
 } catch (error) {
-  const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy', 'command']
+  const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy', 'command',
+    'bad-command', 'damaged-backup', 'incompatible-backup', 'backup-failed', 'backup-db-failed',
+    'backup-verify-failed', 'backup-copy-failed', 'backup-manifest-too-large', 'restore-failed',
+    'restore-test-failed', 'restore-volume-failed', 'restore-switch-failed', 'restore-rollback-failed',
+    'restore-cleanup-failed', 'restore-cancelled',
+    'bad-offsite', 'no-offsite', 'offsite-failed', 'insecure-password-file', 'insecure-ssh-file']
   console.error(safe.includes(error.code) ? failureText(error, mode) :
     error.code === 'signature' || error.code === 'changed-file' ? 'Zentra could not verify the release. Download it again.' :
       'Check the Zentra files, network and free disk space, then try again.')
