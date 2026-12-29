@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useSearchParams } from 'react-router'
 import { AlertCircle, ExternalLink, LoaderCircle, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -46,6 +48,7 @@ type RepositoryConnectionsProps = {
 }
 
 export function RepositoryConnections({ focusOn, failure, onDismissFailure, linkingStep, children }: RepositoryConnectionsProps) {
+  const { t } = useTranslation('reviews')
   const headingRef = useRef<HTMLHeadingElement>(null)
   const { canConnectGitHub, isLoading: isAccessLoading } = useWorkspacePermissions()
   const { connections, known, isLoading, error, refetch } = useRepositoryConnections()
@@ -96,14 +99,14 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
     const results = await Promise.allSettled(targets.map((target) => sync(target.id)))
     setIsSyncing(false)
     const errors = results.flatMap((result, index) => result.status === 'rejected'
-      ? [accounts.length > 1 ? `${targets[index]!.accountLogin}: ${message(result.reason)}` : message(result.reason)]
+      ? [accounts.length > 1 ? `${targets[index]!.accountLogin}: ${message(result.reason, t)}` : message(result.reason, t)]
       : result.value.syncError ? [result.value.syncError] : [])
     const failed = results.flatMap((result) => result.status === 'fulfilled' ? result.value.repositories : []).filter((repository) => repository.syncStatus === 'failed').length
-    const notSynced = skipped.map((account) => `${account.accountLogin} is suspended on GitHub and was not synced.`)
-    if (errors.length) toast.error('Could not sync', { description: [...errors, ...notSynced].join(' ') })
-    else if (failed) toast.warning('Sync finished with errors', { description: [`${failed} ${failed === 1 ? 'repository' : 'repositories'} could not be synced.`, ...notSynced].join(' ') })
-    else if (notSynced.length) toast.warning('Not every account was synced', { description: notSynced.join(' ') })
-    else toast.success('Sync complete')
+    const notSynced = skipped.map((account) => t('repositories.connections.suspendedNotSynced', { account: account.accountLogin }))
+    if (errors.length) toast.error(t('repositories.connections.syncFailedToast'), { description: [...errors, ...notSynced].join(' ') })
+    else if (failed) toast.warning(t('repositories.connections.syncWarnToast'), { description: [t(failed === 1 ? 'repositories.connections.repoFailedOne' : 'repositories.connections.repoFailedOther', { count: failed }), ...notSynced].join(' ') })
+    else if (notSynced.length) toast.warning(t('repositories.connections.notEveryAccount'), { description: notSynced.join(' ') })
+    else toast.success(t('repositories.connections.syncComplete'))
     // The notice and its button go away after a good sync; keep keyboard users where the sync controls are.
     requestAnimationFrame(() => { if (document.activeElement === document.body) syncMenuRef.current?.focus() })
   }
@@ -115,7 +118,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
     const rows = fresh.data ?? []
     if (fresh.isError || !rows.length) {
       setIsSyncing(false)
-      if (fresh.isError) toast.error('Could not sync', { description: message(fresh.error) })
+      if (fresh.isError) toast.error(t('repositories.connections.syncFailedToast'), { description: message(fresh.error, t) })
       return
     }
     // A suspended account cannot be read, so it is left out unless there is nothing else to try.
@@ -143,18 +146,18 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
     ? <Skeleton aria-hidden="true" className="h-5 w-60" />
     : onlyKept && hasKept && known ? <DisconnectedSummary login={kept.repositories[0]!.account_login} canConnect={canConnectGitHub} isConfigured={configured} />
     : !isConnected || importing || repositories.length === 0 ? null
-          : total === 0 ? 'No open pull requests.'
-            : countsFrom ? `${plural(total, 'open pull request')} as of ${formatAsOf(countsFrom)}.`
-              : `${plural(total, 'open pull request')} across ${plural(withOpen, 'repository', 'repositories')}.`
+          : total === 0 ? t('repositories.connections.noOpen')
+            : countsFrom ? t(total === 1 ? 'repositories.connections.openOneAsOf' : 'repositories.connections.openOtherAsOf', { count: total, date: formatAsOf(countsFrom) })
+              : t(total === 1 ? 'repositories.connections.openOneAcross' : 'repositories.connections.openOtherAcross', { count: total, repos: t(withOpen === 1 ? 'repositories.connections.repoOne' : 'repositories.connections.repoOther', { count: withOpen }) })
   const canAdd = isConnected && canConnectGitHub && repositories.length > 0
   const actions = isConnected && !isPending && !linkingStep && <>
     {syncMenu}
     {canAdd && <AddRepositories accounts={accounts} disabled={isSyncing} className="shrink-0 rounded-[var(--radius-control)] px-3.5 max-sm:h-11" onChoose={setLinkTargetId}>
-      <Plus aria-hidden="true" data-icon="inline-start" /><span>Add<span className="max-sm:sr-only"> repositories</span></span>
+      <Plus aria-hidden="true" data-icon="inline-start" /><span>{t('repositories.connections.add')}<span className="max-sm:sr-only"> {t('repositories.connections.addSr')}</span></span>
     </AddRepositories>}
   </>
   const connect = onlyKept && known && canConnectGitHub && configured && <Button ref={connectButtonRef} className="shrink-0 rounded-[var(--radius-control)] px-3.5 max-sm:h-11" disabled={isConnecting} onClick={() => { if (failure) onDismissFailure?.(); void startConnect() }}>
-    {isConnecting ? <><LoaderCircle aria-hidden="true" data-icon="inline-start" className="animate-spin" />Opening GitHub…</> : 'Connect GitHub'}
+    {isConnecting ? <><LoaderCircle aria-hidden="true" data-icon="inline-start" className="animate-spin" />{t('repositories.connections.openingGithub')}</> : t('repositories.connect')}
   </Button>
 
   function showRepositories(show: string) {
@@ -165,17 +168,17 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
       return next
     })
   }
-  const keptSwitch = (hasKept || showKept) && <ToggleGroup aria-label="Which repositories" spacing={0} value={[showKept ? 'disconnected' : 'connected']} onValueChange={(next) => { if (next[0]) showRepositories(String(next[0])) }} className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] p-0.5 sm:w-fit">
-    {[{ value: 'connected', label: 'Connected', count: repositories.length }, { value: 'disconnected', label: 'Disconnected', count: hasKept ? kept.repositories.length : null }].map((option) => <ToggleGroupItem key={option.value} value={option.value} className="h-11 flex-1 rounded-[var(--radius-item)] px-3 aria-pressed:bg-[var(--surface-selected)] sm:h-8 sm:flex-none">
+  const keptSwitch = (hasKept || showKept) && <ToggleGroup aria-label={t('repositories.connections.whichAria')} spacing={0} value={[showKept ? 'disconnected' : 'connected']} onValueChange={(next) => { if (next[0]) showRepositories(String(next[0])) }} className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] p-0.5 sm:w-fit">
+    {[{ value: 'connected', label: t('repositories.connections.connected'), count: repositories.length }, { value: 'disconnected', label: t('repositories.connections.disconnected'), count: hasKept ? kept.repositories.length : null }].map((option) => <ToggleGroupItem key={option.value} value={option.value} className="h-11 flex-1 rounded-[var(--radius-item)] px-3 aria-pressed:bg-[var(--surface-selected)] sm:h-8 sm:flex-none">
       {option.label}{option.count !== null && <span className="ml-1.5 text-muted-foreground tabular-nums">{option.count}</span>}
     </ToggleGroupItem>)}
   </ToggleGroup>
   const keptList = (leading: ReactNode) => <DisconnectedRepositories repositories={kept.repositories} isLoading={kept.isLoading} isError={keptFailed} onRetry={() => void kept.refetch()} leading={leading} hasConnected={isConnected} />
 
   return <MainPage>
-    <MainPageHeader titleRef={headingRef} title="Repository" description={description} actions={actions || connect} />
+    <MainPageHeader titleRef={headingRef} title={t('repositories.title')} description={description} actions={actions || connect} />
     {(isConnected || onlyKept) && children}
-    {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
+    {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>{t('repositories.tryAgain')}</Button></AlertDescription></Alert>}
     {importing && importingAccount && <ImportNotice connection={importingAccount} count={importingAccount.repositories.filter((repository) => repository.isLinked).length} canManage={canConnectGitHub} onChoose={() => setLinkTargetId(importingAccount.id)}>
       {cameBack && <HistoryBack back={cameBack} manageUrl={canConnectGitHub ? importingAccount.manageUrl : null} workspaceId={workspaceId} />}
     </ImportNotice>}
@@ -183,7 +186,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
       ? <RepositoryListSkeleton />
       : linkingStep ? linkingStep
       : onlyKept
-        ? keptList(<h2 className="text-[length:var(--type-md)] font-medium">Kept history {hasKept && <span className="ml-1 font-normal text-muted-foreground tabular-nums">{kept.repositories.length}</span>}</h2>)
+        ? keptList(<h2 className="text-[length:var(--type-md)] font-medium">{t('repositories.connections.keptHistory')} {hasKept && <span className="ml-1 font-normal text-muted-foreground tabular-nums">{kept.repositories.length}</span>}</h2>)
       : !isConnected
         ? <GithubConnectState canManage={canConnectGitHub} isConfigured={configured} isConnecting={isConnecting} failure={failure} takeFocus={focusOn === 'connect'}
             onConnect={(options) => { if (failure) onDismissFailure?.(); void startConnect(options) }} />
@@ -196,9 +199,9 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
               return nextParams
             })}>
               <TabsList variant="line" className="mb-4 w-full justify-start border-b">
-                <TabsTrigger value="repositories">Repositories <span className="ml-1 text-muted-foreground tabular-nums">{repositories.length}</span></TabsTrigger>
-                <TabsTrigger value="open">Open <span className="ml-1 text-muted-foreground tabular-nums">{total}<span className="sr-only"> pull requests</span></span></TabsTrigger>
-                <TabsTrigger value="merged">Merged{mergedCount !== null && <> <span className="ml-1 text-muted-foreground tabular-nums">{mergedCount}<span className="sr-only"> pull {mergedCount === 1 ? 'request' : 'requests'}</span></span></>}</TabsTrigger>
+                <TabsTrigger value="repositories">{t('repositories.connections.tabRepositories')} <span className="ml-1 text-muted-foreground tabular-nums">{repositories.length}</span></TabsTrigger>
+                <TabsTrigger value="open">{t('repositories.connections.tabOpen')} <span className="ml-1 text-muted-foreground tabular-nums">{total}<span className="sr-only"> {t('repositories.connections.pullRequestsSr')}</span></span></TabsTrigger>
+                <TabsTrigger value="merged">{t('repositories.connections.tabMerged')}{mergedCount !== null && <> <span className="ml-1 text-muted-foreground tabular-nums">{mergedCount}<span className="sr-only"> {t(mergedCount === 1 ? 'repositories.connections.pullOneSr' : 'repositories.connections.pullManySr')}</span></span></>}</TabsTrigger>
               </TabsList>
               <TabsContent value="repositories">
                 {showKept ? keptList(keptSwitch) : <>
@@ -225,10 +228,11 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
 function DisconnectedSummary({ login, canConnect, isConfigured }: { login: string | null; canConnect: boolean; isConfigured: boolean }) {
   const { members } = useWorkspaceMembers()
   const owner = members.find((member) => member.role === 'owner')?.name
+  const { t } = useTranslation('reviews')
   const next = !canConnect
-    ? `Ask ${owner ? `${owner}, the workspace owner,` : 'the workspace owner'} to connect it again.`
-    : isConfigured ? 'Connect it again and its repositories come back with this history.' : 'GitHub isn’t set up on this server, so it can’t be connected again yet.'
-  return <>{login ?? 'GitHub'} is disconnected. {next}</>
+    ? owner ? t('repositories.connections.askOwnerNamed', { owner }) : t('repositories.connections.askOwner')
+    : isConfigured ? t('repositories.connections.connectAgainBody') : t('repositories.connections.connectAgainServer')
+  return <>{t('repositories.connections.accountDisconnected', { account: login ?? 'GitHub' })} {next}</>
 }
 
 type AddRepositoriesProps = { accounts: RepositoryConnection[]; disabled?: boolean; variant?: 'default' | 'outline'; className?: string; children: ReactNode; onChoose: (connectionId: string) => void }
@@ -248,8 +252,9 @@ function AddRepositories({ accounts, disabled = false, variant = 'default', clas
 type NoRepositoriesProps = { accounts: RepositoryConnection[]; canManage: boolean; isSyncing: boolean; onChoose: (connectionId: string) => void }
 
 function NoRepositories({ accounts, canManage, isSyncing, onChoose }: NoRepositoriesProps) {
+  const { t } = useTranslation('reviews')
   if (isSyncing && accounts.every((account) => !account.repositories.length)) return <div role="status" className="flex items-center gap-3 rounded-[var(--radius-surface)] border border-dashed border-[var(--border-default)] p-6 text-muted-foreground">
-    <LoaderCircle aria-hidden="true" className="size-5 shrink-0 animate-spin" />Importing repositories and open pull requests from GitHub. This page updates by itself.
+    <LoaderCircle aria-hidden="true" className="size-5 shrink-0 animate-spin" />{t('repositories.connections.importingRepos')}
   </div>
   // The notices above already explain why nothing could be read.
   if (accounts.every((account) => account.syncError)) return null
@@ -257,29 +262,30 @@ function NoRepositories({ accounts, canManage, isSyncing, onChoose }: NoReposito
   const logins = accounts.map((account) => account.accountLogin).join(' or ')
   return <div className="flex flex-col items-center gap-3 rounded-[var(--radius-surface)] border border-dashed border-[var(--border-default)] px-6 py-9 text-center">
     <p className="max-w-[56ch] text-muted-foreground">{seesNothing
-      ? `The GitHub App cannot see any repositories in ${logins} yet. ${canManage ? 'Give it access on GitHub, then use Sync now.' : 'Ask the workspace owner to give it access.'}`
-      : canManage ? 'No repositories are linked to this workspace yet. Add one to start importing its pull requests.' : 'No repositories are linked to this workspace yet. Ask the workspace owner to add some.'}</p>
+      ? `${t('repositories.connections.cannotSee', { logins })} ${canManage ? t('repositories.connections.giveAccessThenSync') : t('repositories.connections.askOwnerAccess')}`
+      : canManage ? t('repositories.connections.noneLinkedManage') : t('repositories.connections.noneLinkedMember')}</p>
     {canManage && (seesNothing
-      ? accounts.map((account) => <Button key={account.id} variant="outline" className="rounded-[var(--radius-control)] max-sm:h-11" nativeButton={false} render={<a role="link" href={account.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />{accounts.length === 1 ? 'Give access on GitHub' : `Give access for ${account.accountLogin}`}</Button>)
-      : <AddRepositories accounts={accounts} variant="outline" className="rounded-[var(--radius-control)] max-sm:h-11" onChoose={onChoose}><Plus aria-hidden="true" data-icon="inline-start" />Add repositories</AddRepositories>)}
+      ? accounts.map((account) => <Button key={account.id} variant="outline" className="rounded-[var(--radius-control)] max-sm:h-11" nativeButton={false} render={<a role="link" href={account.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />{accounts.length === 1 ? t('repositories.connections.giveAccess') : t('repositories.connections.giveAccessFor', { account: account.accountLogin })}</Button>)
+      : <AddRepositories accounts={accounts} variant="outline" className="rounded-[var(--radius-control)] max-sm:h-11" onChoose={onChoose}><Plus aria-hidden="true" data-icon="inline-start" />{t('repositories.connections.addFull')}</AddRepositories>)}
   </div>
 }
 
 /** The account that was just connected, and how far its first import has got. */
 function ImportNotice({ connection, count, canManage, onChoose, children }: { connection: RepositoryConnection; count: number; canManage: boolean; onChoose: () => void; children: ReactNode }) {
+  const { t } = useTranslation('reviews')
   const isOrganization = connection.accountType === 'Organization'
   return <div className="mb-4 flex flex-col gap-3">
     <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
       <Avatar name={connection.accountLogin} size={24} shape={isOrganization ? 'workspace' : 'person'} />
       <span className="font-medium [overflow-wrap:anywhere]">{connection.accountLogin}</span>
-      <span className="text-muted-foreground">{isOrganization ? 'Organization' : 'Personal account'} · connected just now</span>
+      <span className="text-muted-foreground">{isOrganization ? t('github.organization') : t('github.personalAccount')} · {t('repositories.connections.justConnected')}</span>
     </p>
     {/* One polite region that is there from the start, so what came back is read when it arrives. */}
     <div role="status" className="max-w-[72ch] text-sm text-muted-foreground">
       {children}
       <p>
-        Importing pull requests from {count ? plural(count, 'repository', 'repositories') : 'your repositories'}. Each one appears here when it’s ready.
-        {canManage && count > 0 && <>{' '}<button type="button" className="-my-3 py-3 text-foreground underline underline-offset-2 sm:my-0 sm:py-0" onClick={onChoose}>Choose repositories</button></>}
+        {count ? t('repositories.connections.importingFromRepos', { repos: t(count === 1 ? 'repositories.connections.repoOne' : 'repositories.connections.repoOther', { count }) }) : t('repositories.connections.importingFromYours')} {t('repositories.connections.eachAppears')}
+        {canManage && count > 0 && <>{' '}<button type="button" className="-my-3 py-3 text-foreground underline underline-offset-2 sm:my-0 sm:py-0" onClick={onChoose}>{t('repositories.connections.chooseRepos')}</button></>}
       </p>
     </div>
   </div>
@@ -295,6 +301,4 @@ function useNow() {
   return now
 }
 
-function plural(count: number, singular: string, pluralForm = `${singular}s`) { return `${count} ${count === 1 ? singular : pluralForm}` }
-
-function message(error: unknown) { return error instanceof Error ? error.message : 'Please try again.' }
+function message(error: unknown, t: TFunction<'reviews'>) { return error instanceof Error ? error.message : t('repositories.tryAgainPlease') }

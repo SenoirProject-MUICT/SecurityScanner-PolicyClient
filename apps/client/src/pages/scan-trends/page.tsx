@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { ListFilter, X } from 'lucide-react'
 import { useSearchParams } from 'react-router'
@@ -27,6 +28,7 @@ const REPOSITORY_LIMIT = 100
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 
 export function ScanTrendsPage() {
+  const { t } = useTranslation('reviews')
   const { workspaces, selectedWorkspaceId: workspaceId } = useWorkspaces()
   const workspace = workspaces.find((row) => row.id === workspaceId)
   const showReviews = canReviewScans(workspace?.role)
@@ -63,7 +65,7 @@ export function ScanTrendsPage() {
       id: repo.repository_id, name: repo.repository_name, disconnected: repo.disconnected,
     })
   }
-  const repositoryName = (id: string) => options.get(id)?.name ?? (production ? 'Repository' : id)
+  const repositoryName = (id: string) => options.get(id)?.name ?? (production ? t('repositories.title') : id)
   const noResults = Boolean(data && !data.results.total && !data.results.untrusted_count && !data.range.before_workspace_start)
   const needsHistory = production && noResults && !ids.length
     && !data?.results.previous?.total && !data?.results.previous?.untrusted_count
@@ -107,20 +109,20 @@ export function ScanTrendsPage() {
 
   return <div className="scan-trends-page">
     <header className="trends-header">
-      <h1>Scan trends</h1>
+      <h1>{t('scanTrends.title')}</h1>
       {!emptyWorkspace && <div className="trends-controls">
         <DateRangeControl value={selection} onChange={setSelection} minDay={data?.range.workspace_started_date} now={now} />
         {!(data && data.results.total < 10 && options.size === 1 && !ids.length) && <Sheet open={filterOpen} onOpenChange={(open) => {
           if (open) setDraft(ids)
           setFilterOpen(open)
         }}>
-          <SheetTrigger className="trends-filter-trigger"><ListFilter aria-hidden="true" />Filter</SheetTrigger>
+          <SheetTrigger className="trends-filter-trigger"><ListFilter aria-hidden="true" />{t('scanTrends.filter')}</SheetTrigger>
           <SheetContent side={mobile ? 'bottom' : 'right'} className="trends-filter-sheet">
             {mobile && <SheetGrab onDismiss={() => setFilterOpen(false)} />}
-            <SheetTitle>Filter scans</SheetTitle>
-            <SheetDescription className="sr-only">Choose which repositories to include in Scan trends.</SheetDescription>
+            <SheetTitle>{t('scanTrends.filterTitle')}</SheetTitle>
+            <SheetDescription className="sr-only">{t('scanTrends.filterDescription')}</SheetDescription>
             <fieldset>
-              <legend>Repository</legend>
+              <legend>{t('repositories.title')}</legend>
               {filterOptions.map(({ id, name, disconnected: isDisconnected }) => {
                 const scanner = scannerStatuses.get(id)
                 const noScanner = scanner && typeof scanner !== 'string' && scanner.status === 'not_set_up'
@@ -129,17 +131,17 @@ export function ScanTrendsPage() {
                 return <label key={id}>
                   <input type="checkbox" checked={isSelected} disabled={disabled}
                     onChange={(event) => setDraft(event.target.checked ? [...draft, id] : draft.filter((value) => value !== id))} />
-                  <span>{name}{isDisconnected && <small>Disconnected</small>}</span>
+                  <span>{name}{isDisconnected && <small>{t('repositories.connections.disconnected')}</small>}</span>
                   {noScanner ? <span className="trends-option-count">{rowStatus(scanner).label}</span>
                     : filterCounts && <span className="trends-option-count">{quantity(counts.get(id) ?? 0, 'scan')}</span>}
                 </label>
               })}
-              {!filterOptions.length && <p>{connected.isLoading || disconnected.isLoading ? 'Loading repositories' : 'No repositories to filter'}</p>}
+              {!filterOptions.length && <p>{connected.isLoading || disconnected.isLoading ? t('scanTrends.loadingRepos') : t('scanTrends.noRepos')}</p>}
             </fieldset>
             <div className="trends-filter-actions">
-              <Button variant="outline" onClick={() => setDraft([])}>Clear</Button>
+              <Button variant="outline" onClick={() => setDraft([])}>{t('scanTrends.clear')}</Button>
               <Button onClick={() => { setRepositories([...draft]); setFilterOpen(false) }}>
-                {filterCounts ? `Show ${quantity(selectedTotal, 'scan')}` : 'Show results'}
+                {filterCounts ? t('scanTrends.showCount', { count: quantity(selectedTotal, 'scan') }) : t('scanTrends.showResults')}
               </Button>
             </div>
           </SheetContent>
@@ -147,29 +149,29 @@ export function ScanTrendsPage() {
       </div>}
     </header>
     {ids.length > 0 && <div className="trends-applied">
-      {ids.map((id) => <button key={id} type="button" aria-label={`Remove ${repositoryName(id)}`}
+      {ids.map((id) => <button key={id} type="button" aria-label={t('scanTrends.removeRepo', { name: repositoryName(id) })}
         onClick={() => setRepositories(ids.filter((value) => value !== id))}>{repositoryName(id)}<X /></button>)}
-      <button className="trends-clear" type="button" onClick={() => setRepositories([])}>Clear all</button>
+      <button className="trends-clear" type="button" onClick={() => setRepositories([])}>{t('securityReviews.clearAll')}</button>
     </div>}
     {((!data && query.isPending) || checkingHistory) && <TrendsLoading showReviews={showReviews} />}
-    {!data && query.isError && <StateView headingLevel={2} kind="error" title="Scan trends could not load"
-      description="Your scans are safe. Try again in a moment." action={{ label: 'Try again', onClick: () => void query.refetch() }} />}
-    {data && query.isError && <StateNotice kind="error" message="Scan trends could not load."
-      action={{ label: 'Try again', onClick: () => void query.refetch() }} />}
+    {!data && query.isError && <StateView headingLevel={2} kind="error" title={t('scanTrends.loadFailed')}
+      description={t('scanTrends.loadFailedBody')} action={{ label: t('repositories.tryAgain'), onClick: () => void query.refetch() }} />}
+    {data && query.isError && <StateNotice kind="error" message={t('scanTrends.loadFailedNotice')}
+      action={{ label: t('repositories.tryAgain'), onClick: () => void query.refetch() }} />}
     {data && !checkingHistory && (data.range.before_workspace_start
-      ? <StateView headingLevel={2} kind="no-results" title="Before this workspace started"
-        description={started ? `${workspace?.name ?? 'This workspace'} started on ${formatLongDayMonthYear(started)}.` : undefined}
-        action={{ label: 'Show last 30 days', onClick: () => setSelection(DEFAULT_CHART_RANGE) }} />
+      ? <StateView headingLevel={2} kind="no-results" title={t('scanTrends.beforeStart')}
+        description={started ? t('scanTrends.startedOn', { workspace: workspace?.name ?? t('scanTrends.thisWorkspace'), date: formatLongDayMonthYear(started) }) : undefined}
+        action={{ label: t('scanTrends.showLast30'), onClick: () => setSelection(DEFAULT_CHART_RANGE) }} />
       : emptyWorkspace
-        ? <StateView headingLevel={2} kind="empty" title="No scans yet" description="Trends start with your first scans."
-          action={canSetUpScanner(workspace?.role) ? { label: 'Add the scanner', href: withWorkspaceId('/repositories', workspaceId) } : undefined} />
+        ? <StateView headingLevel={2} kind="empty" title={t('scanTrends.emptyTitle')} description={t('scanTrends.emptyBody')}
+          action={canSetUpScanner(workspace?.role) ? { label: t('scanTrends.addScanner'), href: withWorkspaceId('/repositories', workspaceId) } : undefined} />
         : noResults && ids.length
-          ? <StateView headingLevel={2} kind="no-results" title="No scans match"
-            description={ids.length === 1 ? `${repositoryName(ids[0])} had no scans on these dates.` : 'The selected repositories had no scans on these dates.'}
-            action={{ label: 'Show all repositories', onClick: () => setRepositories([]) }} />
+          ? <StateView headingLevel={2} kind="no-results" title={t('scanTrends.noMatchTitle')}
+            description={ids.length === 1 ? t('scanTrends.noMatchOne', { repository: repositoryName(ids[0]) }) : t('scanTrends.noMatchMany')}
+            action={{ label: t('scanTrends.showAllRepos'), onClick: () => setRepositories([]) }} />
           : noResults
-            ? <StateView headingLevel={2} kind="no-results" title="No scans on these dates" description={`${when}.`}
-              action={{ label: 'Show last 30 days', onClick: () => setSelection(DEFAULT_CHART_RANGE) }} />
+            ? <StateView headingLevel={2} kind="no-results" title={t('scanTrends.noDates')} description={t('scanTrends.noDatesBody', { when })}
+              action={{ label: t('scanTrends.showLast30'), onClick: () => setSelection(DEFAULT_CHART_RANGE) }} />
             : <TrendsCharts data={data} now={now} workspaceId={workspaceId} risk={risk} setRisk={setRisk} showReviews={showReviews} />)}
   </div>
 }

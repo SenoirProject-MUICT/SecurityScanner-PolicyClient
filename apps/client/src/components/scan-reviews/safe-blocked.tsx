@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,38 +13,39 @@ import type { ReviewApproval } from '@/libs/scan-reviews/types'
 
 /** One plain explanation of why this person cannot mark the review safe, and what to do about it. */
 export function SafeBlocked({ approval, requestId, nameOf }: { approval: ReviewApproval; requestId: string | null; nameOf: (id: string | null) => string }) {
+  const { t } = useTranslation('reviews')
   const others = approval.eligible_reviewer_ids.map(nameOf)
   if (approval.reason === 'own_pull_request') return others.length
-    ? <p>You opened this pull request, so you can’t mark it safe. {formatDisjunction(others)} can.</p>
+    ? <p>{t('securityReviews.safeBlocked.ownWithOthers', { others: formatDisjunction(others) })}</p>
     : <NobodyElse />
-  if (approval.reason === 'author_unknown') return <p>Zentra couldn’t read who opened this pull request, so it can’t be marked safe yet. Reload to try again.</p>
+  if (approval.reason === 'author_unknown') return <p>{t('securityReviews.safeBlocked.authorUnknown')}</p>
   return <>
-    <p>Link your GitHub account before marking this safe, so Zentra can tell you apart from the author.</p>
+    <p>{t('securityReviews.safeBlocked.linkPrompt')}</p>
     {requestId && <LinkGithub requestId={requestId} />}
   </>
 }
 
-const SETTING = 'Let people approve their own pull requests'
-
 function NobodyElse() {
+  const { t } = useTranslation('reviews')
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { canManageRiskTypes: isOwner } = useWorkspacePermissions()
   const { members } = useWorkspaceMembers()
   const owner = members.find((member) => member.role === 'owner')?.name
   return <>
-    <p>You opened this pull request, so you can’t mark it safe. Nobody else in this workspace can mark it safe yet: another security admin or owner has to link their GitHub account.</p>
+    <p>{t('securityReviews.safeBlocked.nobodyElse')}</p>
     <p className="mt-1.5">{isOwner
-      ? <>Or turn on <Link className="text-foreground underline underline-offset-2" to={withWorkspaceId('/workspace-management?section=policy-review#self-approval', workspaceId)}>{SETTING}</Link>.</>
-      : `Or ask ${owner ? `${owner}, the workspace owner,` : 'the workspace owner'} to turn on “${SETTING}”.`}</p>
+      ? <>{t('securityReviews.safeBlocked.turnOnBefore')}<Link className="text-foreground underline underline-offset-2" to={withWorkspaceId('/workspace-management?section=policy-review#self-approval', workspaceId)}>{t('securityReviews.selfApproval.setting')}</Link>{t('securityReviews.safeBlocked.turnOnAfter')}</>
+      : owner ? t('securityReviews.safeBlocked.askOwnerWithName', { owner, setting: t('securityReviews.selfApproval.setting') }) : t('securityReviews.safeBlocked.askOwner', { setting: t('securityReviews.selfApproval.setting') })}</p>
   </>
 }
 
 function LinkGithub({ requestId }: { requestId: string }) {
+  const { t } = useTranslation('reviews')
   const { authorize, isAuthorizing } = usePullRequestActions(requestId)
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   // GitHub usually takes the page away and back; when it answers in place, ask again who may approve.
   const link = () => authorize().then(() => queryClient.invalidateQueries({ queryKey: scanReviewKeys.all(workspaceId) }))
   return <Button type="button" variant="outline" size="sm" className="mt-2 max-sm:h-11" disabled={isAuthorizing}
-    onClick={() => void link().catch((error: unknown) => toast.error('Could not link GitHub', { description: error instanceof Error ? error.message : undefined }))}>Link GitHub</Button>
+    onClick={() => void link().catch((error: unknown) => toast.error(t('securityReviews.safeBlocked.linkFailed'), { description: error instanceof Error ? error.message : undefined }))}>{t('securityReviews.safeBlocked.linkGithub')}</Button>
 }

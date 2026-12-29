@@ -9,6 +9,7 @@ import type { ReviewRequest } from './types'
 import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { mockChecks, mockFindings, mockScanAgain, mockScans } from './mock-scanner'
 import { scanIsStalled } from './scan-stalled'
+import i18n from '../i18n/index.ts'
 
 type GetJson<Path extends keyof paths> = paths[Path] extends {
   get: { responses: { 200: { content: { 'application/json': infer Data } } } }
@@ -23,14 +24,15 @@ export type CheckJob = components['schemas']['CheckJob']
 export type CheckStep = components['schemas']['CheckStep']
 export type ScanFinding = components['schemas']['ScanFinding']
 export type Verdict = NonNullable<ScanRun['verdict']> | 'scanning'
-export const verdictLabels: Record<Verdict, string> = {
-  allow: 'Allowed',
-  review: 'Needs review',
-  block: 'Blocked',
-  error: 'Scan error',
-  scanning: 'Scanning',
-  nothing_to_scan: 'Nothing to scan',
-}
+const tr = (key: string, opts?: Record<string, unknown>) =>
+  (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(`reviews:${key}`, { ...(opts ?? {}), lng: i18n.language })
+
+/** Reads the label in the active language, so a record stays right after the language changes. */
+export const verdictLabels: Record<Verdict, string> = new Proxy({} as Record<Verdict, string>, {
+  get: (_target, property) => typeof property === 'string' ? tr(`pullRequests.verdict.${property}`) : undefined,
+  ownKeys: () => ['allow', 'review', 'block', 'error', 'scanning', 'nothing_to_scan'],
+  getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+})
 type Checks = GetJson<'/api/v1/review-requests/{request_id}/checks'>
 type Reviews = GetJson<'/api/v1/workspaces/{workspace_id}/scan-reviews'>
 
@@ -74,6 +76,20 @@ export const SCAN_AGAIN_TOO_OLD = 'Can’t scan again. Older than 30 days. Push 
 export const SCAN_AGAIN_RUN_LIMIT = 'Can’t scan again. GitHub’s limit of 50 runs is reached. Push a commit.'
 export const SCAN_AGAIN_BASE_CHANGED = 'Can’t scan again. The target branch changed. Push a commit.'
 
+const SCAN_AGAIN_TEXT_KEYS: Record<string, string> = {
+  [SCAN_AGAIN_FORBIDDEN]: 'pullRequests.scanAgain.forbidden',
+  [SCAN_AGAIN_NO_ANSWER]: 'pullRequests.scanAgain.noAnswer',
+  [SCAN_AGAIN_TOO_OLD]: 'pullRequests.scanAgain.tooOld',
+  [SCAN_AGAIN_RUN_LIMIT]: 'pullRequests.scanAgain.runLimit',
+  [SCAN_AGAIN_BASE_CHANGED]: 'pullRequests.scanAgain.baseChanged',
+}
+
+/** The localized words for the scan-again messages; unknown text is returned as it is. */
+export function scanAgainText(text: string) {
+  const key = SCAN_AGAIN_TEXT_KEYS[text]
+  return key ? tr(key) : text
+}
+
 export type ScanAgainMessage = {
   text: string
   url?: string
@@ -90,53 +106,53 @@ type ScanAgainCooldown = ScanAgainMessage & {
 
 export function scanAgainFailure(error: unknown, request: ReviewRequest, scan: ScanRun, advisoryText: (code: string) => string): ScanAgainMessage | ScanAgainCooldown {
   if (!(error instanceof ApiError) || error.status === 0 || (error.status >= 500 && error.code !== 'github_unavailable')) {
-    return { text: SCAN_AGAIN_NO_ANSWER, stop: true, follow: true }
+    return { text: scanAgainText(SCAN_AGAIN_NO_ANSWER), stop: true, follow: true }
   }
-  if (error.status === 401) return { text: 'Your session expired. Try again.' }
-  if (error.status === 403) return { text: SCAN_AGAIN_FORBIDDEN, stop: true, inline: SCAN_AGAIN_FORBIDDEN }
-  if (error.status === 404) return { text: 'Pull request not found.', stop: true, inline: '' }
+  if (error.status === 401) return { text: tr('pullRequests.scanAgain.sessionExpired') }
+  if (error.status === 403) return { text: scanAgainText(SCAN_AGAIN_FORBIDDEN), stop: true, inline: scanAgainText(SCAN_AGAIN_FORBIDDEN) }
+  if (error.status === 404) return { text: tr('pullRequests.scanAgain.notFound'), stop: true, inline: '' }
 
   const seconds = error.retryAfterSeconds
   const retryAt = seconds ? Date.now() + seconds * 1_000 : undefined
   const minutes = seconds ? Math.ceil(seconds / 60) : undefined
-  const wait = minutes ? `Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.` : 'Try again in a minute.'
+  const wait = minutes ? tr(minutes === 1 ? 'pullRequests.scanAgain.waitMinutesOne' : 'pullRequests.scanAgain.waitMinutesOther', { count: minutes }) : tr('pullRequests.scanAgain.waitMinute')
 
   switch (error.code) {
     case 'already_started':
       return { text: visibleText(error.message), stop: true, follow: true }
     case 'already_running':
-      return { text: 'This scan is already running.', stop: true, follow: true }
+      return { text: tr('pullRequests.scanAgain.alreadyRunning'), stop: true, follow: true }
     case 'workflow_off': {
       const workflow = scan.workflow_path.split('/').at(-1)
       const repo = `https://github.com/${request.repositoryFullName}`
       return {
-        text: 'The scanner workflow is off on GitHub. Turn it on, then try again.',
+        text: tr('pullRequests.scanAgain.workflowOff'),
         url: workflow ? `${repo}/actions/workflows/${encodeURIComponent(workflow)}` : `${repo}/actions`,
-        linkText: 'Open the workflow',
+        linkText: tr('pullRequests.scanAgain.openWorkflow'),
       }
     }
     case 'permission_missing':
-      return { text: visibleText(error.message), url: error.url, linkText: 'Open GitHub settings' }
+      return { text: visibleText(error.message), url: error.url, linkText: tr('pullRequests.scanAgain.openGithubSettings') }
     case 'too_many_scans':
-      return { text: `20 scans in the last hour. ${wait}`, scope: 'workspace', retryAt: retryAt ?? Date.now() + 60_000 }
+      return { text: tr('pullRequests.scanAgain.tooManyScans', { wait }), scope: 'workspace', retryAt: retryAt ?? Date.now() + 60_000 }
     case 'github_busy':
-      return { text: `GitHub is busy. ${wait}`, scope: 'installation', retryAt: retryAt ?? Date.now() + 60_000 }
+      return { text: tr('pullRequests.scanAgain.githubBusy', { wait }), scope: 'installation', retryAt: retryAt ?? Date.now() + 60_000 }
     case 'github_unavailable':
-      return { text: 'GitHub didn’t answer. Try again in a minute.', scope: 'request', retryAt: Date.now() + 60_000 }
+      return { text: tr('pullRequests.scanAgain.githubUnavailable'), scope: 'request', retryAt: Date.now() + 60_000 }
     case 'try_again':
       return retryAt
-        ? { text: 'Another scan request is still going. Try again in a moment.', scope: 'user', retryAt }
-        : { text: 'Another scan request is still going. Try again in a moment.' }
+        ? { text: tr('pullRequests.scanAgain.stillGoing'), scope: 'user', retryAt }
+        : { text: tr('pullRequests.scanAgain.stillGoing') }
     case 'github_refused':
-      return { text: 'GitHub did not start the scan. Check the workflow on GitHub, then try again.', url: scanRunUrl(request, scan.provider_run_id), linkText: 'View on GitHub' }
+      return { text: tr('pullRequests.scanAgain.githubRefused'), url: scanRunUrl(request, scan.provider_run_id), linkText: tr('pullRequests.scanAgain.viewOnGithub') }
     case 'run_too_old':
-      return { text: SCAN_AGAIN_TOO_OLD, stop: true, inline: SCAN_AGAIN_TOO_OLD }
+      return { text: scanAgainText(SCAN_AGAIN_TOO_OLD), stop: true, inline: scanAgainText(SCAN_AGAIN_TOO_OLD) }
     case 'run_limit':
-      return { text: SCAN_AGAIN_RUN_LIMIT, stop: true, inline: SCAN_AGAIN_RUN_LIMIT }
+      return { text: scanAgainText(SCAN_AGAIN_RUN_LIMIT), stop: true, inline: scanAgainText(SCAN_AGAIN_RUN_LIMIT) }
     case 'base_changed':
-      return { text: SCAN_AGAIN_BASE_CHANGED, stop: true, inline: SCAN_AGAIN_BASE_CHANGED }
+      return { text: scanAgainText(SCAN_AGAIN_BASE_CHANGED), stop: true, inline: scanAgainText(SCAN_AGAIN_BASE_CHANGED) }
     case 'run_missing': {
-      const text = 'Can’t scan again. GitHub no longer has this run. Push a commit.'
+      const text = tr('pullRequests.scanAgain.runMissing')
       return { text, stop: true, inline: text }
     }
     case 'fork':
@@ -149,7 +165,7 @@ export function scanAgainFailure(error: unknown, request: ReviewRequest, scan: S
     case 'head_changed':
       return { text: visibleText(error.message), stop: true, inline: '' }
     default:
-      return { text: SCAN_AGAIN_NO_ANSWER, stop: true, follow: true }
+      return { text: scanAgainText(SCAN_AGAIN_NO_ANSWER), stop: true, follow: true }
   }
 }
 

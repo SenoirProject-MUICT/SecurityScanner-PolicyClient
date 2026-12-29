@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { apiRequest } from '@/libs/api/client'
 import { type ResolvedChartRange } from '@/libs/dates'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
-import { formatCount } from '@/components/charts/format'
 import type { BucketUnit, ScanBucket, VerdictCounts } from '@/components/charts/scan-buckets'
 import { browserTimeZone } from '@/libs/format'
 
@@ -73,7 +72,7 @@ export type ScanTrends = {
 }
 
 export type RepositoryOption = { id: string; name: string; disconnected?: boolean }
-export const quantity = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? '' : 's'}`
+export { quantity } from './quantity'
 export const production = useRuntimeModeStore.getState().isProd
 export const timeZone = browserTimeZone
 

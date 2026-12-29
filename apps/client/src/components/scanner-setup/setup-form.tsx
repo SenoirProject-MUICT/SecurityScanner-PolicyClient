@@ -3,6 +3,7 @@ import { ArrowUpRight, GitPullRequest, LoaderCircle } from 'lucide-react'
 import { ApiError } from '@/libs/api/client'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useTranslation } from 'react-i18next'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { folderProblems } from '@/libs/scanner-setup/folders'
 import { useOpenSetupPullRequest, useSetupPreview } from '@/libs/scanner-setup/hooks'
@@ -18,6 +19,7 @@ const STEPS = 3
 
 /** One page on desktop (choices left, files right); three short steps on a phone. */
 export function SetupForm({ repository, branch, suggestions, versions, onOpened }: Props) {
+  const { t } = useTranslation('reviews')
   const isMobile = useIsMobile()
   const [step, setStep] = useState(1)
   const [skills, setSkills] = useState(() => suggestions.skills.filter((item) => item.is_default).map((item) => item.glob))
@@ -54,40 +56,40 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
   const showReview = !isMobile || step === 3
 
   const folders = showFolders && <section aria-labelledby="folders-heading">
-    <h2 id="folders-heading" className="text-[length:var(--type-lg)] font-semibold">What should it scan?</h2>
-    <p className="mt-0.5 mb-4 text-muted-foreground">Found on <code className="font-mono">{suggestions.default_branch}</code>. Edit any line; the matches update as you type.</p>
+    <h2 id="folders-heading" className="text-[length:var(--type-lg)] font-semibold">{t('scannerSetup.form.whatScan')}</h2>
+    <p className="mt-0.5 mb-4 text-muted-foreground">{t('scannerSetup.form.foundOn')} <code className="font-mono">{suggestions.default_branch}</code>{t('scannerSetup.form.foundOnAfter')}</p>
     <div className="flex flex-col gap-6">
-      <FolderList kind="skill" heading="Skill folders" values={skills} problems={skillProblems} matches={preview?.skill_matches} disabled={isOpening} onChange={(next) => { edit(); setSkills(next) }} />
-      <FolderList kind="knowledge" heading="Knowledge folders" values={knowledge} problems={knowledgeProblems} matches={preview?.knowledge_matches} disabled={isOpening} onChange={(next) => { edit(); setKnowledge(next) }} />
+      <FolderList kind="skill" heading={t('scannerSetup.form.skillFolders')} values={skills} problems={skillProblems} matches={preview?.skill_matches} disabled={isOpening} onChange={(next) => { edit(); setSkills(next) }} />
+      <FolderList kind="knowledge" heading={t('scannerSetup.form.knowledgeFolders')} values={knowledge} problems={knowledgeProblems} matches={preview?.knowledge_matches} disabled={isOpening} onChange={(next) => { edit(); setKnowledge(next) }} />
     </div>
-    {preview && preview.skills_outside.length > 0 && <p className="mt-4 text-[length:var(--type-sm)] text-muted-foreground">{preview.skills_outside.length} SKILL.md {preview.skills_outside.length === 1 ? 'is' : 'files are'} outside these folders and won’t be scanned as {preview.skills_outside.length === 1 ? 'a skill' : 'skills'}: <code className="font-mono [overflow-wrap:anywhere]">{preview.skills_outside.join(', ')}</code></p>}
-    {suggestions.tree_truncated && <p className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">This repository is large, so some folders may not be suggested. Add any that are missing.</p>}
+    {preview && preview.skills_outside.length > 0 && <p className="mt-4 text-[length:var(--type-sm)] text-muted-foreground">{t(preview.skills_outside.length === 1 ? 'scannerSetup.form.outsideOne' : 'scannerSetup.form.outsideOther', { count: preview.skills_outside.length })} <code className="font-mono [overflow-wrap:anywhere]">{preview.skills_outside.join(', ')}</code></p>}
+    {suggestions.tree_truncated && <p className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">{t('scannerSetup.form.treeTruncated')}</p>}
   </section>
 
   const versionPicker = showVersion && <section aria-labelledby="version-heading">
-    <h2 id="version-heading" className="text-[length:var(--type-base)] font-semibold">Scanner version</h2>
+    <h2 id="version-heading" className="text-[length:var(--type-base)] font-semibold">{t('scannerSetup.form.scannerVersion')}</h2>
     <Select disabled={isOpening} value={version ?? undefined} onValueChange={(next) => { edit(); setPicked(next as string) }}>
-      <SelectTrigger aria-label="Scanner version" className="mt-2 w-full max-w-sm max-sm:h-11">
-        <SelectValue>{version && <span>{version}{version === latest?.version && <span className="ml-2 text-muted-foreground">Latest</span>}</span>}</SelectValue>
+      <SelectTrigger aria-label={t('scannerSetup.form.scannerVersion')} className="mt-2 w-full max-w-sm max-sm:h-11">
+        <SelectValue>{version && <span>{version}{version === latest?.version && <span className="ml-2 text-muted-foreground">{t('scannerSetup.form.latest')}</span>}</span>}</SelectValue>
       </SelectTrigger>
-      <SelectContent>{versions.map((item) => <SelectItem key={item.version} value={item.version}>{item.version}{item.is_default && ' · Latest'} · {item.pinned_sha.slice(0, 7)}</SelectItem>)}</SelectContent>
+      <SelectContent>{versions.map((item) => <SelectItem key={item.version} value={item.version}>{item.version}{item.is_default && ` · ${t('scannerSetup.form.latest')}`} · {item.pinned_sha.slice(0, 7)}</SelectItem>)}</SelectContent>
     </Select>
-    <p className="mt-1.5 text-[length:var(--type-sm)] text-muted-foreground">Pinned to this commit. You can change it later in Scanner settings.</p>
+    <p className="mt-1.5 text-[length:var(--type-sm)] text-muted-foreground">{t('scannerSetup.form.pinnedNote')}</p>
   </section>
 
   const openIt = showReview && <section aria-labelledby="open-heading" className="flex flex-col gap-4">
-    <h2 id="open-heading" className="text-[length:var(--type-lg)] font-semibold">When you open the pull request</h2>
+    <h2 id="open-heading" className="text-[length:var(--type-lg)] font-semibold">{t('scannerSetup.form.openHeading')}</h2>
     <ul className="m-0 list-disc pl-5 leading-7 text-muted-foreground">
-      <li>Zentra creates the branch <code className="font-mono">{branch}</code> from <code className="font-mono">{suggestions.default_branch}</code>.</li>
-      <li>It adds both files in one commit and opens the pull request.</li>
-      <li>It never merges. Your branch rules and required reviews apply as usual.</li>
+      <li>{t('scannerSetup.form.bulletBranchBefore')}<code className="font-mono">{branch}</code>{t('scannerSetup.form.bulletBranchMid')}<code className="font-mono">{suggestions.default_branch}</code>.</li>
+      <li>{t('scannerSetup.form.bulletFiles')}</li>
+      <li>{t('scannerSetup.form.bulletMerge')}</li>
     </ul>
-    <p>The scanner’s Jev intent analysis needs a TypeSafe key, which is a paid service. <a className="inline-flex items-center gap-0.5 underline" href="https://typesafe.ai/" target="_blank" rel="noreferrer">Buy one at typesafe.ai<ArrowUpRight aria-hidden="true" className="size-3.5" /></a> and add it as the <code className="font-mono">TYPESAFE_API_KEY</code> secret before merging. Zentra never handles the key.</p>
+    <p>{t('scannerSetup.form.typesafeBefore')} <a className="inline-flex items-center gap-0.5 underline" href="https://typesafe.ai/" target="_blank" rel="noreferrer">{t('scannerSetup.form.buyKey')}<ArrowUpRight aria-hidden="true" className="size-3.5" /></a>{t('scannerSetup.form.typesafeMid')}<code className="font-mono">TYPESAFE_API_KEY</code>{t('scannerSetup.form.typesafeAfter')}</p>
     <SetupProblem error={openError ?? (valid && structured ? failure : null)} files={preview?.files ?? []} onRetry={openError || !(valid && structured) ? undefined : () => void refetch()} />
     <div className="flex items-center gap-3">
-      {isMobile && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(2)}>Back</Button>}
+      {isMobile && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(2)}>{t('scannerSetup.form.back')}</Button>}
       <Button type="button" className="max-sm:h-11 max-sm:flex-1" disabled={!ready || isOpening} onClick={() => void submit()}>
-        {isOpening ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <GitPullRequest aria-hidden="true" className="size-4" />}Open pull request
+        {isOpening ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <GitPullRequest aria-hidden="true" className="size-4" />}{t('scannerSetup.form.openPr')}
       </Button>
     </div>
   </section>
@@ -95,14 +97,14 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
   const files = valid && structured && !preview ? null : <div className="md:sticky md:top-4"><FilePreview missing={missing} preview={preview} isLoading={isLoading} isUpdating={isUpdating} error={structured ? '' : error} onRetry={() => void refetch()} /></div>
 
   if (isMobile) return <div className="flex flex-col gap-6">
-    <p className="text-[length:var(--type-sm)] text-muted-foreground">Step {step} of {STEPS}</p>
+    <p className="text-[length:var(--type-sm)] text-muted-foreground">{t('scannerSetup.form.stepOf', { step, total: STEPS })}</p>
     {folders}{versionPicker}
     {showReview && files}
     {openIt}
     {step === 1 && missing && <p role="status" className="text-[length:var(--type-sm)] text-muted-foreground">{missing.title}.</p>}
     {step < STEPS && <div className="flex gap-3">
-      {step > 1 && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(step - 1)}>Back</Button>}
-      <Button type="button" className="max-sm:h-11 max-sm:flex-1" disabled={step === 1 && !valid} onClick={() => setStep(step + 1)}>Next</Button>
+      {step > 1 && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(step - 1)}>{t('scannerSetup.form.back')}</Button>}
+      <Button type="button" className="max-sm:h-11 max-sm:flex-1" disabled={step === 1 && !valid} onClick={() => setStep(step + 1)}>{t('scannerSetup.form.next')}</Button>
     </div>}
   </div>
 

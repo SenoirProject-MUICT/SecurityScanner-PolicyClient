@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client'
+import '@/libs/i18n'
 import { BrowserRouter, useSearchParams } from 'react-router'
 import { ThemeProvider } from 'next-themes'
 import './harness.css'

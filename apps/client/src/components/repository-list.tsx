@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Link } from 'react-router'
 import { AlertCircle, ChevronRight, CircleX, GitFork, GitPullRequest, LoaderCircle, Search, Star } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -17,8 +19,6 @@ import { ScannerRowStatus } from '@/components/scanner/scanner-row-status'
 import { rowStatus } from '@/components/scanner/scanner-copy'
 import {
   DEFAULT_REPOSITORY_FILTERS,
-  REPOSITORY_SORT_LABELS,
-  REPOSITORY_VISIBILITY_LABELS,
   activityTimestamp,
   collectLanguages,
   effectiveVisibility,
@@ -26,7 +26,6 @@ import {
   hasActiveRepositoryFilters,
   hasOnlySearchFilter,
   languageColor,
-  visibilityLabel,
   type RepositoryFilters,
   type RepositorySortKey,
   type RepositoryVisibilityFilter,
@@ -51,8 +50,11 @@ type RepositoryListProps = {
 }
 
 const sortKeys: RepositorySortKey[] = ['open-prs', 'needs-attention', 'last-activity', 'stars', 'name']
+const SORT_KEYS = { 'open-prs': 'repositories.list.sort.openPrs', 'needs-attention': 'repositories.list.sort.needsAttention', 'last-activity': 'repositories.list.sort.lastActivity', stars: 'repositories.list.sort.stars', name: 'repositories.list.sort.name' } as const
+const VISIBILITY_KEYS = { all: 'repositories.list.visibility.all', public: 'repositories.list.visibility.public', private: 'repositories.list.visibility.private', internal: 'repositories.list.visibility.internal' } as const
 
 export function RepositoryList({ repositories, oldIds, returnedScans, isSyncing, now, notice }: RepositoryListProps) {
+  const { t } = useTranslation('reviews')
   const [filters, setFilters] = useState<RepositoryFilters>(DEFAULT_REPOSITORY_FILTERS)
   const filterRef = useRef<HTMLInputElement>(null)
   const details = useOpenRequestDetails(repositories)
@@ -95,8 +97,8 @@ export function RepositoryList({ repositories, oldIds, returnedScans, isSyncing,
         <Input
           ref={filterRef}
           type="search"
-          aria-label="Filter repositories"
-          placeholder="Filter repositories"
+          aria-label={t('repositories.list.filterAria')}
+          placeholder={t('repositories.list.filterPlaceholder')}
           className="rounded-[var(--radius-control)] pl-9 max-sm:h-11 max-sm:text-base"
           value={filters.search}
           onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
@@ -114,18 +116,18 @@ export function RepositoryList({ repositories, oldIds, returnedScans, isSyncing,
           effectiveFilters.needsAttention && 'border-[var(--danger-border)] bg-[var(--danger-surface)] font-medium text-[var(--danger-text)] hover:bg-[var(--danger-surface)] hover:text-[var(--danger-text)]',
         )}
       >
-        Needs attention
+        {t('repositories.list.needsAttention')}
       </Button>
       <Select
         value={effectiveFilters.visibility}
         onValueChange={(value) => setFilters((current) => ({ ...current, visibility: (value ?? 'all') as RepositoryVisibilityFilter }))}
       >
-        <SelectTrigger aria-label="Visibility" className="min-w-[118px] rounded-[var(--radius-control)] max-sm:h-11">
-          <span>{REPOSITORY_VISIBILITY_LABELS[effectiveFilters.visibility]}</span>
+        <SelectTrigger aria-label={t('repositories.list.visibilityAria')} className="min-w-[118px] rounded-[var(--radius-control)] max-sm:h-11">
+          <span>{t(VISIBILITY_KEYS[effectiveFilters.visibility])}</span>
         </SelectTrigger>
         <SelectContent align="start">
           {visibilityOptions.map((option) => (
-            <SelectItem key={option} value={option}>{REPOSITORY_VISIBILITY_LABELS[option]}</SelectItem>
+            <SelectItem key={option} value={option}>{t(VISIBILITY_KEYS[option])}</SelectItem>
           ))}
         </SelectContent>
       </Select>
@@ -133,14 +135,14 @@ export function RepositoryList({ repositories, oldIds, returnedScans, isSyncing,
         value={effectiveFilters.language}
         onValueChange={(value) => setFilters((current) => ({ ...current, language: value ?? 'all' }))}
       >
-        <SelectTrigger aria-label="Language" className="min-w-[126px] rounded-[var(--radius-control)] max-sm:h-11">
+        <SelectTrigger aria-label={t('repositories.list.languageAria')} className="min-w-[126px] rounded-[var(--radius-control)] max-sm:h-11">
           <span className="inline-flex items-center gap-1.5">
             {effectiveFilters.language !== 'all' && <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: languageColor(effectiveFilters.language) ?? undefined }} />}
-            <span>{effectiveFilters.language === 'all' ? 'All languages' : effectiveFilters.language}</span>
+            <span>{effectiveFilters.language === 'all' ? t('repositories.list.allLanguages') : effectiveFilters.language}</span>
           </span>
         </SelectTrigger>
         <SelectContent align="start">
-          <SelectItem value="all">All languages</SelectItem>
+          <SelectItem value="all">{t('repositories.list.allLanguages')}</SelectItem>
           {languages.map((language) => (
             <SelectItem key={language} value={language}>
               <span className="inline-flex items-center gap-2">
@@ -152,31 +154,31 @@ export function RepositoryList({ repositories, oldIds, returnedScans, isSyncing,
         </SelectContent>
       </Select>}
       <div className="flex items-center gap-2 sm:ml-auto">
-        <span className="shrink-0 text-sm text-muted-foreground">Sort by</span>
+        <span className="shrink-0 text-sm text-muted-foreground">{t('repositories.list.sortBy')}</span>
         <Select
           value={effectiveFilters.sort}
           onValueChange={(value) => setFilters((current) => ({ ...current, sort: (value ?? 'open-prs') as RepositorySortKey }))}
         >
-          <SelectTrigger aria-label="Sort repositories" className="min-w-[152px] rounded-[var(--radius-control)] max-sm:h-11">
-            <span>{REPOSITORY_SORT_LABELS[effectiveFilters.sort]}</span>
+          <SelectTrigger aria-label={t('repositories.list.sortAria')} className="min-w-[152px] rounded-[var(--radius-control)] max-sm:h-11">
+            <span>{t(SORT_KEYS[effectiveFilters.sort])}</span>
           </SelectTrigger>
           <SelectContent align="end">
             {sortKeys.map((option) => (
-              <SelectItem key={option} value={option}>{REPOSITORY_SORT_LABELS[option]}</SelectItem>
+              <SelectItem key={option} value={option}>{t(SORT_KEYS[option])}</SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
-      {filtersActive && <Button type="button" variant="ghost" size="sm" className="max-sm:h-11" onClick={clearFilters}>Clear filters</Button>}
+      {filtersActive && <Button type="button" variant="ghost" size="sm" className="max-sm:h-11" onClick={clearFilters}>{t('repositories.list.clearFilters')}</Button>}
     </div>
     {notice}
-    <section aria-label="Repositories">
+    <section aria-label={t('repositories.list.ariaLabel')}>
       {visible.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-[var(--radius-surface,0.75rem)] border border-dashed border-[var(--border-default)] px-4 py-12 text-center text-muted-foreground">
           <p className="[overflow-wrap:anywhere]">
-            {onlySearch ? `No repositories match “${filters.search.trim()}”.` : 'No repositories match the selected filters.'}
+            {onlySearch ? t('repositories.list.noMatchSearch', { query: filters.search.trim() }) : t('repositories.list.noMatch')}
           </p>
-          <Button variant="ghost" className="max-sm:h-11" onClick={clearFilters}>{onlySearch ? 'Clear filter' : 'Clear filters'}</Button>
+          <Button variant="ghost" className="max-sm:h-11" onClick={clearFilters}>{onlySearch ? t('repositories.list.clearFilter') : t('repositories.list.clearFilters')}</Button>
         </div>
       ) : (
         <ul className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)] max-sm:flex max-sm:flex-col max-sm:gap-3 max-sm:divide-y-0 max-sm:border-0">
@@ -188,7 +190,7 @@ export function RepositoryList({ repositories, oldIds, returnedScans, isSyncing,
                 details={details.get(repository.id)}
                 scanner={scanners.get(repository.id) ?? 'checking'}
                 isConnectionOld={oldIds.has(repository.id)}
-                returned={earlierScans(returnedScans?.get(repository.id))}
+                returned={earlierScans(returnedScans?.get(repository.id), t)}
                 isSyncing={isSyncing}
                 now={now}
               />
@@ -202,7 +204,8 @@ export function RepositoryList({ repositories, oldIds, returnedScans, isSyncing,
 
 /** Placeholder boxes sized like the redesigned toolbar and rows so nothing shifts while loading. */
 export function RepositoryListSkeleton() {
-  return <LoadingStatus label="Loading repositories">
+  const { t } = useTranslation('reviews')
+  return <LoadingStatus label={t('repositories.list.loading')}>
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <Skeleton className="h-9 w-full sm:w-64 lg:w-72 max-sm:h-11" />
       <Skeleton className="h-8 w-32 max-sm:h-11" />
@@ -249,6 +252,7 @@ type RowProps = {
 }
 
 function RepositoryRow({ repository, name, details, scanner, isConnectionOld, returned, isSyncing, now }: RowProps) {
+  const { t } = useTranslation('reviews')
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const failed = repository.syncStatus === 'failed'
   const outOfDate = isOutOfDate(repository.lastSyncedAt, now)
@@ -262,7 +266,7 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, re
   const updatedDate = activityTimestamp(repository, details, isOld)
   const dotColor = languageColor(repository.language)
   const visibility = effectiveVisibility(repository)
-  const visLabel = visibilityLabel(visibility)
+  const visLabel = t(VISIBILITY_KEYS[visibility])
   const starsCount = typeof repository.starsCount === 'number' && Number.isFinite(repository.starsCount) ? repository.starsCount : 0
   const forksCount = typeof repository.forksCount === 'number' && Number.isFinite(repository.forksCount) ? repository.forksCount : 0
 
@@ -270,14 +274,14 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, re
   const spoken = [
     name,
     visibility,
-    isUnknown ? 'pull requests not counted yet' : `${count} open pull ${count === 1 ? 'request' : 'requests'}${isOld && repository.lastSyncedAt ? `, as of ${formatAsOf(repository.lastSyncedAt)}` : ''}`,
-    hasDetails && details!.failing > 0 && `${details!.failing} with failing checks`,
-    hasDetails && details!.drafts > 0 && plural(details!.drafts, 'draft'),
+    isUnknown ? t('repositories.list.aria.notCounted') : t(count === 1 ? 'repositories.list.aria.openOne' : 'repositories.list.aria.openOther', { count, asOf: isOld && repository.lastSyncedAt ? t('repositories.list.aria.asOf', { date: formatAsOf(repository.lastSyncedAt) }) : '' }),
+    hasDetails && details!.failing > 0 && t('repositories.list.failingChecks', { count: details!.failing }),
+    hasDetails && details!.drafts > 0 && plural(details!.drafts, t('repositories.list.draftWord'), t),
     returned,
-    failed ? 'sync failed' : syncing ? 'syncing' : updatedDate && `updated ${formatRelative(updatedDate)}`,
+    failed ? t('repositories.list.aria.syncFailed') : syncing ? t('repositories.list.aria.syncing') : updatedDate && t('repositories.list.aria.updated', { when: formatRelative(updatedDate) }),
     repository.language,
-    `${starsCount} stars`,
-    `${forksCount} forks`,
+    t('repositories.list.aria.stars', { count: starsCount }),
+    t('repositories.list.aria.forks', { count: forksCount }),
     rowStatus(scanner).label,
   ].filter(Boolean).join(', ')
 
@@ -305,15 +309,15 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, re
         <p className="flex items-start gap-1.5 text-xs text-[var(--danger-text)]">
           <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           <span className="line-clamp-2 [overflow-wrap:anywhere]">
-            Sync failed{repository.lastSyncedAt ? `, count from ${formatAsOf(repository.lastSyncedAt)}` : ''}. {repository.syncError}
+            {t(repository.lastSyncedAt ? 'repositories.list.syncFailedFrom' : 'repositories.list.syncFailed', { from: repository.lastSyncedAt ? formatAsOf(repository.lastSyncedAt) : '' })} {repository.syncError}
           </span>
         </p>
       ) : syncing ? (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />Syncing
+          <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />{t('repositories.list.syncing')}
         </p>
       ) : outOfDate && !isConnectionOld ? (
-        <p className="text-xs text-[var(--warning-text)]">Last synced {formatRelative(repository.lastSyncedAt!)}</p>
+        <p className="text-xs text-[var(--warning-text)]">{t('repositories.list.lastSynced', { when: formatRelative(repository.lastSyncedAt!) })}</p>
       ) : null}
       {returned && <p className="text-xs text-muted-foreground">{returned}</p>}
       <ScannerRowStatus status={scanner} />
@@ -334,7 +338,7 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, re
         </span>
         {updatedDate && (
           <span>
-            {isOld && repository.lastSyncedAt ? `As of ${formatAsOf(repository.lastSyncedAt)}` : `Updated ${formatRelative(updatedDate)}`}
+            {isOld && repository.lastSyncedAt ? t('repositories.list.asOf', { date: formatAsOf(repository.lastSyncedAt) }) : t('repositories.list.updated', { when: formatRelative(updatedDate) })}
           </span>
         )}
       </div>
@@ -345,12 +349,12 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, re
         {hasDetails && details!.failing > 0 && (
           <span className="inline-flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--danger-border)] bg-[var(--danger-surface)] px-2 py-0.5 text-xs text-[var(--danger-text)]">
             <CircleX className="size-3 shrink-0" />
-            <span>{details!.failing} with failing checks</span>
+            <span>{t('repositories.list.failingChecks', { count: details!.failing })}</span>
           </span>
         )}
         {hasDetails && details!.drafts > 0 && (
           <span className="rounded-[var(--radius-item)] border border-[var(--border-default)] px-2 py-0.5 text-xs text-muted-foreground">
-            {plural(details!.drafts, 'draft')}
+            {plural(details!.drafts, t('repositories.list.draftWord'), t)}
           </span>
         )}
       </div>
@@ -359,7 +363,7 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, re
         count === 0 ? 'text-muted-foreground' : isOld ? 'text-muted-foreground underline decoration-dashed decoration-[var(--border-strong)] underline-offset-4' : 'font-medium text-foreground',
       )}>
         <GitPullRequest className="size-4 shrink-0 text-muted-foreground" />
-        <span>{isUnknown ? '—' : `${count} open`}</span>
+        <span>{isUnknown ? '—' : t('repositories.list.openCount', { count })}</span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground max-sm:hidden" />
     </div>
@@ -375,9 +379,11 @@ function useOpenRequestDetails(repositories: ConnectedRepository[]) {
   return summarizeRepositoryAttention(requests)
 }
 
-function earlierScans(count: number | undefined) {
+function earlierScans(count: number | undefined, t: TFunction<'reviews'>) {
   if (count === undefined) return null
-  return count ? `${plural(count, 'earlier scan')} ${count === 1 ? 'is' : 'are'} back` : 'No earlier scans'
+  return count ? t(count === 1 ? 'repositories.list.earlierOne' : 'repositories.list.earlierOther', { count }) : t('repositories.list.noEarlier')
 }
 
-function plural(count: number, word: string) { return `${count} ${word}${count === 1 ? '' : 's'}` }
+function plural(count: number, word: string, t: TFunction<'reviews'>) {
+  return word === t('repositories.list.draftWord') ? t(count === 1 ? 'repositories.list.draftOne' : 'repositories.list.draftOther', { count }) : `${count} ${word}${count === 1 ? '' : 's'}`
+}

@@ -1,4 +1,9 @@
 /** What still has to be filled in before there are files to preview. */
+import i18n from '../i18n/index.ts'
+
+const tr = (key: string, opts?: Record<string, unknown>) =>
+  (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(`reviews:scannerSetup.${key}`, { ...(opts ?? {}), lng: i18n.language })
+
 export type MissingChoice = {
   title: string
   description: string
@@ -10,10 +15,10 @@ export function missingChoice(skills: string[], knowledge: string[], invalid: bo
   const noSkills = !skills.some(Boolean)
   const noKnowledge = !knowledge.some(Boolean)
   if (noSkills || noKnowledge) {
-    const what = noSkills && noKnowledge ? 'a skill folder and a knowledge folder' : noSkills ? 'a skill folder' : 'a knowledge folder'
-    return { title: `Add ${what} to see the files`, description: 'The scanner needs at least one skill folder and one knowledge folder.', keepFiles: false }
+    const what = noSkills && noKnowledge ? tr('missing.both') : noSkills ? tr('missing.skill') : tr('missing.knowledge')
+    return { title: tr('missing.addTitle', { what }), description: tr('missing.addBody'), keepFiles: false }
   }
-  if (invalid) return { title: 'Fix the folder marked in the list to see the files', description: 'The files are written from the folders you choose.', keepFiles: true }
-  if (version === null) return { title: 'No scanner version is available', description: 'There is nothing to pin the workflow to yet. Try again later.', keepFiles: false }
+  if (invalid) return { title: tr('missing.fixTitle'), description: tr('missing.fixBody'), keepFiles: true }
+  if (version === null) return { title: tr('missing.versionTitle'), description: tr('missing.versionBody'), keepFiles: false }
   return null
 }

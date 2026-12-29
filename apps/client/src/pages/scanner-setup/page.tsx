@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AlertCircle } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -19,6 +20,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 const BRANCH = 'policydesk/skillscan-setup'
 
 export function ScannerSetupPage() {
+  const { t } = useTranslation('reviews')
   const { repositoryId } = useParams()
   const navigate = useNavigate()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -31,31 +33,32 @@ export function ScannerSetupPage() {
   const [opened, setOpened] = useState<SetupPullRequest | null>(null)
   const backTo = withWorkspaceId(`/repositories/${repositoryId}`, workspaceId)
 
-  usePageBreadcrumb(repository ? [{ label: repository.name, to: `/repositories/${repositoryId}` }, { label: 'Set up scanner' }] : [{ label: 'Repository', pending: isLoading }])
+  usePageBreadcrumb(repository ? [{ label: repository.name, to: `/repositories/${repositoryId}` }, { label: t('scannerSetup.page.breadcrumb') }] : [{ label: t('repositoryDetail.breadcrumb'), pending: isLoading }])
 
   if (isLoading) return <Skeletons />
   if (!repository) return <div className="w-full">
-    <PageHeading title={error ? 'Couldn’t load repository' : 'Repository not available'} />
-    {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
-    <Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Back to Repository</Button>
+    <PageHeading title={error ? t('repositoryDetail.loadFailed') : t('repositoryDetail.notAvailable')} />
+    {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>{t('repositories.tryAgain')}</Button></AlertDescription></Alert>}
+    <Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>{t('repositories.backToRepository')}</Button>
   </div>
 
-  const heading = <PageHeading title={`Set up the scanner for ${repository.name}`} description="Zentra opens a pull request with two files. You check it and merge it; nothing changes before that." />
+  const heading = <PageHeading title={t('scannerSetup.page.title', { name: repository.name })} description={t('scannerSetup.page.description')} />
   const existing = opened ?? current.pullRequest
 
   let body
   if (opened) body = <SetupResult pullRequest={opened} repositoryUrl={repository.url} backTo={backTo} alreadyOpen={opened.reused} />
   else if (current.isLoading || suggestions.isLoading || versions.isLoading) body = <Skeletons bare />
   else if (existing) body = <SetupResult pullRequest={existing} repositoryUrl={repository.url} backTo={backTo} alreadyOpen />
-  else if (suggestions.error || !suggestions.suggestions || versions.error) body = <StateView kind="error" size="section" title="We couldn’t read this repository" description={suggestions.error || versions.error || 'GitHub didn’t answer. Try again in a moment.'} action={{ label: 'Try again', onClick: () => { void suggestions.refetch(); void versions.refetch() } }} secondaryAction={{ label: 'Back to repository', onClick: () => void navigate(backTo) }} />
-  else if (!suggestions.suggestions.action_available) body = <StateView kind="no-access" size="section" title={`Set up for me isn’t available to ${repository.owner} yet`} description={suggestions.suggestions.unavailable_reason ?? 'The scanner can’t be set up for this organization yet.'} action={{ label: 'Back to repository', onClick: () => void navigate(backTo) }} />
+  else if (suggestions.error || !suggestions.suggestions || versions.error) body = <StateView kind="error" size="section" title={t('scannerSetup.page.readFailed')} description={suggestions.error || versions.error || t('scannerSetup.page.noAnswer')} action={{ label: t('repositories.tryAgain'), onClick: () => { void suggestions.refetch(); void versions.refetch() } }} secondaryAction={{ label: t('scannerSetup.page.backToRepository'), onClick: () => void navigate(backTo) }} />
+  else if (!suggestions.suggestions.action_available) body = <StateView kind="no-access" size="section" title={t('scannerSetup.page.unavailableFor', { owner: repository.owner })} description={suggestions.suggestions.unavailable_reason ?? t('scannerSetup.page.unavailableBody')} action={{ label: t('scannerSetup.page.backToRepository'), onClick: () => void navigate(backTo) }} />
   else body = <SetupForm repository={target} branch={BRANCH} suggestions={suggestions.suggestions} versions={versions.versions} onOpened={setOpened} />
 
   return <div className="w-full">{heading}{body}</div>
 }
 
 function Skeletons({ bare = false }: { bare?: boolean }) {
-  const content = <LoadingStatus label="Loading scanner setup">
+  const { t } = useTranslation('reviews')
+  const content = <LoadingStatus label={t('scannerSetup.page.loading')}>
     <div className="grid gap-10 md:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
       <div className="flex flex-col gap-3"><Skeleton className="h-6 w-56" />{[0, 1, 2, 3].map((item) => <Skeleton key={item} className="h-9 w-full" />)}</div>
       <Skeleton className="h-64 w-full" />

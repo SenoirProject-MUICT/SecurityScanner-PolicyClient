@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/libs/utils'
 import { parsePatch, toSplitRows, wordRanges, type DiffHunk, type DiffLine, type WordRange } from '@/libs/repositories/diff'
 import type { DiffView } from '@/libs/repositories/use-diff-view'
@@ -12,7 +13,7 @@ const rowTone = {
 const gutterTone = { added: 'text-[var(--success-text)]', removed: 'text-[var(--danger-text)]', context: 'text-muted-foreground', meta: 'text-muted-foreground' } as const
 const wordTone = { added: 'bg-[var(--success-border)]', removed: 'bg-[var(--danger-border)]', context: '', meta: '' } as const
 const marker = { added: '+', removed: '−', context: '', meta: '' } as const
-const markerName = { added: 'added', removed: 'removed', context: 'unchanged', meta: 'note' } as const
+const markerKeys = { added: 'changedFiles.diff.marker.added', removed: 'changedFiles.diff.marker.removed', context: 'changedFiles.diff.marker.unchanged', meta: 'changedFiles.diff.marker.note' } as const
 
 type Ranges = Map<DiffLine, WordRange>
 
@@ -37,6 +38,7 @@ const gutter = 'select-none px-2 text-right align-top tabular-nums w-8 min-w-8 s
 
 /** Shows the first `limit` lines of a patch, as one table. The marker cell carries the words added/removed, so colour is never the only signal. */
 export function DiffTable({ patch, view, limit }: { patch: string; view: DiffView; limit: number }) {
+  const { t } = useTranslation('reviews')
   const { hunks, ranges } = useMemo(() => {
     const parsed = parsePatch(patch)
     const cut: DiffHunk[] = []
@@ -50,13 +52,13 @@ export function DiffTable({ patch, view, limit }: { patch: string; view: DiffVie
   }, [patch, limit])
 
   return view === 'split'
-    ? <div className="overflow-x-auto"><table aria-label="Changes, side by side" className="w-full table-fixed border-collapse font-mono text-xs leading-5">
+    ? <div className="overflow-x-auto"><table aria-label={t('changedFiles.diff.sideBySide')} className="w-full table-fixed border-collapse font-mono text-xs leading-5">
       <colgroup><col className="w-12" /><col className="w-4" /><col /><col className="w-12" /><col className="w-4" /><col /></colgroup>
-      <thead className="sr-only"><tr><th>Old line</th><th>Change</th><th>Old code</th><th>New line</th><th>Change</th><th>New code</th></tr></thead>
+      <thead className="sr-only"><tr><th>{t('changedFiles.diff.oldLine')}</th><th>{t('changedFiles.diff.change')}</th><th>{t('changedFiles.diff.oldCode')}</th><th>{t('changedFiles.diff.newLine')}</th><th>{t('changedFiles.diff.change')}</th><th>{t('changedFiles.diff.newCode')}</th></tr></thead>
       <tbody>{hunks.map((hunk, hunkIndex) => <SplitHunk key={hunkIndex} hunk={hunk} ranges={ranges} />)}</tbody>
     </table></div>
-    : <div className="overflow-x-auto"><table aria-label="Changes, one column" className="w-full border-collapse font-mono text-xs leading-5">
-      <thead className="sr-only"><tr><th>Old line</th><th>New line</th><th>Change</th><th>Code</th></tr></thead>
+    : <div className="overflow-x-auto"><table aria-label={t('changedFiles.diff.oneColumn')} className="w-full border-collapse font-mono text-xs leading-5">
+      <thead className="sr-only"><tr><th>{t('changedFiles.diff.oldLine')}</th><th>{t('changedFiles.diff.newLine')}</th><th>{t('changedFiles.diff.change')}</th><th>{t('changedFiles.diff.code')}</th></tr></thead>
       <tbody>{hunks.map((hunk, hunkIndex) => <UnifiedHunk key={hunkIndex} hunk={hunk} ranges={ranges} />)}</tbody>
     </table></div>
 }
@@ -66,23 +68,25 @@ function HunkHeader({ text, span }: { text: string; span: number }) {
 }
 
 function UnifiedHunk({ hunk, ranges }: { hunk: DiffHunk; ranges: Ranges }) {
+  const { t } = useTranslation('reviews')
   return <>
     <HunkHeader text={hunk.header} span={4} />
     {hunk.lines.map((line, index) => <tr key={index} className={rowTone[line.kind]}>
       <td className={cn(gutter, gutterTone[line.kind])}>{line.oldNumber}</td>
       <td className={cn(gutter, gutterTone[line.kind])}>{line.newNumber}</td>
-      <td className={cn('w-4 select-none text-center align-top', gutterTone[line.kind])}><span aria-hidden="true">{marker[line.kind]}</span><span className="sr-only">{markerName[line.kind]}</span></td>
+      <td className={cn('w-4 select-none text-center align-top', gutterTone[line.kind])}><span aria-hidden="true">{marker[line.kind]}</span><span className="sr-only">{t(markerKeys[line.kind])}</span></td>
       <td className="pr-3 whitespace-pre"><Code line={line} ranges={ranges} /></td>
     </tr>)}
   </>
 }
 
 function Side({ line, ranges, divider }: { line: DiffLine | null; ranges: Ranges; divider?: boolean }) {
+  const { t } = useTranslation('reviews')
   const edge = divider ? 'border-l' : ''
-  if (!line) return <><td className={cn('select-none bg-[var(--surface-subtle)]', edge)} /><td className="bg-[var(--surface-subtle)]" /><td className="bg-[var(--surface-subtle)]"><span className="sr-only">empty</span></td></>
+  if (!line) return <><td className={cn('select-none bg-[var(--surface-subtle)]', edge)} /><td className="bg-[var(--surface-subtle)]" /><td className="bg-[var(--surface-subtle)]"><span className="sr-only">{t('changedFiles.diff.empty')}</span></td></>
   return <>
     <td className={cn(gutter, edge, rowTone[line.kind], gutterTone[line.kind])}>{line.kind === 'added' ? line.newNumber : line.oldNumber}</td>
-    <td className={cn('select-none text-center align-top', rowTone[line.kind], gutterTone[line.kind])}><span aria-hidden="true">{marker[line.kind]}</span><span className="sr-only">{markerName[line.kind]}</span></td>
+    <td className={cn('select-none text-center align-top', rowTone[line.kind], gutterTone[line.kind])}><span aria-hidden="true">{marker[line.kind]}</span><span className="sr-only">{t(markerKeys[line.kind])}</span></td>
     <td className={cn('pr-3 align-top whitespace-pre-wrap [overflow-wrap:anywhere]', rowTone[line.kind])}><Code line={line} ranges={ranges} /></td>
   </>
 }

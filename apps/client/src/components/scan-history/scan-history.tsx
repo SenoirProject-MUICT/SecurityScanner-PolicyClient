@@ -1,4 +1,5 @@
 import { Fragment } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -23,6 +24,7 @@ const filterParam = { 'on-hold': 'open', open: 'open', reviewed: 'completed' } a
  * review waits instead of being open. `gap`: when it was last not connected, written into the list.
  */
 export function ScanHistory({ repositoryId, onHold, emptyDescription, gap }: { repositoryId: string; onHold: boolean; emptyDescription: string; gap?: RepositoryGap | null }) {
+  const { t } = useTranslation('reviews')
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -43,9 +45,9 @@ export function ScanHistory({ repositoryId, onHold, emptyDescription, gap }: { r
 
   const openValue = onHold ? 'on-hold' : 'open'
   const options = [
-    { value: 'all', label: 'All', count: history.counts?.total },
-    { value: 'reviewed', label: 'Reviewed', count: history.counts?.completed },
-    { value: openValue, label: onHold ? 'On hold' : 'Open', count: history.counts?.open },
+    { value: 'all', label: t('scanHistory.filters.all'), count: history.counts?.total },
+    { value: 'reviewed', label: t('scanHistory.filters.reviewed'), count: history.counts?.completed },
+    { value: openValue, label: onHold ? t('scanHistory.filters.onHold') : t('scanHistory.filters.open'), count: history.counts?.open },
   ]
   const total = outcome === 'open' ? history.counts?.open : outcome === 'completed' ? history.counts?.completed : history.counts?.total
   const shown = history.scans.length
@@ -55,19 +57,19 @@ export function ScanHistory({ repositoryId, onHold, emptyDescription, gap }: { r
   // Above the newest scan from before the gap, so a quiet time doesn't look like a clean one.
   const beforeGap = gap ? history.scans.findIndex((scan) => Date.parse(scan.created_at) < Date.parse(gap.startedAt)) : -1
 
-  if (history.isLoading) return <LoadingStatus label="Loading scans">{[0, 1, 2].map((item) => <div key={item} className="border-b py-3.5"><Skeleton className="h-5 w-3/5" /><Skeleton className="mt-2 h-4 w-2/5" /><Skeleton className="mt-2 h-4 w-1/3" /></div>)}</LoadingStatus>
-  if (history.error && !shown) return <StateView kind="error" size="section" title="Couldn’t load this history" description="Nothing was lost. Try again in a moment." action={{ label: 'Try again', onClick: history.refetch }} />
-  if (!shown && !outcome) return <StateView kind="empty" size="section" title="No scans were kept" description={emptyDescription} action={{ label: 'Back to Repository', onClick: () => void navigate(withWorkspaceId('/repositories', workspaceId)) }} />
+  if (history.isLoading) return <LoadingStatus label={t('scanHistory.loading')}>{[0, 1, 2].map((item) => <div key={item} className="border-b py-3.5"><Skeleton className="h-5 w-3/5" /><Skeleton className="mt-2 h-4 w-2/5" /><Skeleton className="mt-2 h-4 w-1/3" /></div>)}</LoadingStatus>
+  if (history.error && !shown) return <StateView kind="error" size="section" title={t('scanHistory.loadFailed')} description={t('scanHistory.loadFailedBody')} action={{ label: t('repositories.tryAgain'), onClick: history.refetch }} />
+  if (!shown && !outcome) return <StateView kind="empty" size="section" title={t('scanHistory.noneKept')} description={emptyDescription} action={{ label: t('repositories.backToRepository'), onClick: () => void navigate(withWorkspaceId('/repositories', workspaceId)) }} />
 
   return <>
-    {canSeeReviews && history.counts && <ToggleGroup aria-label="Show" spacing={0} value={[show && Object.hasOwn(filterParam, show) ? show : 'all']} onValueChange={(value) => { if (value[0]) setShow(value[0]) }} className="mb-2 w-full rounded-[var(--radius-control)] border border-[var(--border-default)] p-0.5 max-sm:h-12 max-sm:gap-1.5 sm:w-fit">
+    {canSeeReviews && history.counts && <ToggleGroup aria-label={t('scanHistory.showAria')} spacing={0} value={[show && Object.hasOwn(filterParam, show) ? show : 'all']} onValueChange={(value) => { if (value[0]) setShow(value[0]) }} className="mb-2 w-full rounded-[var(--radius-control)] border border-[var(--border-default)] p-0.5 max-sm:h-12 max-sm:gap-1.5 sm:w-fit">
       {options.map((option) => <ToggleGroupItem key={option.value} value={option.value} className="h-9 flex-1 gap-1.5 rounded-[var(--radius-item)] px-3 aria-pressed:bg-[var(--surface-selected)] max-sm:h-11 sm:h-8 sm:flex-none">
         {option.label}<span className="text-muted-foreground tabular-nums">{option.count}</span>
       </ToggleGroupItem>)}
     </ToggleGroup>}
-    {history.error && <StateNotice kind="error" message="Couldn’t refresh this history. Showing what was loaded earlier." action={{ label: 'Try again', onClick: history.hasMore ? history.loadMore : history.refetch }} className="mb-2" />}
-    {!shown ? <StateView kind="no-results" size="section" title={outcome === 'open' ? (onHold ? 'No reviews are on hold' : 'No reviews are open') : 'No scans have been reviewed'} description="The other scans are still here." action={{ label: 'Show all scans', onClick: () => setShow('all') }} />
-      : <div role="list" aria-label="Scans">{history.scans.map((scan, index) => <Fragment key={scan.id}>
+    {history.error && <StateNotice kind="error" message={t('scanHistory.refreshFailed')} action={{ label: t('repositories.tryAgain'), onClick: history.hasMore ? history.loadMore : history.refetch }} className="mb-2" />}
+    {!shown ? <StateView kind="no-results" size="section" title={outcome === 'open' ? (onHold ? t('scanHistory.empty.onHold') : t('scanHistory.empty.open')) : t('scanHistory.empty.reviewed')} description={t('scanHistory.empty.body')} action={{ label: t('scanHistory.showAll'), onClick: () => setShow('all') }} />
+      : <div role="list" aria-label={t('scanHistory.scansAria')}>{history.scans.map((scan, index) => <Fragment key={scan.id}>
         {gap && index === beforeGap && <div role="listitem" className="border-b py-3 text-[length:var(--type-sm)] text-muted-foreground">{gapSentence(gap)}</div>}
         <div role="listitem">
           <ScanHistoryEntry scan={scan} onHold={onHold} types={types} nameOf={nameOf}
@@ -75,8 +77,8 @@ export function ScanHistory({ repositoryId, onHold, emptyDescription, gap }: { r
         </div>
       </Fragment>)}</div>}
     {hasMore && <div className="flex flex-wrap items-center gap-3 pt-4">
-      <Button variant="outline" className="max-sm:h-11" disabled={history.isLoadingMore} focusableWhenDisabled onClick={history.loadMore}>Show {next} more</Button>
-      {total != null && <span className="text-xs text-muted-foreground">Showing {shown} of {total} scans</span>}
+      <Button variant="outline" className="max-sm:h-11" disabled={history.isLoadingMore} focusableWhenDisabled onClick={history.loadMore}>{t('scanHistory.showMore', { count: next })}</Button>
+      {total != null && <span className="text-xs text-muted-foreground">{t('scanHistory.showing', { shown, total })}</span>}
     </div>}
   </>
 }

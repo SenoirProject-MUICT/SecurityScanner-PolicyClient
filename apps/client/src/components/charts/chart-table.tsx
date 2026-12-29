@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { ChartColumn as ChartIcon, Table2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -9,10 +10,11 @@ export function ChartTableToggle({ open, onToggle, controls, text, className = '
   text?: { show: string; hide: string }
   className?: string
 }) {
+  const { t } = useTranslation('reviews')
   const Icon = open ? ChartIcon : Table2
   return <button type="button" className={className} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
     {!text && <Icon aria-hidden="true" className="size-4" />}
-    {open ? text?.hide ?? 'Chart' : text?.show ?? 'Table'}
+    {open ? text?.hide ?? t('charts.toggle.chart') : text?.show ?? t('charts.toggle.table')}
   </button>
 }
 

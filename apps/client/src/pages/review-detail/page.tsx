@@ -1,4 +1,5 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Avatar } from '@/components/ui/avatar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -45,6 +46,7 @@ function parseReviewTab(value: string | null): ReviewTab {
 }
 
 export function ReviewDetailPage() {
+  const { t } = useTranslation('reviews')
   const { repositoryId, requestId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = parseReviewTab(searchParams.get('tab'))
@@ -75,10 +77,10 @@ export function ReviewDetailPage() {
   const repositoryPath = `/repositories/${repositoryId}`
   // Workspace › repository name › pull request title.
   usePageBreadcrumb(gone
-    ? [{ label: gone.name, to: repositoryPath }, { label: 'Pull request' }]
+    ? [{ label: gone.name, to: repositoryPath }, { label: t('pullRequests.breadcrumb') }]
     : request
-    ? [{ label: repositoryName ?? 'Repository', to: repositoryPath }, { label: request.title }]
-    : isLoading ? [{ label: '', to: repositoryPath, pending: true }, { label: '', pending: true }] : [{ label: 'Repository', to: repositoryPath }, { label: 'Pull request' }])
+    ? [{ label: repositoryName ?? t('pullRequests.repository'), to: repositoryPath }, { label: request.title }]
+    : isLoading ? [{ label: '', to: repositoryPath, pending: true }, { label: '', pending: true }] : [{ label: t('pullRequests.repository'), to: repositoryPath }, { label: t('pullRequests.breadcrumb') }])
 
   function handleTabChange(next: unknown) {
     const tab = parseReviewTab(String(next))
@@ -91,13 +93,13 @@ export function ReviewDetailPage() {
 
   if (isLoading || (!request && disconnected.isLoading) || deleted.isLoading) return <PullRequestSkeleton />
   if (deleted.deletion) return <DeletedHistory deletion={deleted.deletion} />
-  if (!request && disconnected.error) return <StateView kind="error" headingLevel={1} title="Couldn’t load this pull request" description="Try again in a moment." action={{ label: 'Try again', onClick: () => void disconnected.refetch() }} />
-  if (gone) return <StateView kind="not-found" headingLevel={1} title="This pull request’s copy is gone" description="Zentra removes copies when a repository is disconnected. Its scans and reviews are still here." action={{ label: 'View the history', onClick: () => void navigate(withWorkspaceId(repositoryPath, workspaceId)) }} />
+  if (!request && disconnected.error) return <StateView kind="error" headingLevel={1} title={t('pullRequests.detail.loadFailed')} description={t('pullRequests.detail.tryInMoment')} action={{ label: t('pullRequests.tryAgain'), onClick: () => void disconnected.refetch() }} />
+  if (gone) return <StateView kind="not-found" headingLevel={1} title={t('pullRequests.detail.copyGone')} description={t('pullRequests.detail.copyGoneBody')} action={{ label: t('pullRequests.detail.viewHistory'), onClick: () => void navigate(withWorkspaceId(repositoryPath, workspaceId)) }} />
   if (!request) {
     return <section className="flex max-w-[72ch] flex-col items-start gap-3">
-      <h1 className="text-2xl font-semibold tracking-tight">Pull request not available</h1>
-      <p role="alert" className="text-sm text-muted-foreground">{error || 'This pull request could not be found. It may have been removed when GitHub was disconnected.'}</p>
-      <Button variant="outline" nativeButton={false} render={<Link to={withWorkspaceId(`/repositories/${repositoryId}`, workspaceId)} />}>Back to repository</Button>
+      <h1 className="text-2xl font-semibold tracking-tight">{t('pullRequests.detail.notAvailable')}</h1>
+      <p role="alert" className="text-sm text-muted-foreground">{error || t('pullRequests.detail.notFoundBody')}</p>
+      <Button variant="outline" nativeButton={false} render={<Link to={withWorkspaceId(`/repositories/${repositoryId}`, workspaceId)} />}>{t('pullRequests.detail.backToRepository')}</Button>
     </section>
   }
 
@@ -107,8 +109,8 @@ export function ReviewDetailPage() {
     : live.isLoading
       ? <MergeBarSkeleton />
       : <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-surface,0.75rem)] border p-3 px-4 text-sm text-[var(--danger-text)]">
-        <span>{checksTitle} and merge status are unavailable. {live.error}</span>
-        <Button size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={() => void live.refetch()}>Try again</Button>
+        <span>{t('pullRequests.detail.statusUnavailable', { checks: checksTitle })} {live.error}</span>
+        <Button size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={() => void live.refetch()}>{t('pullRequests.tryAgain')}</Button>
       </div>
 
   const waitingForFiles = filesQuery.isLoading || (isPartial && filesQuery.files.length === 0 && request.fileSummary.total > 0)
@@ -120,7 +122,7 @@ export function ReviewDetailPage() {
         <ReviewStateBadge state={live.status?.state ?? request.state} isDraft={live.status?.isDraft ?? request.isDraft} />
         <span className="flex items-center gap-1.5"><Avatar name={request.author.login} src={request.author.avatarUrl} size={24} /><span className="font-medium text-foreground">{request.author.login}</span></span>
         {verdict && <ScannerVerdict verdict={verdict} pill />}
-        <span>Updated {formatRelative(request.updatedAt)}</span>
+        <span>{t('pullRequests.updated', { time: formatRelative(request.updatedAt) })}</span>
       </div>
     </header>
     <div className={wide ? 'grid grid-cols-[17rem_minmax(0,1fr)] items-start gap-10' : undefined}>
@@ -128,18 +130,18 @@ export function ReviewDetailPage() {
     <div className="min-w-0">
     <Tabs value={activeTab} onValueChange={handleTabChange}>
       <TabsList variant="line" className="mb-6 w-full justify-start border-b">
-        <TabsTrigger value="detail">Detail</TabsTrigger>
+        <TabsTrigger value="detail">{t('pullRequests.detail.tabDetail')}</TabsTrigger>
         <TabsTrigger value="pipeline">
           {live.status?.checksState && <CheckStatusIcon status={checksStateIconStatus[live.status.checksState]} className="size-3.5" />}
           {checksTitle}
         </TabsTrigger>
         <TabsTrigger value="changes">
-          Changes
+          {t('pullRequests.detail.tabChanges')}
           <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">{request.fileSummary.total}</span>
         </TabsTrigger>
       </TabsList>
       <TabsContent value="detail">
-        <section aria-label="Description" className="mb-10"><PullRequestDescription text={request.description} /></section>
+        <section aria-label={t('pullRequests.detail.description')} className="mb-10"><PullRequestDescription text={request.description} /></section>
       </TabsContent>
       <TabsContent value="pipeline">
         {activeTab === 'pipeline' && <Pipeline
@@ -153,8 +155,8 @@ export function ReviewDetailPage() {
           ? <FilesSkeleton count={request.fileSummary.total} />
           : filesQuery.error
             ? <div role="alert" className="mb-10 flex min-h-[62px] flex-wrap items-center justify-between gap-3 rounded-[var(--radius-surface,0.75rem)] border p-3 px-4 text-sm text-[var(--danger-text)]">
-              <span>Changed files are unavailable. {filesQuery.error}</span>
-              <Button size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={() => void filesQuery.refetch()}>Try again</Button>
+              <span>{t('pullRequests.detail.filesUnavailable')} {filesQuery.error}</span>
+              <Button size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={() => void filesQuery.refetch()}>{t('pullRequests.tryAgain')}</Button>
             </div>
             : <ChangedFilesList files={filesQuery.files} summary={request.fileSummary} requestUrl={request.url} />}
       </TabsContent>

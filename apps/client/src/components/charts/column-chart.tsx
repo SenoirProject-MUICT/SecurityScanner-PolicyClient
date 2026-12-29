@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '@/libs/utils'
 import { ChartLegend } from './chart-legend'
@@ -56,7 +57,8 @@ export type ColumnChartProps = ChartStateProps & {
   style?: CSSProperties
 }
 
-const UNIT_HEADINGS: Record<BucketUnit, string> = { hour: 'Hour', day: 'Day', week: 'Week from', month: 'Month' }
+const UNIT_KEYS: Record<BucketUnit, 'charts.unit.hour' | 'charts.unit.day' | 'charts.unit.week' | 'charts.unit.month'> = { hour: 'charts.unit.hour', day: 'charts.unit.day', week: 'charts.unit.week', month: 'charts.unit.month' }
+const UNIT_LOWER_KEYS: Record<BucketUnit, 'charts.unitLower.hour' | 'charts.unitLower.day' | 'charts.unitLower.week' | 'charts.unitLower.month'> = { hour: 'charts.unitLower.hour', day: 'charts.unitLower.day', week: 'charts.unitLower.week', month: 'charts.unitLower.month' }
 
 /** Round steps (1, 2, 2.5, 5, 10 …), at most about four of them. */
 function niceTicks(max: number) {
@@ -79,9 +81,10 @@ function defaultTickShown(unit: BucketUnit) {
 }
 
 export function ColumnChart({
-  label, legendLabel = `${label} totals`, noun, unit, series, columns, loading, error, empty, little, tickShown, yTicks = niceTicks, detailZeros,
+  label, legendLabel, noun, unit, series, columns, loading, error, empty, little, tickShown, yTicks = niceTicks, detailZeros,
   tableAllRows, tableTotalColumn, tableBelow, toggleText, toggleClassName, table, onTableChange, hideToggle, footer, className, style,
 }: ColumnChartProps) {
+  const { t } = useTranslation('reviews')
   const id = useId()
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const [showTable, toggleTable] = useTableView(table, onTableChange)
@@ -118,7 +121,7 @@ export function ColumnChart({
     return <>
       <span className="chart-detail-head"><strong>{column.label}</strong> · {formatCount(count)} {count === 1 ? noun[0] : noun[1]}</span>
       <span className="chart-detail-rows">
-        {items.length === 0 ? `No ${noun[1]}` : items.map((item) => <span className="chart-detail-row" key={item.key} data-category={item.key}>
+        {items.length === 0 ? t('charts.noNoun', { noun: noun[1] }) : items.map((item) => <span className="chart-detail-row" key={item.key} data-category={item.key}>
           <span className={`chart-swatch chart-fill-${item.tone}`} aria-hidden="true" />
           {item.label} <strong>{formatCount(column.values[item.key] ?? 0)}</strong>
         </span>)}
@@ -129,7 +132,7 @@ export function ColumnChart({
   function name(column: ChartColumn) {
     if (column.name) return column.name
     const said = series.filter((item) => (column.values[item.key] ?? 0) > 0).map((item) => `${item.label} ${formatCount(column.values[item.key])}`)
-    return `${column.label}: ${said.join(', ') || `no ${noun[1]}`}`
+    return `${column.label}: ${said.join(', ') || t('charts.noNounLower', { noun: noun[1] })}`
   }
 
   const tableRows = columns.filter((_, index) => tableAllRows || unit === 'week' || unit === 'month' || columnTotals[index] > 0)
@@ -143,7 +146,7 @@ export function ColumnChart({
         {little.content}
         <p className="chart-note">{little.note}</p>
       </> : <>
-        <ChartLegend label={legendLabel} items={series.map((item, index) => ({ ...item, value: totals[index] }))} />
+        <ChartLegend label={legendLabel ?? t('charts.totals', { label })} items={series.map((item, index) => ({ ...item, value: totals[index] }))} />
         {(tableBelow || !showTable) && <div
           className="chart-plot"
           onMouseLeave={(event) => { if (!event.currentTarget.contains(document.activeElement)) setActiveKey(null) }}
@@ -152,7 +155,7 @@ export function ColumnChart({
           {ticks.map((value) => <div className="chart-grid" key={value} aria-hidden="true" style={{ bottom: `${(value / top) * 100}%` }}>
             <span className="chart-grid-label">{formatCount(value)}</span>
           </div>)}
-          <div className="chart-columns" role="group" aria-label={`${label}, by ${unit}. Use the arrow keys to move between columns.`}>
+          <div className="chart-columns" role="group" aria-label={t('charts.useArrows', { label, unit: t(UNIT_LOWER_KEYS[unit]) })}>
             {columns.map((column, index) => {
               const segments = series.filter((item) => (column.values[item.key] ?? 0) > 0)
               const tick = shown(index, columns.length)
@@ -190,9 +193,9 @@ export function ColumnChart({
         {showTable && <ChartTable
           id={`${id}-table`}
           label={label}
-          headings={[UNIT_HEADINGS[unit], ...series.map((item) => item.label), ...(tableTotalColumn ? ['Total'] : [])]}
+          headings={[t(UNIT_KEYS[unit]), ...series.map((item) => item.label), ...(tableTotalColumn ? [t('charts.total')] : [])]}
           rows={tableRows.map((column) => ({ key: column.key, cells: [column.tableLabel, ...series.map((item) => formatCount(column.values[item.key] ?? 0)), ...(tableTotalColumn ? [formatCount(sum(column.values))] : [])] }))}
-          total={['Total', ...totals.map(formatCount), ...(tableTotalColumn ? [formatCount(total)] : [])]}
+          total={[t('charts.total'), ...totals.map(formatCount), ...(tableTotalColumn ? [formatCount(total)] : [])]}
         />}
         {footer}
       </>}
