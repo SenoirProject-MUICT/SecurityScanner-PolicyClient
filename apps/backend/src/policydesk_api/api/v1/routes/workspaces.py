@@ -1,13 +1,36 @@
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.api.picture_route import PictureRoute
 from policydesk_api.core.images import BANNER_MAX_BYTES
+from policydesk_api.schemas.workspace import RestoreWorkspaceInput
 from policydesk_api.services import workspace_images as service
+from policydesk_api.services import workspace_lifecycle
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
+
+
+@router.get("/deleted")
+def list_deleted_workspaces(
+    user: CurrentUser,
+    cursor: Annotated[str | None, Query(max_length=500)] = None,
+    limit: Annotated[int, Query(ge=1, le=workspace_lifecycle.MAX_LIST_LIMIT)] = (
+        workspace_lifecycle.DEFAULT_LIST_LIMIT
+    ),
+) -> dict:
+    return workspace_lifecycle.list_deleted(user, cursor=cursor, limit=limit)
+
+
+@router.post("/{workspace_id}/restore")
+def restore_workspace(
+    workspace_id: UUID,
+    payload: RestoreWorkspaceInput,
+    user: CurrentUser,
+) -> dict:
+    return workspace_lifecycle.restore(user, str(workspace_id), payload)
 
 
 def upload_banner(

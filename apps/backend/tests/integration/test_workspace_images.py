@@ -197,7 +197,9 @@ def test_a_second_file_gives_the_square_copy(team, db):
     assert entries() == before + 1
 
 
-def test_deleting_a_workspace_removes_its_banner_files_and_no_others(team, person):
+def test_deleting_a_workspace_removes_its_banner_files_on_purge_and_no_others(team, person):
+    from policydesk_api.services import workspace_lifecycle
+
     other = person("Neighbour")
     theirs = other.members("create-workspace", name="Next door").json()["workspace"]["workspaceId"]
     kept_url = upload(other, theirs).json()["bannerUrl"]
@@ -209,7 +211,19 @@ def test_deleting_a_workspace_removes_its_banner_files_and_no_others(team, perso
     gone.append(gone[0].rsplit("/", 1)[0] + "/banner.png")
     assert all(public_loads(url) for url in [*gone, kept_url])
 
-    assert team.admin.members("delete-workspace", team.workspace).json() == {"success": True}
+    deleted = team.admin.members("delete-workspace", team.workspace).json()
+    assert deleted["success"] is True
+    # Soft-delete retains banner files during the 30-day restore window.
+    assert bucket.list(team.workspace)
+
+    # Simulate expiry and run permanent purge.
+    get_admin_client().table("workspaces").update(
+        {
+            "deleted_at": "2020-01-01T00:00:00+00:00",
+            "purge_after": "2020-01-31T00:00:00+00:00",
+        }
+    ).eq("id", team.workspace).execute()
+    assert workspace_lifecycle.purge_due() == 0
 
     assert bucket.list(team.workspace) == []
     assert not any(public_loads(url) for url in gone)

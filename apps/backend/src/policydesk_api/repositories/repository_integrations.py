@@ -4,6 +4,7 @@ from typing import Any
 
 from postgrest.exceptions import APIError
 
+from policydesk_api.repositories import workspaces as workspaces_repo
 from policydesk_api.repositories.pagination import fetch_all_rows, fetch_all_rows_by_id
 
 PROVIDER = "github"
@@ -78,7 +79,7 @@ def list_connection_rows(client: Any, workspace_id: str) -> list[dict]:
 
 
 def list_active_connection_rows(admin: Any) -> list[dict]:
-    return (
+    rows = (
         admin.table("repository_connections")
         .select("*")
         .eq("provider", PROVIDER)
@@ -87,6 +88,12 @@ def list_active_connection_rows(admin: Any) -> list[dict]:
         .data
         or []
     )
+    if not rows:
+        return []
+    active_ids = workspaces_repo.filter_active_ids(
+        admin, [row["workspace_id"] for row in rows if row.get("workspace_id")]
+    )
+    return [row for row in rows if row.get("workspace_id") in active_ids]
 
 
 def claim_connection(admin: Any, values: dict) -> dict:

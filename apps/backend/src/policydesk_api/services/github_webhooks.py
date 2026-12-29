@@ -7,6 +7,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import GitHubError, get_github_app
 from policydesk_api.integrations.github_pull_requests import get_checks_state
 from policydesk_api.repositories import repository_integrations as repository
+from policydesk_api.repositories import workspaces as workspaces_repo
 from policydesk_api.services import (
     repository_sync,
     scan_checks,
@@ -251,8 +252,9 @@ def process_delivery(delivery: dict, payload: dict) -> None:
 
 def _connection_for(admin: Any, payload: dict) -> dict | None:
     installation_id = (payload.get("installation") or {}).get("id")
-    return (
-        repository.get_connection_by_installation(admin, int(installation_id))
-        if installation_id
-        else None
-    )
+    if not installation_id:
+        return None
+    connection = repository.get_connection_by_installation(admin, int(installation_id))
+    if not connection or not workspaces_repo.is_active(admin, connection["workspace_id"]):
+        return None
+    return connection

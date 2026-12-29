@@ -350,10 +350,12 @@ def test_rows_removed_with_their_workspace_are_not_captured_one_by_one(team, db,
     assert response.is_success, response.text
 
     assert team.admin.members("delete-workspace", team.workspace).status_code == 200
+    # Hard-deleting the already soft-deleted row simulates purge cascade suppression.
+    sql(f"delete from public.workspaces where id = '{uuid.UUID(team.workspace)}';")
 
     deleted = ["policy.created", "workspace.deleted"]
     assert [row["action"] for row in entries(team.workspace)] == deleted
-    # The workspace's own deletion is the one entry that may be written once it is gone.
+    # Only workspace.deleted / workspace.purged may be written once the workspace row is gone.
     sql(
         f"select public.audit_capture('{team.workspace}', 'workspace.deleted', 'workspace', "
         f"'{team.workspace}', 'Team');"

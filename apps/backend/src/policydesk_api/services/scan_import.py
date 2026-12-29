@@ -12,6 +12,7 @@ from policydesk_api.integrations.github import GitHubError, GitHubNotFound, get_
 from policydesk_api.integrations.github_scans import GitHubScans, InvalidArtifact
 from policydesk_api.integrations.workflow_yaml import load_workflow
 from policydesk_api.repositories import scan_reviews
+from policydesk_api.repositories import workspaces as workspaces_repo
 from policydesk_api.services import notifications
 from policydesk_api.services.scan_records import (
     MAX_FINDINGS,
@@ -444,6 +445,8 @@ def import_run(
     False: not a scanner run. None: a scanner run whose attempt did not run the scan (only other jobs
     were re-run), so earlier attempts still matter.
     """
+    if not workspaces_repo.is_active(admin, repo["workspace_id"]):
+        return False
     run_id = _identifier(run.get("id"))
     attempt = _identifier(run.get("run_attempt"))
     head_sha = valid_head_sha(run.get("head_sha"))
@@ -592,6 +595,8 @@ def import_run(
 
 
 def import_active_check(admin, client: GitHubScans, repo: dict, check: dict) -> bool:
+    if not workspaces_repo.is_active(admin, repo["workspace_id"]):
+        return False
     match = _CHECK_URL.fullmatch(check.get("details_url") or "")
     check_id = _identifier(check.get("id"))
     if not match or not check_id or int(match[2]) != check_id:

@@ -75,6 +75,7 @@ def _import(
         "head_repository": head_repository,
     }
     repo = {"id": "r", "workspace_id": "w", "provider_repository_id": 1, "connection_id": "c"}
+    monkeypatch.setattr(scan_import.workspaces_repo, "is_active", lambda *_: True)
     monkeypatch.setattr(scan_import, "_pull_request", lambda *_: dict(pr or {}))
     monkeypatch.setattr(scan_import, "read_record", lambda *_: (record, None))
     result = scan_import.import_run(

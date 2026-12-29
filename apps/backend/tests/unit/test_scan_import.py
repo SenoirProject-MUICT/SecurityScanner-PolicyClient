@@ -230,6 +230,7 @@ def _run_import(monkeypatch, jobs, attempt=1, started="2026-12-21T00:00:00Z"):
     monkeypatch.setattr(scan_import, "authority_for", lambda *_: None)
     monkeypatch.setattr(scan_import, "_pull_request", lambda *_: {})
     monkeypatch.setattr(scan_import, "read_record", lambda *_: (None, None))
+    monkeypatch.setattr(scan_import.workspaces_repo, "is_active", lambda *_: True)
     settings = {"detected_workflow_path": run["path"]}
     scan_import.import_run(admin, client, repo, settings, run, source="reconciliation")
     return admin.rpc.call_args.args[1]["p_run"] if admin.rpc.called else None

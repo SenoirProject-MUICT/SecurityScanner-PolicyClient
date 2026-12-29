@@ -60,6 +60,10 @@ class FakeDb:
     def table(self, name):
         return FakeQuery(self, name)
 
+    def rpc(self, name, params=None):
+        assert name == "is_workspace_active"
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data=True))
+
 
 def leave(monkeypatch, db, user_id="user-1"):
     monkeypatch.setattr(members, "get_admin_client", lambda: db)
@@ -128,7 +132,13 @@ def test_a_stranger_cannot_leave(monkeypatch):
 
 def test_leaving_the_default_workspace_makes_another_one_the_default(monkeypatch):
     other = {**membership("reviewer"), "id": "m-other", "workspace_id": OTHER}
-    db = FakeDb(workspace_memberships=[membership("reviewer", is_default=True), other])
+    db = FakeDb(
+        workspace_memberships=[membership("reviewer", is_default=True), other],
+        workspaces=[
+            {"id": WORKSPACE, "lifecycle_state": "active", "deleted_at": None},
+            {"id": OTHER, "lifecycle_state": "active", "deleted_at": None},
+        ],
+    )
 
     leave(monkeypatch, db)
 

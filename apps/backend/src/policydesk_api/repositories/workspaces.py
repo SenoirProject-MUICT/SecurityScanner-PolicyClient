@@ -54,3 +54,137 @@ def set_banner_url(
 def clear_banner_url(client: Any, workspace_id: str) -> None:
     values = {"banner_url": None, "banner_placeholder": None}
     client.table("workspaces").update(values).eq("id", workspace_id).execute()
+
+
+def is_active(client: Any, workspace_id: str) -> bool:
+    """True only when the workspace exists and has not been soft-deleted or marked for purge."""
+    result = client.rpc("is_workspace_active", {"p_workspace_id": workspace_id}).execute()
+    return bool(result.data)
+
+
+def filter_active_ids(client: Any, workspace_ids: list[str]) -> set[str]:
+    """Return the subset of workspace IDs that are currently active."""
+    unique = list(dict.fromkeys(workspace_ids))
+    if not unique:
+        return set()
+    rows = (
+        client.table("workspaces")
+        .select("id")
+        .in_("id", unique)
+        .eq("lifecycle_state", "active")
+        .is_("deleted_at", "null")
+        .execute()
+        .data
+        or []
+    )
+    return {row["id"] for row in rows}
+
+
+def soft_delete(
+    admin: Any,
+    workspace_id: str,
+    actor_id: str,
+    *,
+    expected_name: str | None = None,
+    expected_revision: int | None = None,
+) -> dict:
+    return (
+        admin.rpc(
+            "soft_delete_workspace",
+            {
+                "p_workspace_id": workspace_id,
+                "p_actor_id": actor_id,
+                "p_expected_name": expected_name,
+                "p_expected_revision": expected_revision,
+            },
+        )
+        .execute()
+        .data
+    )
+
+
+def list_deleted(
+    admin: Any,
+    actor_id: str,
+    *,
+    limit: int,
+    cursor_deleted_at: str | None = None,
+    cursor_id: str | None = None,
+) -> list[dict]:
+    return (
+        admin.rpc(
+            "list_deleted_workspaces",
+            {
+                "p_actor_id": actor_id,
+                "p_limit": limit,
+                "p_cursor_deleted_at": cursor_deleted_at,
+                "p_cursor_id": cursor_id,
+            },
+        )
+        .execute()
+        .data
+        or []
+    )
+
+
+def restore(
+    admin: Any,
+    workspace_id: str,
+    actor_id: str,
+    *,
+    expected_revision: int | None = None,
+    name: str | None = None,
+) -> dict:
+    return (
+        admin.rpc(
+            "restore_workspace",
+            {
+                "p_workspace_id": workspace_id,
+                "p_actor_id": actor_id,
+                "p_expected_revision": expected_revision,
+                "p_name": name,
+            },
+        )
+        .execute()
+        .data
+    )
+
+
+def claim_due_purges(admin: Any, *, limit: int = 25, lease_seconds: int = 300) -> list[dict]:
+    return (
+        admin.rpc(
+            "claim_due_workspace_purges",
+            {"p_limit": limit, "p_lease_seconds": lease_seconds},
+        )
+        .execute()
+        .data
+        or []
+    )
+
+
+def purge_row(admin: Any, workspace_id: str, lease_token: str) -> dict:
+    return (
+        admin.rpc(
+            "purge_workspace_row",
+            {"p_workspace_id": workspace_id, "p_lease_token": lease_token},
+        )
+        .execute()
+        .data
+    )
+
+
+def finish_purge(
+    admin: Any, workspace_id: str, lease_token: str, *, error_type: str | None = None
+) -> dict:
+    return (
+        admin.rpc(
+            "finish_workspace_purge",
+            {
+                "p_workspace_id": workspace_id,
+                "p_lease_token": lease_token,
+                "p_error_type": error_type,
+            },
+        )
+        .execute()
+        .data
+    )
