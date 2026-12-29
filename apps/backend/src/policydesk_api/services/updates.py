@@ -46,7 +46,18 @@ HISTORY_LIMIT = 100
 MIGRATIONS_HEADING = re.compile(r"^#{1,6}[^\w\n]*database changes\b", re.IGNORECASE | re.MULTILINE)
 BREAKING_HEADING = re.compile(r"^#{1,6}[^\w\n]*breaking changes?\b", re.IGNORECASE | re.MULTILINE)
 # A release is only offered after the workflow attached the signed manifest and its signature.
+# Server installs also download the Compose and config files referenced by release.json.
 RELEASE_ASSETS = frozenset({"release.json", "release.json.sigstore.json"})
+SERVER_RELEASE_ASSETS = RELEASE_ASSETS | frozenset(
+    {
+        "compose.yml",
+        "compose.ports.yml",
+        "compose.proxy.yml",
+        "roles.sql",
+        "pg_hba.conf",
+        "Caddyfile",
+    }
+)
 LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # A proxy or tunnel on this computer makes outside requests look local; these headers give it away.
 FORWARDING_HEADERS = (
@@ -483,7 +494,7 @@ def _releases_url() -> str:
 def _releases(*, force: bool = False) -> tuple[list[dict], str | None]:
     """Published releases, newest version first. On failure, the last ones seen and why."""
     settings = get_settings()
-    key = f"{settings.update_api_url}/{settings.update_repository}"
+    key = f"{settings.install_kind}:{settings.update_api_url}/{settings.update_repository}"
     with _lock:
         if not force and _cache["key"] == key and time.monotonic() < _cache["expires"]:
             return _cache["releases"], _cache["error"]
@@ -516,6 +527,7 @@ class _RateLimited(Exception):
 
 def _fetch_releases() -> list[dict]:
     settings = get_settings()
+    server = settings.install_kind == "server"
     url = f"{settings.update_api_url.rstrip('/')}/repos/{settings.update_repository}/releases"
     found: list[dict] = []
     for page in range(1, MAX_PAGES + 1):
@@ -531,7 +543,7 @@ def _fetch_releases() -> list[dict]:
             raise _RateLimited
         response.raise_for_status()
         items = response.json()
-        found += [release for release in map(_map_release, items) if release]
+        found += [release for item in items if (release := _map_release(item, server=server))]
         if len(items) < PAGE_SIZE:
             break
     return sorted(found, key=lambda item: _parts(item["tag"]), reverse=True)
@@ -557,7 +569,7 @@ def _load_releases(key: str) -> list[dict] | None:
         return None
 
 
-def _has_release_files(data: dict) -> bool:
+def _has_release_files(data: dict, *, server: bool = False) -> bool:
     assets = data.get("assets")
     if not isinstance(assets, list):
         return False
@@ -577,10 +589,11 @@ def _has_release_files(data: dict) -> bool:
         ):
             continue
         names.add(name)
-    return RELEASE_ASSETS <= names
+    required = SERVER_RELEASE_ASSETS if server else RELEASE_ASSETS
+    return required <= names
 
 
-def _map_release(data: dict) -> dict | None:
+def _map_release(data: dict, *, server: bool = False) -> dict | None:
     if not isinstance(data, dict):
         return None
     tag = data.get("tag_name")
@@ -589,7 +602,7 @@ def _map_release(data: dict) -> dict | None:
         or not TAG.fullmatch(tag)
         or data.get("draft")
         or data.get("prerelease")
-        or not _has_release_files(data)
+        or not _has_release_files(data, server=server)
     ):
         return None
     url = data.get("html_url") or ""

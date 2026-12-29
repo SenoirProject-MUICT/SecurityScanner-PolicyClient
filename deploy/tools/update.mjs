@@ -42,7 +42,7 @@ export const RELEASE_ASSETS = Object.freeze([
   'database/pg_hba.conf',
   'router/Caddyfile',
 ])
-const REQUIRED_MANIFEST_ASSETS = new Set(['release.json', 'release.json.sigstore.json'])
+const REQUIRED_RELEASE_ASSETS = RELEASE_ASSETS.map(name => name.split('/').at(-1))
 const MAX_ASSET_BYTES = 4 << 20
 const TAG_PATTERN = /^v((?:0|[1-9]\d{0,14})(?:\.(?:0|[1-9]\d{0,14})){2})$/
 
@@ -274,10 +274,12 @@ export async function fetchLatestRelease({
     if (typeof item.tag_name !== 'string' || !TAG_PATTERN.test(item.tag_name)) continue
     const names = new Set(
       (Array.isArray(item.assets) ? item.assets : [])
-        .filter(asset => asset && typeof asset.name === 'string')
+        .filter(asset => asset && typeof asset.name === 'string'
+          && (!Object.hasOwn(asset, 'state') || asset.state === 'uploaded')
+          && (!Object.hasOwn(asset, 'size') || (Number.isInteger(asset.size) && asset.size > 0)))
         .map(asset => asset.name),
     )
-    if ([...REQUIRED_MANIFEST_ASSETS].every(name => names.has(name))) {
+    if (REQUIRED_RELEASE_ASSETS.every(name => names.has(name))) {
       candidates.push(item.tag_name)
     }
   }

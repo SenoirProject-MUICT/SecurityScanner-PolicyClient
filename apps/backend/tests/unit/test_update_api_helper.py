@@ -237,24 +237,48 @@ def test_server_update_refuses_duplicate_running_and_symlink_dir(
 
 def test_server_update_refuses_incomplete_or_malformed_github_releases():
     base = {"tag_name": "v1.9.0", "draft": False, "prerelease": False, "body": ""}
-    complete = [
+    manifest_only = [
         {"name": "release.json", "state": "uploaded", "size": 512},
         {"name": "release.json.sigstore.json", "state": "uploaded", "size": 1024},
     ]
-    assert updates._map_release(base | {"assets": complete}) is not None
-    assert updates._map_release("not-a-dict") is None  # type: ignore[arg-type]
-    assert updates._map_release({"draft": False, "prerelease": False, "assets": complete}) is None
-    assert updates._map_release(base | {"tag_name": 123, "assets": complete}) is None
-    assert updates._map_release(base | {"assets": "not-a-list"}) is None
+    full_server = manifest_only + [
+        {"name": name, "state": "uploaded", "size": 256}
+        for name in (
+            "compose.yml",
+            "compose.ports.yml",
+            "compose.proxy.yml",
+            "roles.sql",
+            "pg_hba.conf",
+            "Caddyfile",
+        )
+    ]
+    # Trial keeps the manifest-only requirement.
+    assert updates._map_release(base | {"assets": manifest_only}) is not None
+    # Server requires all Compose/config assets downloaded by deploy/tools/update.mjs.
+    assert updates._map_release(base | {"assets": manifest_only}, server=True) is None
+    assert updates._map_release(base | {"assets": full_server[:-1]}, server=True) is None
+    assert updates._map_release(base | {"assets": full_server}, server=True) is not None
+    assert updates._map_release("not-a-dict", server=True) is None  # type: ignore[arg-type]
+    assert (
+        updates._map_release(
+            {"draft": False, "prerelease": False, "assets": full_server}, server=True
+        )
+        is None
+    )
+    assert (
+        updates._map_release(base | {"tag_name": 123, "assets": full_server}, server=True) is None
+    )
+    assert updates._map_release(base | {"assets": "not-a-list"}, server=True) is None
     assert (
         updates._map_release(
             base
             | {
                 "assets": [
                     {"name": "release.json", "state": "starter", "size": 512},
-                    complete[1],
+                    *full_server[1:],
                 ]
-            }
+            },
+            server=True,
         )
         is None
     )
@@ -263,10 +287,11 @@ def test_server_update_refuses_incomplete_or_malformed_github_releases():
             base
             | {
                 "assets": [
-                    {"name": "release.json", "state": "uploaded", "size": 0},
-                    complete[1],
+                    {"name": "compose.yml", "state": "uploaded", "size": 0},
+                    *[a for a in full_server if a["name"] != "compose.yml"],
                 ]
-            }
+            },
+            server=True,
         )
         is None
     )
@@ -276,9 +301,10 @@ def test_server_update_refuses_incomplete_or_malformed_github_releases():
             | {
                 "assets": [
                     {"name": "release.json", "state": "uploaded", "size": True},
-                    complete[1],
+                    *full_server[1:],
                 ]
-            }
+            },
+            server=True,
         )
         is None
     )

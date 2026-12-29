@@ -576,3 +576,24 @@ test('repairUpdate records failed status for orphaned valid .request.processing 
   assert.equal(fs.existsSync(processing), false)
   assert.deepEqual(JSON.parse(fs.readFileSync(statusPath, 'utf8')), succeeded)
 })
+
+test('release workflow uploads every server asset before removing the pre-release mark', () => {
+  const workflow = fs.readFileSync(path.resolve(import.meta.dirname, '../../.github/workflows/release.yml'), 'utf8')
+  const uploadPos = workflow.indexOf('gh release upload "$TAG"')
+  const publishPos = workflow.indexOf('gh release edit "$TAG" --prerelease=false')
+  assert.ok(uploadPos > 0 && publishPos > uploadPos)
+  const uploadBlock = workflow.slice(uploadPos, publishPos)
+  for (const file of [
+    'release-artifacts/install.sh',
+    'release-artifacts/release.json',
+    'release-artifacts/release.json.sigstore.json',
+    'deploy/compose.yml',
+    'deploy/compose.ports.yml',
+    'deploy/compose.proxy.yml',
+    'deploy/database/roles.sql',
+    'deploy/database/pg_hba.conf',
+    'deploy/router/Caddyfile',
+  ]) {
+    assert.ok(uploadBlock.includes(file), `missing ${file} in release upload step`)
+  }
+})
