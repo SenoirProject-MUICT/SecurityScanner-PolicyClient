@@ -84,7 +84,7 @@ def _fetch(
     connection = repository_integrations.get_connection_row(
         admin, repo["connection_id"], workspace_id
     )
-    if not connection or connection["status"] != "active":
+    if not repository_integrations.is_connection_usable(connection):
         return "unavailable", None
 
     key = (scan["repository_id"], scan["head_sha"], path, sha256)

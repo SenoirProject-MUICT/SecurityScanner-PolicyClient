@@ -117,7 +117,9 @@ def test_installation_webhook_notifies_only_for_lost_connections(monkeypatch, ac
     connection = {"id": "connection", "workspace_id": "workspace", "installation_id": 7}
     notify, app = Mock(), Mock()
     monkeypatch.setattr(github_webhooks, "get_github_app", lambda: app)
-    monkeypatch.setattr(github_webhooks, "_connection_for", lambda admin, payload: connection)
+    monkeypatch.setattr(
+        github_webhooks, "_connection_for", lambda admin, payload, **_kw: connection
+    )
     monkeypatch.setattr(github_webhooks.repository, "delete_connection_row", Mock())
     monkeypatch.setattr(github_webhooks.repository, "update_connection_status", Mock())
     monkeypatch.setattr(github_webhooks.repository_sync, "notify_connection_lost", notify)

@@ -96,7 +96,7 @@ def _capture_files(
     )
     if not connection:
         raise _Unavailable("repository_unavailable")
-    if connection["status"] != "active":
+    if connection["status"] != "active" or connection.get("paused_at") is not None:
         raise _Retry(_backoff(job["attempts"]), "connection_inactive")
 
     installation_id = connection["installation_id"]

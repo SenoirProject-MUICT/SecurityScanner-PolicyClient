@@ -1306,11 +1306,11 @@ begin
   get diagnostics v_cancelled_deliveries = row_count;
 
   -- Pause retained GitHub connections so restore never silently resumes sync or webhooks.
+  -- Always stamp a fresh paused_at so an in-flight sync from an earlier restore cannot clear it.
   update public.repository_connections
   set paused_at = v_now,
       updated_at = v_now
-  where workspace_id = p_workspace_id
-    and paused_at is null;
+  where workspace_id = p_workspace_id;
 
   perform public.audit_record(
     p_workspace_id,

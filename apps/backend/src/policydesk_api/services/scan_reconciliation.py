@@ -156,7 +156,7 @@ def reconcile_pr(workspace_id: str, repo_id: str, number: int, mirrored_head: st
         ):
             return
         connection = repository.get_connection_row(admin, repo["connection_id"], workspace_id)
-        if not connection or connection["status"] != "active":
+        if not repository.is_connection_usable(connection):
             return
         client = scan_import.github_scans(connection, repo)
         # A lightweight lookup still detects a missed force-push when the mirror has a trusted scan.

@@ -105,7 +105,7 @@ def _send(admin, scan: dict) -> tuple[str, str | None, bool]:
         if repo and repo["is_linked"]
         else None
     )
-    if not connection or connection["status"] != "active":
+    if not integrations.is_connection_usable(connection):
         return DISCONNECTED
 
     app = get_github_app()

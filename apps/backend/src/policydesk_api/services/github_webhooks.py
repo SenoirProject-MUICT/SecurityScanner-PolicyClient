@@ -149,7 +149,7 @@ def _handle_check_run(admin: Any, payload: dict) -> Outcome:
 
 
 def _handle_installation(admin: Any, payload: dict) -> Outcome:
-    connection = _connection_for(admin, payload)
+    connection = _connection_for(admin, payload, allow_paused=True)
     if not connection:
         return "ignored"
     if payload["action"] == "deleted":
@@ -215,7 +215,9 @@ def record_delivery(
     action = payload.get("action")
     # The App is public, so strangers can install it and GitHub sends their events too. An installation no
     # workspace linked costs this one lookup: nothing is stored or processed.
-    if (payload.get("installation") or {}).get("id") and not _connection_for(admin, payload):
+    if (payload.get("installation") or {}).get("id") and not _connection_for(
+        admin, payload, allow_paused=(event == "installation")
+    ):
         return "ignored", None
     delivery = repository.create_delivery_row(admin, delivery_id, event, action)
     if delivery is None:
@@ -250,14 +252,14 @@ def process_delivery(delivery: dict, payload: dict) -> None:
         repository.finish_delivery_row(admin, delivery["id"], outcome)
 
 
-def _connection_for(admin: Any, payload: dict) -> dict | None:
+def _connection_for(admin: Any, payload: dict, *, allow_paused: bool = False) -> dict | None:
     installation_id = (payload.get("installation") or {}).get("id")
     if not installation_id:
         return None
     connection = repository.get_connection_by_installation(admin, int(installation_id))
     if (
         not connection
-        or connection.get("paused_at") is not None
+        or (not allow_paused and connection.get("paused_at") is not None)
         or not workspaces_repo.is_active(admin, connection["workspace_id"])
     ):
         return None

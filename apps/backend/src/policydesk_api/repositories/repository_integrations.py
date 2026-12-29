@@ -25,6 +25,15 @@ def _retrying_deadlocks(write: Callable[[], Any]) -> Any:
                 raise
 
 
+def is_connection_usable(connection: dict | None) -> bool:
+    """True when the connection exists, is active, and is not paused after workspace restore."""
+    return (
+        bool(connection)
+        and connection["status"] == "active"
+        and connection.get("paused_at") is None
+    )
+
+
 def get_connection_row(client: Any, connection_id: str | None, workspace_id: str) -> dict | None:
     # A disconnected repository has no connection, so whatever asks on its behalf gets none.
     if connection_id is None:
@@ -115,11 +124,13 @@ def update_connection_status(
     ).eq("workspace_id", workspace_id).execute()
 
 
-def clear_connection_pause(admin: Any, connection_id: str, workspace_id: str) -> None:
-    """Clear the restore pause after an owner-triggered verification and sync succeeded."""
+def clear_connection_pause(
+    admin: Any, connection_id: str, workspace_id: str, expected_paused_at: str
+) -> None:
+    """Clear the restore pause only if it still matches the timestamp observed at sync start."""
     admin.table("repository_connections").update({"paused_at": None, "updated_at": _now()}).eq(
         "id", connection_id
-    ).eq("workspace_id", workspace_id).not_.is_("paused_at", "null").execute()
+    ).eq("workspace_id", workspace_id).eq("paused_at", expected_paused_at).execute()
 
 
 def update_connection_sync(

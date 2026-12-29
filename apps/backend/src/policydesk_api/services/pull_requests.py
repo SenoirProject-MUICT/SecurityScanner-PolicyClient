@@ -221,6 +221,11 @@ def get_target(user: AuthenticatedUser, workspace_id: str, request_id: str) -> T
             status_code=409,
             detail="This GitHub installation is suspended. Unsuspend it on GitHub first.",
         )
+    if connection.get("paused_at") is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="This GitHub connection is paused after restoring the workspace. Sync it from workspace settings first.",
+        )
     return Target(row, repository_row, connection)
 
 

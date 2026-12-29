@@ -246,12 +246,15 @@ def sync_connection(user: AuthenticatedUser, workspace_id: str, connection_id: s
             status_code=409,
             detail="This GitHub installation is suspended. Unsuspend it on GitHub, then sync again.",
         )
+    paused_at = connection.get("paused_at")
     try:
         repository_sync.sync_connection(connection)
     except GitHubError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
-    if connection.get("paused_at") is not None:
-        repository.clear_connection_pause(get_admin_client(), connection_id, workspace_id)
+    if paused_at is not None:
+        repository.clear_connection_pause(
+            get_admin_client(), connection_id, workspace_id, paused_at
+        )
     return list_connection(user, workspace_id, connection_id)
 
 

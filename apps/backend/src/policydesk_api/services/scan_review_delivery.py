@@ -140,7 +140,7 @@ def _send(admin, review: dict) -> Outcome:
         if repo and repo["is_linked"]
         else None
     )
-    if not connection or connection["status"] != "active":
+    if not integrations.is_connection_usable(connection):
         return NOT_CONNECTED
 
     app = get_github_app()
@@ -208,7 +208,7 @@ def _send(admin, review: dict) -> Outcome:
 def still_connected(admin, repo: dict) -> bool:
     """Read again right before writing to GitHub."""
     current = integrations.get_repository_row(admin, repo["id"], repo["workspace_id"])
-    return bool(current) and bool(
+    return bool(current) and integrations.is_connection_usable(
         integrations.get_connection_row(admin, current["connection_id"], repo["workspace_id"])
     )
 

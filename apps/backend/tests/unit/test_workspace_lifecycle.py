@@ -694,3 +694,165 @@ def test_list_policies_ending_on_excludes_deleted_workspaces(monkeypatch):
         _client_with_rpc(lambda *_: True), ["2027-01-01"]
     )
     assert [row["id"] for row in result] == ["p2"]
+
+
+def test_reconcile_pr_skips_paused_connection_before_github_calls(monkeypatch):
+    from policydesk_api.services import scan_reconciliation
+
+    monkeypatch.setattr(
+        scan_reconciliation,
+        "get_admin_client",
+        lambda: _client_with_rpc(lambda *_: True),
+    )
+    monkeypatch.setattr(
+        scan_reconciliation.repository,
+        "get_repository_row",
+        lambda *_a: {"id": "r1", "connection_id": "c1", "is_linked": True},
+    )
+    monkeypatch.setattr(scan_reconciliation, "_claim_head", lambda *_a: True)
+    monkeypatch.setattr(
+        scan_reconciliation.repository,
+        "get_connection_row",
+        lambda *_a: {
+            "id": "c1",
+            "status": "active",
+            "paused_at": "2026-12-29T12:00:00+00:00",
+        },
+    )
+    called = False
+
+    def fail_github(*_a, **_kw):
+        nonlocal called
+        called = True
+        raise AssertionError("GitHub client must not be created for a paused connection")
+
+    monkeypatch.setattr(scan_reconciliation.scan_import, "github_scans", fail_github)
+
+    scan_reconciliation.reconcile_pr(WS_1, "r1", 12, "a" * 40)
+    assert called is False
+
+
+def test_pull_requests_get_target_rejects_paused_connection(monkeypatch):
+    from policydesk_api.services import pull_requests
+
+    monkeypatch.setattr(
+        pull_requests, "require_reviewer_or_above", lambda *_a: {"role": "reviewer"}
+    )
+    monkeypatch.setattr(
+        pull_requests.repository, "get_review_request_row", lambda *_a: {"repository_id": "r1"}
+    )
+    monkeypatch.setattr(
+        pull_requests.repository,
+        "get_repository_row",
+        lambda *_a: {"id": "r1", "connection_id": "c1", "is_linked": True},
+    )
+    monkeypatch.setattr(
+        pull_requests.repository,
+        "get_connection_row",
+        lambda *_a: {
+            "id": "c1",
+            "status": "active",
+            "paused_at": "2026-12-29T12:00:00+00:00",
+        },
+    )
+
+    with pytest.raises(HTTPException) as err:
+        pull_requests.get_target(make_user(USER_1), WS_1, "req-1")
+    assert err.value.status_code == 409
+    assert "paused" in err.value.detail.lower()
+
+
+def test_installation_webhook_updates_status_even_while_paused(monkeypatch):
+    conn = {
+        "id": "c1",
+        "workspace_id": WS_1,
+        "installation_id": 99,
+        "status": "suspended",
+        "paused_at": "2026-12-29T12:00:00+00:00",
+    }
+    updates = []
+    monkeypatch.setattr(
+        github_webhooks.repository, "get_connection_by_installation", lambda _a, _i: conn
+    )
+    monkeypatch.setattr(github_webhooks.workspaces_repo, "is_active", lambda _a, _w: True)
+    monkeypatch.setattr(
+        github_webhooks.repository,
+        "create_delivery_row",
+        lambda *_a: {"id": "d1", "delivery_id": "del-1", "event": "installation"},
+    )
+    monkeypatch.setattr(
+        github_webhooks.repository,
+        "update_connection_status",
+        lambda _a, cid, wid, status: updates.append((cid, wid, status)),
+    )
+    monkeypatch.setattr(
+        github_webhooks, "get_admin_client", lambda: _client_with_rpc(lambda *_: True)
+    )
+
+    status, delivery = github_webhooks.record_delivery(
+        "del-1", "installation", {"installation": {"id": 99}, "action": "unsuspend"}
+    )
+    assert status == "accepted"
+    assert delivery is not None
+    outcome = github_webhooks._handle_installation(
+        _client_with_rpc(lambda *_: True),
+        {"installation": {"id": 99}, "action": "unsuspend"},
+    )
+    assert outcome == "processed"
+    assert updates == [("c1", WS_1, "active")]
+    # Data webhooks must still be ignored while paused_at is set.
+    assert (
+        github_webhooks._connection_for(
+            _client_with_rpc(lambda *_: True), {"installation": {"id": 99}}
+        )
+        is None
+    )
+
+
+def test_clear_connection_pause_uses_expected_paused_at_cas():
+    from policydesk_api.repositories import repository_integrations
+
+    filters = []
+
+    class Query:
+        def update(self, values):
+            filters.append(("update", values))
+            return self
+
+        def eq(self, key, value):
+            filters.append(("eq", key, value))
+            return self
+
+        def execute(self):
+            return SimpleNamespace(data=[])
+
+    admin = SimpleNamespace(table=lambda name: Query())
+    ts = "2026-12-29T12:00:00.123456+00:00"
+    repository_integrations.clear_connection_pause(admin, "c1", WS_1, ts)
+
+    assert ("eq", "id", "c1") in filters
+    assert ("eq", "workspace_id", WS_1) in filters
+    assert ("eq", "paused_at", ts) in filters
+
+
+def test_sync_connection_passes_initial_paused_at_to_clear(monkeypatch):
+    from policydesk_api.services import repository_connections
+
+    ts = "2026-12-29T12:00:00.123456+00:00"
+    conn = {"id": "c1", "workspace_id": WS_1, "status": "active", "paused_at": ts}
+    cleared = []
+    monkeypatch.setattr(
+        repository_connections, "require_github_connection_manager", lambda *_a: None
+    )
+    monkeypatch.setattr(repository_connections, "_get_connection", lambda *_a: conn)
+    monkeypatch.setattr(repository_connections.repository_sync, "sync_connection", lambda _c: None)
+    monkeypatch.setattr(repository_connections, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        repository_connections.repository,
+        "clear_connection_pause",
+        lambda _a, cid, wid, expected: cleared.append((cid, wid, expected)),
+    )
+    monkeypatch.setattr(repository_connections, "list_connection", lambda *_a: {"ok": True})
+
+    assert repository_connections.sync_connection(make_user(USER_1), WS_1, "c1") == {"ok": True}
+    assert cleared == [("c1", WS_1, ts)]
