@@ -16,6 +16,7 @@ export type Announcement = {
   version: number
   createdByName: string
   needsAcknowledgement: boolean
+  acknowledgedAt?: string | null
 }
 
 export type AnnouncementInput = Pick<Announcement, 'level' | 'headline' | 'details' | 'linkUrl' | 'endsAt'> & {

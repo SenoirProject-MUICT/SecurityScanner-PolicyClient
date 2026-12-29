@@ -27,7 +27,7 @@ export const announcements = {
   current: (id: string, signal?: AbortSignal) => request<CurrentAnnouncements>(me, { params: { workspaceId: id }, signal, timeout: 5000 }),
   read: (id: string, signal?: AbortSignal) => request<Announcement>(detail(me, id), { signal }),
   acknowledge: ({ id, version }: Announcement) =>
-    request(detail(me, id) + '/acknowledge', { method: HttpMethod.Post, data: { version } }),
+    request<{ version: number; acknowledgedAt?: string }>(detail(me, id) + '/acknowledge', { method: HttpMethod.Post, data: { version } }),
   list: (id: string, signal?: AbortSignal) => request<AnnouncementList>(workspace(id), { signal, params: { limit: 200 } }),
   create: (workspaceId: string, data: AnnouncementInput) =>
     request<Announcement>(workspace(workspaceId), { method: HttpMethod.Post, data }),

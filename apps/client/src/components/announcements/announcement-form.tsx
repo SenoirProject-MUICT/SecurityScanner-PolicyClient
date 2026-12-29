@@ -1,21 +1,47 @@
-import { useId, useState, type FormEvent } from 'react'
-import { Megaphone } from 'lucide-react'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { CircleAlert, Megaphone, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { formatShortDateTime } from '@/libs/format'
 import { announcementLink } from '@/libs/announcements/selection'
 import type { Announcement, AnnouncementInput, AnnouncementLevel } from '@/libs/announcements/types'
-import { AnnouncementContent } from './announcement-content'
+import { AnnouncementDateTime } from './announcement-datetime'
+import { joinDayTime, localClock, localDay, sameLocalMinute, type AnnouncementDayTime } from '@/libs/announcements/datetime'
+import { AnnouncementPreview } from './announcement-preview'
 
 const day = 86_400_000
 const headlineMax = 90
 const detailsMax = 1000
+const importantMax = 14 * day
 const length = (value: string) => Array.from(value.trim()).length
 
-function localInput(value: string | number) {
-  const date = new Date(value)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+type FieldKey = 'headline' | 'details' | 'link' | 'start' | 'end'
+
+function FieldError({ id, message }: { id: string; message: string }) {
+  return <p id={id} className="announcement-field-error" role="alert">
+    <CircleAlert aria-hidden="true" /><span>{message}</span>
+  </p>
+}
+
+function ChoiceDrawing({ window: windowChoice }: { window: boolean }) {
+  return <svg className="announcement-mini" viewBox="0 0 92 58" aria-hidden="true">
+    <rect x=".75" y=".75" width="90.5" height="56.5" rx="6" className="f" />
+    {windowChoice
+      ? <>
+        <path d="M.75 11.5V6.75a6 6 0 0 1 6-6h78.5a6 6 0 0 1 6 6v4.75z" className="s" />
+        <rect x="24" y="19" width="44" height="29" rx="4" className="w" />
+        <path d="M30 27h22M30 33h30" className="l" />
+        <rect x="48" y="39" width="14" height="4.5" rx="2" className="s" />
+      </>
+      : <>
+        <path d="M8 13h34M8 20h52" className="l" />
+        <rect x="70" y="12" width="14" height="7" rx="2.5" className="w" />
+        <path d="M1 28h90" className="d" />
+        <path d="M8 37h40M8 45h60" className="d" />
+      </>}
+  </svg>
 }
 
 type Props = {
@@ -23,11 +49,12 @@ type Props = {
   reuse?: boolean
   scope: Announcement['scope']
   author: string
+  members?: number | null
   onClose: () => void
   onSave: (value: AnnouncementInput) => Promise<unknown>
 }
 
-export function AnnouncementForm({ existing, reuse, scope, author, onClose, onSave }: Props) {
+export function AnnouncementForm({ existing, reuse, scope, author, members, onClose, onSave }: Props) {
   const editing = Boolean(existing && !reuse)
   const id = useId()
   const [openedAt] = useState(Date.now)
@@ -35,101 +62,239 @@ export function AnnouncementForm({ existing, reuse, scope, author, onClose, onSa
   const [headline, setHeadline] = useState(existing?.headline ?? '')
   const [details, setDetails] = useState(existing?.details ?? '')
   const [link, setLink] = useState(existing?.linkUrl ?? '')
-  const [start, setStart] = useState(() => editing && existing ? localInput(existing.startsAt) : '')
-  const [end, setEnd] = useState(() => localInput(editing && existing ? existing.endsAt : Date.now() + 7 * day))
+  const [start, setStart] = useState<AnnouncementDayTime>(() => editing && existing
+    ? { day: localDay(existing.startsAt), time: localClock(existing.startsAt) }
+    : { day: localDay(openedAt), time: localClock(openedAt) })
+  const [end, setEnd] = useState<AnnouncementDayTime>(() => editing && existing
+    ? { day: localDay(existing.endsAt), time: localClock(existing.endsAt) }
+    : { day: localDay(openedAt + 7 * day), time: localClock(openedAt + 7 * day) })
   const [reconfirm, setReconfirm] = useState(false)
-  const [error, setError] = useState('')
+  const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({})
+  const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
-  const previewEnd = end && Number.isFinite(Date.parse(end)) ? new Date(end).toISOString() : ''
-  const scheduled = Boolean(start && Date.parse(start) > openedAt)
+  const headlineRef = useRef<HTMLInputElement>(null)
+  const detailsRef = useRef<HTMLTextAreaElement>(null)
+  const linkRef = useRef<HTMLInputElement>(null)
+  const startDateRef = useRef<HTMLButtonElement>(null)
+  const startTimeRef = useRef<HTMLInputElement>(null)
+  const endDateRef = useRef<HTMLButtonElement>(null)
+  const endTimeRef = useRef<HTMLInputElement>(null)
+
+  const startValue = joinDayTime(start.day, start.time)
+  const endValue = joinDayTime(end.day, end.time)
+  const endIso = endValue?.toISOString() ?? ''
+  const scheduled = Boolean(startValue && startValue.getTime() > openedAt)
   const heading = editing ? 'Edit announcement' : 'Write an announcement'
+  const headlineLength = length(headline)
+  const detailsLength = length(details)
+  const people = typeof members === 'number'
+    ? members === 1 ? '1 person' : `${members} people`
+    : 'Everyone'
+  const footNote = startValue
+    ? `${people} ${level === 'important' ? 'confirm' : 'see'} it from ${formatShortDateTime(startValue.toISOString())}.`
+    : ''
+
+  function clearError(...keys: FieldKey[]) {
+    setErrors((current) => {
+      if (!keys.some((key) => current[key])) return current
+      const next = { ...current }
+      for (const key of keys) delete next[key]
+      return next
+    })
+  }
+
+  function focusFirst(next: Partial<Record<FieldKey, string>>) {
+    const first = (['headline', 'details', 'link', 'start', 'end'] as const).find((key) => next[key])
+    if (first === 'headline') headlineRef.current?.focus()
+    else if (first === 'details') detailsRef.current?.focus()
+    else if (first === 'link') linkRef.current?.focus()
+    else if (first === 'start') (startTimeRef.current ?? startDateRef.current)?.focus()
+    else if (first === 'end') {
+      if (next.end === 'Enter an end date and time.') endTimeRef.current?.focus()
+      else endDateRef.current?.focus()
+    }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (saving) return
-    const startsAt = editing && existing && localInput(existing.startsAt) === start ? existing.startsAt : start ? new Date(start).toISOString() : null
-    const startTime = startsAt ? Date.parse(startsAt) : Date.now()
-    if (!length(headline) || length(headline) > headlineMax) {
-      setError('Enter a headline of 1 to 90 characters.')
+    const next: Partial<Record<FieldKey, string>> = {}
+    if (!headlineLength) next.headline = 'Write a headline.'
+    else if (headlineLength > headlineMax) next.headline = 'Keep the headline to 90 characters.'
+    if (detailsLength > detailsMax) next.details = 'Keep the details to 1,000 characters.'
+    if (link.trim() && !announcementLink(link.trim())) next.link = 'Use a full address that starts with https://'
+    if (!startValue) next.start = 'Enter a start date and time.'
+    if (!endValue) next.end = 'Enter an end date and time.'
+    if (startValue && endValue) {
+      if (endValue.getTime() <= startValue.getTime()) next.end = 'The end must be after the start.'
+      else if (endValue.getTime() <= Date.now()) next.end = 'The end must be in the future.'
+      else if (level === 'important' && endValue.getTime() - startValue.getTime() > importantMax) next.end = 'Important announcements can last up to 14 days.'
+    }
+    if (Object.keys(next).length) {
+      setErrors(next)
+      setFormError('')
+      focusFirst(next)
       return
     }
-    if (length(details) > detailsMax) {
-      setError('Keep the details to 1,000 characters.')
-      return
-    }
-    if (link.trim() && !announcementLink(link.trim())) {
-      setError('Enter a valid link that starts with https://.')
-      return
-    }
-    if (!previewEnd || Date.parse(previewEnd) <= Math.max(startTime, Date.now())) {
-      setError('Choose an end time after the start time and in the future.')
-      return
-    }
-    if (level === 'important' && Date.parse(previewEnd) - startTime > 14 * day) {
-      setError('Important announcements can last up to 14 days.')
-      return
-    }
+    const startsAt = startValue
+      ? editing && existing && sameLocalMinute(start.day, start.time, existing.startsAt) ? existing.startsAt : startValue.toISOString()
+      : null
+    const endsAt = endValue
+      ? editing && existing && sameLocalMinute(end.day, end.time, existing.endsAt) ? existing.endsAt : endValue.toISOString()
+      : null
+    if (!endsAt) return
+    setErrors({})
+    setFormError('')
     setSaving(true)
-    setError('')
     try {
       await onSave({
         headline: headline.trim(), details: details.trim(), level, linkUrl: link.trim() || null,
-        startsAt, endsAt: editing && existing && localInput(existing.endsAt) === end ? existing.endsAt : previewEnd,
+        startsAt, endsAt,
         ...(editing ? { requireReconfirm: reconfirm } : {}),
       })
       onClose()
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Couldn’t save the announcement. Try again.')
+      setFormError(failure instanceof Error ? failure.message : 'Couldn’t save the announcement. Try again.')
     } finally {
       setSaving(false)
     }
   }
 
   return <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose() }}>
-    <DialogContent className="announcement-dialog sm:max-w-4xl">
-      <DialogTitle className="announcement-title">{heading}</DialogTitle>
+    <DialogContent className="announcement-dialog announcement-writer" showCloseButton={false}>
+      <div className="announcement-form-head">
+        <div><DialogTitle className="announcement-form-title">{heading}</DialogTitle></div>
+        <DialogClose render={<Button type="button" variant="ghost" size="icon-sm" className="announcement-close" />} aria-label="Close">
+          <X aria-hidden="true" />
+        </DialogClose>
+      </div>
       <DialogDescription className="sr-only">Write and preview a message for everyone.</DialogDescription>
-      <form onSubmit={(event) => void save(event)} noValidate>
-        <div className="announcement-form-grid">
-          <div className="announcement-fields">
-            <fieldset>
-              <legend>How important is it?</legend>
-              <div className="announcement-choices">
-                <label><input type="radio" name={`${id}-level`} checked={level === 'normal'} onChange={() => setLevel('normal')} />
-                  <span><strong>Normal</strong><small>A note at the top. People close it.</small></span>
+      <form className="announcement-form" onSubmit={(event) => void save(event)} noValidate>
+        <div className="announcement-form-body">
+          <div className="announcement-form-grid">
+            <div className="announcement-fields">
+              {!editing && <fieldset className="announcement-levels">
+                <legend>How important is it?</legend>
+                <label className={level === 'normal' ? 'is-on' : undefined}>
+                  <input type="radio" name={`${id}-level`} checked={level === 'normal'} onChange={() => setLevel('normal')} />
+                  <span><b>Normal</b><small>A note at the top. People close it.</small></span>
+                  <ChoiceDrawing window={false} />
                 </label>
-                <label><input type="radio" name={`${id}-level`} checked={level === 'important'} onChange={() => setLevel('important')} />
-                  <span><strong>Important</strong><small>A window everyone confirms. A solid line stays until the end.</small></span>
+                <label className={level === 'important' ? 'is-on' : undefined}>
+                  <input type="radio" name={`${id}-level`} checked={level === 'important'} onChange={() => setLevel('important')} />
+                  <span><b><Megaphone aria-hidden="true" />Important</b><small>A window everyone confirms. A solid line stays until the end.</small></span>
+                  <ChoiceDrawing window />
                 </label>
+              </fieldset>}
+
+              <div className="announcement-field">
+                <label htmlFor={`${id}-headline`}>Headline</label>
+                <Input
+                  ref={headlineRef}
+                  id={`${id}-headline`}
+                  className="announcement-input"
+                  value={headline}
+                  placeholder="What should everyone know?"
+                  onChange={(event) => { setHeadline(event.target.value); clearError('headline') }}
+                  aria-invalid={Boolean(errors.headline) || undefined}
+                  aria-describedby={errors.headline ? `${id}-headline-error` : undefined}
+                />
+                <div className="announcement-field-meta">
+                  {errors.headline
+                    ? <FieldError id={`${id}-headline-error`} message={errors.headline} />
+                    : <span />}
+                  <span className="announcement-count">{headlineLength} / 90</span>
+                </div>
               </div>
-            </fieldset>
-            <label htmlFor={`${id}-headline`}>Headline <small>{length(headline)} / 90</small></label>
-            <Input id={`${id}-headline`} value={headline} onChange={(event) => setHeadline(event.target.value)} required />
-            <label htmlFor={`${id}-details`}>Details (optional) <small>{length(details)} / 1,000</small></label>
-            <Textarea id={`${id}-details`} value={details} onChange={(event) => setDetails(event.target.value)} rows={4} />
-            <p className="announcement-quiet">Plain text</p>
-            <label htmlFor={`${id}-link`}>Link (optional)</label>
-            <Input id={`${id}-link`} value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://" maxLength={2048} />
-            <div className="announcement-dates">
-              <div><label htmlFor={`${id}-start`}>Starts</label><Input type="datetime-local" id={`${id}-start`} value={start} onChange={(event) => setStart(event.target.value)} required={editing} /><small>{editing ? 'Your local time' : 'Now if left blank'}</small></div>
-              <div><label htmlFor={`${id}-end`}>Ends</label><Input type="datetime-local" id={`${id}-end`} value={end} onChange={(event) => setEnd(event.target.value)} required /><small>Your local time</small></div>
+
+              <div className="announcement-field">
+                <label htmlFor={`${id}-details`}>Details <i>(optional)</i></label>
+                <Textarea
+                  ref={detailsRef}
+                  id={`${id}-details`}
+                  className="announcement-input announcement-textarea"
+                  value={details}
+                  rows={4}
+                  onChange={(event) => { setDetails(event.target.value); clearError('details') }}
+                  aria-invalid={Boolean(errors.details) || undefined}
+                  aria-describedby={errors.details ? `${id}-details-error` : undefined}
+                />
+                <div className="announcement-field-meta">
+                  {errors.details
+                    ? <FieldError id={`${id}-details-error`} message={errors.details} />
+                    : <p className="announcement-help">Plain text</p>}
+                  <span className="announcement-count">{detailsLength} / 1,000</span>
+                </div>
+              </div>
+
+              <div className="announcement-field">
+                <label htmlFor={`${id}-link`}>Link <i>(optional)</i></label>
+                <Input
+                  ref={linkRef}
+                  id={`${id}-link`}
+                  className="announcement-input"
+                  value={link}
+                  placeholder="https://"
+                  maxLength={2048}
+                  onChange={(event) => { setLink(event.target.value); clearError('link') }}
+                  aria-invalid={Boolean(errors.link) || undefined}
+                  aria-describedby={errors.link ? `${id}-link-error` : undefined}
+                />
+                {errors.link && <FieldError id={`${id}-link-error`} message={errors.link} />}
+              </div>
+
+              <div className="announcement-dates">
+                <div className="announcement-field announcement-when">
+                  <span className="announcement-label">Starts</span>
+                  <AnnouncementDateTime
+                    id={`${id}-start`}
+                    label="Starts"
+                    value={start}
+                    onChange={(value) => { setStart(value); clearError('start', 'end') }}
+                    invalid={Boolean(errors.start)}
+                    describedBy={errors.start ? `${id}-start-error` : undefined}
+                    dateRef={startDateRef}
+                    timeRef={startTimeRef}
+                  />
+                  {errors.start && <FieldError id={`${id}-start-error`} message={errors.start} />}
+                </div>
+                <div className="announcement-field announcement-when">
+                  <span className="announcement-label">Ends</span>
+                  <AnnouncementDateTime
+                    id={`${id}-end`}
+                    label="Ends"
+                    value={end}
+                    onChange={(value) => { setEnd(value); clearError('end') }}
+                    invalid={Boolean(errors.end)}
+                    describedBy={errors.end ? `${id}-end-error` : undefined}
+                    dateRef={endDateRef}
+                    timeRef={endTimeRef}
+                  />
+                  {errors.end && <FieldError id={`${id}-end-error`} message={errors.end} />}
+                </div>
+              </div>
+
+              {editing && level === 'important' && existing?.level === 'important' && <label className="announcement-checkbox">
+                <input type="checkbox" checked={reconfirm} onChange={(event) => setReconfirm(event.target.checked)} />
+                <span><strong>Ask everyone to confirm again</strong><small>For real changes, not for a typo.</small></span>
+              </label>}
             </div>
-            {editing && level === 'important' && existing?.level === 'important' && <label className="announcement-checkbox"><input type="checkbox" checked={reconfirm} onChange={(event) => setReconfirm(event.target.checked)} />Ask everyone to confirm again</label>}
+            <AnnouncementPreview
+              level={level}
+              headline={headline}
+              details={details}
+              linkUrl={link}
+              endsAt={endIso}
+              author={author}
+              scope={scope}
+            />
           </div>
-          <section className="announcement-preview" aria-label="Preview">
-            <h3>In Zentra</h3>
-            {level === 'important' && <div className="announcement-line"><span className="announcement-level"><Megaphone aria-hidden="true" />Important</span><strong>{headline.trim() || 'Your headline'}</strong></div>}
-            <div className="announcement-preview-content">
-              <p><strong>{headline.trim() || 'Your headline'}</strong></p>
-              <AnnouncementContent item={{ scope, createdByName: author, details, linkUrl: link.trim(), endsAt: previewEnd }} />
-              <span className="announcement-preview-button">{level === 'important' ? 'I have read this' : 'Got it'}</span>
-            </div>
-          </section>
+          {formError && <p className="announcement-error" role="alert">{formError}</p>}
         </div>
-        {error && <p className="announcement-error" role="alert">{error}</p>}
-        <div className="announcement-form-actions">
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" aria-disabled={saving}>{editing ? 'Save changes' : scheduled ? 'Schedule' : 'Publish'}</Button>
+        <div className="announcement-form-foot">
+          <p className="announcement-foot-note">{footNote}</p>
+          <Button type="button" variant="outline" className="announcement-foot-button" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" className="announcement-foot-button" aria-disabled={saving}>{editing ? 'Save changes' : scheduled ? 'Schedule' : 'Publish'}</Button>
         </div>
       </form>
     </DialogContent>

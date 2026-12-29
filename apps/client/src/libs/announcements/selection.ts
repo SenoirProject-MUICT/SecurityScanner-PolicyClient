@@ -1,12 +1,22 @@
 import { compareText } from '../format/sort.ts'
 import type { Announcement } from './types'
 
-export function selectAnnouncements(items: readonly Announcement[], now: number) {
+function activeAnnouncements(items: readonly Announcement[], now: number) {
   const active = items.filter((item) => item.state === 'active' && Date.parse(item.startsAt) <= now && Date.parse(item.endsAt) > now)
   active.sort((left, right) =>
     Number(right.scope === 'platform') - Number(left.scope === 'platform')
     || Date.parse(right.startsAt) - Date.parse(left.startsAt)
     || compareText(left.id, right.id))
+  return active
+}
+
+/** The active important announcements in the order they appear to a reader (platform first). */
+export function importantAnnouncements(items: readonly Announcement[], now: number) {
+  return activeAnnouncements(items, now).filter((item) => item.level === 'important')
+}
+
+export function selectAnnouncements(items: readonly Announcement[], now: number) {
+  const active = activeAnnouncements(items, now)
   return {
     line: active.find((item) => item.level === 'important'),
     note: active.find((item) => item.level === 'normal' && item.needsAcknowledgement),

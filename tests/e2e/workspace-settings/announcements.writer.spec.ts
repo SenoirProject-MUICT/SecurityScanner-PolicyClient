@@ -1,17 +1,44 @@
+import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { settingsPath } from './support'
+
+/** Pick a day some days ahead in our own date picker. */
+async function pickDay(page: Page, offsetDays: number) {
+  const target = new Date()
+  target.setDate(target.getDate() + offsetDays)
+  const today = new Date()
+  if (target.getMonth() !== today.getMonth() || target.getFullYear() !== today.getFullYear()) {
+    await page.getByRole('button', { name: 'Go to the Next Month' }).click()
+  }
+  const month = target.toLocaleString('en-US', { month: 'long' })
+  const day = target.getDate()
+  const suffix = day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'
+  await page.getByRole('button', { name: new RegExp(`${month} ${day}${suffix}`) }).click()
+}
 
 test('the owner can preview and publish plain text @smoke', async ({ team, mode }) => {
   test.skip(mode !== 'mock', 'Mock announcement API')
   const page = await team.as('owner')
   let published: Record<string, unknown> | undefined
-  await page.route('**/api/v1/**/announcements*', async (route) => {
+  const created = published ? { ...published, id: 'new', state: 'active', scope: 'workspace', createdByName: 'Alex Morgan' } : undefined
+  let response: Record<string, unknown> = {
+    canManage: true,
+    items: created ? [created] : [],
+  }
+  await page.route('**/api/v1/**/announcements**', async (route) => {
     const request = route.request()
-    if (request.method() === 'POST') published = request.postDataJSON()
-    await route.fulfill({ json: request.method() === 'POST' ? published : {
-      canManage: true,
-      items: published ? [{ ...published, id: 'new', state: 'active', createdByName: 'Alex Morgan' }] : [],
-    } })
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'GET' && path.endsWith('/confirmations')) {
+      await route.fulfill({ json: { confirmedCount: 0, totalMembers: 3, confirmed: [], unconfirmed: [] } })
+      return
+    }
+    if (request.method() === 'POST') {
+      published = request.postDataJSON()
+      response = { ...published, id: 'new', state: 'active', scope: 'workspace', createdByName: 'Alex Morgan' }
+      await route.fulfill({ json: response })
+      return
+    }
+    await route.fulfill({ json: response })
   })
   await page.goto(settingsPath(team.workspaceId, 'announcements'))
   await page.getByRole('button', { name: 'Write announcement' }).click()
@@ -24,16 +51,13 @@ test('the owner can preview and publish plain text @smoke', async ({ team, mode 
   await expect(previewLink).toHaveAttribute('rel', 'noopener noreferrer')
   await page.getByRole('button', { name: 'Publish' }).click()
   await expect(page.getByRole('heading', { name: 'Office hours' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Your announcement is showing' })).toBeVisible()
   expect(published?.details).toBe('<b>Bring questions</b>')
 })
 
 test('the owner can schedule, edit, view confirmations, end and delete @regression', async ({ team, mode }) => {
   test.skip(mode !== 'mock', 'Mock announcement API')
   const page = await team.as('owner')
-  const future = await page.evaluate(() => {
-    const date = new Date(Date.now() + 86_400_000)
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-  })
   let item: Record<string, unknown> | undefined
 
   await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
@@ -66,7 +90,8 @@ test('the owner can schedule, edit, view confirmations, end and delete @regressi
   await page.getByRole('button', { name: 'Write announcement' }).click()
   await page.getByRole('radio', { name: /^Important/ }).check()
   await page.getByLabel('Headline').fill('Access review')
-  await page.getByLabel('Starts').fill(future)
+  await page.getByRole('button', { name: /^Starts date/ }).click()
+  await pickDay(page, 3)
   await page.getByRole('button', { name: 'Schedule' }).click()
   const scheduled = page.getByRole('region', { name: 'Scheduled' })
   await expect(scheduled.getByRole('heading', { name: 'Access review' })).toBeVisible()
@@ -75,11 +100,12 @@ test('the owner can schedule, edit, view confirmations, end and delete @regressi
   await page.getByLabel('Ask everyone to confirm again').check()
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(scheduled.getByRole('heading', { name: 'Access review moved' })).toBeVisible()
-  await scheduled.getByRole('button', { name: 'Who confirmed' }).click()
-  const confirmations = page.getByRole('dialog', { name: 'Who has confirmed' })
-  await expect(confirmations.getByText('1 of 2 confirmed')).toBeVisible()
+  await scheduled.getByRole('button', { name: /More actions/ }).click()
+  await page.getByRole('menuitem', { name: 'Who has confirmed' }).click()
+  const confirmations = page.getByRole('dialog', { name: '1 of 2 confirmed' })
   await expect(confirmations.getByText('Sam Member')).toBeVisible()
-  await confirmations.getByRole('button', { name: 'Close' }).click()
+  await expect(confirmations.getByText('Not yet')).toBeVisible()
+  await confirmations.getByRole('button', { name: 'Close' }).last().click()
 
   await scheduled.getByRole('button', { name: /More actions/ }).click()
   await page.getByRole('menuitem', { name: 'End now' }).click()
@@ -88,7 +114,65 @@ test('the owner can schedule, edit, view confirmations, end and delete @regressi
   await expect(ended.getByRole('heading', { name: 'Access review moved' })).toBeVisible()
 
   await ended.getByRole('button', { name: /More actions/ }).click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await page.getByRole('dialog', { name: 'Delete announcement?' }).getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('menuitem', { name: 'Delete…' }).click()
+  await page.getByRole('dialog', { name: 'Delete this announcement?' }).getByRole('button', { name: 'Delete announcement' }).click()
   await expect(page.getByRole('heading', { name: 'No announcements yet' })).toBeVisible()
+})
+
+test('the writer shows each problem under its field and focuses the first one @regression', async ({ team, mode }) => {
+  test.skip(mode !== 'mock', 'Mock announcement API')
+  const page = await team.as('owner')
+  await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
+    await route.fulfill({ json: { canManage: true, items: [] } })
+  })
+  await page.goto(settingsPath(team.workspaceId, 'announcements'))
+  await page.getByRole('button', { name: 'Write announcement' }).click()
+  const headline = page.getByLabel('Headline')
+  await expect(headline).toHaveAttribute('placeholder', 'What should everyone know?')
+
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await expect(page.getByText('Write a headline.')).toBeVisible()
+  await expect(headline).toHaveAttribute('aria-invalid', 'true')
+  await expect(headline).toBeFocused()
+
+  await headline.fill('A headline')
+  await page.getByLabel('Link (optional)').fill('http://intranet')
+  await page.getByRole('button', { name: 'Publish' }).click()
+  const link = page.getByLabel('Link (optional)')
+  await expect(page.getByText('Use a full address that starts with https://')).toBeVisible()
+  await expect(link).toHaveAttribute('aria-invalid', 'true')
+  await expect(link).toBeFocused()
+  await expect(headline).not.toHaveAttribute('aria-invalid', 'true')
+})
+
+test('the writer previews the line and window with counters and time in the footer @regression', async ({ team, mode }) => {
+  test.skip(mode !== 'mock', 'Mock announcement API')
+  const page = await team.as('owner')
+  await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
+    await route.fulfill({ json: { canManage: true, items: [] } })
+  })
+  await page.goto(settingsPath(team.workspaceId, 'announcements'))
+  await page.getByRole('button', { name: 'Write announcement' }).click()
+  const preview = page.getByRole('region', { name: 'Preview' })
+
+  await expect(page.getByText(/3 people see it from .+, .+\./)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Publish' })).toBeVisible()
+  await page.getByLabel('Headline').fill('The access review starts on Monday')
+  await page.getByLabel('Details').fill('Hello')
+  await expect(page.getByText('34 / 90')).toBeVisible()
+  await expect(page.getByText('5 / 1,000')).toBeVisible()
+  await expect(page.getByText('Plain text')).toBeVisible()
+
+  await page.getByRole('radio', { name: /^Important/ }).check()
+  await expect(page.getByText(/3 people confirm it from .+, .+\./)).toBeVisible()
+  await expect(preview.getByText('Important')).toBeVisible()
+  await expect(preview.getByText('Read', { exact: true })).toBeVisible()
+  await expect(preview.getByText('I have read this')).toBeVisible()
+  await expect(preview.getByText(/Alex Admin, until/)).toBeVisible()
+  await expect(preview.locator('svg.illo')).toHaveCount(1)
+
+  await page.getByRole('button', { name: /^Starts date/ }).click()
+  await pickDay(page, 10)
+  await expect(page.getByRole('button', { name: 'Schedule' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0)
 })

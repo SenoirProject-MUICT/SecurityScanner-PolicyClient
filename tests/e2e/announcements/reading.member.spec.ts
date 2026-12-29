@@ -67,7 +67,7 @@ test('platform is first, then the next window, with one persistent line and one 
   await expect(note).toContainText('Platform note')
   await note.getByRole('button', { name: 'Got it' }).click()
   await expect(note).toContainText('Workspace note')
-  await line.getByRole('button', { name: 'Read', exact: true }).click()
+  await line.getByRole('button', { name: 'Open', exact: true }).click()
   await expect(first).toBeVisible()
   await expect(first.getByRole('button', { name: 'I have read this' })).toHaveCount(0)
 })
@@ -132,6 +132,62 @@ test('an ended bell entry opens for a member and a scheduled item stays out of t
   const opened = page.getByRole('dialog', { name: 'Past announcement' })
   await expect(opened).toBeVisible()
   await expect(opened.getByRole('button', { name: 'I have read this' })).toHaveCount(0)
+})
+
+test('closing a note says it can be found again in the bell and offers Show again @regression', async ({ team }) => {
+  const page = await team.as('reviewer')
+  await mockAnnouncements(page, [item('A normal note', { level: 'normal', details: 'Please read the update.' })])
+  await page.goto(`/${team.workspaceId}`)
+  const note = page.getByRole('region', { name: 'Workspace announcement' })
+  await expect(note).toContainText('A normal note')
+  await note.getByRole('button', { name: 'Got it' }).click()
+  await expect(note).toHaveCount(0)
+  const toast = page.getByRole('status').filter({ hasText: 'Find it again in the bell.' })
+  await expect(toast).toBeVisible()
+  await expect(toast).toContainText('Closed')
+  await toast.getByRole('button', { name: 'Show again' }).click()
+  const opened = page.getByRole('dialog', { name: 'A normal note' })
+  await expect(opened).toBeVisible()
+  await expect(opened).toContainText('Please read the update.')
+})
+
+test('an important line names the writer and month-day date, then shows Confirmed and Open @regression', async ({ team }) => {
+  const page = await team.as('reviewer')
+  const now = Date.now()
+  const ends = new Date(now + 3 * 86_400_000)
+  const endsLabel = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(ends)
+  await mockAnnouncements(page, [
+    item('First important', { createdByName: 'Alex Morgan', startsAt: new Date(now - 60_000).toISOString(), endsAt: ends.toISOString() }),
+    item('Second important', { createdByName: 'Maya Chen', startsAt: new Date(now - 120_000).toISOString(), endsAt: ends.toISOString() }),
+  ])
+  await page.goto(`/${team.workspaceId}`)
+  const window = page.getByRole('dialog', { name: 'First important' })
+  await expect(window).toBeVisible()
+  await expect(window).toHaveAttribute('data-automatic', 'true')
+  await expect(window).toContainText('1 of 2.')
+  await expect(window).toContainText('Alex Morgan sees who has confirmed.')
+  const heading = window.getByRole('heading', { name: 'First important' })
+  await expect(heading).toBeFocused()
+  expect(await heading.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('none')
+
+  await window.getByRole('button', { name: 'I have read this' }).click()
+  const second = page.getByRole('dialog', { name: 'Second important' })
+  await expect(second).toBeVisible()
+  await second.getByRole('button', { name: 'I have read this' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  const line = page.getByRole('region', { name: 'Important announcement' })
+  await expect(line).toContainText(`Alex Morgan, until ${endsLabel}`)
+  await expect(line).toContainText('1 of 2')
+  await expect(line).toContainText('Confirmed')
+  await expect(line.getByRole('button', { name: 'Open', exact: true })).toBeVisible()
+  await expect(line.getByRole('button', { name: 'Read', exact: true })).toHaveCount(0)
+
+  await line.getByRole('button', { name: 'Open', exact: true }).click()
+  const reopened = page.getByRole('dialog', { name: 'First important' })
+  await expect(reopened).toBeVisible()
+  await expect(reopened.getByText(/You confirmed on /)).toBeVisible()
+  await expect(reopened.getByRole('button', { name: 'Close' }).first()).toBeVisible()
 })
 
 test('a note and line fit the page with the sidebar closed at 390 px @mobile', async ({ team }) => {

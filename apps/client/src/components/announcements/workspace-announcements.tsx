@@ -7,12 +7,13 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
 import { announcementKeys, announcements, hasAnnouncementFeed } from '@/libs/announcements/api'
-import { announcementSource, selectAnnouncements } from '@/libs/announcements/selection'
+import { announcementSource, importantAnnouncements, selectAnnouncements } from '@/libs/announcements/selection'
 import type { Announcement, CurrentAnnouncements } from '@/libs/announcements/types'
-import { formatDayMonth } from '@/libs/format'
+import { formatMonthDay, formatShortDateTime } from '@/libs/format'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { AnnouncementIllustration } from './announcement-illustration'
 import { AnnouncementContent } from './announcement-content'
+import { showAnnouncementToast } from './announcement-toast'
 import './announcements.css'
 
 const noAnnouncements: Announcement[] = []
@@ -44,6 +45,9 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
   const items = current.data?.items ?? noAnnouncements
   const currentTime = Math.max(now, current.dataUpdatedAt)
   const { line, note, next } = selectAnnouncements(items, currentTime)
+  const important = importantAnnouncements(items, currentTime)
+  const importantTotal = important.length
+  const linePosition = line ? important.findIndex((item) => item.id === line.id) : -1
   const shown = requestedId ? detail.data : opened?.path === location.pathname ? items.find((item) => item.id === opened.id) : undefined
   const dialogOpen = Boolean(shown || requestedId)
   const onScanReview = /\/security-reviews\/[^/]+$/.test(location.pathname) && !location.pathname.endsWith('/risk-types')
@@ -61,9 +65,10 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
 
   const receipt = useMutation({
     mutationFn: announcements.acknowledge,
-    async onSuccess(_, item) {
+    async onSuccess(response, item) {
+      const acknowledgedAt = response?.acknowledgedAt ?? new Date().toISOString()
       const confirm = (value: Announcement) => value.id === item.id && value.version === item.version
-        ? { ...value, needsAcknowledgement: false }
+        ? { ...value, needsAcknowledgement: false, acknowledgedAt }
         : value
       await client.cancelQueries({ queryKey: ['announcements', 'current'] })
       client.setQueriesData<CurrentAnnouncements>({ queryKey: ['announcements', 'current'] }, (value) =>
@@ -72,6 +77,17 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
       if (shown?.id === item.id) {
         if (opened?.automatic) setAdvance((count) => count + 1)
         close()
+      }
+      if (item.level === 'normal') {
+        showAnnouncementToast({
+          title: 'Closed',
+          description: 'Find it again in the bell.',
+          actionLabel: 'Show again',
+          onAction: () => {
+            receipt.reset()
+            setOpened({ id: item.id, path: location.pathname, automatic: false })
+          },
+        })
       }
       void client.invalidateQueries({ queryKey: ['announcements', 'confirmations'] })
     },
@@ -106,16 +122,21 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
 
   const error = receipt.error instanceof Error ? receipt.error.message : 'Try again in a moment.'
   const canAcknowledge = shown?.state === 'active' && Date.parse(shown.endsAt) > currentTime && shown.needsAcknowledgement
+  const shownPosition = shown && shown.level === 'important' ? important.findIndex((item) => item.id === shown.id) : -1
+  const writerName = shown?.createdByName || (shown?.scope === 'platform' ? 'Platform owner' : 'Workspace owner')
+  const lineMeta = `${line?.createdByName || (line ? announcementSource(line) : '')}, until ${line ? formatMonthDay(line.endsAt) : ''}${importantTotal > 1 && linePosition >= 0 ? ` · ${linePosition + 1} of ${importantTotal}` : ''}`
 
   return <>
     {line && <section className="announcement-line" aria-label="Important announcement">
       <span className="announcement-level"><Megaphone aria-hidden="true" />Important</span>
       <div className="announcement-line-text">
         <strong>{line.headline}</strong>
-        <span>{announcementSource(line)}, until {formatDayMonth(line.endsAt)}</span>
+        <span>{lineMeta}</span>
       </div>
       {!line.needsAcknowledgement && <span className="announcement-confirmed"><Check aria-hidden="true" />Confirmed</span>}
-      <Button size="sm" variant="outline" aria-disabled={receipt.isPending} onClick={() => open(line)}>Read</Button>
+      {line.needsAcknowledgement
+        ? <Button size="sm" aria-disabled={receipt.isPending} onClick={() => open(line)}>Read</Button>
+        : <Button size="sm" variant="outline" className="announcement-open" aria-disabled={receipt.isPending} onClick={() => open(line)}>Open</Button>}
     </section>}
     {children(note && <section className="announcement-note" aria-label="Workspace announcement">
       <AnnouncementIllustration className="announcement-note-illustration" />
@@ -133,7 +154,7 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
       : null)}
     <span role="status" className="sr-only">{line && `Important announcement: ${line.headline}. `}{note && `Announcement: ${note.headline}.`}</span>
     <Dialog open={dialogOpen} disablePointerDismissal={Boolean(canAcknowledge && shown?.level === 'important')} onOpenChange={(isOpen) => { if (!isOpen && !receipt.isPending) { receipt.reset(); close() } }}>
-      <DialogContent className="announcement-dialog announcement-reader sm:max-w-[640px]" initialFocus={readerTitle} showCloseButton={!canAcknowledge || shown?.level !== 'important'}>
+      <DialogContent className="announcement-dialog announcement-reader" data-automatic={opened?.automatic ? 'true' : undefined} initialFocus={readerTitle} showCloseButton={!canAcknowledge || shown?.level !== 'important'}>
         {shown ? <>
           <div className="announcement-reader-body">
             {shown.level === 'important' && <div className="announcement-reader-header"><AnnouncementIllustration /><span className="announcement-level"><Megaphone aria-hidden="true" />Important</span></div>}
@@ -143,10 +164,20 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
           </div>
           {canAcknowledge && <footer className="announcement-reader-footer">
             <div>
-              {shown.level === 'important' && <p className="announcement-quiet">{shown.scope === 'workspace' ? 'The workspace owner sees who has confirmed.' : 'The platform owner sees how many people have confirmed.'}</p>}
+              {shown.level === 'important' && <p className="announcement-quiet">
+                {importantTotal > 1 && shownPosition >= 0 && <strong>{shownPosition + 1} of {importantTotal}. </strong>}
+                {writerName} sees {shown.scope === 'platform' ? 'how many have confirmed' : 'who has confirmed'}.
+              </p>}
               {receipt.isError && receipt.variables?.id === shown.id && <p className="announcement-error" role="alert">Couldn’t save your response. {error}</p>}
             </div>
             <Button aria-disabled={receipt.isPending} onClick={() => { if (!receipt.isPending) receipt.mutate(shown) }}>{shown.level === 'important' ? 'I have read this' : 'Got it'}</Button>
+          </footer>}
+          {!canAcknowledge && shown.level === 'important' && shown.state === 'active' && <footer className="announcement-reader-footer">
+            <p className="announcement-quiet announcement-confirmed-note">
+              <Check aria-hidden="true" />
+              <span>{shown.acknowledgedAt ? `You confirmed on ${formatShortDateTime(shown.acknowledgedAt)}` : 'You confirmed.'}</span>
+            </p>
+            <Button variant="outline" onClick={() => { receipt.reset(); close() }}>Close</Button>
           </footer>}
         </> : <div className="announcement-reader-body">
           <DialogTitle ref={readerTitle} tabIndex={-1}>Announcement</DialogTitle>
