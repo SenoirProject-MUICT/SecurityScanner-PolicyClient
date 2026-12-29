@@ -400,7 +400,7 @@ export async function changeAddress({
   const previousOldCaddy = fs.existsSync(oldCaddyPath) ? fs.readFileSync(oldCaddyPath, 'utf8') : null
   const previousForgottenCaddy = fs.existsSync(forgottenCaddyPath) ? fs.readFileSync(forgottenCaddyPath, 'utf8') : null
   const hadSavedOwnCerts = fs.existsSync(path.join(certDir, 'own-cert.pem')) && fs.existsSync(path.join(certDir, 'own-key.pem'))
-  const previous = { settings: current, hadCerts }
+  const previous = { settings: current, hadCerts, hadOwnCerts: hadSavedOwnCerts }
 
   const failAndKeepOld = reason => {
     print(`The new address doesn't work yet: ${reason}. Zentra still runs at ${current.SITE_URL}. Nothing was changed.`)
@@ -412,6 +412,13 @@ export async function changeAddress({
     print('Check the server status with  sudo zentra status  and the container logs.')
     return { ok: false, reason, rollbackFailed: true, rollbackErrors: errors }
   }
+
+  const nextForgotten = (priorState?.forgotten ?? []).filter(host => host !== newHost)
+  const stageCandidateDefaultSni = !sameHost && !isDualOwnIp
+    && choice.connection === 'own' && isIPv4(newHost)
+    && !['http', 'proxy'].includes(current.ZENTRA_CONNECTION)
+  const conflictingOld = !sameHost && priorState?.old?.host === newHost
+  const conflictingForgotten = !sameHost && (priorState?.forgotten ?? []).includes(newHost)
 
   let stagedDualCert = null
   if (isDualOwnIp) {
@@ -425,17 +432,43 @@ export async function changeAddress({
 
   // Steps 3–5: add candidate site next to old address and verify it (only when port overlay matches).
   if (!overlayChanges && !sameHost) {
-    const restoreCandidateDual = () => {
-      if (!isDualOwnIp) return
-      writeSettings(etcDir, settingsToOptions(current))
-      if (hadSavedOwnCerts) {
-        copyCertificateFiles({ certDir, fromPrefix: 'saved-own-', toPrefix: 'own-', owner })
-      } else {
-        removeCertificateFiles(certDir, 'own-')
+    const recoverCandidate = reason => {
+      const errors = []
+      const run = (label, fn) => {
+        try { fn() } catch (err) { errors.push(`${label}: ${err.message || 'failed'}`) }
       }
-      removeCertificateFiles(certDir, 'saved-own-')
+      run('remove candidate', () => cleanupCandidate(certDir))
+      if (isDualOwnIp || stageCandidateDefaultSni) {
+        run('restore settings', () => writeSettings(etcDir, settingsToOptions(current)))
+      }
+      if (isDualOwnIp) {
+        run('restore own certificate', () => {
+          if (hadSavedOwnCerts) {
+            copyCertificateFiles({ certDir, fromPrefix: 'saved-own-', toPrefix: 'own-', owner })
+          } else {
+            removeCertificateFiles(certDir, 'own-')
+          }
+          removeCertificateFiles(certDir, 'saved-own-')
+        })
+      }
+      if (conflictingOld && previousOldCaddy !== null) {
+        run('restore old address rule', () => writeCaddyFile(certDir, OLD_FILE, previousOldCaddy, owner))
+      }
+      if (conflictingForgotten) {
+        run('restore forgotten hosts rule', () => {
+          if (previousForgottenCaddy !== null) {
+            writeCaddyFile(certDir, FORGOTTEN_FILE, previousForgottenCaddy, owner)
+          } else {
+            fs.rmSync(forgottenCaddyPath, { force: true })
+          }
+        })
+      }
+      run('restartWeb', () => compose('restartWeb'))
+      return errors.length ? reportIncompleteRollback(reason, errors) : failAndKeepOld(reason)
     }
     try {
+      if (conflictingOld) fs.rmSync(oldCaddyPath, { force: true })
+      if (conflictingForgotten) syncForgottenCaddy(certDir, nextForgotten, current.ZENTRA_CONNECTION, owner)
       if (choice.connection === 'files' && choice.certPem && choice.keyPem) {
         installCertificateFiles({ certDir, prefix: 'candidate-', certPem: choice.certPem, keyPem: choice.keyPem, owner })
       }
@@ -449,12 +482,7 @@ export async function changeAddress({
           host: newHost, ip, bindAddress: nextSettings.ZENTRA_BIND_ADDRESS,
           connection: 'own', staging: false,
         })
-        if (!check.ok) {
-          cleanupCandidate(certDir)
-          restoreCandidateDual()
-          compose('restartWeb')
-          return failAndKeepOld(check.reason)
-        }
+        if (!check.ok) return recoverCandidate(check.reason)
       } else if (choice.connection === 'auto') {
         // Step 4: trial (staging) certificate first so failed attempts do not consume rate limits.
         writeCaddyFile(certDir, CANDIDATE_FILE, buildCandidateCaddy({ address: newHost, connection: 'auto', staging: true }), owner)
@@ -463,11 +491,7 @@ export async function changeAddress({
           host: newHost, ip, bindAddress: nextSettings.ZENTRA_BIND_ADDRESS,
           connection: 'auto', staging: true,
         })
-        if (!stagingProbe.ok) {
-          cleanupCandidate(certDir)
-          compose('restartWeb')
-          return failAndKeepOld(stagingProbe.reason)
-        }
+        if (!stagingProbe.ok) return recoverCandidate(stagingProbe.reason)
         // Step 4b: real certificate now that the trial certificate succeeded.
         writeCaddyFile(certDir, CANDIDATE_FILE, buildCandidateCaddy({ address: newHost, connection: 'auto', staging: false }), owner)
         compose('restartWeb')
@@ -475,29 +499,22 @@ export async function changeAddress({
           host: newHost, ip, bindAddress: nextSettings.ZENTRA_BIND_ADDRESS,
           connection: 'auto', staging: false,
         })
-        if (!prodProbe.ok) {
-          cleanupCandidate(certDir)
-          compose('restartWeb')
-          return failAndKeepOld(prodProbe.reason)
-        }
+        if (!prodProbe.ok) return recoverCandidate(prodProbe.reason)
       } else {
+        if (stageCandidateDefaultSni) {
+          // Temporarily point default_sni to the candidate IP so non-SNI probes receive its cert.
+          writeSettings(etcDir, { ...settingsToOptions(current), defaultSni: newHost })
+        }
         writeCaddyFile(certDir, CANDIDATE_FILE, buildCandidateCaddy({ address: newHost, connection: choice.connection }), owner)
         compose('restartWeb')
         const check = await probe({
           host: newHost, ip, bindAddress: nextSettings.ZENTRA_BIND_ADDRESS,
           connection: choice.connection, certPem: choice.certPem, staging: false,
         })
-        if (!check.ok) {
-          cleanupCandidate(certDir)
-          compose('restartWeb')
-          return failAndKeepOld(check.reason)
-        }
+        if (!check.ok) return recoverCandidate(check.reason)
       }
     } catch (error) {
-      cleanupCandidate(certDir)
-      try { restoreCandidateDual() } catch { /* Best-effort restore. */ }
-      try { compose('restartWeb') } catch { /* Best-effort restore of web server. */ }
-      return failAndKeepOld(error.message || 'could not start the new address')
+      return recoverCandidate(error.message || 'could not start the new address')
     }
   }
 
@@ -521,7 +538,6 @@ export async function changeAddress({
     }
   }
 
-  const nextForgotten = (priorState?.forgotten ?? []).filter(host => host !== newHost)
   let oldInfo = null
   try {
     const hasOldCerts = !sameHost && current.ZENTRA_CONNECTION === 'files' && hadCerts
@@ -533,9 +549,10 @@ export async function changeAddress({
     if (choice.connection === 'files' && choice.certPem && choice.keyPem) {
       installCertificateFiles({ certDir, prefix: '', certPem: choice.certPem, keyPem: choice.keyPem, owner })
     }
+    const retainDualOnSameHost = sameHost && !overlayChanges && Boolean(priorState?.old?.hasDualCert) && choice.connection === 'own'
     if (isDualOwnIp && stagedDualCert) {
       installCertificateFiles({ certDir, prefix: 'own-', certPem: stagedDualCert.certPem, keyPem: stagedDualCert.keyPem, owner })
-    } else if (!nextOwnTls) {
+    } else if (!nextOwnTls && !retainDualOnSameHost) {
       removeCertificateFiles(certDir, 'own-')
     }
     writeSettings(etcDir, settingsToOptions(nextSettings))
@@ -556,13 +573,14 @@ export async function changeAddress({
       }
     } else if (priorState?.old && !overlayChanges) {
       // Rebuild retained old.caddy so scheme changes update both redirect and 410 body.
+      // Drop dualCertPrefix when switching off own TLS so old.caddy never points to removed files.
       writeCaddyFile(certDir, OLD_FILE, buildOldAddressCaddy({
         oldSettings: { SITE_URL: priorState.old.siteUrl, ZENTRA_CONNECTION: priorState.old.connection },
         newSiteUrl,
         newConnection: choice.connection,
-        ...(priorState.old.hasDualCert ? { dualCertPrefix: 'own-' } : {}),
+        ...(retainDualOnSameHost ? { dualCertPrefix: 'own-' } : {}),
       }), owner)
-      oldInfo = priorState.old
+      oldInfo = { ...priorState.old, hasDualCert: retainDualOnSameHost }
     } else {
       fs.rmSync(oldCaddyPath, { force: true })
       removeCertificateFiles(certDir, 'old-')
@@ -601,6 +619,11 @@ export async function changeAddress({
     copyCertificateFiles({ certDir, fromPrefix: 'next-previous-', toPrefix: 'previous-', owner })
   } else {
     removeCertificateFiles(certDir, 'previous-')
+  }
+  if (hadSavedOwnCerts) {
+    copyCertificateFiles({ certDir, fromPrefix: 'saved-own-', toPrefix: 'previous-own-', owner })
+  } else {
+    removeCertificateFiles(certDir, 'previous-own-')
   }
   cleanupStaging(certDir)
 
@@ -666,18 +689,31 @@ export async function undoAddress({ etcDir, ip, print, compose, probe = probeAdd
     fail('address', 'There is no previous address to go back to.')
   }
   const certDir = path.join(etcDir, 'certs')
-  const { settings, hadCerts } = state.previous
+  const { settings, hadCerts, hadOwnCerts } = state.previous
   const prevHost = new URL(settings.SITE_URL).hostname
   const nextForgotten = (state.forgotten ?? []).filter(host => host !== prevHost)
-  writeSettings(etcDir, settingsToOptions(settings))
+  const hasPreviousOwn = Boolean(hadOwnCerts)
+    && fs.existsSync(path.join(certDir, 'previous-own-cert.pem'))
+    && fs.existsSync(path.join(certDir, 'previous-own-key.pem'))
+  const restoredOptions = settingsToOptions(settings)
+  // Restore the dual-IP cert when previous settings reference it; otherwise fall back to internal TLS.
+  if (restoredOptions.ownTls === 'dual' && !hasPreviousOwn) {
+    restoredOptions.ownTls = undefined
+  }
+  writeSettings(etcDir, restoredOptions)
   if (hadCerts) {
     copyCertificateFiles({ certDir, fromPrefix: 'previous-', toPrefix: '', owner })
   } else {
     removeCertificateFiles(certDir, '')
   }
+  if (restoredOptions.ownTls === 'dual' && hasPreviousOwn) {
+    copyCertificateFiles({ certDir, fromPrefix: 'previous-own-', toPrefix: 'own-', owner })
+  } else {
+    removeCertificateFiles(certDir, 'own-')
+  }
+  removeCertificateFiles(certDir, 'previous-own-')
   fs.rmSync(path.join(certDir, OLD_FILE), { force: true })
   removeCertificateFiles(certDir, 'old-')
-  removeCertificateFiles(certDir, 'own-')
   syncForgottenCaddy(certDir, nextForgotten, settings.ZENTRA_CONNECTION, owner)
   cleanupCandidate(certDir)
   cleanupStaging(certDir)

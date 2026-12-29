@@ -570,3 +570,129 @@ test('incomplete rollback attempts remaining restarts and does not claim nothing
   assert.doesNotMatch(rec.getOutput(), /Nothing was changed\./)
   assert.match(rec.getOutput(), /could not finish restoring/i)
 })
+
+test('candidate staging reports incomplete recovery when restoring web also fails', async t => {
+  const { etcDir } = setupEtc(t, { address: '192.168.1.20', connection: 'own' })
+  const rec = recorder({
+    failAction: action => action === 'restartWeb',
+  })
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'zentra.company.com', '--https', 'auto'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...rec,
+  })
+  assert.equal(res.ok, false)
+  assert.equal(res.rollbackFailed, true)
+  assert.doesNotMatch(rec.getOutput(), /Nothing was changed\./)
+  assert.match(rec.getOutput(), /could not finish restoring/i)
+})
+
+test('dual own-IP cert stays consistent across undo and switching B to http', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: '192.168.1.20', connection: 'own' })
+  // A (own IP) -> B (own IP): generates dual cert.
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', '192.168.1.30', '--https', 'own'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20', '192.168.1.30'], owner: me,
+    ...recorder(),
+  })
+  const dualCertPem = fs.readFileSync(path.join(certDir, 'own-cert.pem'), 'utf8')
+
+  // B -> C (domain): then --undo must restore B WITH own-cert.pem intact.
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'zentra.company.com', '--https', 'auto'],
+    ip: '192.168.1.30', addresses: ['192.168.1.30'], lookup: async () => ['192.168.1.30'], owner: me,
+    ...recorder(),
+  })
+  await undoAddress({ etcDir, ip: '192.168.1.30', owner: me, ...recorder() })
+  assert.equal(readSettings(etcDir).SITE_URL, 'https://192.168.1.30')
+  assert.equal(readSettings(etcDir).ZENTRA_OWN_TLS, 'dual')
+  assert.equal(fs.readFileSync(path.join(certDir, 'own-cert.pem'), 'utf8'), dualCertPem)
+
+  // Now switch B to http: old.caddy must switch back to tls internal when own-cert.pem is deleted.
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', '192.168.1.20', '--https', 'own'],
+    ip: '192.168.1.30', addresses: ['192.168.1.20', '192.168.1.30'], owner: me,
+    ...recorder(),
+  })
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', '192.168.1.30', '--https', 'own'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20', '192.168.1.30'], owner: me,
+    ...recorder(),
+  })
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--https', 'off', '--accept-no-encryption'],
+    ip: '192.168.1.30', addresses: ['192.168.1.30'], owner: me,
+    ...recorder(),
+  })
+  assert.equal(fs.existsSync(path.join(certDir, 'own-cert.pem')), false)
+  const oldCaddy = fs.readFileSync(path.join(certDir, 'old.caddy'), 'utf8')
+  assert.doesNotMatch(oldCaddy, /own-cert\.pem/)
+  assert.match(oldCaddy, /tls internal/)
+})
+
+test('moving from own-certificate domain to own-certificate IP stages candidate default_sni and restores on failure', async t => {
+  const { etcDir } = setupEtc(t, { address: 'zentra.company.com', connection: 'own' })
+  let candidateDefaultSni = null
+  const failRec = recorder({
+    compose: undefined,
+    probeFn: async () => {
+      candidateDefaultSni = readSettings(etcDir).ZENTRA_DEFAULT_SNI
+      return { ok: false, reason: 'probe failed' }
+    },
+  })
+  // Wrap compose to inspect settings.env when restartWeb runs for candidate.
+  const origCompose = failRec.compose
+  const inspectCompose = action => {
+    if (action === 'restartWeb' && candidateDefaultSni === null) {
+      candidateDefaultSni = readSettings(etcDir).ZENTRA_DEFAULT_SNI
+    }
+    return origCompose(action)
+  }
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', '192.168.1.20', '--https', 'own'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...failRec,
+    compose: inspectCompose,
+  })
+  assert.equal(res.ok, false)
+  assert.equal(candidateDefaultSni, '192.168.1.20')
+  assert.equal(readSettings(etcDir).ZENTRA_DEFAULT_SNI, 'zentra.company.com')
+})
+
+test('moving back to a forgotten or active old proxy host clears conflict during candidate staging and restores on failure', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: 'a.company.com', connection: 'proxy', trustedProxy: '127.0.0.1' })
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'b.company.com', '--https', 'proxy', '--proxy-ip', '127.0.0.1'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  await forgetOldAddress({ etcDir, owner: me, ...recorder() })
+  assert.match(fs.readFileSync(path.join(certDir, 'forgotten.caddy'), 'utf8'), /a\.company\.com/)
+
+  let forgottenDuringProbe = null
+  const failRec = recorder({
+    probeFn: async () => {
+      forgottenDuringProbe = fs.existsSync(path.join(certDir, 'forgotten.caddy'))
+        ? fs.readFileSync(path.join(certDir, 'forgotten.caddy'), 'utf8')
+        : ''
+      return { ok: false, reason: 'probe failed' }
+    },
+  })
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'a.company.com', '--https', 'proxy', '--proxy-ip', '127.0.0.1'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...failRec,
+  })
+  assert.equal(res.ok, false)
+  assert.equal(forgottenDuringProbe, '')
+  assert.match(fs.readFileSync(path.join(certDir, 'forgotten.caddy'), 'utf8'), /a\.company\.com/)
+})
