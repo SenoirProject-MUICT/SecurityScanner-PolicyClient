@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { Worker } from 'node:worker_threads'
 import { DEFAULT_BACKUP_DIR, createBackup, parsePostgresMajor } from './backup.mjs'
 import { runCompose } from './compose.mjs'
-import { fail, version } from './release.mjs'
+import { fail, readFile, version } from './release.mjs'
 import { ownsCommand, writeAsset } from './recovery.mjs'
 import {
   cleanupFailedVolumes,
@@ -15,7 +15,7 @@ import {
   rollbackUpdate,
   writeUpdateJournal,
 } from './rollback.mjs'
-import { API_IDS, prepareDirectory, prepareUpdateDir, readState, writeAtomic, writeState, writeStatus } from './state.mjs'
+import { API_IDS, prepareDirectory, prepareUpdateDir, readRequestFile, readState, writeAtomic, writeState, writeStatus } from './state.mjs'
 import { cleanEnv, verifyRelease } from './verify.mjs'
 
 export const UPDATE_REPOSITORY = 'SenoirProject-MUICT/SecurityScanner-PolicyClient'
@@ -27,6 +27,11 @@ export const DEFAULT_DRAIN_MS = 3000
 export const RECOVERY_UNIT = 'zentra-update-recover.service'
 export const PAUSE_GATE_UNIT = 'zentra-update-pause.service'
 export const RECOVERY_UNITS = Object.freeze([PAUSE_GATE_UNIT, RECOVERY_UNIT])
+export const REQUEST_PATH_UNIT = 'zentra-update.path'
+export const REQUEST_SERVICE_UNIT = 'zentra-update.service'
+export const REQUEST_UNITS = Object.freeze([REQUEST_PATH_UNIT, REQUEST_SERVICE_UNIT])
+export const UPDATE_UNITS = Object.freeze([...RECOVERY_UNITS, ...REQUEST_UNITS])
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
 export const RELEASE_ASSETS = Object.freeze([
   'release.json',
   'release.json.sigstore.json',
@@ -37,7 +42,7 @@ export const RELEASE_ASSETS = Object.freeze([
   'database/pg_hba.conf',
   'router/Caddyfile',
 ])
-const REQUIRED_MANIFEST_ASSETS = new Set(['release.json', 'release.json.sigstore.json'])
+const REQUIRED_RELEASE_ASSETS = RELEASE_ASSETS.map(name => name.split('/').at(-1))
 const MAX_ASSET_BYTES = 4 << 20
 const TAG_PATTERN = /^v((?:0|[1-9]\d{0,14})(?:\.(?:0|[1-9]\d{0,14})){2})$/
 
@@ -81,6 +86,10 @@ export function validateUpdateArgs(args = []) {
   if (args.length === 0) return { mode: 'update' }
   if (args.length === 1 && args[0] === '--check') return { mode: 'check' }
   if (args.length === 1 && args[0] === 'install-units') return { mode: 'install-units' }
+  if (args[0] === '--from-request') {
+    if (args.length !== 1) fail('bad-command', 'Use: sudo zentra update --from-request')
+    return { mode: 'from-request' }
+  }
   if (args[0] === 'repair') {
     if (args.length === 1) return { mode: 'repair', onBoot: false }
     if (args.length === 2 && args[1] === '--on-boot') return { mode: 'repair', onBoot: true }
@@ -265,10 +274,12 @@ export async function fetchLatestRelease({
     if (typeof item.tag_name !== 'string' || !TAG_PATTERN.test(item.tag_name)) continue
     const names = new Set(
       (Array.isArray(item.assets) ? item.assets : [])
-        .filter(asset => asset && typeof asset.name === 'string')
+        .filter(asset => asset && typeof asset.name === 'string'
+          && (!Object.hasOwn(asset, 'state') || asset.state === 'uploaded')
+          && (!Object.hasOwn(asset, 'size') || (Number.isInteger(asset.size) && asset.size > 0)))
         .map(asset => asset.name),
     )
-    if ([...REQUIRED_MANIFEST_ASSETS].every(name => names.has(name))) {
+    if (REQUIRED_RELEASE_ASSETS.every(name => names.has(name))) {
       candidates.push(item.tag_name)
     }
   }
@@ -323,14 +334,15 @@ function updateHostWrapper(commandPath, nextVersion, toolsImage) {
 export function installRecoveryUnit({
   sourceDir = path.resolve(import.meta.dirname, 'systemd'),
   targetDir = fs.existsSync('/host-systemd') ? '/host-systemd' : '/etc/systemd/system',
+  units = UPDATE_UNITS,
 } = {}) {
   prepareDirectory(targetDir, 0o755)
-  for (const unit of RECOVERY_UNITS) {
+  for (const unit of units) {
     const src = path.join(sourceDir, unit)
     if (!fs.existsSync(src)) fail('update-failed', `The startup unit ${unit} is missing from the tools image.`)
     writeAtomic(path.join(targetDir, unit), fs.readFileSync(src), { mode: 0o644 })
   }
-  return { ok: true, unit: RECOVERY_UNIT, units: [...RECOVERY_UNITS], targetDir }
+  return { ok: true, unit: RECOVERY_UNIT, units: [...units], targetDir }
 }
 
 function normalizeRegistration(value) {
@@ -461,6 +473,8 @@ export async function runUpdate({
   installed,
   fromRelease,
   targetTag,
+  requestToken,
+  onStatusWritten,
   owner = API_IDS,
   minFreeBytes = DEFAULT_MIN_FREE_BYTES,
   drainMs = DEFAULT_DRAIN_MS,
@@ -475,12 +489,15 @@ export async function runUpdate({
   print = () => {},
   now = () => new Date(),
 } = {}) {
+  if (requestToken !== undefined && (typeof requestToken !== 'string' || !TOKEN_PATTERN.test(requestToken))) {
+    fail('bad-request', 'Invalid update request.')
+  }
   const existingJournal = readUpdateJournal(etcDir)
   if (existingJournal && existingJournal.phase !== 'idle') {
     fail('unfinished-update', 'A previous update did not finish. Run sudo zentra update repair first.')
   }
   const previousFailedVolumes = existingJournal?.failedVolumes ?? []
-  const token = makeToken()
+  const token = requestToken ?? makeToken()
   const startedAt = now().toISOString()
   const steps = makeSteps()
   let targetVersion = targetTag ? normalizeTag(targetTag).slice(1) : null
@@ -505,6 +522,14 @@ export async function runUpdate({
     writeStatus(updateDir, { ...snapshot(extra), paused: false }, owner)
   }
 
+  const clearOrIdleJournal = () => {
+    if (previousFailedVolumes.length) {
+      writeUpdateJournal(etcDir, { format: 1, phase: 'idle', failedVolumes: previousFailedVolumes })
+    } else {
+      clearUpdateJournal(etcDir)
+    }
+  }
+
   const heartbeat = createPauseHeartbeat({
     updateDir,
     owner,
@@ -521,11 +546,30 @@ export async function runUpdate({
 
   // Step 1: Check the release (nothing changed on failure).
   setStep(steps, 'check', 'running')
+  if (requestToken) {
+    writeUpdateJournal(etcDir, {
+      format: 1,
+      phase: 'check',
+      fromVersion: installed,
+      ...(targetVersion ? { toVersion: targetVersion } : {}),
+      token,
+      startedAt,
+      ...(previousFailedVolumes.length ? { failedVolumes: previousFailedVolumes } : {}),
+    })
+    writeUnpaused()
+    onStatusWritten?.()
+  }
   let resolvedTag
   try {
     resolvedTag = targetTag ? normalizeTag(targetTag) : await fetchLatestRelease({ fetchImpl })
     if (!resolvedTag) {
       setStep(steps, 'check', 'done', 'Already up to date')
+      if (requestToken) {
+        currentState = 'succeeded'
+        statusMessage = `Zentra ${installed} is up to date.`
+        writeUnpaused({ finishedAt: now().toISOString() })
+        clearOrIdleJournal()
+      }
       return { ok: true, updateAvailable: false, from: installed, to: installed, rolledBack: false }
     }
     targetVersion = resolvedTag.slice(1)
@@ -539,11 +583,23 @@ export async function runUpdate({
     currentState = 'failed'
     statusMessage = error.message
     writeUnpaused({ finishedAt: now().toISOString() })
+    clearOrIdleJournal()
     throw error
   }
 
   // Step 2: Download and verify the release (nothing changed on failure).
   setStep(steps, 'download', 'running')
+  if (requestToken) {
+    writeUpdateJournal(etcDir, {
+      format: 1,
+      phase: 'download',
+      fromVersion: installed,
+      toVersion: targetVersion,
+      token,
+      startedAt,
+      ...(previousFailedVolumes.length ? { failedVolumes: previousFailedVolumes } : {}),
+    })
+  }
   prepareDirectory(releasesRoot, 0o700)
   const stagingDir = path.join(releasesRoot, `.staging-${targetVersion}-${randomBytes(4).toString('hex')}`)
   const targetReleaseDir = path.join(releasesRoot, targetVersion)
@@ -570,6 +626,7 @@ export async function runUpdate({
     currentState = 'failed'
     statusMessage = error.message
     writeUnpaused({ finishedAt: now().toISOString() })
+    clearOrIdleJournal()
     return {
       ok: false,
       phase: 'download',
@@ -832,6 +889,84 @@ export async function runUpdate({
   }
 }
 
+export async function runUpdateFromRequest({
+  updateDir = '/var/lib/zentra/update',
+  expectedUid = API_IDS.uid,
+  fromRelease,
+  getFromRelease,
+  ...options
+} = {}) {
+  let dirStat
+  try {
+    dirStat = fs.lstatSync(updateDir)
+  } catch (error) {
+    if (error.code === 'ENOENT') return { ok: true, skipped: true, reason: 'missing' }
+    fail('bad-request', 'Invalid update request.')
+  }
+  if (!dirStat.isDirectory()) fail('bad-request', 'Invalid update request.')
+
+  const reqPath = path.join(updateDir, 'request.json')
+  const processingPath = path.join(updateDir, '.request.processing')
+  fs.rmSync(processingPath, { force: true })
+
+  const entry = fs.lstatSync(reqPath, { throwIfNoEntry: false })
+  if (!entry) return { ok: true, skipped: true, reason: 'missing' }
+  if (entry.isDirectory()) fail('bad-request', 'Invalid update request.')
+
+  try {
+    fs.renameSync(reqPath, processingPath)
+  } catch (error) {
+    if (error.code === 'ENOENT') return { ok: true, skipped: true, reason: 'cancelled' }
+    fail('bad-request', 'Invalid update request.')
+  }
+
+  let request
+  try {
+    request = readRequestFile(processingPath, { expectedUid })
+    if (!request) return { ok: true, skipped: true, reason: 'cancelled' }
+
+    let resolvedFromRelease = fromRelease
+    if (resolvedFromRelease === undefined && typeof getFromRelease === 'function') {
+      try {
+        resolvedFromRelease = getFromRelease()
+      } catch (error) {
+        const journal = options.etcDir ? readUpdateJournal(options.etcDir) : null
+        if (!journal || journal.phase === 'idle') {
+          const owner = options.owner ?? API_IDS
+          const now = options.now ?? (() => new Date())
+          prepareUpdateDir(updateDir, owner)
+          writeStatus(updateDir, {
+            token: request.token,
+            ...(options.installed ? { from: options.installed } : {}),
+            to: request.version.slice(1),
+            state: 'failed',
+            paused: false,
+            rolledBack: false,
+            message: 'Could not verify the currently installed release.',
+            steps: [],
+            log: [],
+            finishedAt: now().toISOString(),
+          }, owner)
+        }
+        throw error
+      }
+    }
+
+    return await runUpdate({
+      ...options,
+      updateDir,
+      fromRelease: resolvedFromRelease,
+      targetTag: request.version,
+      requestToken: request.token,
+      onStatusWritten: () => {
+        try { fs.unlinkSync(processingPath) } catch { /* already gone */ }
+      },
+    })
+  } finally {
+    try { fs.unlinkSync(processingPath) } catch { /* already gone */ }
+  }
+}
+
 export async function repairUpdate({
   etcDir = '/etc/zentra',
   updateDir = '/var/lib/zentra/update',
@@ -866,6 +1001,46 @@ export async function repairUpdate({
       }, owner)
       fail('unfinished-update', 'An interrupted update has no recovery journal. Check the server before opening Zentra.')
     }
+    const processingPath = path.join(updateDir, '.request.processing')
+    let claimed = null
+    try {
+      claimed = readRequestFile(processingPath)
+    } catch {
+      claimed = null
+    }
+    if (claimed) {
+      let existingStatus = null
+      try {
+        const bytes = readFile(path.join(updateDir, 'status.json'), 256 * 1024, 'bad-status')
+        existingStatus = bytes ? JSON.parse(bytes.toString('utf8')) : null
+      } catch {
+        existingStatus = null
+      }
+      const alreadyTerminal = existingStatus
+        && typeof existingStatus === 'object'
+        && existingStatus.token === claimed.token
+        && existingStatus.paused !== true
+        && (existingStatus.state === 'succeeded' || existingStatus.state === 'failed')
+      if (!alreadyTerminal) {
+        prepareUpdateDir(updateDir, owner)
+        writeStatus(updateDir, {
+          token: claimed.token,
+          ...(state?.installed ? { from: state.installed } : {}),
+          to: claimed.version.slice(1),
+          state: 'failed',
+          paused: false,
+          rolledBack: false,
+          message: 'Previous interrupted update check was cleaned up.',
+          steps: [],
+          log: [],
+          finishedAt: now().toISOString(),
+        }, owner)
+      }
+      fs.rmSync(processingPath, { force: true })
+      print('Cleaned up an interrupted update check.')
+      return { ok: true, recovered: true, action: 'cleaned' }
+    }
+    fs.rmSync(processingPath, { force: true })
     if (!onBoot) print('No interrupted update to repair.')
     return { ok: true, recovered: false }
   }
@@ -875,6 +1050,7 @@ export async function repairUpdate({
   // Interrupted before pause: nothing live changed.
   if (phase === 'check' || phase === 'download') {
     cleanupStagingDirs(releasesRoot)
+    fs.rmSync(path.join(updateDir, '.request.processing'), { force: true })
     if (failedVolumes.length) {
       writeUpdateJournal(etcDir, { format: 1, phase: 'idle', failedVolumes })
     } else {

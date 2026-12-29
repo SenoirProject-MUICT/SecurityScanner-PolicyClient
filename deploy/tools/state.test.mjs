@@ -85,18 +85,31 @@ test('a link left in the update folder is replaced, not followed', t => {
   assert.ok(fs.lstatSync(path.join(dir, 'status.json')).isFile())
 })
 
-test('a request from the app is read only when it is exactly a version and a token', t => {
+test('a request from the app is read only when it is a private regular file with a version and token', t => {
   const dir = folder(t)
   const file = path.join(dir, 'request.json')
   const token = 'A'.repeat(43)
   assert.equal(readRequest(dir), null)
-  fs.writeFileSync(file, JSON.stringify({ version: 'v1.5.0', token, extra: 'ignored' }))
+  fs.writeFileSync(file, JSON.stringify({ version: 'v1.5.0', token, extra: 'ignored' }), { mode: 0o600 })
   assert.deepEqual(readRequest(dir), { version: 'v1.5.0', token })
+  assert.deepEqual(readRequest(dir, { expectedUid: process.getuid() }), { version: 'v1.5.0', token })
+  assert.throws(() => readRequest(dir, { expectedUid: process.getuid() + 1 }), refused('bad-request'))
+  for (const mode of [0o644, 0o640, 0o666]) {
+    fs.chmodSync(file, mode)
+    assert.throws(() => readRequest(dir), refused('bad-request'), mode.toString(8))
+  }
+  fs.chmodSync(file, 0o600)
   for (const bad of ['{', '[]', JSON.stringify({ version: '1.5.0', token }), JSON.stringify({ version: 'v1.5.0;x', token }),
+    JSON.stringify({ version: '../v1.5.0', token }), JSON.stringify({ version: 'v01.5.0', token }),
     JSON.stringify({ version: 'v1.5.0', token: 'a b' }), 'x'.repeat(100_000)]) {
-    fs.writeFileSync(file, bad)
+    fs.writeFileSync(file, bad, { mode: 0o600 })
     assert.throws(() => readRequest(dir), refused('bad-request'), bad.slice(0, 60))
   }
+  fs.rmSync(file)
+  const linked = path.join(folder(t), 'other.json')
+  fs.writeFileSync(linked, JSON.stringify({ version: 'v1.5.0', token }), { mode: 0o600 })
+  fs.linkSync(linked, file)
+  assert.throws(() => readRequest(dir), refused('bad-request'))
   fs.rmSync(file)
   fs.symlinkSync('/etc/hosts', file)
   assert.throws(() => readRequest(dir), refused('bad-request'))

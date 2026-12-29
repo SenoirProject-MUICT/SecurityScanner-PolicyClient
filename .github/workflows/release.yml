@@ -339,13 +339,22 @@ jobs:
           cosign sign-blob --yes --bundle release-artifacts/release.json.sigstore.json \
             release-artifacts/release.json
 
-      - name: Attach install.sh, release.json and its signature
+      - name: Attach install.sh, release files, release.json and its signature
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          gh release upload "$TAG" release-artifacts/install.sh release-artifacts/release.json \
-            release-artifacts/release.json.sigstore.json --clobber
+          gh release upload "$TAG" \
+            release-artifacts/install.sh \
+            release-artifacts/release.json \
+            release-artifacts/release.json.sigstore.json \
+            deploy/compose.yml \
+            deploy/compose.ports.yml \
+            deploy/compose.proxy.yml \
+            deploy/database/roles.sql \
+            deploy/database/pg_hba.conf \
+            deploy/router/Caddyfile \
+            --clobber
 
       # This is the last action: only now does the release stop being a pre-release.
       - name: Remove the pre-release mark and set Latest when it is the highest version

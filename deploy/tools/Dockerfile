@@ -9,7 +9,7 @@ COPY --from=cli /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificate
 WORKDIR /opt/zentra/tools
 COPY tools/compose.mjs tools/config.mjs tools/release.mjs tools/state.mjs tools/verify.mjs ./
 COPY tools/questions.mjs tools/https.mjs tools/address.mjs tools/backup.mjs tools/restore.mjs tools/rollback.mjs tools/update.mjs tools/commands.mjs tools/recovery.mjs tools/install.mjs zentra ./
-COPY systemd/*.service systemd/*.timer ./systemd/
+COPY systemd/*.service systemd/*.timer systemd/*.path ./systemd/
 RUN cosign verify-blob --help | grep -q -- '--certificate-github-workflow-ref' \
     && docker compose version && flock --version && restic version && command -v ssh \
     && node --input-type=module -e "import './compose.mjs'; import './backup.mjs'; import './restore.mjs'; import './rollback.mjs'; import './update.mjs'; import './commands.mjs'"

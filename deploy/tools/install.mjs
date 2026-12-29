@@ -29,7 +29,7 @@ import {
 import { classifyRestoreTarget, formatBackupList, listBackups, restoreBackup } from './restore.mjs'
 import { COMMAND_HELP, isServerCommand, runServerCommand } from './commands.mjs'
 import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
-import { checkUpdate, installRecoveryUnit, repairUpdate, runUpdate, validateUpdateArgs } from './update.mjs'
+import { checkUpdate, installRecoveryUnit, repairUpdate, runUpdate, runUpdateFromRequest, validateUpdateArgs } from './update.mjs'
 
 const [number, tools, mode, ...args] = process.argv.slice(2)
 const etc = '/etc/zentra'
@@ -301,6 +301,18 @@ async function main() {
       return
     }
     const currentReleaseDir = path.join(releasesRoot, installed)
+    if (parsed.mode === 'from-request') {
+      const result = await runUpdateFromRequest({
+        etcDir: etc, updateDir: update, backupsDir: DEFAULT_BACKUP_DIR, releasesRoot, commandPath: command,
+        installed, getFromRelease: () => verifyRelease({ dir: currentReleaseDir, tag: 'v' + installed }), print,
+      })
+      if (result.skipped) return
+      if (!result.ok) {
+        if (result.error?.message) console.error(result.error.message)
+        process.exitCode = 1
+      }
+      return
+    }
     const fromRelease = verifyRelease({ dir: currentReleaseDir, tag: 'v' + installed })
     if (fs.existsSync('/host-systemd')) installRecoveryUnit({ targetDir: '/host-systemd' })
     const result = await runUpdate({
@@ -357,6 +369,7 @@ async function main() {
       connection: choice.connection,
       ...(choice.trustedProxy ? { trustedProxy: choice.trustedProxy } : {}),
       ...(choice.webhooks !== undefined ? { webhooks: choice.webhooks } : {}),
+      ...(fs.existsSync('/host-systemd') ? { updateCheck: true } : {}),
     })
     settings = readSettings(etc)
   }
@@ -369,6 +382,7 @@ async function main() {
     writeAtomic(marked, number)
   }
   compose('up')
+  if (fs.existsSync('/host-systemd')) installRecoveryUnit({ targetDir: '/host-systemd' })
   const hash = await fingerprint(settings, ip)
   const script = fs.readFileSync(new URL('./zentra', import.meta.url), 'utf8')
   writeAtomic(command, script.replace('@VERSION@', number).replace('@TOOLS_IMAGE@', tools), { mode: 0o755 })
@@ -380,7 +394,8 @@ async function main() {
 }
 
 try {
-  await withLock('/var/lib/zentra/server.lock', main)
+  const waitForLock = mode === 'command' && args[0] === 'update' && args[1] === '--from-request'
+  await withLock('/var/lib/zentra/server.lock', main, undefined, waitForLock ? { waitSeconds: 1800 } : undefined)
 } catch (error) {
   const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy', 'command',
     'bad-command', 'damaged-backup', 'incompatible-backup', 'backup-failed', 'backup-db-failed',

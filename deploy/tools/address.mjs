@@ -66,6 +66,11 @@ function settingsToOptions(settings) {
     connection: settings.ZENTRA_CONNECTION,
     trustedProxy: settings.ZENTRA_TRUSTED_PROXY?.replace(/\/32$/, ''),
     webhooks: settings.ZENTRA_GITHUB_WEBHOOKS === 'true',
+    updateCheck: settings.ZENTRA_UPDATE_CHECK === 'true'
+      ? true
+      : settings.ZENTRA_UPDATE_CHECK === 'false'
+        ? false
+        : undefined,
     bindAddress: settings.ZENTRA_BIND_ADDRESS,
     appSubnet: settings.ZENTRA_APP_SUBNET,
     appRange: settings.ZENTRA_APP_RANGE,

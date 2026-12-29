@@ -55,13 +55,55 @@ function readJson(file, code) {
   fail(code)
 }
 
-export function readRequest(dir) {
-  const request = readJson(path.join(dir, 'request.json'), 'bad-request')
-  if (!request) return null
+const MAX_REQUEST_BYTES = 4096
+
+export function readRequestFile(file, { expectedUid } = {}) {
+  let fd
+  let bytes
+  try {
+    const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW } = fs.constants
+    fd = fs.openSync(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+    const stat = fs.fstatSync(fd)
+    if (!stat.isFile() || stat.size > MAX_REQUEST_BYTES || stat.nlink !== 1 || (stat.mode & 0o077) !== 0) {
+      fail('bad-request', 'Invalid update request.')
+    }
+    if (expectedUid !== undefined && stat.uid !== expectedUid) {
+      fail('bad-request', 'Invalid update request.')
+    }
+    const buffer = Buffer.alloc(stat.size + 1)
+    if (fs.readSync(fd, buffer) !== stat.size) fail('bad-request', 'Invalid update request.')
+    bytes = buffer.subarray(0, stat.size)
+  } catch (error) {
+    if (error.code === 'ENOENT') return null
+    fail('bad-request', 'Invalid update request.')
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd)
+  }
+  let request
+  try {
+    request = JSON.parse(bytes)
+  } catch { /* Never include source text in errors. */ }
+  if (!request || typeof request !== 'object' || Array.isArray(request)) {
+    fail('bad-request', 'Invalid update request.')
+  }
   const { version: tag, token } = request
   if (typeof tag !== 'string' || !tag.startsWith('v') || !version(tag.slice(1))
-    || typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) fail('bad-request')
+    || typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    fail('bad-request', 'Invalid update request.')
+  }
   return { version: tag, token }
+}
+
+export function readRequest(dir, options) {
+  let dirStat
+  try {
+    dirStat = fs.lstatSync(dir)
+  } catch (error) {
+    if (error.code === 'ENOENT') return null
+    fail('bad-request', 'Invalid update request.')
+  }
+  if (!dirStat.isDirectory()) fail('bad-request', 'Invalid update request.')
+  return readRequestFile(path.join(dir, 'request.json'), options)
 }
 
 function checked(state) {
@@ -83,11 +125,14 @@ export function writeState(dir, state) {
 
 // flock on inherited fd 3 holds the lock on our open file description even after
 // the utility exits. Never unlink the inode. The kernel closes it on process death.
-export function withLock(file, work, run = spawnSync) {
+export function withLock(file, work, run = spawnSync, { waitSeconds } = {}) {
   const fd = fs.openSync(file, fs.constants.O_CREAT | fs.constants.O_RDWR | fs.constants.O_NOFOLLOW, 0o600)
+  const flockArgs = Number.isInteger(waitSeconds) && waitSeconds > 0
+    ? ['-w', String(waitSeconds), '3']
+    : ['-n', '3']
   let asyncWork = false
   try {
-    const result = run('flock', ['-n', '3'], {
+    const result = run('flock', flockArgs, {
       env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', fd],
     })
     if (result.status === 1) fail('busy', 'Zentra is already running a server task.')

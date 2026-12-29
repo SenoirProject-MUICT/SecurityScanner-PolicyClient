@@ -308,13 +308,25 @@ test('update --check reports newer release and cleans up staging without touchin
           tag_name: 'v1.6.0',
           draft: false,
           prerelease: true,
-          assets: [{ name: 'release.json' }, { name: 'release.json.sigstore.json' }],
+          assets: [
+            'release.json', 'release.json.sigstore.json', 'compose.yml', 'compose.ports.yml',
+            'compose.proxy.yml', 'roles.sql', 'pg_hba.conf', 'Caddyfile',
+          ].map(name => ({ name, state: 'uploaded', size: 128 })),
+        },
+        {
+          tag_name: 'v1.5.1',
+          draft: false,
+          prerelease: false,
+          assets: [{ name: 'release.json', state: 'uploaded', size: 128 }, { name: 'release.json.sigstore.json', state: 'uploaded', size: 128 }],
         },
         {
           tag_name: 'v1.5.0',
           draft: false,
           prerelease: false,
-          assets: [{ name: 'release.json' }, { name: 'release.json.sigstore.json' }],
+          assets: [
+            'release.json', 'release.json.sigstore.json', 'compose.yml', 'compose.ports.yml',
+            'compose.proxy.yml', 'roles.sql', 'pg_hba.conf', 'Caddyfile',
+          ].map(name => ({ name, state: 'uploaded', size: 128 })),
         },
       ],
     }),

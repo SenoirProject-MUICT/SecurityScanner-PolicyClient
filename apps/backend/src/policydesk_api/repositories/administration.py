@@ -27,3 +27,21 @@ def audit_rows(area: str, limit: int, before: int | None) -> list[dict]:
     if before is not None:
         rows = rows.lt("id", before)
     return cast(list[dict], rows.order("id", desc=True).limit(limit + 1).execute().data)
+
+
+def insert_update_audit(
+    *,
+    actor_id: str | None,
+    actor_name: str,
+    action: str,
+    after: dict,
+) -> None:
+    get_admin_client().table("platform_audit_log").insert(
+        {
+            "actor_id": actor_id,
+            "actor_name": actor_name[:120],
+            "area": "update",
+            "action": action,
+            "after": after,
+        }
+    ).execute()

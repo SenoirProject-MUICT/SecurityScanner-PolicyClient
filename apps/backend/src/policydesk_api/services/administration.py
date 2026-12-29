@@ -1,3 +1,4 @@
+import re
 from threading import Lock
 from time import monotonic
 from typing import Annotated
@@ -185,6 +186,9 @@ AUDIT_SUMMARIES = {
     "github.replaced": "Replaced the GitHub App.",
     "update.requested": "Requested an application update.",
     "update.checked": "Checked for application updates.",
+    "update.cancelled": "Cancelled a pending application update.",
+    "update.succeeded": "Updated Zentra to a new version.",
+    "update.failed": "An application update failed.",
     "maintenance.enabled": "turned on maintenance mode",
     "maintenance.disabled": "turned off maintenance mode",
     "maintenance.updated": "changed the maintenance message",
@@ -205,6 +209,15 @@ AUDIT_SUMMARIES = {
 }
 
 
+_VERSION_TEXT = re.compile(r"^v?(?:0|[1-9]\d{0,14})\.(?:0|[1-9]\d{0,14})\.(?:0|[1-9]\d{0,14})$")
+
+
+def _clean_version(value: object) -> str | None:
+    if isinstance(value, str) and _VERSION_TEXT.fullmatch(value):
+        return value.removeprefix("v")
+    return None
+
+
 def _audit_summary(row: dict) -> str:
     action = row.get("action")
     if action in ("flag.enabled", "flag.disabled"):
@@ -217,6 +230,18 @@ def _audit_summary(row: dict) -> str:
     if action == "accounts.reset_link_made":
         after = row.get("after") if isinstance(row.get("after"), dict) else {}
         return f"made a reset link for {after.get('email') or 'an account'}"
+    if action in ("update.succeeded", "update.failed", "update.cancelled"):
+        raw_after = row.get("after")
+        after = raw_after if isinstance(raw_after, dict) else {}
+        target = _clean_version(after.get("version"))
+        previous = _clean_version(after.get("from"))
+        if action == "update.succeeded" and target and previous:
+            return f"Updated Zentra from {previous} to {target}."
+        if action == "update.failed" and target and previous:
+            outcome = "went back to" if after.get("rolledBack") else "stayed on"
+            return f"The update to {target} failed. Zentra {outcome} {previous}."
+        if action == "update.cancelled" and target:
+            return f"Cancelled the update to {target}."
     return AUDIT_SUMMARIES.get(str(action), "Changed a platform setting.")
 
 

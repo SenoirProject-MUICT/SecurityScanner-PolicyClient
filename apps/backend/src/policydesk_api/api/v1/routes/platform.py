@@ -2,10 +2,10 @@
 everyone else); /platform/me is the one any signed-in user may read, so the client knows its role."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr
@@ -200,6 +200,16 @@ def check_update(user: PlatformOwner, request: Request) -> dict:
 def start_update(payload: StartUpdateInput, user: PlatformOwner, request: Request) -> dict:
     administration.limit_write(user)
     return updates.start_platform(user, payload.version, request)
+
+
+@router.delete("/update")
+def cancel_update(
+    user: PlatformOwner,
+    request: Request,
+    x_update_token: Annotated[str | None, Header()] = None,
+) -> dict:
+    administration.limit_write(user)
+    return updates.cancel_platform(user, request, x_update_token)
 
 
 @router.get("/github")

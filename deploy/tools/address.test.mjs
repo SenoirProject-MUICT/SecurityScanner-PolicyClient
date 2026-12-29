@@ -997,3 +997,36 @@ test('undo keeps backup files until all restarts succeed so a failed restart can
   assert.equal(readAddressState(etcDir).previous, null)
   assert.equal(fs.existsSync(path.join(certDir, 'next-previous-cert.pem')), false)
 })
+
+test('changeAddress preserves ZENTRA_UPDATE_CHECK across no-op, change, and undo', async t => {
+  const { etcDir } = setupEtc(t, { address: 'a.company.com', connection: 'auto' })
+  writeSettings(etcDir, { address: 'a.company.com', connection: 'auto', updateCheck: true })
+  assert.equal(readSettings(etcDir).ZENTRA_UPDATE_CHECK, 'true')
+
+  // Same address must be detected as a true no-op (not restart services).
+  const noopRec = recorder()
+  const noop = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'a.company.com', '--https', 'auto'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...noopRec,
+  })
+  assert.equal(noop.unchanged, true)
+  assert.equal(noopRec.calls.length, 0)
+  assert.equal(readSettings(etcDir).ZENTRA_UPDATE_CHECK, 'true')
+
+  // Address change preserves ZENTRA_UPDATE_CHECK=true.
+  const move = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'b.company.com', '--https', 'auto'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  assert.equal(move.unchanged, undefined)
+  assert.equal(readSettings(etcDir).ZENTRA_UPDATE_CHECK, 'true')
+
+  // Undo also preserves ZENTRA_UPDATE_CHECK=true.
+  await undoAddress({ etcDir, ip: '192.168.1.20', owner: me, ...recorder() })
+  assert.equal(readSettings(etcDir).SITE_URL, 'https://a.company.com')
+  assert.equal(readSettings(etcDir).ZENTRA_UPDATE_CHECK, 'true')
+})

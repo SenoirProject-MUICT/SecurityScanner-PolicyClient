@@ -82,6 +82,15 @@ cleanup_update_recovery() {
       removed=1
     fi
   done
+  for unit in zentra-update.path zentra-update.service; do
+    if [ -f "/etc/systemd/system/$unit" ]; then
+      if command -v systemctl >/dev/null 2>&1; then
+        systemctl disable --now "$unit" >/dev/null 2>&1 || true
+      fi
+      rm -f "/etc/systemd/system/$unit"
+      removed=1
+    fi
+  done
   if [ "$removed" = 1 ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload >/dev/null 2>&1 || true
   fi
@@ -97,7 +106,7 @@ if [ "${1:-}" = uninstall ]; then
   fi
 fi
 
-if [ "${1:-}" = update ] && [ "${2:-}" != --check ] && [ "${2:-}" != install-units ] && [ "${2:-}" != repair ]; then
+if [ "${1:-}" = update ] && [ "${2:-}" != --check ] && [ "${2:-}" != install-units ] && [ "${2:-}" != repair ] && [ "${2:-}" != --from-request ]; then
   if command -v systemctl >/dev/null 2>&1; then
     prev_tty="$tty"
     tty=
@@ -105,6 +114,7 @@ if [ "${1:-}" = update ] && [ "${2:-}" != --check ] && [ "${2:-}" != install-uni
     tty="$prev_tty"
     systemctl daemon-reload
     systemctl enable zentra-update-pause.service zentra-update-recover.service
+    systemctl enable --now zentra-update.path
   fi
   run_tools "$@"
   exit $?
