@@ -113,7 +113,7 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   const activeRerun = stalledRun ? undefined : rerun
   const earlier = rerun ? runs.find((run) => run.provider_run_id === rerun.runId
     && run.run_attempt < rerun.attempt && run.status === 'completed') : undefined
-  const history = runs.filter((run) => run !== current && run !== earlier && run !== candidate && !advisory.includes(run))
+  const history = runs.filter((run) => run !== current && run !== earlier && run !== stalledRun && !advisory.includes(run))
 
   useEffect(() => {
     if (followExpired) track(null)

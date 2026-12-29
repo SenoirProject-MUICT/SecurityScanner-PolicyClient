@@ -5,7 +5,7 @@ import { connectMock, openPullTab, setMockStorage } from '../support/mock-pull'
 const title = 'Redesign the policy library empty state'
 const notice = 'No result from GitHub yet. It has been over 30 minutes since this scan started.'
 
-type ScanMode = 'scanning' | 'scanning-stalled' | 'scanning-stalled-advisory'
+type ScanMode = 'scanning' | 'scanning-stalled' | 'scanning-stalled-advisory' | 'completed-unordered'
 
 async function openScan(page: Page, scans: ScanMode) {
   await setMockStorage(page, { 'mock-scenario:scans': scans })
@@ -82,5 +82,20 @@ test.describe('Stalled security scan', () => {
     await expect(scan.getByText(notice, { exact: true })).toHaveCount(1, { timeout: 5_000 })
     await expect(scan.getByRole('link', { name: 'View on GitHub' })).toHaveCount(1)
     await expect(scan.getByText(/comes from a fork/)).toBeVisible()
+  })
+
+  test('keeps a completed run in history when it is not the current result @regression', async ({ page, team }) => {
+    await team.as('admin')
+    await connectMock(page, team.workspaceId)
+    const scan = await openScan(page, 'completed-unordered')
+
+    await expect(scan.getByRole('heading', { name: /Security scan.*Allowed/i })).toBeVisible({ timeout: 5_000 })
+    const history = scan.getByText('1 earlier run', { exact: true })
+    await expect(history).toBeVisible()
+    await history.click()
+    await scan.getByText('Run #102 · Attempt 1', { exact: true }).click()
+    const earlier = scan.getByRole('article').filter({ has: page.getByRole('heading', { name: /Earlier security scan.*Blocked/i }) })
+    await expect(earlier).toBeVisible()
+    await expect(earlier.getByRole('link', { name: 'View on GitHub' })).toBeVisible()
   })
 })

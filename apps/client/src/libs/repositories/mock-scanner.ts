@@ -107,6 +107,19 @@ export function mockScans(request: ReviewRequest): ScanRun[] {
       completed_at: index === 0 && !done ? null : new Date(attempt.at + 4_000).toISOString(),
     }))
   }
+  if (mode === 'completed-unordered') {
+    // Two trusted runs of the same head: 102 finishes first, 101 finishes later and is current.
+    const now = Date.now()
+    return [
+      { ...trusted, id: 'mock-early-finisher', provider_run_id: 102, check_run_id: 1021,
+        started_at: new Date(now - 180_000).toISOString(), completed_at: new Date(now - 120_000).toISOString(),
+        verdict: 'block', reasons: ['Changes need attention.'], severity_counts: { high: 1 },
+        category_counts: { 'Policy wording': 1 }, finding_count_total: 1, is_current_trusted: false },
+      { ...trusted, id: 'mock-late-finisher', provider_run_id: 101, check_run_id: 1011,
+        started_at: new Date(now - 60_000).toISOString(), completed_at: new Date(now - 1_000).toISOString(),
+        verdict: 'allow', reasons: [], severity_counts: {}, category_counts: {}, finding_count_total: 0, is_current_trusted: true },
+    ]
+  }
   if (mode === 'scan-error' || mode === 'scan-error-with-findings' || mode === 'scan-blocked') {
     const scenario = mockScenario('scan-again')
     const older = scenario === 'run_too_old' ? new Date(Date.now() - 31 * 86_400_000).toISOString() : new Date().toISOString()
