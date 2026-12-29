@@ -284,7 +284,23 @@
       "addressLabel": "address",
       "openedAt": "You opened Zentra at {{address}}. Links that Zentra makes use the address above.",
       "apiAddress": "API address",
-      "apiAddressHelp": "What your tools connect to."
+      "apiAddressHelp": "What your tools connect to.",
+      "reminder": {
+        "ipTitle": "You’re using an IP address.",
+        "ipBody": "Add a domain so people get a normal address without a browser warning.",
+        "httpTitle": "This connection isn’t encrypted.",
+        "httpBody": "Passwords can be read on the network.",
+        "showHow": "Show me how",
+        "runOnServer": "To add a domain, run this on the server:",
+        "steps": {
+          "signIn": "Everyone signs in again.",
+          "oldAddress": "The old address sends people to the new one.",
+          "links": "Invite, reset and confirmation links you already sent stop working. Send them again. Join codes still work.",
+          "github": "The GitHub App needs new addresses. Zentra shows them afterwards.",
+          "apiKeys": "Tools that use an API key need the new address.",
+          "nothingChanges": "Nothing changes until the new address works."
+        }
+      }
     },
     "returnTime": {
       "label": "Back around",
@@ -638,7 +654,10 @@
       "makePublic": "Make public",
       "openAdvanced": "Open Advanced settings on GitHub",
       "cantCheck": "Couldn’t check",
-      "cantCheckBody": "GitHub didn’t say. It may be rate limiting or unreachable."
+      "cantCheckBody": "GitHub didn’t say. It may be rate limiting or unreachable.",
+      "homepageAddress": "Homepage address",
+      "callbackAddress": "Callback address",
+      "addressHelp": "Paste this on GitHub after Zentra’s address changes."
     },
     "email": {
       "activated": "Emails now go through {{label}}.",
@@ -1230,7 +1249,7 @@
       "askAgain": "Ask everyone to confirm again",
       "askAgainHelp": "For real changes, not for a typo.",
       "alsoSendTo": "Also send to",
-      "alsoNote": "Preview only for now. Zentra saves this announcement here.",
+      "alsoNote": "Zentra sends a copy to the channels you pick when the announcement starts.",
       "close": "Close",
       "cancel": "Cancel",
       "saveChanges": "Save changes",

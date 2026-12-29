@@ -79,7 +79,7 @@ export function AnnouncementForm({ existing, reuse, scope, author, members, onCl
     ? { day: localDay(existing.endsAt), time: localClock(existing.endsAt) }
     : { day: localDay(openedAt + 7 * day), time: localClock(openedAt + 7 * day) })
   const [reconfirm, setReconfirm] = useState(false)
-  const [deselectedChannelIds, setDeselectedChannelIds] = useState<string[]>([])
+  const [channelSelection, setChannelSelection] = useState<Record<string, boolean>>({})
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -89,13 +89,18 @@ export function AnnouncementForm({ existing, reuse, scope, author, members, onCl
     enabled: scope === 'workspace' && Boolean(workspaceId),
   })
   const channels = scope === 'workspace' ? (channelsQuery.data?.items ?? []) : []
-  const deselectedSet = new Set(deselectedChannelIds)
+  const channelUsable = (channel: (typeof channels)[number]) => channel.status === 'active' && !channel.paused
+  const channelChecked = (channel: (typeof channels)[number]) => {
+    if (!channelUsable(channel)) return false
+    const explicit = channelSelection[channel.id]
+    if (explicit !== undefined) return explicit
+    return editing && existing?.channelIds ? existing.channelIds.includes(channel.id) : true
+  }
+  const selectedChannelIds = channels.filter(channelChecked).map((channel) => channel.id)
   const selectedProviders: ChannelProvider[] = []
   for (const channel of channels) {
-    if (channel.status === 'active' && !channel.paused && !deselectedSet.has(channel.id)) {
-      if (!selectedProviders.includes(channel.provider)) {
-        selectedProviders.push(channel.provider)
-      }
+    if (channelChecked(channel) && !selectedProviders.includes(channel.provider)) {
+      selectedProviders.push(channel.provider)
     }
   }
   const headlineRef = useRef<HTMLInputElement>(null)
@@ -172,6 +177,7 @@ export function AnnouncementForm({ existing, reuse, scope, author, members, onCl
         headline: headline.trim(), details: details.trim(), level, linkUrl: link.trim() || null,
         startsAt, endsAt,
         ...(editing ? { requireReconfirm: reconfirm } : {}),
+        ...(scope === 'workspace' && channels.length > 0 ? { channelIds: selectedChannelIds } : {}),
       })
       onClose()
     } catch (failure) {
@@ -305,8 +311,8 @@ export function AnnouncementForm({ existing, reuse, scope, author, members, onCl
                   <legend>{t('announcements.form.alsoSendTo')}</legend>
                   <div className="announcement-also-list">
                     {channels.map((channel) => {
-                      const usable = channel.status === 'active' && !channel.paused
-                      const checked = usable && !deselectedSet.has(channel.id)
+                      const usable = channelUsable(channel)
+                      const checked = channelChecked(channel)
                       return (
                         <label
                           key={channel.id}
@@ -318,11 +324,7 @@ export function AnnouncementForm({ existing, reuse, scope, author, members, onCl
                             disabled={!usable}
                             onChange={(event) => {
                               const nextChecked = event.target.checked
-                              setDeselectedChannelIds((current) =>
-                                nextChecked
-                                  ? current.filter((item) => item !== channel.id)
-                                  : (current.includes(channel.id) ? current : [...current, channel.id]),
-                              )
+                              setChannelSelection((current) => ({ ...current, [channel.id]: nextChecked }))
                             }}
                           />
                           <ChannelLogo provider={channel.provider} size={16} />

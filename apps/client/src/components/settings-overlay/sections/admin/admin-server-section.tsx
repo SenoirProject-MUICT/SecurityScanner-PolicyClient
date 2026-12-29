@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next'
-import { Copy, KeyRound, LockKeyhole, LockOpen, Mail, Monitor } from 'lucide-react'
+import { ChevronDown, Copy, KeyRound, LockKeyhole, LockOpen, Mail, Monitor } from 'lucide-react'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CopyTextField } from '@/components/ui/copy-text-field'
 import { FeatureStatusRow } from '@/components/settings/feature-status-row'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { StateView } from '@/components/state-view/state-view'
-import { ADDRESS_COMMAND, isUnencryptedPage, UNENCRYPTED_OWNER_TEXT } from '@/libs/platform/connection'
+import { ADDRESS_COMMAND, isIpAddressHostname, isLoopbackHostname, isUnencryptedPage, UNENCRYPTED_OWNER_TEXT } from '@/libs/platform/connection'
 import { usePlatformServer } from '@/libs/platform/hooks'
+import type { PlatformServer } from '@/libs/platform/types'
 import { SectionHeader } from '../../section-header'
 import { sectionById } from '../../sections'
 
@@ -22,6 +24,45 @@ const disabledFeatures = [
   [Copy, 'copy'],
 ] as const
 
+const reminderSteps = ['signIn', 'oldAddress', 'links', 'github', 'apiKeys', 'nothingChanges'] as const
+
+type ReminderKind = 'http' | 'ip'
+
+/** A quiet line for a company server reached by IP or without encryption. */
+function addressReminder(data: PlatformServer, unencrypted: boolean, loopbackHttp: boolean): ReminderKind | null {
+  if (data.installKind !== 'server' || loopbackHttp) return null
+  let url: URL
+  try {
+    url = new URL(data.appUrl)
+  } catch {
+    return null
+  }
+  if (isLoopbackHostname(url.hostname)) return null
+  if (unencrypted || data.connection === 'http' || url.protocol === 'http:') return 'http'
+  return isIpAddressHostname(url.hostname) ? 'ip' : null
+}
+
+function AddressReminder({ kind }: { kind: ReminderKind }) {
+  const { t } = useTranslation('settings')
+  return <Collapsible className="grid gap-1.5 text-sm text-muted-foreground">
+    <p className="max-w-[62ch] text-pretty">
+      <strong className="font-semibold text-foreground">{t(kind === 'http' ? 'admin.server.reminder.httpTitle' : 'admin.server.reminder.ipTitle')}</strong>{' '}
+      {t(kind === 'http' ? 'admin.server.reminder.httpBody' : 'admin.server.reminder.ipBody')}{' '}
+      <CollapsibleTrigger className="group inline-flex min-h-11 items-center gap-1 font-medium text-foreground underline decoration-[var(--border-control)] underline-offset-3 sm:min-h-[30px]">
+        {t('admin.server.reminder.showHow')}
+        <ChevronDown aria-hidden="true" className="size-3.5 transition-transform group-aria-expanded:rotate-180" />
+      </CollapsibleTrigger>
+    </p>
+    <CollapsibleContent className="grid gap-2">
+      <p>{t('admin.server.reminder.runOnServer')}</p>
+      <CopyTextField value={ADDRESS_COMMAND} label="command" />
+      <ul className="grid list-disc gap-1 pl-5">
+        {reminderSteps.map((step) => <li key={step}>{t(`admin.server.reminder.steps.${step}`)}</li>)}
+      </ul>
+    </CollapsibleContent>
+  </Collapsible>
+}
+
 export default function AdminServerSection() {
   const { t } = useTranslation('settings')
   const server = usePlatformServer()
@@ -30,6 +71,7 @@ export default function AdminServerSection() {
   const loopbackHttp = window.location.protocol === 'http:' && !unencrypted
   const data = server.data
   const certificate = data?.connection && data.connection !== 'http' ? t(certificateNotes[data.connection as keyof typeof certificateNotes]) : null
+  const reminder = data ? addressReminder(data, unencrypted, loopbackHttp) : null
 
   return <>
     <SectionHeader section={sectionById('admin-server')} />
@@ -52,6 +94,7 @@ export default function AdminServerSection() {
           {certificate && <p>{certificate}</p>}
         </div>}
       </SettingsRow>
+      {reminder && <AddressReminder kind={reminder} />}
       {unencrypted && <SettingsRow label={t('admin.server.offUntilThen')} help={t('admin.server.offUntilThenHelp')}>
         <ul className="fsr-list w-full">
           {disabledFeatures.map(([Icon, key]) => <FeatureStatusRow key={key}
