@@ -563,7 +563,7 @@ begin
     v_run.run_attempt,
     now()
   )
-  on conflict (workspace_id, repository_id, pr_number) do update
+  on conflict on constraint scan_blocked_alert_state_pkey do update
     set last_scan_run_id = excluded.last_scan_run_id,
         last_completed_at = excluded.last_completed_at,
         last_provider_run_id = excluded.last_provider_run_id,
