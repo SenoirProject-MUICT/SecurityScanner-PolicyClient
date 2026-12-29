@@ -130,7 +130,7 @@ function makeFakeImportEnv({
   }
 }
 
-test('exportData writes a single 0600 encrypted archive read-only with no plaintext secrets', t => {
+test('exportData writes a single 0600 encrypted archive read-only with no plaintext secrets', async t => {
   const root = folder(t)
   const storageDir = path.join(root, 'storage')
   const envFile = path.join(root, 'backend.env')
@@ -142,38 +142,48 @@ test('exportData writes a single 0600 encrypted archive read-only with no plaint
     'POLICYDESK_SUPABASE_SERVICE_ROLE_KEY=legacy-service-role-secret-999',
   ].join('\n'))
 
+  const snapshotId = '00000003-00000010-1'
   const dockerCalls = []
-  const run = (cmd, args) => {
-    dockerCalls.push({ cmd, args })
+  const run = (cmd, args, opts) => {
+    dockerCalls.push({ cmd, args, input: opts?.input ?? '' })
+    const input = String(opts?.input ?? '')
     if (args.includes('pg_dump')) {
       return { status: 0, stdout: 'COPY public.workspaces FROM stdin;\nSECRET_DB_ROW_ABC\n\\.\n', stderr: '' }
     }
-    if (args.some(a => typeof a === 'string' && a.includes('server_version'))) {
+    if (input.includes('server_version')) {
       return { status: 0, stdout: '17.12.0.006\n', stderr: '' }
     }
-    if (args.some(a => typeof a === 'string' && a.includes('schema_migrations'))) {
+    if (input.includes('schema_migrations')) {
       return { status: 0, stdout: '20261019000000_workspace_join_codes.sql\n20270130000000_backup_audit_area.sql\n', stderr: '' }
     }
-    if (args.some(a => typeof a === 'string' && a.includes('openRegistration'))) {
+    if (input.includes('openRegistration')) {
       return { status: 0, stdout: 't\n', stderr: '' }
     }
-    if (args.some(a => typeof a === 'string' && a.includes('__ZENTRA_COUNTS__'))) {
+    if (input.includes('__ZENTRA_COUNTS__')) {
       return { status: 0, stdout: JSON.stringify({ 'auth.users': 2, 'public.workspaces': 1 }), stderr: '' }
     }
     return { status: 0, stdout: '', stderr: '' }
   }
 
   const printed = []
-  const result = exportData({
+  const result = await exportData({
     outputPath,
     envFile,
     storageDir,
     dbContainer: 'supabase_db_test',
     version: '1.4.0',
     passphrase: 'correct horse battery staple',
+    withSnapshot: work => work(snapshotId),
     run,
     print: line => printed.push(line),
   })
+
+  // Every metadata query and pg_dump must share the exact same exported PostgreSQL snapshot.
+  const pgDumpCall = dockerCalls.find(c => c.args.includes('pg_dump'))
+  assert.ok(pgDumpCall.args.includes(`--snapshot=${snapshotId}`))
+  for (const call of dockerCalls.filter(c => c.args.includes('psql'))) {
+    assert.ok(call.input.includes(`SET TRANSACTION SNAPSHOT '${snapshotId}';`))
+  }
 
   assert.equal(result.ok, true)
   const stat = fs.lstatSync(outputPath)
@@ -297,6 +307,17 @@ test('import refuses wrong Zentra version, wrong Postgres major, and wrong migra
     }),
     refused('wrong-schema'),
   )
+
+  const emptyMig = makeFakeImportEnv({ targetMigrations: [] })
+  await assert.rejects(
+    () => importInstallation({
+      archivePath, passphrase: 'pw', storageDir,
+      targetVersion: emptyMig.targetVersion, targetPostgresMajor: emptyMig.targetPostgresMajor,
+      targetKeys: emptyMig.targetKeys, compose: emptyMig.compose, runDb: emptyMig.runDb, runReencrypt: emptyMig.runReencrypt,
+    }),
+    refused('wrong-schema'),
+  )
+  assert.equal(emptyMig.calls.includes('compose:stopApp'), false)
 })
 
 test('import refuses non-empty target server without touching data or storage', async t => {
@@ -450,30 +471,37 @@ test('defaultRunReencrypt uses docker run --network none with verified API image
   )
 })
 
-test('exportData fails before writing archive when docker cp fails or explicit storageDir is missing', t => {
+test('exportData fails before writing archive when docker cp fails or explicit storageDir is missing', async t => {
   const root = folder(t)
   const envFile = path.join(root, 'backend.env')
   const outputPath = path.join(root, 'zentra-move.zexport')
   fs.writeFileSync(envFile, 'POLICYDESK_SUPABASE_SERVICE_ROLE_KEY=test-key\n')
 
-  const baseRun = (cmd, args) => {
+  const baseRun = (cmd, args, opts) => {
+    const input = String(opts?.input ?? '')
     if (args.includes('cp')) return { status: 1, stdout: '', stderr: 'No such container' }
     if (args.includes('pg_dump')) return { status: 0, stdout: 'COPY x FROM stdin;\n\\.\n', stderr: '' }
-    if (args.some(a => typeof a === 'string' && a.includes('server_version'))) return { status: 0, stdout: '17.12.0.006\n', stderr: '' }
-    if (args.some(a => typeof a === 'string' && a.includes('schema_migrations'))) return { status: 0, stdout: '20261019000000\n', stderr: '' }
-    if (args.some(a => typeof a === 'string' && a.includes('openRegistration'))) return { status: 0, stdout: 't\n', stderr: '' }
-    if (args.some(a => typeof a === 'string' && a.includes('__ZENTRA_COUNTS__'))) return { status: 0, stdout: '{}', stderr: '' }
+    if (input.includes('server_version')) return { status: 0, stdout: '17.12.0.006\n', stderr: '' }
+    if (input.includes('schema_migrations')) return { status: 0, stdout: '20261019000000\n', stderr: '' }
+    if (input.includes('openRegistration')) return { status: 0, stdout: 't\n', stderr: '' }
+    if (input.includes('__ZENTRA_COUNTS__')) return { status: 0, stdout: '{}', stderr: '' }
     return { status: 0, stdout: '', stderr: '' }
   }
 
-  assert.throws(
-    () => exportData({ outputPath, envFile, dbContainer: 'db', storageContainer: 'missing', version: '1.4.0', passphrase: 'pw', run: baseRun }),
+  await assert.rejects(
+    () => exportData({
+      outputPath, envFile, dbContainer: 'db', storageContainer: 'missing', version: '1.4.0', passphrase: 'pw',
+      withSnapshot: work => work('00000003-00000010-1'), run: baseRun,
+    }),
     /copy pictures/i,
   )
   assert.equal(fs.existsSync(outputPath), false)
 
-  assert.throws(
-    () => exportData({ outputPath, envFile, storageDir: path.join(root, 'does-not-exist'), dbContainer: 'db', version: '1.4.0', passphrase: 'pw', run: baseRun }),
+  await assert.rejects(
+    () => exportData({
+      outputPath, envFile, storageDir: path.join(root, 'does-not-exist'), dbContainer: 'db', version: '1.4.0', passphrase: 'pw',
+      withSnapshot: work => work('00000003-00000010-1'), run: baseRun,
+    }),
     /storage folder could not be found/i,
   )
   assert.equal(fs.existsSync(outputPath), false)
@@ -576,7 +604,11 @@ test('splitDatabaseSql defers setval out of Phase 1 staging and emits transactio
   const stageSql = env.sqlInputs.find(e => e.sql.includes('__ZENTRA_STAGE_EXTRACT__'))?.sql ?? ''
   const commitSql = env.sqlInputs.find(e => e.sql.includes('backup.imported'))?.sql ?? ''
   assert.equal(stageSql.includes('platform_audit_log_id_seq'), false)
-  assert.match(commitSql, /ALTER SEQUENCE public\.platform_audit_log_id_seq RESTART WITH 43;/)
+  const seqPos = commitSql.indexOf('ALTER SEQUENCE public.platform_audit_log_id_seq RESTART WITH 43;')
+  const auditPos = commitSql.indexOf('backup.imported')
+  assert.ok(seqPos >= 0, 'expected deferred sequence restart in Phase 3')
+  assert.ok(auditPos >= 0, 'expected backup.imported audit insert in Phase 3')
+  assert.ok(seqPos < auditPos, 'sequence restart must precede backup.imported audit insert')
 })
 
 test('import keeps openRegistration true when operator answers y', async t => {

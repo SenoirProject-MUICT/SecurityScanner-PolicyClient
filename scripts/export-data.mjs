@@ -1,6 +1,6 @@
 // Export an existing `pnpm start` Zentra installation into one encrypted file (0600).
 // Read-only: never writes to, stops, or resets the database or storage.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -60,15 +60,61 @@ function defaultOutputPath(now = new Date()) {
   return path.resolve(root, `zentra-export-${stamp}.zexport`)
 }
 
-function runDocker(run, args, label) {
+function runDocker(run, args, label, { input } = {}) {
   const result = run('docker', args, {
     encoding: 'utf8',
     maxBuffer: 128 * 1024 * 1024,
+    ...(input !== undefined ? { input } : {}),
   })
   if (result.status !== 0 || result.error) {
     throw new Error(`${label} failed. Check that Docker and the local database are running.`)
   }
   return result.stdout ?? ''
+}
+
+const SNAPSHOT_ID_PATTERN = /^[0-9A-Fa-f-]+$/
+
+async function defaultWithSnapshot(dbContainer, work) {
+  const child = spawn(
+    'docker',
+    ['exec', '-i', '-u', 'postgres', dbContainer, 'psql', '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres'],
+    { stdio: ['pipe', 'pipe', 'pipe'] },
+  )
+  child.stdin.on('error', () => {})
+  const snapshotId = await new Promise((resolve, reject) => {
+    let stdout = ''
+    let settled = false
+    const done = (fn, val) => {
+      if (settled) return
+      settled = true
+      fn(val)
+    }
+    child.stdout.on('data', chunk => {
+      stdout += chunk.toString('utf8')
+      const nl = stdout.indexOf('\n')
+      if (nl >= 0) {
+        const line = stdout.slice(0, nl).trim()
+        if (SNAPSHOT_ID_PATTERN.test(line)) done(resolve, line)
+        else done(reject, new Error('Could not open a consistent database snapshot.'))
+      }
+    })
+    child.on('error', () => done(reject, new Error('Could not open a consistent database snapshot.')))
+    child.on('close', code => {
+      if (code !== 0) done(reject, new Error('Could not open a consistent database snapshot.'))
+      else done(reject, new Error('Could not read the database snapshot ID.'))
+    })
+    child.stdin.write('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSELECT pg_export_snapshot();\n')
+  })
+  try {
+    return await work(snapshotId)
+  } finally {
+    if (!child.stdin.destroyed && child.stdin.writable) {
+      child.stdin.end('COMMIT;\n')
+    }
+    if (child.exitCode === null) {
+      await new Promise(resolve => child.once('close', resolve))
+    }
+  }
 }
 
 function readStorageTree(storageDir, { required = false } = {}) {
@@ -115,7 +161,7 @@ function copyStorageReadOnly(run, container) {
   }
 }
 
-export function exportData({
+export async function exportData({
   outputPath = defaultOutputPath(),
   envFile = path.join(backend, '.env'),
   storageDir,
@@ -126,6 +172,7 @@ export function exportData({
   passphrase,
   now = new Date(),
   run = spawnSync,
+  withSnapshot,
   print = console.log,
 } = {}) {
   if (typeof passphrase !== 'string' || !passphrase.length) {
@@ -151,43 +198,67 @@ export function exportData({
     ? 'join_code_encryption_key'
     : 'supabase_service_role_key'
 
-  const psqlQuery = (sql, label) => runDocker(
-    run,
-    ['exec', '-i', '-u', 'postgres', effectiveDb, 'psql', '-X', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c', sql],
-    label,
-  ).trim()
+  const openSnapshot = withSnapshot ?? (work => defaultWithSnapshot(effectiveDb, work))
+  const { postgres, postgresMajor, migrations, openRegistration, counts, databaseSql } = await openSnapshot(async snapshotId => {
+    if (typeof snapshotId !== 'string' || !SNAPSHOT_ID_PATTERN.test(snapshotId)) {
+      throw new Error('Invalid database snapshot ID.')
+    }
+    const psqlQuery = (sql, label) => runDocker(
+      run,
+      ['exec', '-i', '-u', 'postgres', effectiveDb, 'psql', '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres'],
+      label,
+      {
+        input: [
+          'BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;',
+          `SET TRANSACTION SNAPSHOT '${snapshotId}';`,
+          sql,
+          'COMMIT;',
+          '',
+        ].join('\n'),
+      },
+    ).trim()
 
-  const postgres = psqlQuery('SHOW server_version;', 'Reading Postgres version')
-  const postgresMajor = parsePostgresMajor(postgres)
-  if (!postgresMajor) {
-    throw new Error('Could not determine the Postgres version.')
-  }
+    const pgVersion = psqlQuery('SHOW server_version;', 'Reading Postgres version')
+    const pgMajor = parsePostgresMajor(pgVersion)
+    if (!pgMajor) {
+      throw new Error('Could not determine the Postgres version.')
+    }
 
-  const migrationsRaw = psqlQuery(
-    'select version from supabase_migrations.schema_migrations order by version;',
-    'Reading database migrations',
-  )
-  const migrations = migrationsRaw ? migrationsRaw.split('\n').map(line => line.trim()).filter(Boolean) : []
+    const migrationsRaw = psqlQuery(
+      'select version from supabase_migrations.schema_migrations order by version;',
+      'Reading database migrations',
+    )
+    const migs = migrationsRaw ? migrationsRaw.split('\n').map(line => line.trim()).filter(Boolean) : []
 
-  const openRegRaw = psqlQuery(
-    "select case when to_regclass('public.feature_flags') is not null then (select enabled from public.feature_flags where key = 'openRegistration') else null end;",
-    'Reading registration setting',
-  )
-  const openRegistration = openRegRaw === 't' ? true : openRegRaw === 'f' ? false : null
+    const openRegRaw = psqlQuery(
+      "select case when to_regclass('public.feature_flags') is not null then (select enabled from public.feature_flags where key = 'openRegistration') else null end;",
+      'Reading registration setting',
+    )
+    const openReg = openRegRaw === 't' ? true : openRegRaw === 'f' ? false : null
 
-  const countsRaw = psqlQuery(COUNTS_SQL, 'Reading row counts')
-  let counts = {}
-  try {
-    counts = JSON.parse(countsRaw)
-  } catch {
-    throw new Error('Could not read row counts from the database.')
-  }
+    const countsRaw = psqlQuery(COUNTS_SQL, 'Reading row counts')
+    let parsedCounts = {}
+    try {
+      const jsonLine = countsRaw.split('\n').map(l => l.trim()).filter(l => l.startsWith('{')).at(-1) ?? ''
+      parsedCounts = JSON.parse(jsonLine)
+    } catch {
+      throw new Error('Could not read row counts from the database.')
+    }
 
-  const databaseSql = runDocker(
-    run,
-    ['exec', '-i', '-u', 'postgres', effectiveDb, 'pg_dump', ...DUMP_ARGS],
-    'Exporting database',
-  )
+    const sqlDump = runDocker(
+      run,
+      ['exec', '-i', '-u', 'postgres', effectiveDb, 'pg_dump', `--snapshot=${snapshotId}`, ...DUMP_ARGS],
+      'Exporting database',
+    )
+    return {
+      postgres: pgVersion,
+      postgresMajor: pgMajor,
+      migrations: migs,
+      openRegistration: openReg,
+      counts: parsedCounts,
+      databaseSql: sqlDump,
+    }
+  })
 
   const storageFiles = storageDir !== undefined
     ? readStorageTree(storageDir, { required: true })
@@ -290,7 +361,7 @@ if (isEntrypoint) {
   }
   try {
     const passphrase = await promptPassphrase(Boolean(values['passphrase-stdin']))
-    exportData({
+    await exportData({
       outputPath: values.output,
       envFile: values['env-file'],
       storageDir: values['storage-dir'],

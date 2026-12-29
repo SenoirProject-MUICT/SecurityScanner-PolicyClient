@@ -768,7 +768,7 @@ export async function importInstallation({
   }
   const serverMigrationsRaw = compose('readMigrations') ?? ''
   const serverMigrations = serverMigrationsRaw.split('\n').map(s => s.trim()).filter(Boolean)
-  if (serverMigrations.length > 0 && !migrationsEqual(manifest.migrations, serverMigrations)) {
+  if (!migrationsEqual(manifest.migrations, serverMigrations)) {
     fail(
       'wrong-schema',
       'This export does not match the database schema on this server. Install the same Zentra version first.',
@@ -851,7 +851,8 @@ export async function importInstallation({
         ? { ...writeStorageFiles(storageDir, storageFiles), createdFiles: [], containerUsed: false }
         : copyStorageToContainer(storageFiles, { secrets, run })
 
-    // 9. Phase 3: Commit data, re-encrypted secrets, queue/session cleanup, and deferred sequence restarts
+    // 9. Phase 3: Commit data, re-encrypted secrets, deferred sequence restarts (BEFORE the
+    //    audit insert so explicit imported IDs cannot collide), and queue/session cleanup
     //    in ONE atomic transaction.
     const commitSql = [
       'BEGIN;',
@@ -860,8 +861,8 @@ export async function importInstallation({
       dataSql,
       reencrypted.sql ?? '',
       'SET session_replication_role = DEFAULT;',
-      buildPostImportCleanupSql({ openRegistration: finalOpenRegistration, version: manifest.version }),
       sequenceSql,
+      buildPostImportCleanupSql({ openRegistration: finalOpenRegistration, version: manifest.version }),
       'COMMIT;',
     ].join('\n')
     execDb(commitSql, { queryOnly: false })
