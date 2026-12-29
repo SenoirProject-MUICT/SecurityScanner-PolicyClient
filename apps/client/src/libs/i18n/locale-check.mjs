@@ -92,22 +92,26 @@ export function checkLocales(localesDir = DEFAULT_LOCALES_DIR) {
       errors.push(`en/${namespace}.json: missing file (present in th)`)
       continue
     }
+    // Collect the English leaves first: English keys count in coverage even when the Thai file
+    // is missing or unparseable, so those keys are reported as untranslated instead of skipped.
+    const enData = parsed.en.get(namespace)
+    const enLeaves = new Map()
+    if (enData !== undefined) {
+      collectLeaves(enData, '', `${namespace}.json`, 'en', errors, enLeaves)
+      enKeys.set(namespace, enLeaves)
+      checkValues('en', namespace, enLeaves, errors)
+    }
+
     if (!present.th.has(namespace)) {
       errors.push(`th/${namespace}.json: missing file (present in en)`)
       continue
     }
-    const enData = parsed.en.get(namespace)
     const thData = parsed.th.get(namespace)
     if (enData === undefined || thData === undefined) continue // invalid JSON was already reported
 
-    const enLeaves = new Map()
     const thLeaves = new Map()
-    collectLeaves(enData, '', `${namespace}.json`, 'en', errors, enLeaves)
     collectLeaves(thData, '', `${namespace}.json`, 'th', errors, thLeaves)
-    enKeys.set(namespace, enLeaves)
     thKeys.set(namespace, thLeaves)
-
-    checkValues('en', namespace, enLeaves, errors)
     checkValues('th', namespace, thLeaves, errors)
 
     for (const key of [...enLeaves.keys()].sort()) {

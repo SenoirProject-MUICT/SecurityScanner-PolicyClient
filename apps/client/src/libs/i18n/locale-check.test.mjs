@@ -132,6 +132,36 @@ test('invalid JSON and missing namespace files are reported', () => {
   })
 })
 
+test('English keys still count in coverage when a Thai namespace file is missing', () => {
+  withLocales({
+    'en/common.json': { a: 'A', b: 'B' },
+    'th/common.json': { a: 'ก' },
+    'en/policies.json': { c: 'C' },
+  }, (root) => {
+    const result = checkLocales(root)
+    assert.equal(result.ok, false)
+    assert.equal(result.keyCount, 3)
+    assert.equal(result.translated, 1)
+    assert.equal(result.coverage, 33)
+    assert.ok(result.errors.some((error) => /th\/policies\.json.*missing file/.test(error)))
+    assert.ok(result.errors.some((error) => /th\/common\.json.*missing key "b"/.test(error)))
+  })
+})
+
+test('English keys count as untranslated when the Thai JSON is malformed', () => {
+  withLocales({
+    'en/common.json': { a: 'A', b: 'B' },
+    'th/common.json': '{ "a": ',
+  }, (root) => {
+    const result = checkLocales(root)
+    assert.equal(result.ok, false)
+    assert.equal(result.keyCount, 2)
+    assert.equal(result.translated, 0)
+    assert.equal(result.coverage, 0)
+    assert.ok(result.errors.some((error) => /th\/common\.json.*invalid JSON/.test(error)))
+  })
+})
+
 test('the CLI passes on the real files and fails on broken ones', () => {
   const good = spawnSync(process.execPath, [CLI], { encoding: 'utf8' })
   assert.equal(good.status, 0, good.stderr)
