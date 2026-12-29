@@ -18,7 +18,7 @@ export function announcementLink(value: string | null) {
   if (!value?.startsWith('https://') || /[\s\\]/.test(value) || Array.from(value).some((character) => character < ' ' || character === '\u007f')) return null
   try {
     const url = new URL(value)
-    return url.hostname && !url.username && !url.password ? value : null
+    return url.protocol === 'https:' && url.hostname && !url.username && !url.password ? url : null
   } catch {
     return null
   }

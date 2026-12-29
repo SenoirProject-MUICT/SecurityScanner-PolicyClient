@@ -10,7 +10,7 @@ export function AnnouncementContent({ item, showLink = true }: { item: Content; 
   const link = showLink ? announcementLink(item.linkUrl) : null
   return <>
     {item.details && <p className="announcement-text">{item.details}</p>}
-    {link && <a className="announcement-link" href={link} target="_blank" rel="noopener noreferrer">{link} <ExternalLink aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>}
+    {link && <a className="announcement-link" href={`https://${link.host}${link.pathname}${link.search}${link.hash}`} target="_blank" rel="noopener noreferrer">{item.linkUrl} <ExternalLink aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>}
     <p className="announcement-meta">
       <span>
         <span className="announcement-avatar" aria-hidden="true">{getInitials(item.createdByName)}</span>

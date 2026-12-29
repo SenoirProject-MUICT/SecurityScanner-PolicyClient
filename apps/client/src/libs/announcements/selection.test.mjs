@@ -29,7 +29,7 @@ test('skips future, expired, ended and dismissed notes', () => {
 })
 
 test('only accepts complete HTTPS links without credentials or control characters', () => {
-  assert.equal(announcementLink('https://example.test/path'), 'https://example.test/path')
+  assert.equal(announcementLink('https://EXAMPLE.test/path')?.hostname, 'example.test')
   for (const link of ['javascript:void(0)', 'http://example.test', 'https://', 'https://name@example.test', 'https://example.test/line\nfeed', 'https://example.test/\u0000']) {
     assert.equal(announcementLink(link), null)
   }
