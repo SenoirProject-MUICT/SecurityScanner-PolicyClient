@@ -302,9 +302,11 @@ def env(monkeypatch, fake_settings):
         row["updated_at"] = datetime.now(UTC).isoformat()
         return dict(row)
 
-    def _update_status(admin, workspace_id, channel_id, values):
+    def _update_status(admin, workspace_id, channel_id, values, *, webhook_version):
         row = store.channels.get(channel_id)
         if not row or row["workspace_id"] != workspace_id:
+            return None
+        if row["webhook_version"] != webhook_version:
             return None
         row.update(values)
         row["updated_at"] = datetime.now(UTC).isoformat()
@@ -651,3 +653,111 @@ def test_unreadable_secret_reports_broken_channel_without_leaking(env, fake_sett
     assert tested["ok"] is False
     assert tested["errorCode"] == "encryption_key_changed"
     assert tested["channel"]["status"] == "broken"
+
+
+def test_non_ascii_test_token_returns_false_and_409(env):
+    env.user["id"] = OWNER_ID
+    assert service.verify_test_token("abc.é", WS_ID, "slack", SLACK_URL) is False
+
+    bad_create = env.client.post(
+        BASE,
+        json={
+            "provider": "slack",
+            "label": "alerts",
+            "webhookUrl": SLACK_URL,
+            "testToken": "abc.é",
+        },
+    )
+    assert bad_create.status_code == 409
+    assert bad_create.json()["code"] == "successful_test_required"
+
+
+def test_pause_and_resume_map_concurrent_revision_conflict_to_409(env, monkeypatch):
+    env.user["id"] = OWNER_ID
+    token = service.issue_test_token(WS_ID, "slack", SLACK_URL)
+    cid = env.client.post(
+        BASE,
+        json={"provider": "slack", "label": "alerts", "webhookUrl": SLACK_URL, "testToken": token},
+    ).json()["id"]
+
+    def _conflict(*args, **kwargs):
+        raise service.RevisionConflictError()
+
+    monkeypatch.setattr(service.repo, "update_channel", _conflict)
+    paused = env.client.post(f"{BASE}/{cid}/pause")
+    assert paused.status_code == 409
+    assert paused.json()["code"] == "revision_conflict"
+
+    env.store.channels[cid]["paused"] = True
+    resumed = env.client.post(f"{BASE}/{cid}/resume")
+    assert resumed.status_code == 409
+    assert resumed.json()["code"] == "revision_conflict"
+
+
+def test_stale_saved_test_does_not_overwrite_replaced_webhook(env, monkeypatch):
+    env.user["id"] = OWNER_ID
+    token1 = service.issue_test_token(WS_ID, "slack", SLACK_URL)
+    cid = env.client.post(
+        BASE,
+        json={"provider": "slack", "label": "alerts", "webhookUrl": SLACK_URL, "testToken": token1},
+    ).json()["id"]
+    token2 = service.issue_test_token(WS_ID, "slack", SLACK_URL_2)
+
+    def _replace_while_testing(request: httpx.Request) -> httpx.Response:
+        # Simulate the owner replacing the webhook while the old test request is in flight.
+        env.client.put(
+            f"{BASE}/{cid}/webhook",
+            json={"webhookUrl": SLACK_URL_2, "testToken": token2},
+        )
+        return httpx.Response(404, text="no_service")
+
+    monkeypatch.setattr(
+        service,
+        "_http_transport",
+        lambda: httpx.MockTransport(_replace_while_testing),
+    )
+
+    resp = env.client.post(f"{BASE}/{cid}/test")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ok"] is False
+    assert body["errorCode"] == "stale_test"
+    assert body["channel"]["status"] == "active"
+    assert body["channel"]["webhookHint"] == "fedc"
+    assert env.store.channels[cid]["status"] == "active"
+    assert env.store.channels[cid]["last_test_status"] == "sent"
+
+
+def test_stale_unreadable_secret_test_does_not_overwrite_replaced_webhook(env, monkeypatch):
+    env.user["id"] = OWNER_ID
+    token1 = service.issue_test_token(WS_ID, "slack", SLACK_URL)
+    cid = env.client.post(
+        BASE,
+        json={"provider": "slack", "label": "alerts", "webhookUrl": SLACK_URL, "testToken": token1},
+    ).json()["id"]
+    token2 = service.issue_test_token(WS_ID, "slack", SLACK_URL_2)
+
+    def _replace_before_secret_read(admin, channel_id):
+        env.client.put(
+            f"{BASE}/{cid}/webhook",
+            json={"webhookUrl": SLACK_URL_2, "testToken": token2},
+        )
+        return {"webhook_url_ciphertext": Fernet(Fernet.generate_key()).encrypt(b"x").decode()}
+
+    orig_get_secret = service.repo.get_secret
+    first_call = [True]
+
+    def _get_secret(admin, channel_id):
+        if first_call[0]:
+            first_call[0] = False
+            return _replace_before_secret_read(admin, channel_id)
+        return orig_get_secret(admin, channel_id)
+
+    monkeypatch.setattr(service.repo, "get_secret", _get_secret)
+    resp = env.client.post(f"{BASE}/{cid}/test")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ok"] is False
+    assert body["errorCode"] == "stale_test"
+    assert body["channel"]["status"] == "active"
+    assert env.store.channels[cid]["status"] == "active"

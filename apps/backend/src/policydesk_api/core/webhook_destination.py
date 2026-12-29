@@ -105,7 +105,10 @@ def validate_webhook_url(provider: str, raw_url: str) -> ValidatedWebhook:
     ):
         raise WebhookDestinationError("Enter a valid webhook address.")
 
-    parsed = urlsplit(raw_url)
+    try:
+        parsed = urlsplit(raw_url)
+    except ValueError:
+        raise WebhookDestinationError("Enter a valid webhook address.") from None
     if parsed.scheme != "https":
         raise WebhookDestinationError("Webhook addresses must start with https://.")
     if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:

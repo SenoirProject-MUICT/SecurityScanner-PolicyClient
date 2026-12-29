@@ -70,6 +70,7 @@ TEST_REQUIRED_DETAIL = "Send a successful test message to this webhook address f
 LIMIT_DETAIL = f"This workspace already has {MAX_CHANNELS_PER_WORKSPACE} channels."
 CONFLICT_DETAIL = "This channel changed. Reload and try again."
 RATE_LIMIT_DETAIL = "Too many test messages. Try again in a few minutes."
+STALE_TEST_DETAIL = "The webhook address changed while this test was running."
 
 _rate_lock = threading.Lock()
 
@@ -163,7 +164,7 @@ def issue_test_token(workspace_id: str, provider: str, canonical_url: str) -> st
 
 def verify_test_token(token: str, workspace_id: str, provider: str, canonical_url: str) -> bool:
     """Verify a test proof token without revealing which check failed."""
-    if not token or "." not in token:
+    if not token or not token.isascii() or "." not in token:
         return False
     body_str, _, sig = token.partition(".")
     if not body_str or not sig or "." in sig:
@@ -181,10 +182,13 @@ def verify_test_token(token: str, workspace_id: str, provider: str, canonical_ur
     expires = payload.get("e")
     if not isinstance(expires, int) or expires < int(_time()):
         return False
+    digest = payload.get("u")
+    if not isinstance(digest, str) or not digest.isascii():
+        return False
     return (
         payload.get("w") == workspace_id
         and payload.get("p") == provider
-        and hmac.compare_digest(str(payload.get("u") or ""), _url_digest(canonical_url))
+        and hmac.compare_digest(digest, _url_digest(canonical_url))
     )
 
 
@@ -356,6 +360,23 @@ def create_channel(user: AuthenticatedUser, workspace_id: str, payload: ChannelC
     return _present(row, secret_readable=True)
 
 
+def _stale_test_response(admin: Any, workspace_id: str, channel_id: str, tested_at: str) -> dict:
+    latest = _database(repo.get_channel, admin, workspace_id, channel_id)
+    if latest is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return {
+        "ok": False,
+        "status": "failed",
+        "testedAt": tested_at,
+        "webhookHint": latest["webhook_hint"],
+        "errorCode": "stale_test",
+        "errorDetail": STALE_TEST_DETAIL,
+        "permanent": False,
+        "testToken": None,
+        "channel": _present(latest, secret_readable=_check_secret_readable(admin, channel_id)),
+    }
+
+
 def test_saved_channel(user: AuthenticatedUser, workspace_id: str, channel_id: str) -> dict:
     _require_channel_owner(user, workspace_id)
     admin = get_admin_client()
@@ -365,6 +386,7 @@ def test_saved_channel(user: AuthenticatedUser, workspace_id: str, channel_id: s
     _reserve_test_slot(workspace_id, f"ws:{workspace_id}:channel:{channel_id}")
 
     tested_at = _now_iso()
+    webhook_version = row["webhook_version"]
     secret_row = _database(repo.get_secret, admin, channel_id)
     raw_url = decrypt_webhook_url(secret_row["webhook_url_ciphertext"]) if secret_row else None
     if raw_url is None:
@@ -381,7 +403,10 @@ def test_saved_channel(user: AuthenticatedUser, workspace_id: str, channel_id: s
                 "last_test_status": "failed",
                 "last_test_error": UNREADABLE_REASON,
             },
+            webhook_version=webhook_version,
         )
+        if updated is None:
+            return _stale_test_response(admin, workspace_id, channel_id, tested_at)
         return {
             "ok": False,
             "status": "failed",
@@ -391,7 +416,7 @@ def test_saved_channel(user: AuthenticatedUser, workspace_id: str, channel_id: s
             "errorDetail": UNREADABLE_REASON,
             "permanent": True,
             "testToken": None,
-            "channel": _present(updated or row, secret_readable=False),
+            "channel": _present(updated, secret_readable=False),
         }
 
     try:
@@ -411,7 +436,10 @@ def test_saved_channel(user: AuthenticatedUser, workspace_id: str, channel_id: s
                 "last_test_status": "failed",
                 "last_test_error": reason,
             },
+            webhook_version=webhook_version,
         )
+        if updated is None:
+            return _stale_test_response(admin, workspace_id, channel_id, tested_at)
         return {
             "ok": False,
             "status": "failed",
@@ -421,7 +449,7 @@ def test_saved_channel(user: AuthenticatedUser, workspace_id: str, channel_id: s
             "errorDetail": reason,
             "permanent": True,
             "testToken": None,
-            "channel": _present(updated or row, secret_readable=True),
+            "channel": _present(updated, secret_readable=True),
         }
 
     workspace_name = _database(repo.get_workspace_name, admin, workspace_id)
@@ -443,7 +471,16 @@ def test_saved_channel(user: AuthenticatedUser, workspace_id: str, channel_id: s
         status_update.update(
             {"status": "broken", "broken_reason": result.error_detail, "broken_at": tested_at}
         )
-    updated = _database(repo.update_status, admin, workspace_id, channel_id, status_update)
+    updated = _database(
+        repo.update_status,
+        admin,
+        workspace_id,
+        channel_id,
+        status_update,
+        webhook_version=webhook_version,
+    )
+    if updated is None:
+        return _stale_test_response(admin, workspace_id, channel_id, tested_at)
     return {
         "ok": result.ok,
         "status": result.status,
@@ -453,7 +490,7 @@ def test_saved_channel(user: AuthenticatedUser, workspace_id: str, channel_id: s
         "errorDetail": result.error_detail,
         "permanent": result.permanent,
         "testToken": None,
-        "channel": _present(updated or row, secret_readable=True),
+        "channel": _present(updated, secret_readable=True),
     }
 
 
@@ -496,13 +533,17 @@ def _set_paused(user: AuthenticatedUser, workspace_id: str, channel_id: str, pau
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     if bool(current["paused"]) == paused:
         return _present(current, secret_readable=_check_secret_readable(admin, channel_id))
-    updated = _database(
-        repo.update_channel,
-        admin,
-        workspace_id,
-        channel_id,
-        {"paused": paused, "updated_by": user.id},
-    )
+    try:
+        updated = _database(
+            repo.update_channel,
+            admin,
+            workspace_id,
+            channel_id,
+            {"paused": paused, "updated_by": user.id},
+            expected_revision=current["revision"],
+        )
+    except RevisionConflictError:
+        raise CodedError(409, "revision_conflict", CONFLICT_DETAIL) from None
     if updated is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     return _present(updated, secret_readable=_check_secret_readable(admin, channel_id))

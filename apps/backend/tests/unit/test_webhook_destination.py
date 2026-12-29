@@ -120,6 +120,8 @@ def test_valid_webhook_urls_are_canonicalised(provider: str, raw: str, expected_
         ("slack", SLACK_URL.replace("/", "\\")),
         ("slack", "https://hooks.slack.com/services/T1/B1/short"),
         ("discord", "https://discord.com/api/webhooks/123/short"),
+        ("slack", "https://[broken/"),
+        ("discord", "https://[invalid-ipv6/api/webhooks/123456789012345678/" + DISCORD_TOKEN),
         ("slack", ""),
         ("slack", SLACK_URL + "a" * 600),
     ],

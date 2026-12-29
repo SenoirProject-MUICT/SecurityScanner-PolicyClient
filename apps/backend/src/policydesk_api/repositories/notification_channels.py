@@ -172,12 +172,15 @@ def update_status(
     workspace_id: str,
     channel_id: str,
     values: dict[str, Any],
+    *,
+    webhook_version: int,
 ) -> dict | None:
     rows = (
         admin.table("notification_channels")
         .update(values)
         .eq("workspace_id", workspace_id)
         .eq("id", channel_id)
+        .eq("webhook_version", webhook_version)
         .execute()
         .data
         or []
