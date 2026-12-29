@@ -399,8 +399,6 @@ export async function changeAddress({
   const previousOldCaddy = fs.existsSync(oldCaddyPath) ? fs.readFileSync(oldCaddyPath, 'utf8') : null
   const previousForgottenCaddy = fs.existsSync(forgottenCaddyPath) ? fs.readFileSync(forgottenCaddyPath, 'utf8') : null
   const hadSavedOwnCerts = fs.existsSync(path.join(certDir, 'own-cert.pem')) && fs.existsSync(path.join(certDir, 'own-key.pem'))
-  const previous = { settings: current, hadCerts, hadOwnCerts: hadSavedOwnCerts }
-
   const failAndKeepOld = reason => {
     print(`The new address doesn't work yet: ${reason}. Zentra still runs at ${current.SITE_URL}. Nothing was changed.`)
     return { ok: false, reason }
@@ -422,14 +420,39 @@ export async function changeAddress({
   const conflictingOld = !sameHost && priorState?.old?.host === newHost
   const conflictingForgotten = !sameHost && (priorState?.forgotten ?? []).includes(newHost)
 
+  const hadSavedOldCerts = fs.existsSync(path.join(certDir, 'old-cert.pem')) && fs.existsSync(path.join(certDir, 'old-key.pem'))
+  const previous = {
+    settings: current,
+    hadCerts,
+    hadOwnCerts: hadSavedOwnCerts,
+    certPrefix: hadCerts ? 'next-previous-' : null,
+    ownCertPrefix: hadSavedOwnCerts ? 'saved-own-' : null,
+  }
+
+  // Prepare isolated backup copies BEFORE activating the candidate or touching old/forgotten rules.
   let stagedDualCert = null
-  if (isDualOwnIp) {
+  try {
+    if (hadCerts) {
+      copyCertificateFiles({ certDir, fromPrefix: '', toPrefix: 'next-previous-', owner })
+    } else {
+      removeCertificateFiles(certDir, 'next-previous-')
+    }
+    if (hadSavedOldCerts) {
+      copyCertificateFiles({ certDir, fromPrefix: 'old-', toPrefix: 'saved-old-', owner })
+    } else {
+      removeCertificateFiles(certDir, 'saved-old-')
+    }
     if (hadSavedOwnCerts) {
       copyCertificateFiles({ certDir, fromPrefix: 'own-', toPrefix: 'saved-own-', owner })
     } else {
       removeCertificateFiles(certDir, 'saved-own-')
     }
-    stagedDualCert = dualCert({ ips: [currentHost, newHost] })
+    if (isDualOwnIp) {
+      stagedDualCert = dualCert({ ips: [currentHost, newHost] })
+    }
+  } catch (error) {
+    cleanupStaging(certDir)
+    return failAndKeepOld(error.message || 'could not back up current certificates')
   }
 
   // Steps 3–5: add candidate site next to old address and verify it (only when port overlay matches).
@@ -525,26 +548,7 @@ export async function changeAddress({
     }
   }
 
-  // Steps 6–7: stage backups separately, cut over, restart API/jobs/web, and re-test.
-  const hadSavedOldCerts = fs.existsSync(path.join(certDir, 'old-cert.pem')) && fs.existsSync(path.join(certDir, 'old-key.pem'))
-  if (hadCerts) {
-    copyCertificateFiles({ certDir, fromPrefix: '', toPrefix: 'next-previous-', owner })
-  } else {
-    removeCertificateFiles(certDir, 'next-previous-')
-  }
-  if (hadSavedOldCerts) {
-    copyCertificateFiles({ certDir, fromPrefix: 'old-', toPrefix: 'saved-old-', owner })
-  } else {
-    removeCertificateFiles(certDir, 'saved-old-')
-  }
-  if (!isDualOwnIp) {
-    if (hadSavedOwnCerts) {
-      copyCertificateFiles({ certDir, fromPrefix: 'own-', toPrefix: 'saved-own-', owner })
-    } else {
-      removeCertificateFiles(certDir, 'saved-own-')
-    }
-  }
-
+  // Steps 6–7: cut over, restart API/jobs/web, and re-test (backups are already prepared above).
   let oldInfo = null
   try {
     const hasOldCerts = !sameHost && current.ZENTRA_CONNECTION === 'files' && hadCerts
@@ -626,6 +630,8 @@ export async function changeAddress({
   }
 
   // Promote staged undo certs only after address.json is durably written.
+  // Keep previous pointing at next-previous- / saved-own- until promotion finishes cleanly.
+  let committedPrevious = previous
   let promotionFailed = false
   try {
     if (hadCerts) {
@@ -638,6 +644,13 @@ export async function changeAddress({
     } else {
       removeCertificateFiles(certDir, 'previous-own-')
     }
+    const promotedPrevious = {
+      ...previous,
+      certPrefix: hadCerts ? 'previous-' : null,
+      ownCertPrefix: hadSavedOwnCerts ? 'previous-own-' : null,
+    }
+    writeAddressState(etcDir, { previous: promotedPrevious, old: oldInfo, forgotten: nextForgotten, pendingEndLinks: true })
+    committedPrevious = promotedPrevious
     cleanupStaging(certDir)
   } catch (error) {
     promotionFailed = true
@@ -648,7 +661,7 @@ export async function changeAddress({
   let pendingEndLinks = false
   try {
     compose('endLinks')
-    writeAddressState(etcDir, { previous, old: oldInfo, forgotten: nextForgotten, pendingEndLinks: false })
+    writeAddressState(etcDir, { previous: committedPrevious, old: oldInfo, forgotten: nextForgotten, pendingEndLinks: false })
   } catch {
     pendingEndLinks = true
     print(`Zentra now runs at ${newSiteUrl}, but open links and sessions could not be ended yet.`)
@@ -704,25 +717,33 @@ export async function undoAddress({ etcDir, ip, print, compose, probe = probeAdd
     fail('address', 'There is no previous address to go back to.')
   }
   const certDir = path.join(etcDir, 'certs')
-  const { settings, hadCerts, hadOwnCerts } = state.previous
+  const { settings, hadCerts, hadOwnCerts, certPrefix, ownCertPrefix } = state.previous
   const prevHost = new URL(settings.SITE_URL).hostname
   const nextForgotten = (state.forgotten ?? []).filter(host => host !== prevHost)
+  const effectiveCertPrefix = certPrefix ?? 'previous-'
+  const effectiveOwnPrefix = ownCertPrefix ?? 'previous-own-'
+  if (hadCerts && (!fs.existsSync(path.join(certDir, `${effectiveCertPrefix}cert.pem`))
+    || !fs.existsSync(path.join(certDir, `${effectiveCertPrefix}key.pem`)))) {
+    fail('address', 'The saved certificate backup for the previous address is missing.')
+  }
   const hasPreviousOwn = Boolean(hadOwnCerts)
-    && fs.existsSync(path.join(certDir, 'previous-own-cert.pem'))
-    && fs.existsSync(path.join(certDir, 'previous-own-key.pem'))
+    && fs.existsSync(path.join(certDir, `${effectiveOwnPrefix}cert.pem`))
+    && fs.existsSync(path.join(certDir, `${effectiveOwnPrefix}key.pem`))
   const restoredOptions = settingsToOptions(settings)
+  // Discard any old-IP default_sni fallback when removing old.caddy; own-IP keeps its own host default.
+  restoredOptions.defaultSni = undefined
   // Restore the dual-IP cert when previous settings reference it; otherwise fall back to internal TLS.
   if (restoredOptions.ownTls === 'dual' && !hasPreviousOwn) {
     restoredOptions.ownTls = undefined
   }
   writeSettings(etcDir, restoredOptions)
   if (hadCerts) {
-    copyCertificateFiles({ certDir, fromPrefix: 'previous-', toPrefix: '', owner })
+    copyCertificateFiles({ certDir, fromPrefix: effectiveCertPrefix, toPrefix: '', owner })
   } else {
     removeCertificateFiles(certDir, '')
   }
   if (restoredOptions.ownTls === 'dual' && hasPreviousOwn) {
-    copyCertificateFiles({ certDir, fromPrefix: 'previous-own-', toPrefix: 'own-', owner })
+    copyCertificateFiles({ certDir, fromPrefix: effectiveOwnPrefix, toPrefix: 'own-', owner })
   } else {
     removeCertificateFiles(certDir, 'own-')
   }

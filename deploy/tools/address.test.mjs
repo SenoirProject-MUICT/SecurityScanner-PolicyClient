@@ -800,3 +800,114 @@ test('cutover rolls back if persisting address.json fails before replacing previ
   assert.equal(fs.readFileSync(path.join(certDir, 'cert.pem'), 'utf8'), oldPem)
   assert.equal(rec.calls.includes('endLinks'), false)
 })
+
+test('undo uses retained next-previous-* certs when promoting to previous-* fails after address.json commit', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: 'a.company.com', connection: 'files' })
+  const dirB = folder(t)
+  const dirC = folder(t)
+  makeCert(certDir, 'a.company.com')
+  const certB = makeCert(dirB, 'b.company.com')
+  const pemB = fs.readFileSync(certB.certPath, 'utf8')
+  const certC = makeCert(dirC, 'c.company.com')
+
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'b.company.com', '--https', 'files', '--cert', certB.certPath, '--key', certB.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+
+  // Fail copy to previous-cert.pem after address.json is written.
+  const origRename = fs.renameSync
+  let addressWritten = false
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (String(to).endsWith('address.json')) addressWritten = true
+    if (addressWritten && String(to).endsWith('previous-cert.pem')) {
+      throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    }
+    return origRename(from, to)
+  })
+  const moveC = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'c.company.com', '--https', 'files', '--cert', certC.certPath, '--key', certC.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  t.mock.restoreAll()
+  assert.equal(moveC.ok, true)
+  assert.equal(moveC.promotionFailed, true)
+  assert.equal(readAddressState(etcDir).previous.certPrefix, 'next-previous-')
+
+  await undoAddress({ etcDir, ip: '192.168.1.20', owner: me, ...recorder() })
+  assert.equal(readSettings(etcDir).SITE_URL, 'https://b.company.com')
+  assert.equal(fs.readFileSync(path.join(certDir, 'cert.pem'), 'utf8'), pemB)
+})
+
+test('backup copy failure never leaves candidate.caddy active or old.caddy missing', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: 'a.company.com', connection: 'files' })
+  const dirB = folder(t)
+  const dirC = folder(t)
+  makeCert(certDir, 'a.company.com')
+  const certB = makeCert(dirB, 'b.company.com')
+  const certC = makeCert(dirC, 'c.company.com')
+
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'b.company.com', '--https', 'files', '--cert', certB.certPath, '--key', certB.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+
+  const origRename = fs.renameSync
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (String(to).endsWith('next-previous-key.pem')) {
+      throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    }
+    return origRename(from, to)
+  })
+  const rec = recorder()
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'c.company.com', '--https', 'files', '--cert', certC.certPath, '--key', certC.keyPath],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...rec,
+  })
+  t.mock.restoreAll()
+  assert.equal(res.ok, false)
+  assert.equal(fs.existsSync(path.join(certDir, 'candidate.caddy')), false)
+  assert.match(fs.readFileSync(path.join(certDir, 'old.caddy'), 'utf8'), /^https:\/\/a\.company\.com \{/)
+  assert.deepEqual(rec.calls, [])
+})
+
+test('undo clears stale old-IP default_sni when discarding old.caddy so rerun stays unchanged', async t => {
+  const { etcDir } = setupEtc(t, { address: '192.168.1.20', connection: 'own' })
+  // own IP A -> auto domain B (sets ZENTRA_DEFAULT_SNI = 192.168.1.20)
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'b.company.com', '--https', 'auto'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  assert.equal(readSettings(etcDir).ZENTRA_DEFAULT_SNI, '192.168.1.20')
+
+  // auto domain B -> auto domain C -> --undo (discards old.caddy for A)
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'c.company.com', '--https', 'auto'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  await undoAddress({ etcDir, ip: '192.168.1.20', owner: me, ...recorder() })
+  assert.equal(readSettings(etcDir).SITE_URL, 'https://b.company.com')
+  assert.equal(readSettings(etcDir).ZENTRA_DEFAULT_SNI, undefined)
+
+  const noop = recorder()
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...noop,
+  })
+  assert.deepEqual(res, { ok: true, unchanged: true })
+  assert.deepEqual(noop.calls, [])
+})
