@@ -96,7 +96,11 @@ export function AnnouncementForm({ existing, reuse, scope, author, members, onCl
     if (explicit !== undefined) return explicit
     return editing && existing?.channelIds ? existing.channelIds.includes(channel.id) : true
   }
+  const initialChannelIds = channels.filter((channel) => channelUsable(channel)
+    && (!editing || !existing?.channelIds || existing.channelIds.includes(channel.id))).map((channel) => channel.id)
   const selectedChannelIds = channels.filter(channelChecked).map((channel) => channel.id)
+  const channelSelectionChanged = selectedChannelIds.length !== initialChannelIds.length
+    || selectedChannelIds.some((id, index) => id !== initialChannelIds[index])
   const selectedProviders: ChannelProvider[] = []
   for (const channel of channels) {
     if (channelChecked(channel) && !selectedProviders.includes(channel.provider)) {
@@ -177,7 +181,9 @@ export function AnnouncementForm({ existing, reuse, scope, author, members, onCl
         headline: headline.trim(), details: details.trim(), level, linkUrl: link.trim() || null,
         startsAt, endsAt,
         ...(editing ? { requireReconfirm: reconfirm } : {}),
-        ...(scope === 'workspace' && channels.length > 0 ? { channelIds: selectedChannelIds } : {}),
+        ...(scope === 'workspace' && channels.length > 0 && (!editing || channelSelectionChanged)
+          ? { channelIds: selectedChannelIds }
+          : {}),
       })
       onClose()
     } catch (failure) {

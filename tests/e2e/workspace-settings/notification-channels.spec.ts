@@ -539,6 +539,81 @@ test('editing an announcement checks only its saved channels and sends the chang
   expect(patched).toMatchObject({ channelIds: ['c2'] })
 })
 
+test('editing other fields keeps a paused saved channel out of the update @regression', async ({ team, mode }) => {
+  test.skip(mode !== 'mock', 'Mock notification channel API')
+  const page = await team.as('owner')
+  let patched: Record<string, unknown> | undefined
+  await mockChannelsApi(page, team.workspaceId, [
+    makeChannel(team.workspaceId, { id: 'c1', provider: 'slack', label: 'security' }),
+    makeChannel(team.workspaceId, { id: 'c2', provider: 'discord', label: 'team-updates', paused: true }),
+  ])
+  const existing = {
+    id: 'a1', scope: 'workspace', workspaceId: team.workspaceId, level: 'normal',
+    headline: 'Access review starts Monday', details: 'Link your GitHub account before then.', linkUrl: null,
+    startsAt: new Date(Date.now() + 3_600_000).toISOString(), endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+    endedAt: null, state: 'scheduled', version: 1, createdByName: 'Alex Morgan',
+    needsAcknowledgement: false, acknowledgedAt: null, channelIds: ['c2'],
+  }
+  await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'PATCH') {
+      patched = request.postDataJSON()
+      await route.fulfill({ json: { ...existing, ...patched } })
+      return
+    }
+    await route.fulfill({ json: { canManage: true, items: [existing] } })
+  })
+
+  await page.goto(settingsPath(team.workspaceId, 'announcements'))
+  await page.getByRole('button', { name: 'Edit' }).click()
+  const also = page.getByRole('group', { name: 'Also send to' })
+  await expect(also.getByRole('checkbox', { name: /#team-updates/ })).toBeDisabled()
+  await page.getByLabel('Headline').fill('Access review moved')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('dialog', { name: 'Edit announcement' })).toBeHidden()
+  expect(patched).toMatchObject({ headline: 'Access review moved' })
+  expect(patched).not.toHaveProperty('channelIds')
+})
+
+test('deselecting every usable channel on edit sends an explicit empty channelIds list @regression', async ({ team, mode }) => {
+  test.skip(mode !== 'mock', 'Mock notification channel API')
+  const page = await team.as('owner')
+  let patched: Record<string, unknown> | undefined
+  await mockChannelsApi(page, team.workspaceId, [
+    makeChannel(team.workspaceId, { id: 'c1', provider: 'slack', label: 'security' }),
+    makeChannel(team.workspaceId, { id: 'c2', provider: 'discord', label: 'team-updates' }),
+  ])
+  const existing = {
+    id: 'a1', scope: 'workspace', workspaceId: team.workspaceId, level: 'normal',
+    headline: 'Access review starts Monday', details: 'Link your GitHub account before then.', linkUrl: null,
+    startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+    endedAt: null, state: 'active', version: 1, createdByName: 'Alex Morgan',
+    needsAcknowledgement: false, acknowledgedAt: null, channelIds: ['c1', 'c2'],
+  }
+  await page.route('**/api/v1/workspaces/*/announcements**', async (route) => {
+    const request = route.request()
+    if (new URL(request.url()).pathname.endsWith('/confirmations')) {
+      await route.fulfill({ json: { confirmedCount: 0, totalMembers: 3, confirmed: [], unconfirmed: [] } })
+      return
+    }
+    if (request.method() === 'PATCH') {
+      patched = request.postDataJSON()
+      await route.fulfill({ json: { ...existing, ...patched } })
+      return
+    }
+    await route.fulfill({ json: { canManage: true, items: [existing] } })
+  })
+
+  await page.goto(settingsPath(team.workspaceId, 'announcements'))
+  await page.getByRole('button', { name: 'Edit' }).click()
+  const also = page.getByRole('group', { name: 'Also send to' })
+  await also.getByRole('checkbox', { name: /#security/ }).uncheck()
+  await also.getByRole('checkbox', { name: /#team-updates/ }).uncheck()
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('dialog', { name: 'Edit announcement' })).toBeHidden()
+  expect(patched).toMatchObject({ channelIds: [] })
+})
+
 test('works cleanly on a 390px phone with keyboard Escape closing dialogs @mobile @a11y', async ({ team, mode }) => {
   test.skip(mode !== 'mock', 'Mock notification channel API')
   const page = await team.as('owner')
