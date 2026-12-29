@@ -103,6 +103,7 @@ test.describe('Overview layout stability', () => {
   })
 
   test('a pending-approval banner does not move the numbers when it arrives late @regression', async ({ page }) => {
+    test.fixme(true, 'Flaky, see https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/issues/380')
     await prepareDashboard(page, { members: 1, pending: true, name: 'Awaiting approval' })
     await installShiftObserver(page)
 

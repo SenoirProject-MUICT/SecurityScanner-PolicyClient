@@ -20,11 +20,7 @@ test('the owner can preview and publish plain text @smoke', async ({ team, mode 
   test.skip(mode !== 'mock', 'Mock announcement API')
   const page = await team.as('owner')
   let published: Record<string, unknown> | undefined
-  const created = published ? { ...published, id: 'new', state: 'active', scope: 'workspace', createdByName: 'Alex Morgan' } : undefined
-  let response: Record<string, unknown> = {
-    canManage: true,
-    items: created ? [created] : [],
-  }
+  let items: Record<string, unknown>[] = []
   await page.route('**/api/v1/**/announcements**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -34,11 +30,12 @@ test('the owner can preview and publish plain text @smoke', async ({ team, mode 
     }
     if (request.method() === 'POST') {
       published = request.postDataJSON()
-      response = { ...published, id: 'new', state: 'active', scope: 'workspace', createdByName: 'Alex Morgan' }
-      await route.fulfill({ json: response })
+      const created = { ...published, id: 'new', state: 'active', scope: 'workspace', createdByName: 'Alex Morgan' }
+      items = [created]
+      await route.fulfill({ json: created })
       return
     }
-    await route.fulfill({ json: response })
+    await route.fulfill({ json: { canManage: true, items } })
   })
   await page.goto(settingsPath(team.workspaceId, 'announcements'))
   await page.getByRole('button', { name: 'Write announcement' }).click()
