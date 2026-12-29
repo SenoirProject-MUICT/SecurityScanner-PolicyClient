@@ -38,6 +38,7 @@ const releaseApi = (backendValue('POLICYDESK_UPDATE_API_URL') || 'https://api.gi
 const gitUrl = backendValue('POLICYDESK_UPDATE_GIT_URL') || `https://github.com/${repository}.git`
 const supabaseUrl = backendValue('POLICYDESK_SUPABASE_URL')
 const hostedDatabase = Boolean(supabaseUrl) && !isLocalUrl(supabaseUrl)
+const RELEASE_ASSETS = ['release.json', 'release.json.sigstore.json']
 
 class Refusal extends Error {
   constructor(code, message, manualSteps) {
@@ -436,8 +437,6 @@ function log(text) {
 function currentVersion() {
   return readVersion(root).version
 }
-
-const RELEASE_ASSETS = ['release.json', 'release.json.sigstore.json']
 
 // The release workflow attaches the signed manifest and its signature last. A release without both
 // is not offered or installed, so a published release waiting for its files cannot start an update.
