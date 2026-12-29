@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useParams, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
@@ -28,13 +29,15 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import type { Policy, PolicyDraftInput, PolicyToggleStatus } from '@/libs/policies'
 
 type Decision = 'submit' | 'approve' | 'reject'
-const decisionCopy: Record<Decision, { title: string; description: string; label: string; placeholder: string; confirm: string }> = {
-  submit: { title: 'Submit for approval', description: 'A security admin or the workspace owner reviews the policy before AI checks use it.', label: 'Note for the reviewer', placeholder: 'What changed, or what should the reviewer check?', confirm: 'Submit' },
-  approve: { title: 'Approve this policy', description: 'Approved policies apply to AI checks within their effective dates.', label: 'Approval note', placeholder: 'Anything the author should know?', confirm: 'Approve' },
-  reject: { title: 'Reject this policy', description: 'The author sees your reason and can update the policy and resubmit it.', label: 'Reason', placeholder: 'Explain what needs to change before you can approve it.', confirm: 'Reject' },
-}
 
 export function PolicyDetailPage() {
+  const { t, i18n } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
+  const decisionCopy: Record<Decision, { title: string; description: string; label: string; placeholder: string; confirm: string }> = {
+    submit: { title: t('policyDetail.decision.submit.title'), description: t('policyDetail.decision.submit.description'), label: t('policyDetail.decision.submit.label'), placeholder: t('policyDetail.decision.submit.placeholder'), confirm: t('policyDetail.decision.submit.confirm') },
+    approve: { title: t('policyDetail.decision.approve.title'), description: t('policyDetail.decision.approve.description'), label: t('policyDetail.decision.approve.label'), placeholder: t('policyDetail.decision.approve.placeholder'), confirm: t('policyDetail.decision.approve.confirm') },
+    reject: { title: t('policyDetail.decision.reject.title'), description: t('policyDetail.decision.reject.description'), label: t('policyDetail.decision.reject.label'), placeholder: t('policyDetail.decision.reject.placeholder'), confirm: t('policyDetail.decision.reject.confirm') },
+  }
   const { policyId } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useWorkspaceNavigate()
@@ -74,7 +77,7 @@ export function PolicyDetailPage() {
     expectedReadVersion,
   )
   const access = { canReview, canEdit, currentUserId: user?.id ?? '', activeWriterCount: members.filter((member) => canWritePolicies(member.role) && member.status === 'active').length }
-  usePageBreadcrumb(policy ? [{ label: 'Policies', to: '/policies' }, { label: formatPolicyDisplayName(policy.name) }] : isLoading ? [{ label: 'Policies', to: '/policies' }, { label: '', pending: true }] : [{ label: 'Policies', to: '/policies' }])
+  usePageBreadcrumb(policy ? [{ label: t('title'), to: '/policies' }, { label: formatPolicyDisplayName(policy.name) }] : isLoading ? [{ label: t('title'), to: '/policies' }, { label: '', pending: true }] : [{ label: t('title'), to: '/policies' }])
   // Refetch only when the connection comes back, not on first mount, so a fresh cache is kept.
   const wasOffline = useRef(offline)
   useEffect(() => {
@@ -89,19 +92,19 @@ export function PolicyDetailPage() {
   }, [offline]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save(input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number): Promise<Policy> {
-    if (!policy) throw new Error('Policy not found')
+    if (!policy) throw new Error(t('policyDetail.page.notFoundTitle'))
     try {
       const saved = await update(policy.id, input, expectedVersion ?? policy.version)
       const outcome = saved.status === 'pending' && (policy.status !== 'pending' || saved.version !== policy.version)
-        ? 'Policy submitted for approval'
+        ? t('policyDetail.page.submittedForApproval')
         : saved.status === 'active' && policy.status === 'draft'
-          ? 'Policy published'
-          : 'Policy updated'
+          ? t('policyDetail.page.published')
+          : t('policyDetail.page.updated')
       if (signal?.aborted) {
         // Cancel closed the dialog, but the server already applied the change. Say so instead of hiding it.
-        toast.success(`${outcome} before you cancelled`, {
+        toast.success(t('policyDetail.page.beforeCancel', { outcome }), {
           description: saved.name,
-          action: { label: 'Open policy', onClick: () => navigate(`/policies/${saved.id}`) },
+          action: { label: t('policyDetail.page.openPolicy'), onClick: () => navigate(`/policies/${saved.id}`) },
         })
         return saved
       }
@@ -109,7 +112,7 @@ export function PolicyDetailPage() {
       toast.success(outcome, { description: saved.name })
       return saved
     } catch (cause) {
-      if (!signal?.aborted) toast.error('Could not update policy', { description: getMessage(cause) })
+      if (!signal?.aborted) toast.error(t('policyDetail.page.couldNotUpdate'), { description: getMessage(cause, t('policyDetail.common.pleaseTryAgain')) })
       throw cause
     }
   }
@@ -119,7 +122,7 @@ export function PolicyDetailPage() {
       void refreshReadConfirmationsReport(queryClient, workspaceId, policyId)
     }
     const result = await refetchPolicies()
-    if (result.isError) throw result.error ?? new Error('Could not check for changes.')
+    if (result.isError) throw result.error ?? new Error(t('policyDetail.page.couldNotCheckChanges'))
     return result.data
   }
 
@@ -130,7 +133,7 @@ export function PolicyDetailPage() {
     }
     const result = await refetchPolicies()
     if (result.isError) {
-      toast.error('Could not load latest version', { description: getMessage(result.error) })
+      toast.error(t('policyDetail.page.couldNotLoadLatest'), { description: getMessage(result.error, t('policyDetail.common.pleaseTryAgain')) })
       return undefined
     }
     return result.data?.find((candidate) => candidate.id === policyId)
@@ -138,17 +141,17 @@ export function PolicyDetailPage() {
 
   async function toggle(status: PolicyToggleStatus) {
     if (!policy) return
-    try { const updated = await setStatus(policy.id, status); toast.success(status === 'active' ? 'Policy turned on' : 'Policy turned off', { description: updated.name }); setAnnouncement(status === 'active' ? 'Policy turned on' : 'Policy turned off') }
-    catch (cause) { toast.error('Couldn’t update the policy status', { description: getMessage(cause) }) }
+    try { const updated = await setStatus(policy.id, status); const message = status === 'active' ? t('policyDetail.page.turnedOn') : t('policyDetail.page.turnedOff'); toast.success(message, { description: updated.name }); setAnnouncement(message) }
+    catch (cause) { toast.error(t('policyDetail.page.couldNotUpdateStatus'), { description: getMessage(cause, t('policyDetail.common.pleaseTryAgain')) }) }
   }
 
   async function toggleReadConfirmation(required: boolean) {
     if (!policy) return
     try {
       await setReadConfirmation(policy.id, required)
-      setAnnouncement(required ? 'Asking everyone to read this policy' : 'Stopped asking people to read this policy')
+      setAnnouncement(required ? t('policyDetail.page.askingRead') : t('policyDetail.page.stoppedAskingRead'))
     } catch (cause) {
-      toast.error(cause instanceof ApiError && cause.message ? cause.message : 'Couldn’t save this. Check your connection, then try again.')
+      toast.error(cause instanceof ApiError && cause.message ? cause.message : t('read.saveError'))
     }
   }
 
@@ -156,10 +159,10 @@ export function PolicyDetailPage() {
     if (!policy) return
     try {
       const updated = await publish(policy.id)
-      toast.success('Policy published', { description: updated.name })
+      toast.success(t('policyDetail.page.published'), { description: updated.name })
       // The Publish button is gone now, so keep keyboard focus on the card.
-      document.getElementById('policy-status')?.focus(); setAnnouncement('Policy published')
-    } catch (cause) { toast.error('Could not publish policy', { description: getMessage(cause) }) }
+      document.getElementById('policy-status')?.focus(); setAnnouncement(t('policyDetail.page.published'))
+    } catch (cause) { toast.error(t('policyDetail.page.couldNotPublish'), { description: getMessage(cause, t('policyDetail.common.pleaseTryAgain')) }) }
   }
 
   function openDecision(next: Decision) {
@@ -174,7 +177,7 @@ export function PolicyDetailPage() {
 
   async function confirmDecision() {
     if (!policy || !decision) return
-    if (decision === 'reject' && !note.trim()) { setNoteError('Explain why so the author can fix it.'); return }
+    if (decision === 'reject' && !note.trim()) { setNoteError(t('policyDetail.page.explainReject')); return }
     const expectedVersion = decisionVersion ?? policy.version
     setDecisionConflict('')
     try {
@@ -183,9 +186,10 @@ export function PolicyDetailPage() {
         : decision === 'approve'
           ? await approve(policy.id, note, expectedVersion)
           : await reject(policy.id, note, expectedVersion)
-      toast.success(decision === 'submit' ? 'Policy submitted for approval' : decision === 'approve' ? 'Policy approved' : 'Policy rejected', { description: updated.name })
+      const message = decision === 'submit' ? t('policyDetail.page.submittedForApproval') : decision === 'approve' ? t('policyDetail.page.approved') : t('policyDetail.page.rejected')
+      toast.success(message, { description: updated.name })
       decidedRef.current = true
-      setAnnouncement(decision === 'submit' ? 'Policy submitted for approval' : decision === 'approve' ? 'Policy approved' : 'Policy rejected')
+      setAnnouncement(message)
       setDecision(null)
       // The dialog's own focus return can land on whatever control appears next; the status bar is the stable place.
       window.setTimeout(() => document.getElementById('policy-status')?.focus(), 300)
@@ -193,14 +197,14 @@ export function PolicyDetailPage() {
       if (cause instanceof ApiError && cause.status === HttpStatus.Conflict) {
         setDecisionConflict(cause.message)
       }
-      toast.error(decision === 'submit' ? 'Could not submit policy' : 'Could not save your decision', { description: getMessage(cause) })
+      toast.error(decision === 'submit' ? t('policyDetail.page.couldNotSubmit') : t('policyDetail.page.couldNotSaveDecision'), { description: getMessage(cause, t('policyDetail.common.pleaseTryAgain')) })
     }
   }
 
   async function deleteCurrent() {
     if (!policy) return
-    try { await remove(policy.id); toast.success('Policy removed', { description: formatPolicyDisplayName(policy.name) }); navigate('/policies') }
-    catch (cause) { toast.error('Could not remove policy', { description: getMessage(cause) }) }
+    try { await remove(policy.id); toast.success(t('policyDetail.page.removed'), { description: formatPolicyDisplayName(policy.name) }); navigate('/policies') }
+    catch (cause) { toast.error(t('policyDetail.page.couldNotRemove'), { description: getMessage(cause, t('policyDetail.common.pleaseTryAgain')) }) }
     finally { setConfirmDelete(false) }
   }
 
@@ -212,10 +216,10 @@ export function PolicyDetailPage() {
         kind="error"
         size="page"
         headingLevel={1}
-        title="Couldn’t load this policy"
-        description={error || 'The server didn’t respond. Check your connection and try again.'}
-        action={{ label: 'Try again', onClick: () => void refetchPolicies() }}
-        secondaryAction={{ label: 'Back to policies', onClick: () => navigate('/policies') }}
+        title={t('policyDetail.page.loadErrorTitle')}
+        description={error || t('policyDetail.page.loadErrorDescription')}
+        action={{ label: t('policyDetail.common.tryAgain'), onClick: () => void refetchPolicies() }}
+        secondaryAction={{ label: t('policyDetail.common.backToPolicies'), onClick: () => navigate('/policies') }}
       />
     )
   }
@@ -225,14 +229,14 @@ export function PolicyDetailPage() {
         kind="not-found"
         size="page"
         headingLevel={1}
-        title="Policy not found"
-        description="It may have been removed, or it belongs to a workspace you’re not in."
-        action={{ label: 'Back to policies', onClick: () => navigate('/policies') }}
+        title={t('policyDetail.page.notFoundTitle')}
+        description={t('policyDetail.page.notFoundDescription')}
+        action={{ label: t('policyDetail.common.backToPolicies'), onClick: () => navigate('/policies') }}
       />
     )
   }
 
-  const view = getPolicyStatusView(policy, history.events, access, reviewEnabled, reviewStatus === 'ready' ? 'ready' : reviewStatus === 'loading' ? 'loading' : 'error')
+  const view = getPolicyStatusView(policy, history.events, access, reviewEnabled, reviewStatus === 'ready' ? 'ready' : reviewStatus === 'loading' ? 'loading' : 'error', new Date(), i18n.language)
   const searchQuery = searchParams.get('q')?.trim().toLowerCase() ?? ''
   const initialExpanded = Boolean(searchQuery && policy.description.toLowerCase().includes(searchQuery))
   const copy = shownDecision ? decisionCopy[shownDecision] : null
@@ -241,11 +245,11 @@ export function PolicyDetailPage() {
       : <PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />}
     <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) { setDecision(null); setDecisionConflict('') } }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('policy-status') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>
       <DialogHeader><DialogTitle>{copy.title}</DialogTitle><DialogDescription>“{formatPolicyDisplayName(policy.name)}” · {copy.description}</DialogDescription></DialogHeader>
-      {decisionConflict && <div className="policy-approval-notice items-center mb-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{decisionConflict} Close this dialog to review the latest version. Your note is still here if you want to copy it.</span></div>}
-      <Field data-invalid={Boolean(noteError)} className="approval-note-field"><FieldLabel htmlFor="approval-note">{copy.label} {shownDecision !== 'reject' && <span className="optional-label">Optional</span>}</FieldLabel><Textarea id="approval-note" value={note} onChange={(event) => { setNote(event.target.value); if (noteError) setNoteError('') }} aria-invalid={Boolean(noteError)} placeholder={copy.placeholder} rows={4} maxLength={1000} />{noteError ? <FieldError>{noteError}</FieldError> : <FieldDescription>Saved in the policy’s activity history.</FieldDescription>}</Field>
-      <DialogFooter className="approval-dialog-footer"><Button type="button" variant="outline" onClick={() => { setDecision(null); setDecisionConflict('') }}>{decisionConflict ? 'Review latest version' : 'Cancel'}</Button><Button type="submit" disabled={isWorkflowUpdating || Boolean(decisionConflict)} className={shownDecision === 'reject' ? 'confirm-delete' : 'dialog-submit'}>{isWorkflowUpdating ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : copy.confirm}</Button></DialogFooter>
+      {decisionConflict && <div className="policy-approval-notice items-center mb-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{decisionConflict} {t('policyDetail.page.conflictNotice')}</span></div>}
+      <Field data-invalid={Boolean(noteError)} className="approval-note-field"><FieldLabel htmlFor="approval-note">{copy.label} {shownDecision !== 'reject' && <span className="optional-label">{t('policyDetail.page.optional')}</span>}</FieldLabel><Textarea id="approval-note" value={note} onChange={(event) => { setNote(event.target.value); if (noteError) setNoteError('') }} aria-invalid={Boolean(noteError)} placeholder={copy.placeholder} rows={4} maxLength={1000} />{noteError ? <FieldError>{noteError}</FieldError> : <FieldDescription>{t('policyDetail.page.savedInHistory')}</FieldDescription>}</Field>
+      <DialogFooter className="approval-dialog-footer"><Button type="button" variant="outline" onClick={() => { setDecision(null); setDecisionConflict('') }}>{decisionConflict ? t('policyDetail.page.reviewLatest') : tCommon('actions.cancel')}</Button><Button type="submit" disabled={isWorkflowUpdating || Boolean(decisionConflict)} className={shownDecision === 'reject' ? 'confirm-delete' : 'dialog-submit'}>{isWorkflowUpdating ? <><LoaderCircle className="spin-icon" size={15} /> {t('policyDetail.common.saving')}</> : copy.confirm}</Button></DialogFooter>
     </form>}</DialogContent></Dialog>
-    <AlertDialog open={canDelete && confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent className="delete-dialog"><AlertDialogHeader><AlertDialogTitle>Remove this policy?</AlertDialogTitle><AlertDialogDescription>“{policy.name}” will be removed from your library. This can’t be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep policy</AlertDialogCancel><AlertDialogAction className="confirm-delete" onClick={() => void deleteCurrent()}>Remove policy</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+    <AlertDialog open={canDelete && confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent className="delete-dialog"><AlertDialogHeader><AlertDialogTitle>{t('policyDetail.common.removePolicyTitle')}</AlertDialogTitle><AlertDialogDescription>{t('policyDetail.common.removePolicyBody', { name: policy.name })}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{t('policyDetail.common.keepPolicy')}</AlertDialogCancel><AlertDialogAction className="confirm-delete" onClick={() => void deleteCurrent()}>{t('policyDetail.common.removePolicy')}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </>
 }
 
@@ -259,4 +263,4 @@ function useOffline() {
   return offline
 }
 
-function getMessage(error: unknown) { return error instanceof Error ? error.message : 'Please try again.' }
+function getMessage(error: unknown, fallback: string) { return error instanceof Error ? error.message : fallback }

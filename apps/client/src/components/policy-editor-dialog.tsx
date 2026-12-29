@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18n from '@/libs/i18n'
 import { flushSync } from 'react-dom'
 import { useBlocker } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
@@ -28,28 +30,41 @@ import { PolicyLabelBadge } from '@/components/policy-label-badge'
 import { severityLabel } from '@/libs/scan-reviews/format'
 import { SettingsUnavailableNotice } from '@/components/settings-unavailable-notice'
 
-const schema = z.object({
-  name: z.string().trim().min(3, 'Use at least 3 characters for the policy name.').max(POLICY_NAME_MAX_LENGTH, `Keep the policy name under ${POLICY_NAME_MAX_LENGTH} characters.`),
-  description: z.string().trim().max(POLICY_SUMMARY_MAX_LENGTH, `Keep the summary under ${POLICY_SUMMARY_MAX_LENGTH} characters.`),
-  labels: z.array(z.string()),
-  severity: z.enum(['low', 'medium', 'high']),
-  duration: z.enum(['permanent', 'range']),
-  effectiveFrom: z.string(),
-  effectiveUntil: z.string(),
-}).superRefine((values, context) => {
-  if (values.duration !== 'range') return
-  const fromValid = Boolean(values.effectiveFrom) && isValidEffectiveDate(values.effectiveFrom)
-  const untilValid = Boolean(values.effectiveUntil) && isValidEffectiveDate(values.effectiveUntil)
-  if (!values.effectiveFrom) context.addIssue({ code: 'custom', path: ['effectiveFrom'], message: 'Choose when this policy starts.' })
-  else if (!fromValid) context.addIssue({ code: 'custom', path: ['effectiveFrom'], message: `Choose a start date between ${MIN_EFFECTIVE_YEAR} and ${MAX_EFFECTIVE_YEAR}.` })
-  if (!values.effectiveUntil) context.addIssue({ code: 'custom', path: ['effectiveUntil'], message: 'Choose when this policy ends.' })
-  else if (!untilValid) context.addIssue({ code: 'custom', path: ['effectiveUntil'], message: `Choose an end date between ${MIN_EFFECTIVE_YEAR} and ${MAX_EFFECTIVE_YEAR}.` })
-  if (fromValid && untilValid && values.effectiveUntil < values.effectiveFrom) context.addIssue({ code: 'custom', path: ['effectiveUntil'], message: 'The end date must be after the start date.' })
-})
-type Values = z.infer<typeof schema>
+type Values = {
+  name: string
+  description: string
+  labels: string[]
+  severity: 'low' | 'medium' | 'high'
+  duration: 'permanent' | 'range'
+  effectiveFrom: string
+  effectiveUntil: string
+}
+
+function makeSchema() {
+  return z.object({
+    name: z.string().trim().min(3, i18n.t('policies:policyEditor.validation.nameMin')).max(POLICY_NAME_MAX_LENGTH, i18n.t('policies:policyEditor.validation.nameMax', { max: POLICY_NAME_MAX_LENGTH })),
+    description: z.string().trim().max(POLICY_SUMMARY_MAX_LENGTH, i18n.t('policies:policyEditor.validation.summaryMax', { max: POLICY_SUMMARY_MAX_LENGTH })),
+    labels: z.array(z.string()),
+    severity: z.enum(['low', 'medium', 'high']),
+    duration: z.enum(['permanent', 'range']),
+    effectiveFrom: z.string(),
+    effectiveUntil: z.string(),
+  }).superRefine((values, context) => {
+    if (values.duration !== 'range') return
+    const fromValid = Boolean(values.effectiveFrom) && isValidEffectiveDate(values.effectiveFrom)
+    const untilValid = Boolean(values.effectiveUntil) && isValidEffectiveDate(values.effectiveUntil)
+    if (!values.effectiveFrom) context.addIssue({ code: 'custom', path: ['effectiveFrom'], message: i18n.t('policies:policyEditor.validation.startRequired') })
+    else if (!fromValid) context.addIssue({ code: 'custom', path: ['effectiveFrom'], message: i18n.t('policies:policyEditor.validation.startRange', { min: MIN_EFFECTIVE_YEAR, max: MAX_EFFECTIVE_YEAR }) })
+    if (!values.effectiveUntil) context.addIssue({ code: 'custom', path: ['effectiveUntil'], message: i18n.t('policies:policyEditor.validation.endRequired') })
+    else if (!untilValid) context.addIssue({ code: 'custom', path: ['effectiveUntil'], message: i18n.t('policies:policyEditor.validation.endRange', { min: MIN_EFFECTIVE_YEAR, max: MAX_EFFECTIVE_YEAR }) })
+    if (fromValid && untilValid && values.effectiveUntil < values.effectiveFrom) context.addIssue({ code: 'custom', path: ['effectiveUntil'], message: i18n.t('policies:policyEditor.validation.endAfterStart') })
+  })
+}
 const emptyValues: Values = { name: '', description: '', labels: [], severity: 'medium', duration: 'permanent', effectiveFrom: '', effectiveUntil: '' }
 
-const dayCountLabel = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`
+const dayCountLabel = (days: number) => days === 1
+  ? i18n.t('policies:policyEditor.dayCountOne', { n: days })
+  : i18n.t('policies:policyEditor.dayCountMany', { n: days })
 
 function toFormValues(policy: Policy): Values {
   return {
@@ -59,12 +74,10 @@ function toFormValues(policy: Policy): Values {
   }
 }
 
-const copyNamePrefix = 'Copy of '
-
 /** What a duplicate starts from: the text, severity and labels. Dates, approvals and history stay behind. */
 function toCopyValues(policy: Policy): Values {
   // Never leave half of a two-part character at the cut.
-  const name = `${copyNamePrefix}${policy.name}`.slice(0, POLICY_NAME_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/, '')
+  const name = `${i18n.t('policies:policyEditor.copyPrefix')} ${policy.name}`.slice(0, POLICY_NAME_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/, '')
   return { ...emptyValues, name, description: policy.description, labels: [...policy.labels], severity: policySeverity(policy) }
 }
 
@@ -98,6 +111,10 @@ function HelpTip({ label, children }: { label: string; children: ReactNode }) {
 const labelNameKey = (label: string) => label.toLocaleLowerCase()
 
 export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'> & { labels?: string[] }; /** With no `policy`: a new draft filled in from this one. A newer version of it updates the untouched fields. */ copyOf?: Policy; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
+  const { t } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
+  // Rebuild the schema when the language changes so its messages stay current.
+  const schema = useMemo(() => makeSchema(), [t]) // eslint-disable-line react-hooks/exhaustive-deps
   const { labels, labelRecords, refetchNames } = useLabels()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const navigate = useWorkspaceNavigate()
@@ -206,9 +223,9 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
     const previous = description.length
     onChange(next)
     setPasteShortened(false)
-    if (next.length >= POLICY_SUMMARY_MAX_LENGTH) setSummaryAnnouncement('Character limit reached')
-    else if (previous < POLICY_SUMMARY_ANNOUNCE_TEN_LEFT && next.length >= POLICY_SUMMARY_ANNOUNCE_TEN_LEFT) setSummaryAnnouncement('10 characters left')
-    else if (previous < POLICY_SUMMARY_WARNING_LENGTH && next.length >= POLICY_SUMMARY_WARNING_LENGTH) setSummaryAnnouncement('50 characters left')
+    if (next.length >= POLICY_SUMMARY_MAX_LENGTH) setSummaryAnnouncement(t('policyEditor.summary.limitReached'))
+    else if (previous < POLICY_SUMMARY_ANNOUNCE_TEN_LEFT && next.length >= POLICY_SUMMARY_ANNOUNCE_TEN_LEFT) setSummaryAnnouncement(t('policyEditor.summary.tenLeft'))
+    else if (previous < POLICY_SUMMARY_WARNING_LENGTH && next.length >= POLICY_SUMMARY_WARNING_LENGTH) setSummaryAnnouncement(t('policyEditor.summary.fiftyLeft'))
     else if (next.length < POLICY_SUMMARY_WARNING_LENGTH) setSummaryAnnouncement('')
     growSummary()
   }
@@ -225,7 +242,7 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
     const next = target.value.slice(0, start) + inserted + target.value.slice(end)
     onChange(next)
     setPasteShortened(true)
-    setSummaryAnnouncement('Character limit reached')
+    setSummaryAnnouncement(t('policyEditor.summary.limitReached'))
     requestAnimationFrame(() => {
       const caret = start + inserted.length
       target.setSelectionRange(caret, caret)
@@ -284,7 +301,7 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
       return
     }
     // A refusal says why; anything else never reached the server, or the server broke.
-    setSaveError(error instanceof ApiError && error.status && error.status < 500 ? error.message : 'Couldn’t save the draft. Your text is still here. Try again.')
+    setSaveError(error instanceof ApiError && error.status && error.status < 500 ? error.message : t('policyEditor.saveFailed'))
   }
 
   /** Shows the labels as they are now, keeping the person's additions and removals that still make sense. */
@@ -388,7 +405,7 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
 
   const isStarterDraft = !policy && Boolean(starter)
   const isDraftOnly = isStarterDraft || Boolean(copyOf)
-  const shownLabelError = goneLabel && currentLabels.includes(goneLabel) ? `The label “${goneLabel}” no longer exists. Remove it, then save again.` : labelError
+  const shownLabelError = goneLabel && currentLabels.includes(goneLabel) ? t('policyEditor.labelGone', { name: goneLabel }) : labelError
   // A deleted label of a copy is in no list any more, yet must be there to be unticked.
   const pickerLabels = oneSpelling(copyOf ? [...labels, ...currentLabels] : labels)
   const isPublished = Boolean(policy && isPolicyApproved(policy))
@@ -398,32 +415,38 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
   const onlyLabelsChanged = isPublished && changedFields.length === 1 && changedFields[0] === 'labels'
   const submitsForApproval = reviewEnabled && !onlyLabelsChanged
   const notice = reviewEnabled
-    ? isPublished ? 'This policy is approved. Changing its name, summary, severity, or dates sends it back for admin approval, and it stops applying until an admin approves it again. Changing only its labels doesn’t.' : policy?.status === 'pending' ? 'This policy is waiting for approval. Saving it as a draft withdraws it from review.' : ''
-    : reviewEnabled === false && policy?.status === 'inactive' ? 'This policy is turned off. Saving keeps it off until an admin turns it on.' : ''
-  const intro = reviewEnabled === undefined ? '' : reviewEnabled ? ' A workspace admin approves it before AI checks use it.' : isPublished ? ' Changes apply as soon as you save.' : ' Publish it now, or keep it as a draft.'
+    ? isPublished ? t('policyEditor.notice.approved') : policy?.status === 'pending' ? t('policyEditor.notice.pending') : ''
+    : reviewEnabled === false && policy?.status === 'inactive' ? t('policyEditor.notice.off') : ''
+  const intro = reviewEnabled === undefined
+    ? ''
+    : reviewEnabled
+      ? ` ${t('policyEditor.intro.review')}`
+      : isPublished
+        ? ` ${t('policyEditor.intro.published')}`
+        : ` ${t('policyEditor.intro.draft')}`
   // Without review, a published policy stays published; admins switch it off from its page.
   // Until the setting is known, don't offer to unpublish one either.
   const canSaveDraft = !(isPublished && reviewEnabled !== true)
-  const unavailableMessage = `Policy review settings couldn’t be loaded right now, so ${canSaveDraft
-    ? `publishing and submitting are unavailable. You can still save this as a draft.${policy?.status === 'pending' ? ' Saving it as a draft withdraws it from review.' : ''}`
-    : 'changes can’t be saved right now.'}`
-  const primaryContent = submitsForApproval ? <>Submit for approval<Send size={14} /></> : isPublished ? <>Save changes<Save size={14} /></> : <>Publish policy<Check size={14} /></>
-  const primaryBusyLabel = submitsForApproval ? 'Submitting…' : isPublished ? 'Saving…' : 'Publishing…'
+  const unavailableMessage = canSaveDraft
+    ? t(policy?.status === 'pending' ? 'policyEditor.unavailable.withDraftPending' : 'policyEditor.unavailable.withDraft')
+    : t('policyEditor.unavailable.noSave')
+  const primaryContent = submitsForApproval ? <>{t('policyDetail.decision.submit.title')}<Send size={14} /></> : isPublished ? <>{t('policyEditor.saveChanges')}<Save size={14} /></> : <>{t('policyEditor.publish')}<Check size={14} /></>
+  const primaryBusyLabel = submitsForApproval ? t('policyEditor.submitting') : isPublished ? t('policyDetail.common.saving') : t('policyEditor.publishing')
 
   const todayKey = toDateKey(new Date())
   const rangeDays = effectiveFrom && effectiveUntil ? daysInRange(effectiveFrom, effectiveUntil) : 0
   const daysLeft = effectiveUntil ? Math.max(0, daysInRange(todayKey, effectiveUntil)) : 0
   const timingSummary = duration === 'permanent'
-    ? 'Applies from when you publish it, with no end date.'
+    ? t('policyEditor.timing.permanent')
     : effectiveFrom && effectiveUntil
       ? effectiveFrom > todayKey
-        ? `Scheduled: applies from ${formatDateKey(effectiveFrom)} to ${formatDateKey(effectiveUntil)} (${dayCountLabel(rangeDays)}).`
-        : `Applies until ${formatDateKey(effectiveUntil)} (${dayCountLabel(daysLeft)} left).`
+        ? t('policyEditor.timing.scheduled', { from: formatDateKey(effectiveFrom), until: formatDateKey(effectiveUntil), days: dayCountLabel(rangeDays) })
+        : t('policyEditor.timing.until', { until: formatDateKey(effectiveUntil), days: dayCountLabel(daysLeft) })
       : ''
   const summaryLimitReached = description.length >= POLICY_SUMMARY_MAX_LENGTH
   const summaryWarning = description.length >= POLICY_SUMMARY_WARNING_LENGTH
   const summaryCounter = summaryLimitReached
-    ? `${POLICY_SUMMARY_MAX_LENGTH} / ${POLICY_SUMMARY_MAX_LENGTH} · Limit reached`
+    ? t('policyEditor.summary.limitReachedCounter', { max: POLICY_SUMMARY_MAX_LENGTH })
     : `${description.length} / ${POLICY_SUMMARY_MAX_LENGTH}`
   const dateError = errors.effectiveFrom || errors.effectiveUntil
   const dateDescribedBy = dateError ? 'policy-effective-error' : undefined
@@ -431,8 +454,8 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
   return <><Dialog open={open} onOpenChange={handleOpenChange}><DialogContent className={`policy-dialog policy-editor-dialog ${bodyScrolled ? 'is-scrolled' : ''}`} overlayClassName="policy-dialog-overlay">
     <span className="policy-dialog-handle" aria-hidden="true" />
     <DialogHeader className="policy-dialog-header">
-      <DialogTitle>{copyOf ? 'Duplicate policy' : policy ? 'Update policy' : 'Create a policy'}</DialogTitle>
-      <DialogDescription>{copyOf ? 'A new draft with the same text, severity and labels. No dates, no history.' : isStarterDraft ? 'Review and edit this starter draft before saving. It starts as a draft so you can approve or publish it later.' : `Define the policy and when it applies.${intro}`}</DialogDescription>
+      <DialogTitle>{copyOf ? t('policyEditor.title.duplicate') : policy ? t('policyEditor.title.update') : t('policyEditor.title.create')}</DialogTitle>
+      <DialogDescription>{copyOf ? t('policyEditor.desc.duplicate') : isStarterDraft ? t('policyEditor.desc.starter') : `${t('policyEditor.desc.define')}${intro}`}</DialogDescription>
     </DialogHeader>
     <form ref={formRef} className="policy-dialog-form" onSubmit={(event) => void form.handleSubmit((values) => submit(values, saveStatus), focusFirstInvalid)(event)} noValidate>
       <ScrollArea className="policy-dialog-scroll" viewportClassName="policy-dialog-body" viewportRef={bodyRef} viewportProps={{ onScroll: (event) => setBodyScrolled(event.currentTarget.scrollTop > 0) }}>
@@ -440,22 +463,22 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
           {notice && <p className="policy-approval-notice"><Info aria-hidden="true" />{notice}</p>}
           <Controller control={form.control} name="name" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid}>
             <div className="policy-field-head">
-              <FieldLabel htmlFor={field.name}>Policy name</FieldLabel>
+              <FieldLabel htmlFor={field.name}>{t('policyEditor.name')}</FieldLabel>
               {nameValue.length >= POLICY_NAME_COUNTER_FROM && <span className={`summary-count ${nameValue.length >= POLICY_NAME_MAX_LENGTH ? 'is-limit' : 'is-warning'}`} aria-hidden="true">{nameValue.length} / {POLICY_NAME_MAX_LENGTH}</span>}
             </div>
-            <Input {...field} id={field.name} aria-invalid={fieldState.invalid} placeholder="e.g. Secure code review" autoComplete="off" maxLength={POLICY_NAME_MAX_LENGTH} />
+            <Input {...field} id={field.name} aria-invalid={fieldState.invalid} placeholder={t('policyEditor.namePlaceholder')} autoComplete="off" maxLength={POLICY_NAME_MAX_LENGTH} />
             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
           </Field>} />
 
           <Controller control={form.control} name="description" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid}>
-            <FieldLabel htmlFor={field.name}>Summary <span className="optional-label">Optional</span></FieldLabel>
+            <FieldLabel htmlFor={field.name}>{t('policyEditor.summaryLabel')} <span className="optional-label">{t('policyDetail.page.optional')}</span></FieldLabel>
             <Textarea
               {...field}
               ref={summaryRef}
               id={field.name}
               rows={6}
               maxLength={POLICY_SUMMARY_MAX_LENGTH}
-              placeholder="What should reviewers know about this policy? You can paste a longer description here."
+              placeholder={t('policyEditor.summaryPlaceholder')}
               aria-invalid={fieldState.invalid}
               aria-describedby="policy-summary-help policy-summary-count"
               onChange={(event) => handleSummaryChange(event, field.onChange)}
@@ -463,11 +486,11 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
             />
             <div className="summary-meta">
               {pasteShortened
-                ? <p className="summary-paste-notice" role="status">Pasted text was shortened to {POLICY_SUMMARY_MAX_LENGTH} characters. Only the first {POLICY_SUMMARY_MAX_LENGTH} characters were kept.</p>
-                : <p className="summary-help" id="policy-summary-help">Shown on the policy card and when someone opens the policy.</p>}
+                ? <p className="summary-paste-notice" role="status">{t('policyEditor.pasteShortened', { max: POLICY_SUMMARY_MAX_LENGTH })}</p>
+                : <p className="summary-help" id="policy-summary-help">{t('policyEditor.summaryHelp')}</p>}
               <span className={`summary-count ${summaryLimitReached ? 'is-limit' : summaryWarning ? 'is-warning' : ''}`} aria-hidden="true">{summaryCounter}</span>
             </div>
-            <span className="sr-only" id="policy-summary-count">{description.length} of {POLICY_SUMMARY_MAX_LENGTH} characters</span>
+            <span className="sr-only" id="policy-summary-count">{t('policyEditor.summaryCountSr', { n: description.length, max: POLICY_SUMMARY_MAX_LENGTH })}</span>
             <span className="sr-only" aria-live="polite">{summaryAnnouncement}</span>
             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
           </Field>} />
@@ -476,7 +499,7 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
           <div className="policy-field-pair">
             <Field>
               <div className="policy-field-head">
-                <span className="policy-field-label" id="policy-severity-label">Severity</span>
+                <span className="policy-field-label" id="policy-severity-label">{t('policyDetail.spine.severity')}</span>
               </div>
               <div className="policy-severity-options" role="radiogroup" aria-labelledby="policy-severity-label" aria-describedby="policy-severity-help">
                 {POLICY_SEVERITIES.map((value) => (
@@ -486,48 +509,48 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
                   </label>
                 ))}
               </div>
-              <FieldDescription id="policy-severity-help">How serious it is if this policy is broken.</FieldDescription>
+              <FieldDescription id="policy-severity-help">{t('policyEditor.severityHelp')}</FieldDescription>
             </Field>
             <Field aria-labelledby="policy-labels-label">
               <div className="policy-field-head">
-                <span className="policy-field-label" id="policy-labels-label">Labels <span className="optional-label">Optional</span></span>
-                <HelpTip label="What are labels?">
-                  <p><strong>Labels</strong> group related policies, like “Security” or “Privacy”, so your team can filter the policy list and find them later. They don’t change what the policy checks.</p>
+                <span className="policy-field-label" id="policy-labels-label">{t('labels.title')} <span className="optional-label">{t('policyDetail.page.optional')}</span></span>
+                <HelpTip label={t('policyEditor.labelsHelpLabel')}>
+                  <p><strong>{t('labels.title')}</strong> {t('policyEditor.labelsHelp')}</p>
                 </HelpTip>
               </div>
               <div className="label-select-row">
                 <button ref={labelTriggerRef} type="button" className="label-select-trigger" aria-haspopup="dialog" aria-expanded={labelDialogOpen} onClick={() => { setLabelSearch(''); setLabelDialogOpen(true) }}>
-                  <span className="label-select-value">{currentLabels.length ? oneSpelling(currentLabels).map((label) => <PolicyLabelBadge label={label} className="label-select-chip" key={label} />) : <span className="label-none">Choose labels</span>}</span>
+                  <span className="label-select-value">{currentLabels.length ? oneSpelling(currentLabels).map((label) => <PolicyLabelBadge label={label} className="label-select-chip" key={label} />) : <span className="label-none">{t('policyEditor.chooseLabels')}</span>}</span>
                   <ChevronDown aria-hidden="true" />
                 </button>
-                <Button type="button" variant="outline" size="icon" className="label-settings-button" aria-label="Manage labels" title="Manage labels" onClick={() => navigate('/labels')}><Settings2 /></Button>
+                <Button type="button" variant="outline" size="icon" className="label-settings-button" aria-label={t('policyEditor.manageLabels')} title={t('policyEditor.manageLabels')} onClick={() => navigate('/labels')}><Settings2 /></Button>
               </div>
-              <FieldDescription>Pick from labels in this workspace.</FieldDescription>
+              <FieldDescription>{t('policyEditor.pickLabels')}</FieldDescription>
               {shownLabelError && <FieldError>{shownLabelError}</FieldError>}
             </Field>
           </div>
 
           <Field>
             <div className="policy-field-head">
-              <span className="policy-field-label" id="policy-timing-label">When it applies</span>
-              <HelpTip label="How does timing work?">
-                <p>Choose whether this policy applies from the moment it’s published, or only between two dates. Before its start date it shows as Scheduled; after its end date it shows as Inactive.</p>
+              <span className="policy-field-label" id="policy-timing-label">{t('policyDetail.spine.whenItApplies')}</span>
+              <HelpTip label={t('policyEditor.timingHelpLabel')}>
+                <p>{t('policyDetail.spine.appliesHelpText')}</p>
               </HelpTip>
             </div>
             <div className="policy-timing-options" role="radiogroup" aria-labelledby="policy-timing-label">
               <div className={`policy-timing-option ${duration === 'permanent' ? 'is-selected' : ''}`}>
                 <input id="policy-duration-permanent" type="radio" name="policy-duration" value="permanent" checked={duration === 'permanent'} onChange={() => form.setValue('duration', 'permanent', { shouldDirty: true, shouldValidate: true })} />
                 <label htmlFor="policy-duration-permanent" className="policy-timing-content">
-                  <span className="policy-timing-title">From publishing, no end date</span>
-                  <span className="policy-timing-description">Applies as soon as it’s published, until someone turns it off.</span>
+                  <span className="policy-timing-title">{t('status.view.appliesAlways')}</span>
+                  <span className="policy-timing-description">{t('policyEditor.fromPublishingDesc')}</span>
                 </label>
               </div>
               <div className={`policy-timing-option ${duration === 'range' ? 'is-selected' : ''}`}>
                 <input id="policy-duration-range" type="radio" name="policy-duration" value="range" checked={duration === 'range'} onChange={() => form.setValue('duration', 'range', { shouldDirty: true, shouldValidate: false })} />
                 <div className="policy-timing-content">
                   <label htmlFor="policy-duration-range">
-                    <span className="policy-timing-title">Between two dates</span>
-                    <span className="policy-timing-description">Applies only from a start date to an end date.</span>
+                    <span className="policy-timing-title">{t('policyEditor.betweenDates')}</span>
+                    <span className="policy-timing-description">{t('policyEditor.betweenDatesDesc')}</span>
                   </label>
                   <div className={`policy-date-reveal ${duration === 'range' ? 'is-open' : ''}`}>
                     <div className="policy-date-reveal-inner">
@@ -552,17 +575,17 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
             {timingSummary && <p className="policy-timing-summary" id="policy-timing-summary" aria-live="polite">{timingSummary}</p>}
           </Field>
         </FieldGroup>
-        {conflictMessage && <div className="policy-approval-notice items-center mt-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{conflictMessage} Your typed changes are still here.</span>{policy && onReloadLatest && <Button type="button" variant="outline" size="sm" disabled={isReloading} onClick={() => void loadLatest()}>{isReloading ? 'Loading…' : 'Load latest'}</Button>}</div>}
+        {conflictMessage && <div className="policy-approval-notice items-center mt-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{conflictMessage} {t('policyEditor.changesKept')}</span>{policy && onReloadLatest && <Button type="button" variant="outline" size="sm" disabled={isReloading} onClick={() => void loadLatest()}>{isReloading ? t('policyEditor.loading') : t('policyEditor.loadLatest')}</Button>}</div>}
         {!isDraftOnly && reviewStatus === 'unavailable' && <SettingsUnavailableNotice id="policy-settings-unavailable" className="mt-4" message={unavailableMessage} onRetry={() => void refetchSettings()} />}
       </ScrollArea>
       {saveError && <FieldError className="px-6 pt-3">{saveError}</FieldError>}
       <DialogFooter className="policy-dialog-footer">
-        <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{tCommon('actions.cancel')}</Button>
         {isDraftOnly
-          ? <Button type="submit" disabled={savingAs !== null} className="dialog-submit">{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>
+          ? <Button type="submit" disabled={savingAs !== null} className="dialog-submit">{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {t('policyDetail.common.saving')}</> : t('policyEditor.saveAsDraft')}</Button>
           : <>
-              {canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={(event) => void form.handleSubmit((values) => submit(values, 'draft'), focusFirstInvalid)(event)}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>}
-              <Button type="submit" disabled={savingAs !== null || reviewStatus !== 'ready'} aria-describedby={reviewStatus === 'unavailable' ? 'policy-settings-unavailable' : undefined} className="dialog-submit">{savingAs !== null && savingAs !== 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {primaryBusyLabel}</> : reviewStatus === 'loading' ? <><LoaderCircle className="spin-icon" size={15} /> Checking settings…</> : primaryContent}</Button>
+              {canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={(event) => void form.handleSubmit((values) => submit(values, 'draft'), focusFirstInvalid)(event)}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {t('policyDetail.common.saving')}</> : t('policyEditor.saveAsDraft')}</Button>}
+              <Button type="submit" disabled={savingAs !== null || reviewStatus !== 'ready'} aria-describedby={reviewStatus === 'unavailable' ? 'policy-settings-unavailable' : undefined} className="dialog-submit">{savingAs !== null && savingAs !== 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {primaryBusyLabel}</> : reviewStatus === 'loading' ? <><LoaderCircle className="spin-icon" size={15} /> {t('policyEditor.checking')}</> : primaryContent}</Button>
             </>}
       </DialogFooter>
     </form>
@@ -570,14 +593,14 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
   <AlertDialog open={confirmDiscardOpen || blocker.state === 'blocked'} onOpenChange={(nextOpen) => { if (!nextOpen) keepEditing() }}>
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>{copyOf ? 'Discard this copy?' : 'Discard unsaved changes?'}</AlertDialogTitle>
-        {!copyOf && <AlertDialogDescription>Your edits to this policy haven’t been saved yet and will be lost if you leave.</AlertDialogDescription>}
+        <AlertDialogTitle>{copyOf ? t('policyEditor.discardCopyTitle') : t('policyEditor.discardTitle')}</AlertDialogTitle>
+        {!copyOf && <AlertDialogDescription>{t('policyEditor.discardBody')}</AlertDialogDescription>}
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel>Keep editing</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" onClick={discardChanges}>{copyOf ? 'Discard' : 'Discard changes'}</AlertDialogAction>
+        <AlertDialogCancel>{t('labels.leave.keepEditing')}</AlertDialogCancel>
+        <AlertDialogAction variant="destructive" onClick={discardChanges}>{copyOf ? t('policyEditor.discard') : t('labels.leave.discard')}</AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
-  <Dialog open={labelDialogOpen} onOpenChange={(nextOpen) => { setLabelDialogOpen(nextOpen); if (!nextOpen) { setLabelSearch(''); setActiveLabelOption('') } }}><DialogContent className="label-picker-dialog" finalFocus={labelTriggerRef}><DialogHeader><DialogTitle>Choose labels</DialogTitle><DialogDescription>Select one or more existing labels for this policy.</DialogDescription></DialogHeader><Command className="label-command" label="Choose policy labels" shouldFilter value={activeLabelOption} onValueChange={setActiveLabelOption}><label className="label-picker-search"><Search aria-hidden="true" /><Command.Input value={labelSearch} onValueChange={setLabelSearch} placeholder="Search labels…" aria-label="Search labels" /></label><ScrollArea className="label-picker-scroll" viewportClassName="label-picker-viewport"><Command.List className="label-picker-options"><Command.Empty className="label-picker-no-results">{labels.length ? 'No labels match your search.' : 'No labels yet. Use the settings button to create one.'}</Command.Empty><Command.Group>{pickerLabels.map((label) => { const selected = currentLabels.some((other) => labelNameKey(other) === labelNameKey(label)); const record = labelRecords.find((other) => other.name === label); return <Command.Item value={label} key={label} aria-pressed={selected} onSelect={() => toggleLabel(label)} className="label-picker-option"><span className={`label-picker-check ${selected ? 'is-selected' : ''}`}>{selected && <Check aria-hidden="true" />}</span><LabelDot name={label} color={record?.color} /><span className="label-picker-text"><span>{label}</span>{record?.description && <small>{record.description}</small>}</span></Command.Item> })}</Command.Group></Command.List></ScrollArea><div className="label-picker-keyboard"><span><kbd><ArrowUp /></kbd><kbd><ArrowDown /></kbd> navigate</span><span><kbd><CornerDownLeft /></kbd> toggle</span><kbd>ESC</kbd></div></Command><DialogFooter className="label-picker-footer"><span>{oneSpelling(currentLabels).length} selected</span><Button type="button" onClick={() => setLabelDialogOpen(false)}>Done</Button></DialogFooter></DialogContent></Dialog></>
+  <Dialog open={labelDialogOpen} onOpenChange={(nextOpen) => { setLabelDialogOpen(nextOpen); if (!nextOpen) { setLabelSearch(''); setActiveLabelOption('') } }}><DialogContent className="label-picker-dialog" finalFocus={labelTriggerRef}><DialogHeader><DialogTitle>{t('policyEditor.chooseLabels')}</DialogTitle><DialogDescription>{t('policyEditor.pickerDesc')}</DialogDescription></DialogHeader><Command className="label-command" label={t('policyEditor.pickerCommand')} shouldFilter value={activeLabelOption} onValueChange={setActiveLabelOption}><label className="label-picker-search"><Search aria-hidden="true" /><Command.Input value={labelSearch} onValueChange={setLabelSearch} placeholder={t('policyEditor.pickerSearchPlaceholder')} aria-label={t('labels.page.search')} /></label><ScrollArea className="label-picker-scroll" viewportClassName="label-picker-viewport"><Command.List className="label-picker-options"><Command.Empty className="label-picker-no-results">{labels.length ? t('policyFilter.noLabelMatch') : t('policyEditor.pickerEmpty')}</Command.Empty><Command.Group>{pickerLabels.map((label) => { const selected = currentLabels.some((other) => labelNameKey(other) === labelNameKey(label)); const record = labelRecords.find((other) => other.name === label); return <Command.Item value={label} key={label} aria-pressed={selected} onSelect={() => toggleLabel(label)} className="label-picker-option"><span className={`label-picker-check ${selected ? 'is-selected' : ''}`}>{selected && <Check aria-hidden="true" />}</span><LabelDot name={label} color={record?.color} /><span className="label-picker-text"><span>{label}</span>{record?.description && <small>{record.description}</small>}</span></Command.Item> })}</Command.Group></Command.List></ScrollArea><div className="label-picker-keyboard"><span><kbd><ArrowUp /></kbd><kbd><ArrowDown /></kbd> {t('policyEditor.navigate')}</span><span><kbd><CornerDownLeft /></kbd> {t('policyEditor.toggle')}</span><kbd>ESC</kbd></div></Command><DialogFooter className="label-picker-footer"><span>{t('policyEditor.selectedCount', { n: oneSpelling(currentLabels).length })}</span><Button type="button" onClick={() => setLabelDialogOpen(false)}>{t('policyEditor.done')}</Button></DialogFooter></DialogContent></Dialog></>
 }

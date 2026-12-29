@@ -1,0 +1,16 @@
+[Unit]
+Description=Zentra interrupted update recovery
+After=docker.service zentra-update-pause.service
+Requires=docker.service
+Wants=zentra-update-pause.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/zentra update repair --on-boot
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

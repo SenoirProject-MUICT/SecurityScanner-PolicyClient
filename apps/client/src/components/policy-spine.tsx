@@ -1,5 +1,7 @@
 import { CopySelectionHint } from '@/components/ui/copy-selection'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18n from '@/libs/i18n'
 import { Check, ChevronDown, ChevronUp, CircleHelp, Copy, TextSelect, Pencil, Send, Upload } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -12,7 +14,7 @@ import { SeverityWord } from '@/components/scan-reviews/severity'
 import { policySeverity } from '@/libs/policies'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { getPolicyLifecycle, type Policy, type PolicyApprovalAction, type PolicyApprovalEvent, type PolicyReadConfirmationsReport } from '@/libs/policies'
-import { READ_CONFIRMATION_COPY, readConfirmationVersion } from '@/libs/policies/read-confirmation'
+import { readConfirmationCopy, readConfirmationVersion } from '@/libs/policies/read-confirmation'
 import { formatAppliesWhen, formatDateTime, formatDay, formatRelative, type PolicyStatusView } from '@/libs/policies/status-view'
 
 const NOTE_FOLD_CHARS = 220
@@ -75,15 +77,15 @@ export type PolicySpineProps = {
 }
 
 const actionVerbs: Record<PolicyApprovalAction, (version: number) => string> = {
-  submitted: (v) => `submitted v${v}`,
-  approved: (v) => `approved v${v}`,
-  rejected: (v) => `rejected v${v}`,
-  reopened: () => 'edited the approved policy',
-  deactivated: () => 'turned it off',
-  reactivated: () => 'turned it on',
-  published: (v) => `published v${v}`,
-  returned_to_draft: () => 'moved it back to draft',
-  labels_changed: () => 'changed the labels',
+  submitted: (v) => i18n.t('policies:policyDetail.spine.action.submitted', { version: v }),
+  approved: (v) => i18n.t('policies:policyDetail.spine.action.approved', { version: v }),
+  rejected: (v) => i18n.t('policies:policyDetail.spine.action.rejected', { version: v }),
+  reopened: () => i18n.t('policies:policyDetail.spine.action.reopened'),
+  deactivated: () => i18n.t('policies:policyDetail.spine.action.deactivated'),
+  reactivated: () => i18n.t('policies:policyDetail.spine.action.reactivated'),
+  published: (v) => i18n.t('policies:policyDetail.spine.action.published', { version: v }),
+  returned_to_draft: () => i18n.t('policies:policyDetail.spine.action.returnedToDraft'),
+  labels_changed: () => i18n.t('policies:policyDetail.spine.action.labelsChanged'),
 }
 
 function actionTone(action: PolicyApprovalAction): SpineTone {
@@ -114,11 +116,11 @@ function daysFromToday(value: string, now = new Date()): number {
 }
 
 function formatDayDistance(days: number): string {
-  if (days === 0) return 'today'
-  if (days === 1) return 'tomorrow'
-  if (days === -1) return 'yesterday'
-  if (days > 1) return `in ${days} days`
-  return `${Math.abs(days)} days ago`
+  if (days === 0) return i18n.t('policies:policyDetail.spine.days.today')
+  if (days === 1) return i18n.t('policies:policyDetail.spine.days.tomorrow')
+  if (days === -1) return i18n.t('policies:policyDetail.spine.days.yesterday')
+  if (days > 1) return i18n.t('policies:policyDetail.spine.days.inDays', { days })
+  return i18n.t('policies:policyDetail.spine.days.ago', { days: Math.abs(days) })
 }
 
 export function PolicySpine({
@@ -157,6 +159,9 @@ export function PolicySpine({
   showFacts = true,
   id,
 }: PolicySpineProps) {
+  const { t, i18n } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
+  const readCopy = readConfirmationCopy(i18n.language)
   const [historyExpanded, setHistoryExpanded] = useState(false)
   const [labelsExpanded, setLabelsExpanded] = useState(false)
   const [readDialog, setReadDialog] = useState<'on' | 'off' | null>(null)
@@ -166,10 +171,10 @@ export function PolicySpine({
   const currentReadVersion = readConfirmationVersion(policy)
   const matchingReadReport = readReport && readReport.readConfirmationVersion === currentReadVersion ? readReport : undefined
   const readPendingCount = matchingReadReport ? matchingReadReport.pending.length : null
-  const formatPeople = (count: number) => (count === 1 ? '1 person' : `${count} people`)
+  const formatPeople = (count: number) => (count === 1 ? t('policyDetail.common.peopleOne') : t('policyDetail.common.peopleOther', { n: count }))
   const disabled = offline || isBusy
   const saving = isStatusUpdating
-  const nowTitle = saving ? (policy.status === 'active' ? 'Turning off…' : 'Turning on…') : view.title
+  const nowTitle = saving ? (policy.status === 'active' ? t('policyDetail.common.turningOff') : t('policyDetail.common.turningOn')) : view.title
 
   // Build chronological past events (oldest first for the top-down timeline).
   const chronological = [...events].sort(
@@ -179,7 +184,7 @@ export function PolicySpine({
   const pastNodes: SpineNode[] = chronological.map((event) => ({
     id: event.id,
     tone: actionTone(event.action),
-    actor: event.actorId && event.actorId === currentUserId ? 'You' : event.actorName || 'A workspace member',
+    actor: event.actorId && event.actorId === currentUserId ? t('status.view.you') : event.actorName || t('policyDetail.spine.member'),
     verb: actionVerbs[event.action](event.policyVersion),
     detail: formatRelative(event.occurredAt),
     dateTime: event.occurredAt,
@@ -197,9 +202,9 @@ export function PolicySpine({
       pastNodes.push({
         id: 'pending-decision',
         tone: 'warn',
-        actor: policy.submittedBy === currentUserId ? 'You' : 'Someone',
-        verb: `submitted v${policy.version}`,
-        detail: policy.submittedAt ? formatRelative(policy.submittedAt) : 'awaiting review',
+        actor: policy.submittedBy === currentUserId ? t('status.view.you') : t('status.view.someone'),
+        verb: t('policyDetail.spine.action.submitted', { version: policy.version }),
+        detail: policy.submittedAt ? formatRelative(policy.submittedAt) : t('policyDetail.spine.awaitingReview'),
         dateTime: policy.submittedAt ?? undefined,
         dateTitle: policy.submittedAt ? formatDateTime(policy.submittedAt) : undefined,
         note: view.note?.text,
@@ -214,7 +219,7 @@ export function PolicySpine({
       pastNodes.push({
         id: 'rejected-step',
         tone: 'bad',
-        title: 'Changes requested',
+        title: t('status.view.changesRequested'),
         note: view.note?.text,
         actions: 'resubmit',
       })
@@ -223,18 +228,18 @@ export function PolicySpine({
     pastNodes.push({
       id: 'next-submit',
       tone: 'warn',
-      actor: 'Next:',
-      verb: 'submit for approval',
-      detail: 'A security admin or the owner approves it.',
+      actor: t('policyDetail.spine.next'),
+      verb: t('policyDetail.spine.submitForApproval'),
+      detail: t('policyDetail.spine.approvesIt'),
       actions: 'submit',
     })
   } else if (view.control.kind === 'publish') {
     pastNodes.push({
       id: 'next-publish',
       tone: 'warn',
-      actor: 'Next:',
-      verb: 'publish',
-      detail: 'It applies to AI checks as soon as it’s published.',
+      actor: t('policyDetail.spine.next'),
+      verb: t('policyDetail.spine.publish'),
+      detail: t('policyDetail.spine.appliesWhenPublished'),
       actions: 'publish',
     })
   }
@@ -245,7 +250,7 @@ export function PolicySpine({
     pastNodes.push({
       id: 'ended-date',
       tone: 'done',
-      title: `Ended ${formatDay(policy.effectiveUntil)}`,
+      title: t('policyDetail.spine.ended', { date: formatDay(policy.effectiveUntil) }),
       detail: formatDayDistance(distance),
       dateTime: policy.effectiveUntil,
       dateTitle: formatDay(policy.effectiveUntil),
@@ -260,7 +265,7 @@ export function PolicySpine({
     futureNodes.push({
       id: 'starts-date',
       tone: 'future',
-      title: `Starts ${formatDay(policy.effectiveFrom)}`,
+      title: t('status.word.startsOn', { date: formatDay(policy.effectiveFrom) }),
       detail: formatDayDistance(distance),
       dateTime: policy.effectiveFrom,
       dateTitle: formatDay(policy.effectiveFrom),
@@ -271,7 +276,7 @@ export function PolicySpine({
     futureNodes.push({
       id: 'ends-date',
       tone: 'future',
-      title: `Ends ${formatDay(policy.effectiveUntil)}`,
+      title: t('policyDetail.spine.ends', { date: formatDay(policy.effectiveUntil) }),
       detail: formatDayDistance(distance),
       dateTime: policy.effectiveUntil,
       dateTitle: formatDay(policy.effectiveUntil),
@@ -281,13 +286,13 @@ export function PolicySpine({
     futureNodes.push({
       id: 'future-draft',
       tone: 'future',
-      title: view.state === 'draft-publish' ? 'Applies after publishing' : 'Applies after approval',
+      title: view.state === 'draft-publish' ? t('policyDetail.spine.appliesAfterPublishing') : t('policyDetail.spine.appliesAfterApproval'),
     })
   } else if (lifecycle === 'pending') {
     futureNodes.push({
       id: 'future-pending',
       tone: 'future',
-      title: 'Applies once approved',
+      title: t('policyDetail.spine.appliesOnceApproved'),
     })
   }
 
@@ -305,7 +310,7 @@ export function PolicySpine({
       return (
         <div className="policy-spine-actions">
           <Button variant="outline" size="sm" className="approval-reject" disabled={disabled} onClick={onReject}>
-            Reject…
+            {t('policyDetail.common.rejectEllipsis')}
           </Button>
           <Button
             size="sm"
@@ -316,7 +321,7 @@ export function PolicySpine({
             onClick={view.control.canApprove ? onApprove : undefined}
           >
             <Check data-icon="inline-start" aria-hidden="true" />
-            Approve v{policy.version}
+            {t('policyDetail.common.approveVersion', { version: policy.version })}
           </Button>
         </div>
       )
@@ -346,7 +351,7 @@ export function PolicySpine({
         <div className="policy-spine-actions">
           <Button size="sm" className="primary-action" disabled={disabled} onClick={onPublish}>
             <Upload data-icon="inline-start" aria-hidden="true" />
-            Publish
+            {t('policyDetail.common.publish')}
           </Button>
         </div>
       )
@@ -355,7 +360,7 @@ export function PolicySpine({
       return (
         <div className="policy-spine-actions">
           <Button variant="outline" size="sm" disabled={disabled} onClick={onEdit}>
-            Edit dates
+            {t('policyDetail.common.editDates')}
           </Button>
         </div>
       )
@@ -367,8 +372,8 @@ export function PolicySpine({
     <div id={id} className="policy-spine-inner">
       {showNow && (
         view.control.kind === 'loading' ? (
-          <section className="policy-now" id="policy-status" tabIndex={-1} aria-label="Approval status">
-            <LoadingStatus className="policy-status-skeleton" label="Loading policy review setting">
+          <section className="policy-now" id="policy-status" tabIndex={-1} aria-label={t('policyDetail.statusBar.approvalStatus')}>
+            <LoadingStatus className="policy-status-skeleton" label={t('policyDetail.statusBar.loadingReviewSetting')}>
               <Skeleton className="h-5 w-44" />
               <Skeleton className="h-4 w-full max-w-[260px]" />
             </LoadingStatus>
@@ -388,38 +393,38 @@ export function PolicySpine({
                 <span>{nowTitle}</span>
               </h2>
               <p id="policy-status-description" key={view.description}>{view.description}</p>
-              {offline && <p className="policy-status-offline">You’re offline. Changes are paused until you reconnect.</p>}
+              {offline && <p className="policy-status-offline">{t('policyDetail.common.offlinePaused')}</p>}
             </div>
             {view.control.kind === 'switch' && (
               <div className="policy-now-ctrl">
                 <Switch
                   checked={saving ? policy.status !== 'active' : view.control.checked}
                   disabled={disabled}
-                  aria-label="Applies to AI checks"
+                  aria-label={t('status.view.appliesToAi')}
                   aria-describedby="policy-status-description"
                   onCheckedChange={onToggle}
                 />
-                <span>{saving ? 'Saving…' : view.control.checked ? 'On' : 'Off'}</span>
+                <span>{saving ? t('policyDetail.common.saving') : view.control.checked ? t('status.word.on') : t('status.word.off')}</span>
                 {!saving && (
                   <span className="policy-now-hint">
-                    · {view.control.checked ? 'turn off to stop it' : 'turn on to apply'}
+                    · {view.control.checked ? t('policyDetail.spine.turnOffToStop') : t('policyDetail.spine.turnOnToApply')}
                   </span>
                 )}
               </div>
             )}
             {view.control.kind === 'retry' && (
               <div className="policy-now-acts">
-                <Button variant="outline" size="sm" onClick={onRetrySettings}>Try again</Button>
+                <Button variant="outline" size="sm" onClick={onRetrySettings}>{t('policyDetail.common.tryAgain')}</Button>
               </div>
             )}
           </section>
         )
       )}
 
-      <section className="policy-spine-section" aria-label="Timeline">
-        {!showNow && <h2 className="policy-spine-heading">Timeline</h2>}
+      <section className="policy-spine-section" aria-label={t('policyDetail.document.timeline')}>
+        {!showNow && <h2 className="policy-spine-heading">{t('policyDetail.document.timeline')}</h2>}
         {historyLoading ? (
-          <LoadingStatus className="policy-spine-skeleton" label="Loading timeline">
+          <LoadingStatus className="policy-spine-skeleton" label={t('policyDetail.spine.loadingTimeline')}>
             {[0, 1, 2].map((item) => (
               <div key={item} className="policy-spine-skeleton-row">
                 <Skeleton className="size-2.5 rounded-full" />
@@ -432,12 +437,12 @@ export function PolicySpine({
           </LoadingStatus>
         ) : historyError ? (
           <p className="policy-history-empty" role="alert">
-            Couldn’t load the history. {historyError}{' '}
-            <Button type="button" variant="ghost" size="sm" onClick={onRetryHistory}>Try again</Button>
+            {t('policyDetail.common.loadHistoryFailed')} {historyError}{' '}
+            <Button type="button" variant="ghost" size="sm" onClick={onRetryHistory}>{t('policyDetail.common.tryAgain')}</Button>
           </p>
         ) : (
           <>
-            <ol className="policy-spine" aria-label="Policy lifecycle">
+            <ol className="policy-spine" aria-label={t('policyDetail.spine.policyLifecycle')}>
               {canFold && !historyExpanded && (
                 <li className="fold">
                   <button
@@ -445,7 +450,7 @@ export function PolicySpine({
                     className="policy-spine-fold"
                     onClick={() => setHistoryExpanded(true)}
                   >
-                    {hiddenCount} earlier {hiddenCount === 1 ? 'event' : 'events'}
+                    {hiddenCount === 1 ? t('policyDetail.spine.earlierEventOne', { n: hiddenCount }) : t('policyDetail.spine.earlierEvents', { n: hiddenCount })}
                   </button>
                 </li>
               )}
@@ -456,13 +461,13 @@ export function PolicySpine({
                     className="policy-spine-fold"
                     onClick={() => setHistoryExpanded(false)}
                   >
-                    Show fewer events
+                    {t('policyDetail.spine.showFewerEvents')}
                   </button>
                 </li>
               )}
               {visiblePastNodes.length === 0 && (
                 <li className="done">
-                  <b>Created</b>
+                  <b>{t('policyDetail.spine.created')}</b>
                   <small>
                     <time dateTime={policy.createdAt} title={formatDateTime(policy.createdAt)}>
                       {formatDay(policy.createdAt)}
@@ -477,7 +482,7 @@ export function PolicySpine({
                   ) : (
                     <>
                       <b>{node.actor}</b> {node.verb}
-                      {node.selfApproved && <span className="policy-self-tag">Self-approved</span>}
+                      {node.selfApproved && <span className="policy-self-tag">{t('policyDetail.spine.selfApproved')}</span>}
                     </>
                   )}
                   {(node.detail || node.dateTime) && (
@@ -496,7 +501,7 @@ export function PolicySpine({
                 </li>
               ))}
               <li className="today">
-                <b>Today</b>
+                <b>{t('policyDetail.spine.today')}</b>
               </li>
               {futureNodes.map((node) => (
                 <li key={node.id} className={node.tone}>
@@ -517,7 +522,7 @@ export function PolicySpine({
             </ol>
             {events.length === 0 && (
               <p className="policy-history-empty policy-spine-empty-hint">
-                No history yet. Changes from now on appear here.
+                {t('policyDetail.common.noHistory')}
               </p>
             )}
           </>
@@ -529,12 +534,12 @@ export function PolicySpine({
           {canManageReadConfirmation && onSetReadConfirmation && (
             <>
               <div>
-                <div className="policy-facts-k">Ask everyone to read this</div>
+                <div className="policy-facts-k">{t('policyDetail.spine.askEveryoneRead')}</div>
                 <div className="rd-fact">
                   <Switch
                     checked={readRequired}
                     disabled={offline || isReadSettingUpdating}
-                    aria-label="Ask everyone to read this"
+                    aria-label={t('policyDetail.spine.askEveryoneRead')}
                     onCheckedChange={(nextChecked) => {
                       if (nextChecked) {
                         if (isActivePolicy) setReadDialog('on')
@@ -544,20 +549,20 @@ export function PolicySpine({
                       }
                     }}
                   />
-                  <span>{isReadSettingUpdating ? 'Saving…' : readRequired ? 'On' : 'Off'}</span>
+                  <span>{isReadSettingUpdating ? t('policyDetail.common.saving') : readRequired ? t('status.word.on') : t('status.word.off')}</span>
                 </div>
               </div>
               {readRequired && (
                 <div>
-                  <div className="policy-facts-k">Read by</div>
+                  <div className="policy-facts-k">{t('policyDetail.spine.readBy')}</div>
                   {!isActivePolicy ? (
-                    <p className="rd-fact-note">{READ_CONFIRMATION_COPY.notApproved}</p>
+                    <p className="rd-fact-note">{readCopy.notApproved}</p>
                   ) : matchingReadReport ? (
                     <div className="rd-fact">
-                      <span>{matchingReadReport.confirmedCount} of {formatPeople(matchingReadReport.totalCount)}</span>
+                      <span>{t('policyDetail.spine.readOf', { confirmed: matchingReadReport.confirmedCount, people: formatPeople(matchingReadReport.totalCount) })}</span>
                       {onOpenReaders && (
                         <button type="button" className="rd-link rd-fact-link" onClick={onOpenReaders}>
-                          See who has not
+                          {t('policyDetail.spine.seeWhoHasNot')}
                         </button>
                       )}
                     </div>
@@ -566,7 +571,7 @@ export function PolicySpine({
                   ) : readReportError && onOpenReaders ? (
                     <div className="rd-fact">
                       <button type="button" className="rd-link rd-fact-link" onClick={onOpenReaders}>
-                        See who has not
+                        {t('policyDetail.spine.seeWhoHasNot')}
                       </button>
                     </div>
                   ) : null}
@@ -575,20 +580,22 @@ export function PolicySpine({
               <AlertDialog open={readDialog === 'on'} onOpenChange={(open) => { if (!open) setReadDialog(null) }}>
                 <AlertDialogContent className="delete-dialog">
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Ask everyone to read this policy?</AlertDialogTitle>
+                    <AlertDialogTitle>{t('policyDetail.spine.askReadTitle')}</AlertDialogTitle>
                     <AlertDialogDescription>
                       {readPendingCount === null
-                        ? `People who have not read version ${currentReadVersion} yet are asked in Zentra. New members are asked when they join.`
+                        ? t('policyDetail.spine.askReadNobody', { version: currentReadVersion })
                         : readPendingCount === 0
-                          ? `Everyone has read version ${currentReadVersion}. New members are asked when they join.`
-                          : `${formatPeople(readPendingCount)} ${readPendingCount === 1 ? 'has' : 'have'} not read version ${currentReadVersion} yet. They are asked in Zentra. New members are asked when they join.`}
+                          ? t('policyDetail.spine.askReadEveryone', { version: currentReadVersion })
+                          : readPendingCount === 1
+                            ? t('policyDetail.spine.askReadSomeOne', { people: formatPeople(readPendingCount), version: currentReadVersion })
+                            : t('policyDetail.spine.askReadSomeMany', { people: formatPeople(readPendingCount), version: currentReadVersion })}
                     </AlertDialogDescription>
                     <AlertDialogDescription>
-                      If the text changes, everyone is asked again.
+                      {t('policyDetail.spine.readDialogHint')}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogCancel>{tCommon('actions.cancel')}</AlertDialogCancel>
                     <AlertDialogAction
                       className="primary-action"
                       onClick={() => {
@@ -597,10 +604,10 @@ export function PolicySpine({
                       }}
                     >
                       {readPendingCount === null
-                        ? 'Ask people'
+                        ? t('policyDetail.spine.askPeople')
                         : readPendingCount === 0
-                          ? 'Turn on'
-                          : `Ask ${formatPeople(readPendingCount)}`}
+                          ? t('policyDetail.spine.turnOn')
+                          : t('policyDetail.spine.askPeopleCount', { people: formatPeople(readPendingCount) })}
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
@@ -608,11 +615,11 @@ export function PolicySpine({
               <AlertDialog open={readDialog === 'off'} onOpenChange={(open) => { if (!open) setReadDialog(null) }}>
                 <AlertDialogContent className="delete-dialog">
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Stop asking people to read this?</AlertDialogTitle>
-                    <AlertDialogDescription>Their answers are kept.</AlertDialogDescription>
+                    <AlertDialogTitle>{t('policyDetail.spine.stopAskingTitle')}</AlertDialogTitle>
+                    <AlertDialogDescription>{t('policyDetail.spine.keepAnswers')}</AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogCancel>{tCommon('actions.cancel')}</AlertDialogCancel>
                     <AlertDialogAction
                       className="primary-action"
                       onClick={() => {
@@ -620,32 +627,32 @@ export function PolicySpine({
                         onSetReadConfirmation(false)
                       }}
                     >
-                      Stop asking
+                      {t('policyDetail.spine.stopAsking')}
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
             </>
           )}
-          <div role="group" aria-label="Severity">
-            <div className="policy-facts-k">Severity</div>
+          <div role="group" aria-label={t('policyDetail.spine.severity')}>
+            <div className="policy-facts-k">{t('policyDetail.spine.severity')}</div>
             <div className="policy-facts-v"><SeverityWord severity={policySeverity(policy)} /></div>
           </div>
           <div>
             <div className="policy-facts-k">
-              When it applies <AppliesHelp />
+              {t('policyDetail.spine.whenItApplies')} <AppliesHelp />
             </div>
-            <div className="policy-facts-v">{formatAppliesWhen(policy)}</div>
+            <div className="policy-facts-v">{formatAppliesWhen(policy, i18n.language)}</div>
           </div>
           <div>
-            <div className="policy-facts-k">Labels</div>
+            <div className="policy-facts-k">{t('policyDetail.spine.labels')}</div>
             {policy.labels.length === 0 ? (
               <p className="muted-copy">
-                No labels
+                {t('policyDetail.spine.noLabels')}
                 {canEdit && !offline && (
                   <>
                     {' '}
-                    <Button type="button" variant="ghost" size="sm" onClick={onEdit}>Add labels</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={onEdit}>{t('policyDetail.spine.addLabels')}</Button>
                   </>
                 )}
               </p>
@@ -656,28 +663,28 @@ export function PolicySpine({
                 ))}
                 {policy.labels.length > MAX_SHOWN_LABELS && !labelsExpanded && (
                   <Button type="button" variant="ghost" size="sm" onClick={() => setLabelsExpanded(true)}>
-                    Show {policy.labels.length - MAX_SHOWN_LABELS} more
+                    {t('policyDetail.common.showMoreLabels', { n: policy.labels.length - MAX_SHOWN_LABELS })}
                   </Button>
                 )}
               </div>
             )}
           </div>
           <div>
-            <div className="policy-facts-k">Policy ID</div>
+            <div className="policy-facts-k">{t('policyDetail.common.policyId')}</div>
             <div className="policy-facts-id">
               <code ref={policyIdTarget} title={policy.id} className="select-text [overflow-wrap:anywhere]">{policy.id}</code>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={selectPolicyId ? 'Select text' : 'Copy policy ID'}
-                title={selectPolicyId ? 'Select text' : undefined}
+                aria-label={selectPolicyId ? t('policyDetail.common.selectText') : t('policyDetail.common.copyPolicyId')}
+                title={selectPolicyId ? t('policyDetail.common.selectText') : undefined}
                 onClick={onCopyId}
               >
                 {selectPolicyId ? <TextSelect aria-hidden="true" /> : <Copy aria-hidden="true" />}
               </Button>
             </div>
-            <CopySelectionHint label="policy ID" selected={policyIdSelected} />
+            <CopySelectionHint label={t('policyDetail.common.policyIdLower')} selected={policyIdSelected} />
           </div>
         </div>
       )}
@@ -686,6 +693,7 @@ export function PolicySpine({
 }
 
 function SpineNote({ text }: { text: string }) {
+  const { t } = useTranslation('policies')
   const [expanded, setExpanded] = useState(false)
   const isLong = text.length > NOTE_FOLD_CHARS
   const shown = isLong && !expanded ? `${text.slice(0, NOTE_FOLD_CHARS).trimEnd()}…` : text
@@ -700,9 +708,9 @@ function SpineNote({ text }: { text: string }) {
           onClick={() => setExpanded((prev) => !prev)}
         >
           {expanded ? (
-            <>Show less <ChevronUp aria-hidden="true" /></>
+            <>{t('policyDetail.common.showLess')} <ChevronUp aria-hidden="true" /></>
           ) : (
-            <>Read note <ChevronDown aria-hidden="true" /></>
+            <>{t('policyDetail.spine.readNote')} <ChevronDown aria-hidden="true" /></>
           )}
         </button>
       )}
@@ -711,13 +719,14 @@ function SpineNote({ text }: { text: string }) {
 }
 
 function AppliesHelp() {
+  const { t } = useTranslation('policies')
   return (
     <Popover>
-      <PopoverTrigger openOnHover delay={150} className="policy-help" aria-label="What does When it applies mean?">
+      <PopoverTrigger openOnHover delay={150} className="policy-help" aria-label={t('policyDetail.spine.appliesHelpLabel')}>
         <CircleHelp aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent className="policy-help-content" side="top" align="start">
-        Choose whether this policy applies from the moment it’s published, or only between two dates. Before its start date it shows as Scheduled; after its end date it shows as Inactive.
+        {t('policyDetail.spine.appliesHelpText')}
       </PopoverContent>
     </Popover>
   )

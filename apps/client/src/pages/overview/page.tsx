@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
+import i18n from '@/libs/i18n'
 import dayjs, { type Dayjs } from 'dayjs'
 import {
   ArrowDown,
@@ -103,26 +105,41 @@ const NEED_ICONS: Record<NeedRowKey, typeof ShieldQuestion> = {
   invites: UserPlus,
 }
 
-const REPO_STATUS_META: Record<OverviewRepository['scanner']['status'], { kind: StatusKind; label: string }> = {
-  active: { kind: 'on', label: 'Active' },
-  needs_attention: { kind: 'attn', label: 'Needs attention' },
-  detected_waiting: { kind: 'first', label: 'Waiting for first scan' },
-  not_set_up: { kind: 'off', label: 'No scanner' },
+const REPO_STATUS_KIND: Record<OverviewRepository['scanner']['status'], StatusKind> = {
+  active: 'on',
+  needs_attention: 'attn',
+  detected_waiting: 'first',
+  not_set_up: 'off',
 }
 
-const SEVERITY_SERIES = [
-  { key: 'critical', label: 'Critical', tone: 's1' },
-  { key: 'high', label: 'High', tone: 's2' },
-  { key: 'medium', label: 'Medium', tone: 's3' },
-  { key: 'low', label: 'Low', tone: 's4' },
-]
+const REPO_STATUS_KEY = {
+  active: 'overview.repoStatus.active',
+  needs_attention: 'overview.repoStatus.needsAttention',
+  detected_waiting: 'overview.repoStatus.waitingFirstScan',
+  not_set_up: 'overview.repoStatus.noScanner',
+} as const
+
+const SEVERITY_KEY = {
+  critical: 'overview.severity.critical',
+  high: 'overview.severity.high',
+  medium: 'overview.severity.medium',
+  low: 'overview.severity.low',
+} as const
+
+const SEVERITY_TONES = [
+  { key: 'critical', tone: 's1' },
+  { key: 'high', tone: 's2' },
+  { key: 'medium', tone: 's3' },
+  { key: 'low', tone: 's4' },
+] as const
 
 export function OverviewPage() {
+  const { t, i18n: i18nInstance } = useTranslation('policies')
   const { user } = useAuth()
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
   const workspace = workspaces.find((item) => item.id === selectedWorkspaceId)
   const workspaceId = selectedWorkspaceId ?? ''
-  const workspaceName = workspace ? displayWorkspaceName(workspace.name) : 'your workspace'
+  const workspaceName = workspace ? displayWorkspaceName(workspace.name) : t('overview.page.yourWorkspace')
   const { role } = useWorkspaceRole()
   const canCreate = canCreatePolicy(role)
   const isOwner = role === 'owner'
@@ -226,9 +243,10 @@ export function OverviewPage() {
     [policies, nowDate],
   )
 
+  // The labels inside these rows follow the active language, so rebuild them when it changes.
   const policyParts = useMemo(
     () => buildPolicyBarParts(summaries, reviewOn),
-    [summaries, reviewOn],
+    [summaries, reviewOn, i18nInstance.language], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const endingPolicies = useMemo(
     () => buildEndingPolicies(summaries, todayKey, 90),
@@ -236,21 +254,21 @@ export function OverviewPage() {
   )
   const needRows = useMemo(
     () => (nowData ? buildNeedRows(nowData.needs, { workspaceId, role }) : []),
-    [nowData, workspaceId, role],
+    [nowData, workspaceId, role, i18nInstance.language], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   async function save(input: PolicyDraftInput, signal?: AbortSignal) {
     try {
       const policy = await create(input)
       const outcome = policy.status === 'pending'
-        ? 'Policy submitted for approval'
+        ? t('overview.page.outcome.submitted')
         : policy.status === 'active'
-          ? 'Policy published'
-          : 'Draft saved'
+          ? t('overview.page.outcome.published')
+          : t('overview.page.outcome.draftSaved')
       if (signal?.aborted) {
-        toast.success(`${outcome} before you cancelled`, {
+        toast.success(t('overview.page.beforeCancel', { outcome }), {
           description: formatPolicyDisplayName(policy.name),
-          action: { label: 'Open policy', onClick: () => navigate(`/policies/${policy.id}`) },
+          action: { label: t('policyDetail.page.openPolicy'), onClick: () => navigate(`/policies/${policy.id}`) },
         })
         return policy
       }
@@ -259,7 +277,7 @@ export function OverviewPage() {
       navigate(`/policies/${policy.id}`)
       return policy
     } catch (cause) {
-      toast.error('Could not create policy', { description: getMessage(cause) })
+      toast.error(t('overview.page.couldNotCreate'), { description: getMessage(cause, t('overview.page.pleaseTryAgain')) })
       throw cause
     }
   }
@@ -310,7 +328,7 @@ export function OverviewPage() {
     )
   }
 
-  const greeting = `Good ${timeOfDay(clock)}, ${firstName(user?.name)}.`
+  const greeting = t('overview.page.greeting', { time: t(`overview.page.time.${timeOfDay(clock)}`), name: firstName(user?.name) || t('overview.page.there') })
 
   if (allFailed) {
     return (
@@ -320,9 +338,9 @@ export function OverviewPage() {
             kind="error"
             size="page"
             headingLevel={1}
-            title="Your overview could not load"
-            description="Your work is safe. Try again in a moment."
-            action={{ label: 'Try again', onClick: retryAll }}
+            title={t('overview.page.loadErrorTitle')}
+            description={t('overview.page.loadErrorBody')}
+            action={{ label: t('overview.page.tryAgain'), onClick: retryAll }}
           />
         </div>
         <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
@@ -333,13 +351,13 @@ export function OverviewPage() {
   const partialError = Boolean(nowError || datesError || policiesError || reviewStatus === 'unavailable')
   const subtitle = (() => {
     if (nowLoading && !nowData) return null
-    if (isReviewer) return 'You can read everything here. Nothing needs you.'
+    if (isReviewer) return t('overview.page.subtitle.reviewer')
     const base = nowData
       ? needRows.length === 0
-        ? 'Nothing needs you.'
-        : `${needRows.length} ${needRows.length === 1 ? 'thing needs' : 'things need'} you.`
-      : 'Overview ready.'
-    return partialError ? `${base} Some parts could not load.` : base
+        ? t('overview.page.subtitle.nothing')
+        : t(needRows.length === 1 ? 'overview.page.subtitle.one' : 'overview.page.subtitle.many', { n: needRows.length })
+      : t('overview.page.subtitle.ready')
+    return partialError ? `${base} ${t('overview.page.subtitle.partial')}` : base
   })()
 
   const repositories = nowData?.repositories ?? []
@@ -359,7 +377,7 @@ export function OverviewPage() {
 
   const visibleNeeds = showAllNeeds ? needRows : needRows.slice(0, MAX_NEEDS_VISIBLE)
   const hiddenNeedsCount = Math.max(0, needRows.length - MAX_NEEDS_VISIBLE)
-  const needsHeading = isReviewer ? 'Good to know' : 'Needs you'
+  const needsHeading = isReviewer ? t('overview.page.goodToKnow') : t('overview.page.needsYou')
   const showReviewsWaiting = Boolean(nowData && nowData.reviews_waiting !== null)
     || (Boolean(nowError) && !nowData && !isReviewer)
 
@@ -387,7 +405,7 @@ export function OverviewPage() {
             onClick={() => { setStarter(undefined); setEditorOpen(true) }}
           >
             <Plus aria-hidden="true" data-icon="inline-start" />
-            <span>Create policy</span>
+            <span>{t('overview.setup.createPolicy')}</span>
           </Button>
         )}
       </div>
@@ -402,14 +420,14 @@ export function OverviewPage() {
     >
       <div className="ov-sh">
         <h2 id="ov-scans-title">
-          Scans
+          {t('overview.page.scans')}
           {datesData && !datesError && !hasNoScansYet && !showConnectGithub && (
             <>{' '}<span className="ov-count-num">{formatCount(datesData.scans.total)}</span></>
           )}
         </h2>
         <div className="ov-sh-aside">
           {datesUpdating && (
-            <span className="ov-updating" role="status">Updating…</span>
+            <span className="ov-updating" role="status">{t('overview.page.updating')}</span>
           )}
           <WhenBadge range={resolved.when} />
         </div>
@@ -424,18 +442,18 @@ export function OverviewPage() {
         ) : datesError && !datesData ? (
           <StateNotice
             kind="error"
-            message="Scans could not load."
-            action={{ label: 'Try again', onClick: () => void refetchDates() }}
+            message={t('overview.page.scansLoadError')}
+            action={{ label: t('overview.page.tryAgain'), onClick: () => void refetchDates() }}
           />
         ) : showConnectGithub ? (
           <StateView
             kind="empty"
             size="section"
             illustration={<ConnectIllustration />}
-            title="Connect GitHub to see scans"
-            description="See which pull requests were allowed, blocked or need a person."
+            title={t('overview.page.connectGithubTitle')}
+            description={t('overview.page.connectGithubBody')}
             action={canConnectGitHub(role)
-              ? { label: 'Connect GitHub', icon: GithubIcon, href: withWorkspaceId('/repositories', workspaceId) }
+              ? { label: t('overview.setup.connectGithub'), icon: GithubIcon, href: withWorkspaceId('/repositories', workspaceId) }
               : undefined}
           />
         ) : hasNoScansYet ? (
@@ -443,11 +461,11 @@ export function OverviewPage() {
             kind="empty"
             size="section"
             illustration={<WaitingIllustration />}
-            title="No scans yet"
-            description="Add the scanner to a repository. Zentra opens the pull request for you."
+            title={t('overview.page.noScansTitle')}
+            description={t('overview.page.noScansBody')}
             action={canSetUpScanner(role)
               ? {
-                label: 'Add the scanner',
+                label: t('overview.page.addScanner'),
                 href: repositories[0]
                   ? withWorkspaceId(`/repositories/${repositories[0].id}/scanner-setup`, workspaceId)
                   : withWorkspaceId('/repositories', workspaceId),
@@ -462,7 +480,7 @@ export function OverviewPage() {
             now={localNow}
             onShowLast30Days={showLast30Days}
             trendsHref={trendsHref}
-            error={datesError ? { message: 'Could not refresh scans.', onRetry: () => void refetchDates() } : undefined}
+            error={datesError ? { message: t('overview.page.refreshScansFailed'), onRetry: () => void refetchDates() } : undefined}
           />
         ) : null}
       </div>
@@ -476,9 +494,9 @@ export function OverviewPage() {
       aria-busy={datesUpdating ? 'true' : 'false'}
     >
       <div className="ov-sh">
-        <h2 id="ov-changes-title">{isReviewer ? 'Changed policies' : 'Important changes'}</h2>
+        <h2 id="ov-changes-title">{isReviewer ? t('overview.page.changedPolicies') : t('overview.page.importantChanges')}</h2>
         <div className="ov-sh-aside">
-          {datesUpdating && <span className="sr-only">Updating changes</span>}
+          {datesUpdating && <span className="sr-only">{t('overview.page.updatingChanges')}</span>}
           <WhenBadge range={resolved.when} />
         </div>
       </div>
@@ -491,8 +509,8 @@ export function OverviewPage() {
         ) : datesError && !datesData ? (
           <StateNotice
             kind="error"
-            message={`${isReviewer ? 'Changed policies' : 'Important changes'} could not load.`}
-            action={{ label: 'Try again', onClick: () => void refetchDates() }}
+            message={isReviewer ? t('overview.page.changedPoliciesLoadError') : t('overview.page.importantChangesLoadError')}
+            action={{ label: t('overview.page.tryAgain'), onClick: () => void refetchDates() }}
           />
         ) : datesData ? (
           isReviewer || datesData.important_changes === null ? (
@@ -517,7 +535,7 @@ export function OverviewPage() {
     <section className="ov-sec ov-repos" aria-labelledby="ov-repos-title">
       <div className="ov-sh">
         <h2 id="ov-repos-title">
-          Repositories
+          {t('overview.page.repositories')}
           {nowData && repositories.length > 0 && (
             <>{' '}<span className="ov-count-num">{formatCount(repositories.length)}</span></>
           )}
@@ -532,8 +550,8 @@ export function OverviewPage() {
       ) : nowError && !nowData ? (
         <StateNotice
           kind="error"
-          message="Repositories could not load."
-          action={{ label: 'Try again', onClick: () => void refetchNow() }}
+          message={t('overview.page.repositoriesLoadError')}
+          action={{ label: t('overview.page.tryAgain'), onClick: () => void refetchNow() }}
         />
       ) : (
         <RepositoriesChart
@@ -549,7 +567,7 @@ export function OverviewPage() {
     <section className="ov-sec ov-waiting" aria-labelledby="ov-waiting-title">
       <div className="ov-sh">
         <h2 id="ov-waiting-title">
-          Reviews waiting
+          {t('overview.page.reviewsWaiting')}
           {nowData?.reviews_waiting && (
             <>{' '}<span className="ov-count-num">{formatCount(nowData.reviews_waiting.total)}</span></>
           )}
@@ -564,8 +582,8 @@ export function OverviewPage() {
       ) : nowError && !nowData ? (
         <StateNotice
           kind="error"
-          message="Reviews could not load."
-          action={{ label: 'Try again', onClick: () => void refetchNow() }}
+          message={t('overview.page.reviewsLoadError')}
+          action={{ label: t('overview.page.tryAgain'), onClick: () => void refetchNow() }}
         />
       ) : nowData?.reviews_waiting ? (
         <ReviewsWaitingChart data={nowData.reviews_waiting} workspaceId={workspaceId} />
@@ -577,7 +595,7 @@ export function OverviewPage() {
     <section className="ov-policies" aria-labelledby="ov-policies-title">
       <div className="ov-sh">
         <h2 id="ov-policies-title">
-          Policies
+          {t('title')}
           {!policiesLoading && !policiesError && (
             <>{' '}<span className="ov-count-num">{formatCount(policies.length)}</span></>
           )}
@@ -593,14 +611,14 @@ export function OverviewPage() {
       ) : policiesError && !policies.length ? (
         <StateNotice
           kind="error"
-          message="Policies could not load."
-          action={{ label: 'Try again', onClick: () => void refetchPolicies() }}
+          message={t('overview.page.policiesLoadError')}
+          action={{ label: t('overview.page.tryAgain'), onClick: () => void refetchPolicies() }}
         />
       ) : reviewStatus === 'unavailable' ? (
         <StateNotice
           kind="error"
-          message="Policy approval settings could not load."
-          action={{ label: 'Try again', onClick: () => void refetchSettings() }}
+          message={t('overview.page.approvalSettingsLoadError')}
+          action={{ label: t('overview.page.tryAgain'), onClick: () => void refetchSettings() }}
         />
       ) : (
         <PoliciesChart parts={policyParts} workspaceId={workspaceId} />
@@ -612,7 +630,7 @@ export function OverviewPage() {
     <section className="ov-ending" aria-labelledby="ov-ending-title">
       <div className="ov-sh">
         <h2 id="ov-ending-title">
-          Ending in the next 90 days
+          {t('overview.page.endingTitle')}
           {!policiesLoading && !policiesError && endingPolicies.length > 0 && (
             <>{' '}<span className="ov-count-num">{formatCount(endingPolicies.length)}</span></>
           )}
@@ -627,8 +645,8 @@ export function OverviewPage() {
       ) : policiesError && !policies.length ? (
         <StateNotice
           kind="error"
-          message="Policy end dates could not load."
-          action={{ label: 'Try again', onClick: () => void refetchPolicies() }}
+          message={t('overview.page.endingLoadError')}
+          action={{ label: t('overview.page.tryAgain'), onClick: () => void refetchPolicies() }}
         />
       ) : (
         <EndingSoonChart rows={endingPolicies} workspaceId={workspaceId} todayKey={todayKey} />
@@ -642,7 +660,7 @@ export function OverviewPage() {
     <>
       <div className="overview-page">
         {isFirstLoad && (
-          <p className="sr-only" role="status">Loading your overview</p>
+          <p className="sr-only" role="status">{t('overview.page.loadingOverview')}</p>
         )}
         {header}
 
@@ -667,15 +685,15 @@ export function OverviewPage() {
           ) : nowError && !nowData ? (
             <StateNotice
               kind="error"
-              message="Reviews and scans could not load."
-              action={{ label: 'Try again', onClick: () => void refetchNow() }}
+              message={t('overview.page.reviewsAndScansLoadError')}
+              action={{ label: t('overview.page.tryAgain'), onClick: () => void refetchNow() }}
             />
           ) : needRows.length === 0 ? (
             <div className="ov-calm">
               <CaughtUpIllustration />
               <div>
-                <h3>You are up to date</h3>
-                <p>Things that need you show here.</p>
+                <h3>{t('overview.page.upToDateTitle')}</h3>
+                <p>{t('overview.page.upToDateBody')}</p>
               </div>
             </div>
           ) : (
@@ -692,7 +710,7 @@ export function OverviewPage() {
                   aria-expanded={showAllNeeds}
                   onClick={() => setShowAllNeeds((open) => !open)}
                 >
-                  {showAllNeeds ? 'Show fewer' : `Show ${hiddenNeedsCount} more`}
+                  {showAllNeeds ? t('overview.page.showFewer') : t('overview.page.showMore', { n: hiddenNeedsCount })}
                 </button>
               )}
             </>
@@ -762,11 +780,12 @@ export function OverviewPage() {
 }
 
 function WhenBadge({ now, range }: { now?: boolean; range?: string }) {
+  const { t } = useTranslation('policies')
   if (now) {
     return (
-      <span className="ov-whn is-now" title="How it is now. Does not follow the dates.">
+      <span className="ov-whn is-now" title={t('overview.page.whenNowTitle')}>
         <CircleDot aria-hidden="true" />
-        Now
+        {t('overview.page.now')}
       </span>
     )
   }
@@ -779,9 +798,10 @@ function WhenBadge({ now, range }: { now?: boolean; range?: string }) {
 }
 
 function NeedListItem({ row }: { row: NeedRow }) {
+  const { t } = useTranslation('policies')
   const Icon = NEED_ICONS[row.key]
   const severityLabel = row.severity
-    ? row.severity.charAt(0).toUpperCase() + row.severity.slice(1)
+    ? t(SEVERITY_KEY[row.severity])
     : null
   const linkLabel = `${row.actionLabel} ${row.title}`
 
@@ -797,7 +817,7 @@ function NeedListItem({ row }: { row: NeedRow }) {
             {row.typeSafeDetailPrefix} ·{' '}
             <span className="ov-ts">
               <TypeSafeLogo className="size-3.5 align-baseline" />
-              TypeSafe key missing
+              {t('overview.page.typeSafeKeyMissing')}
             </span>
             {row.typeSafeDetailSuffix ? ` · ${row.typeSafeDetailSuffix}` : null}
             {row.detailParts.length > 0 ? ` · ${row.detailParts.join(' · ')}` : null}
@@ -852,6 +872,7 @@ function ScansContent({
   trendsHref?: string
   error?: { message: string; onRetry: () => void }
 }) {
+  const { t, i18n } = useTranslation('policies')
   const { range, scans } = data
   const [showTable, setShowTable] = useState(false)
   const startedDate = dayStart(range.workspace_started_date)
@@ -861,7 +882,7 @@ function ScansContent({
     <StateNotice
       kind="error"
       message={error.message}
-      action={{ label: 'Try again', onClick: error.onRetry }}
+      action={{ label: t('overview.page.tryAgain'), onClick: error.onRetry }}
     />
   ) : null
 
@@ -870,10 +891,10 @@ function ScansContent({
       <>
         {refreshErrorNotice}
         <p className="ov-none">
-          <StatusLabel kind="off">{`Before ${workspaceName} started, ${startedLabel}`}</StatusLabel>
+          <StatusLabel kind="off">{t('overview.page.beforeStart', { name: workspaceName, date: startedLabel })}</StatusLabel>
         </p>
         <p className="ov-lks">
-          <button type="button" className="ov-link" onClick={onShowLast30Days}>Show last 30 days</button>
+          <button type="button" className="ov-link" onClick={onShowLast30Days}>{t('overview.page.showLast30Days')}</button>
         </p>
       </>
     )
@@ -885,14 +906,14 @@ function ScansContent({
         {refreshErrorNotice}
         <p className="ov-none">
           <StatusLabel kind="off">
-            {scans.untrusted_count > 0 ? 'No confirmed scans on these dates' : 'No scans on these dates'}
+            {scans.untrusted_count > 0 ? t('overview.page.noConfirmedScans') : t('overview.page.noScansOnDates')}
           </StatusLabel>
         </p>
         <p className="ov-lks">
-          <button type="button" className="ov-link" onClick={onShowLast30Days}>Show last 30 days</button>
+          <button type="button" className="ov-link" onClick={onShowLast30Days}>{t('overview.page.showLast30Days')}</button>
           {scans.untrusted_count > 0 && (
             <span className="ov-meta-note">
-              {formatCount(scans.untrusted_count)} unconfirmed {scans.untrusted_count === 1 ? 'result' : 'results'} left out
+              {t(scans.untrusted_count === 1 ? 'overview.page.unconfirmedOne' : 'overview.page.unconfirmedMany', { n: formatCount(scans.untrusted_count) })}
             </span>
           )}
         </p>
@@ -906,7 +927,7 @@ function ScansContent({
   const footerNotes = (
     <p className="ov-lks">
       {trendsHref && (
-        <Link className="ov-link" to={trendsHref}>Scan trends</Link>
+        <Link className="ov-link" to={trendsHref}>{t('overview.page.scanTrends')}</Link>
       )}
       {!isFew && (
         <ChartTableToggle open={showTable} onToggle={() => setShowTable((open) => !open)} />
@@ -914,31 +935,31 @@ function ScansContent({
       {isFew && (
         <span className="ov-meta-note">
           <ChartColumn aria-hidden="true" />
-          The chart starts at 10 scans
+          {t('overview.page.chartStartsAt10')}
         </span>
       )}
       {!isFew && scans.previous && (
         <span className="ov-meta-note">
           <ArrowUp aria-hidden="true" />
           <ArrowDown aria-hidden="true" />
-          Against {formatRangeWords(scans.previous.from, scans.previous.to, now)}
+          {t('overview.page.against', { range: formatRangeWords(scans.previous.from, scans.previous.to, now) })}
         </span>
       )}
       {!isFew && !scans.previous && range.days > 1 && !range.cut_at_workspace_start && (
         <span className="ov-meta-note">
           <History aria-hidden="true" />
-          Nothing earlier to compare
+          {t('overview.page.nothingEarlier')}
         </span>
       )}
       {range.cut_at_workspace_start && (
         <span className="ov-meta-note">
           <History aria-hidden="true" />
-          Workspace started {startedLabel}
+          {t('overview.page.workspaceStarted', { date: startedLabel })}
         </span>
       )}
       {scans.untrusted_count > 0 && (
         <span className="ov-meta-note">
-          {formatCount(scans.untrusted_count)} unconfirmed {scans.untrusted_count === 1 ? 'result' : 'results'} left out
+          {t(scans.untrusted_count === 1 ? 'overview.page.unconfirmedOne' : 'overview.page.unconfirmedMany', { n: formatCount(scans.untrusted_count) })}
         </span>
       )}
     </p>
@@ -952,7 +973,7 @@ function ScansContent({
     return (
       <>
         {refreshErrorNotice}
-        <ChartLegend label="Scans totals" items={legendItems} />
+        <ChartLegend label={t('overview.page.scansTotals')} items={legendItems} />
         <ul className="ov-fs">
           {scans.recent.map((item) => (
             <li key={item.id}>
@@ -963,7 +984,7 @@ function ScansContent({
               <span className="ov-fs-meta">
                 {item.repository_name}{item.pr_number ? ` #${item.pr_number}` : ''}
               </span>
-              <span className="ov-fs-time">{formatShortWhen(item.completed_at, now)}</span>
+              <span className="ov-fs-time">{formatShortWhen(item.completed_at, now, i18n.language)}</span>
             </li>
           ))}
         </ul>
@@ -974,8 +995,8 @@ function ScansContent({
 
   return (
     <ColumnChart
-      label="Scans"
-      noun={['scan', 'scans']}
+      label={t('overview.page.scans')}
+      noun={[t('overview.page.scanNoun.one'), t('overview.page.scanNoun.many')]}
       unit={range.unit}
       series={series}
       columns={scanColumns(range.unit, scans.buckets, now)}
@@ -997,6 +1018,7 @@ function ImportantChangesList({
   workspaceId: string
   now: Date
 }) {
+  const { t, i18n } = useTranslation('policies')
   const keptDate = block.kept_since_date ? dayStart(block.kept_since_date) : null
   const keptLabel = keptDate ? shortDay(keptDate, now) : block.kept_since_date
   const auditHref = withWorkspaceId('/audit-log', workspaceId)
@@ -1007,16 +1029,16 @@ function ImportantChangesList({
         <p className="ov-none">
           <StatusLabel kind="off">
             {block.not_kept_in_range && keptLabel
-              ? `Not kept before ${keptLabel}`
-              : 'No changes on these dates'}
+              ? t('overview.page.notKeptBefore', { date: keptLabel })
+              : t('overview.page.noChangesDates')}
           </StatusLabel>
         </p>
         <p className="ov-lks">
-          <Link className="ov-link" to={auditHref}>Audit log</Link>
+          <Link className="ov-link" to={auditHref}>{t('overview.page.auditLog')}</Link>
           {block.partially_kept && keptLabel && (
             <span className="ov-meta-note">
               <History aria-hidden="true" />
-              Kept since {keptLabel}
+              {t('overview.page.keptSince', { date: keptLabel })}
             </span>
           )}
         </p>
@@ -1029,24 +1051,24 @@ function ImportantChangesList({
       <ul className="ov-ch">
         {block.items.slice(0, 4).map((item) => {
           const Icon = changeIcon(item.action)
-          const parts = describeImportantChange(item)
+          const parts = describeImportantChange(item, i18n.language)
           return (
             <li key={item.id}>
               <Icon aria-hidden="true" />
               <span>
                 {renderSentenceParts(parts)}
-                <small>{item.actor_name}, {formatShortWhen(item.occurred_at, now)}</small>
+                <small>{item.actor_name}, {formatShortWhen(item.occurred_at, now, i18n.language)}</small>
               </span>
             </li>
           )
         })}
       </ul>
       <p className="ov-lks">
-        <Link className="ov-link" to={auditHref}>Audit log</Link>
+        <Link className="ov-link" to={auditHref}>{t('overview.page.auditLog')}</Link>
         {block.partially_kept && keptLabel && (
           <span className="ov-meta-note">
             <History aria-hidden="true" />
-            Kept since {keptLabel}
+            {t('overview.page.keptSince', { date: keptLabel })}
           </span>
         )}
       </p>
@@ -1063,15 +1085,16 @@ function PolicyChangesList({
   workspaceId: string
   now: Date
 }) {
+  const { t, i18n } = useTranslation('policies')
   const policiesHref = withWorkspaceId('/policies', workspaceId)
   if (items.length === 0) {
     return (
       <>
         <p className="ov-none">
-          <StatusLabel kind="off">No policy changes on these dates</StatusLabel>
+          <StatusLabel kind="off">{t('overview.page.noPolicyChangesDates')}</StatusLabel>
         </p>
         <p className="ov-lks">
-          <Link className="ov-link" to={policiesHref}>All policies</Link>
+          <Link className="ov-link" to={policiesHref}>{t('overview.page.allPolicies')}</Link>
         </p>
       </>
     )
@@ -1082,20 +1105,20 @@ function PolicyChangesList({
       <ul className="ov-ch">
         {items.slice(0, 4).map((item) => {
           const Icon = policyChangeIcon(item.action)
-          const verb = policyChangeVerb(item.action)
+          const verb = policyChangeVerb(item.action, i18n.language)
           return (
             <li key={item.id}>
               <Icon aria-hidden="true" />
               <span>
                 <strong>{item.policy_name}</strong> {verb}
-                <small>{item.actor_name}, {formatShortWhen(item.occurred_at, now)}</small>
+                <small>{item.actor_name}, {formatShortWhen(item.occurred_at, now, i18n.language)}</small>
               </span>
             </li>
           )
         })}
       </ul>
       <p className="ov-lks">
-        <Link className="ov-link" to={policiesHref}>All policies</Link>
+        <Link className="ov-link" to={policiesHref}>{t('overview.page.allPolicies')}</Link>
       </p>
     </>
   )
@@ -1110,19 +1133,21 @@ function RepositoriesChart({
   workspaceId: string
   hideFindingsLead: boolean
 }) {
+  const { t } = useTranslation('policies')
   const visible = repositories.slice(0, MAX_REPOS_VISIBLE)
   const hasAnyFindings = visible.some((repo) => repo.open_pr_findings !== null)
+  const series = SEVERITY_TONES.map((item) => ({ ...item, label: t(SEVERITY_KEY[item.key]) }))
 
   if (hideFindingsLead || !hasAnyFindings) {
     return (
       <>
-        <ul className="ov-repos-plain" aria-label="Repositories">
+        <ul className="ov-repos-plain" aria-label={t('overview.page.repositories')}>
           {visible.map((repo) => {
-            const statusMeta = REPO_STATUS_META[repo.scanner.status]
+            const status = repo.scanner.status
             return (
               <li key={repo.id}>
                 <Link to={withWorkspaceId(`/repositories/${repo.id}`, workspaceId)}>{repo.name}</Link>
-                <StatusLabel kind={statusMeta.kind}>{statusMeta.label}</StatusLabel>
+                <StatusLabel kind={REPO_STATUS_KIND[status]}>{t(REPO_STATUS_KEY[status])}</StatusLabel>
               </li>
             )
           })}
@@ -1130,7 +1155,7 @@ function RepositoriesChart({
         {repositories.length > MAX_REPOS_VISIBLE && (
           <p className="ov-lks">
             <Link className="ov-link" to={withWorkspaceId('/repositories', workspaceId)}>
-              All {formatCount(repositories.length)} repositories
+              {t('overview.page.allRepos', { n: formatCount(repositories.length) })}
             </Link>
           </p>
         )}
@@ -1139,7 +1164,7 @@ function RepositoriesChart({
   }
 
   const rows: SplitRow[] = visible.map((repo) => {
-    const statusMeta = REPO_STATUS_META[repo.scanner.status]
+    const status = repo.scanner.status
     const values = repo.open_pr_findings
       ? {
         critical: repo.open_pr_findings.critical,
@@ -1152,25 +1177,25 @@ function RepositoriesChart({
       key: repo.id,
       name: repo.name,
       href: withWorkspaceId(`/repositories/${repo.id}`, workspaceId),
-      status: <StatusLabel kind={statusMeta.kind}>{statusMeta.label}</StatusLabel>,
+      status: <StatusLabel kind={REPO_STATUS_KIND[status]}>{t(REPO_STATUS_KEY[status])}</StatusLabel>,
       values,
-      emptyText: 'Not scanned',
+      emptyText: t('overview.page.notScanned'),
     }
   })
 
   return (
     <SplitRows
-      label="Repositories"
-      nameHeading="Repository"
-      series={SEVERITY_SERIES}
+      label={t('overview.page.repositories')}
+      nameHeading={t('overview.page.repository')}
+      series={series}
       rows={rows}
-      lead="Findings in open pull requests"
+      lead={t('overview.page.findingsLead')}
       hideToggle
       footer={
         repositories.length > MAX_REPOS_VISIBLE ? (
           <p className="ov-lks">
             <Link className="ov-link" to={withWorkspaceId('/repositories', workspaceId)}>
-              All {formatCount(repositories.length)} repositories
+              {t('overview.page.allRepos', { n: formatCount(repositories.length) })}
             </Link>
           </p>
         ) : undefined
@@ -1180,20 +1205,21 @@ function RepositoriesChart({
 }
 
 function ReviewsWaitingChart({ data, workspaceId }: { data: ReviewsWaiting; workspaceId: string }) {
+  const { t, i18n } = useTranslation('policies')
   const reviewsHref = withWorkspaceId('/security-reviews', workspaceId)
 
   if (data.total === 0) {
     return (
       <p className="ov-none">
-        <StatusLabel kind="on">None waiting</StatusLabel>
+        <StatusLabel kind="on">{t('overview.page.noneWaiting')}</StatusLabel>
       </p>
     )
   }
 
   if (data.total < 3) {
     const ageText = data.oldest_days !== null && data.oldest_days !== undefined
-      ? `Waiting ${formatAgeDays(data.oldest_days)}`
-      : 'Waiting'
+      ? t('overview.page.waitingAge', { age: formatAgeDays(data.oldest_days, i18n.language) })
+      : t('overview.page.waiting')
     return (
       <>
         <p className="ov-none">
@@ -1201,7 +1227,7 @@ function ReviewsWaitingChart({ data, workspaceId }: { data: ReviewsWaiting; work
         </p>
         <p className="ov-lks">
           <Link className="ov-link" to={reviewsHref}>
-            {data.total === 1 ? 'Open review' : 'Open reviews'}
+            {data.total === 1 ? t('overview.page.openReviewOne') : t('overview.page.openReviewMany')}
           </Link>
         </p>
       </>
@@ -1209,23 +1235,23 @@ function ReviewsWaitingChart({ data, workspaceId }: { data: ReviewsWaiting; work
   }
 
   const rows: BarRow[] = [
-    { key: 'under_1_day', name: 'Under 1 day', value: data.buckets.under_1_day, tone: 'review' },
-    { key: 'days_1_to_2', name: '1 to 2 days', value: data.buckets.days_1_to_2, tone: 'review' },
-    { key: 'days_3_to_6', name: '3 to 6 days', value: data.buckets.days_3_to_6, tone: 'review' },
-    { key: 'days_7_or_more', name: '7 days or more', value: data.buckets.days_7_or_more, tone: 'review' },
+    { key: 'under_1_day', name: t('overview.page.ageBuckets.under1'), value: data.buckets.under_1_day, tone: 'review' },
+    { key: 'days_1_to_2', name: t('overview.page.ageBuckets.days1to2'), value: data.buckets.days_1_to_2, tone: 'review' },
+    { key: 'days_3_to_6', name: t('overview.page.ageBuckets.days3to6'), value: data.buckets.days_3_to_6, tone: 'review' },
+    { key: 'days_7_or_more', name: t('overview.page.ageBuckets.days7plus'), value: data.buckets.days_7_or_more, tone: 'review' },
   ]
 
   return (
     <BarRows
-      label="Reviews waiting"
-      headings={['Age', 'Reviews']}
+      label={t('overview.page.reviewsWaiting')}
+      headings={[t('overview.page.headingAge'), t('overview.page.headingReviews')]}
       rows={rows}
       hideToggle
       footer={
         <p className="ov-lks">
-          <Link className="ov-link" to={reviewsHref}>Open reviews</Link>
+          <Link className="ov-link" to={reviewsHref}>{t('overview.page.openReviewMany')}</Link>
           {data.oldest_days !== null && data.oldest_days !== undefined && (
-            <span className="ov-meta-note">Oldest {formatAgeDays(data.oldest_days)}</span>
+            <span className="ov-meta-note">{t('overview.model.oldest', { age: formatAgeDays(data.oldest_days, i18n.language) })}</span>
           )}
         </p>
       }
@@ -1234,19 +1260,20 @@ function ReviewsWaitingChart({ data, workspaceId }: { data: ReviewsWaiting; work
 }
 
 function PoliciesChart({ parts, workspaceId }: { parts: ReturnType<typeof buildPolicyBarParts>; workspaceId: string }) {
+  const { t } = useTranslation('policies')
   const total = parts.reduce((sum, item) => sum + item.value, 0)
   return (
     <div className="ov-policies-body">
       <SplitBar
-        label="Policies"
-        nameHeading="Status"
-        valueHeading="Policies"
+        label={t('title')}
+        nameHeading={t('overview.page.statusHeading')}
+        valueHeading={t('title')}
         parts={parts}
         hideToggle
-        empty="No policies yet."
+        empty={t('overview.page.noPoliciesYet')}
         footer={total > 0 ? (
           <p className="ov-lks">
-            <Link className="ov-link" to={withWorkspaceId('/policies', workspaceId)}>All policies</Link>
+            <Link className="ov-link" to={withWorkspaceId('/policies', workspaceId)}>{t('overview.page.allPolicies')}</Link>
           </p>
         ) : undefined}
       />
@@ -1263,21 +1290,26 @@ function EndingSoonChart({
   workspaceId: string
   todayKey: string
 }) {
+  const { t } = useTranslation('policies')
   if (rows.length === 0) {
     return (
       <>
         <p className="ov-none">
-          <StatusLabel kind="on">None</StatusLabel>
+          <StatusLabel kind="on">{t('overview.page.none')}</StatusLabel>
         </p>
         <p className="ov-lks">
-          <Link className="ov-link" to={withWorkspaceId('/policies?view=calendar', workspaceId)}>Calendar</Link>
+          <Link className="ov-link" to={withWorkspaceId('/policies?view=calendar', workspaceId)}>{t('overview.page.calendar')}</Link>
         </p>
       </>
     )
   }
 
   const barRows: BarRow[] = rows.slice(0, 6).map((item) => {
-    const label = item.daysLeft === 0 ? 'Today' : item.daysLeft === 1 ? '1 day' : `${item.daysLeft} days`
+    const label = item.daysLeft === 0
+      ? t('overview.page.today')
+      : item.daysLeft === 1
+        ? t('overview.model.age.one')
+        : t('overview.model.age.many', { n: item.daysLeft })
     return {
       key: item.id,
       name: formatPolicyDisplayName(item.name),
@@ -1300,8 +1332,8 @@ function EndingSoonChart({
 
   return (
     <BarRows
-      label="Ending in the next 90 days"
-      headings={['Policy', 'Ends in']}
+      label={t('overview.page.endingTitle')}
+      headings={[t('overview.page.headingPolicy'), t('overview.page.endsIn')]}
       rows={barRows}
       max={90}
       hideToggle
@@ -1310,14 +1342,14 @@ function EndingSoonChart({
           <div className="ov-ending-axis" aria-hidden="true">
             <span />
             <span className="ov-ending-axis-ticks">
-              <span style={{ left: '0%' }}>Today</span>
+              <span style={{ left: '0%' }}>{t('overview.page.today')}</span>
               {monthTicks.map((tick) => (
                 <span key={tick.label} style={{ left: `${tick.percent.toFixed(2)}%` }}>{tick.label}</span>
               ))}
             </span>
           </div>
           <p className="ov-lks">
-            <Link className="ov-link" to={withWorkspaceId('/policies?view=calendar', workspaceId)}>Calendar</Link>
+            <Link className="ov-link" to={withWorkspaceId('/policies?view=calendar', workspaceId)}>{t('overview.page.calendar')}</Link>
           </p>
         </>
       }
@@ -1356,21 +1388,22 @@ function policyChangeIcon(action: string) {
   }
 }
 
-function formatShortWhen(iso: string, now: Date): string {
+function formatShortWhen(iso: string, now: Date, language?: string): string {
   const parsed = new Date(iso)
   if (Number.isNaN(parsed.getTime())) return ''
+  const lng = language ?? i18n.language
   const dayKey = localDateKey(parsed)
   const todayKey = localDateKey(now)
   const time = `${String(parsed.getHours()).padStart(2, '0')}:${String(parsed.getMinutes()).padStart(2, '0')}`
-  if (dayKey === todayKey) return `today ${time}`
+  if (dayKey === todayKey) return i18n.t('policies:overview.page.todayAt', { time, lng })
   const yesterday = new Date(now)
   yesterday.setDate(yesterday.getDate() - 1)
-  if (dayKey === localDateKey(yesterday)) return `yesterday ${time}`
+  if (dayKey === localDateKey(yesterday)) return i18n.t('policies:overview.page.yesterdayAt', { time, lng })
   return shortDay(parsed, now)
 }
 
 function firstName(name?: string) {
-  return name?.trim().split(/\s+/)[0] || 'there'
+  return name?.trim().split(/\s+/)[0] || ''
 }
 
 function timeOfDay(date: Dayjs) {
@@ -1378,6 +1411,6 @@ function timeOfDay(date: Dayjs) {
   return hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : 'evening'
 }
 
-function getMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'Please try again.'
+function getMessage(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback
 }

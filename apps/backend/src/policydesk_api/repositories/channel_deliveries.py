@@ -206,7 +206,10 @@ def get_policy_state(admin: Any, policy_id: str) -> dict | None:
 def get_active_announcement(admin: Any, announcement_id: str) -> dict | None:
     rows = (
         admin.table("announcements")
-        .select("id,level,headline,details,starts_at,ends_at,ended_at,version,created_by_name")
+        .select(
+            "id,workspace_id,channel_ids,level,headline,details,"
+            "starts_at,ends_at,ended_at,version,created_by_name"
+        )
         .eq("id", announcement_id)
         .limit(1)
         .execute()

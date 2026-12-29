@@ -745,10 +745,38 @@ def test_db_rejects_bidi_and_zero_width_and_accepts_thai_and_emoji(team, db):
         team.admin,
         team.workspace,
         level="normal",
-        headline="ประกาศสำคัญ 🔧",
-        details="ปิดปรับปรุงระบบวันที่ 30 ธันวาคม 🎉",
+        headline="ประกาศสำคัญ 👩‍💻🔧",
+        details="ปิดปรับปรุงระบบวันที่ 30 ธันวาคม 🏳️‍🌈🎉",
     )
     assert ok.status_code == 201, ok.text
+    assert (
+        db.insert(
+            "announcements",
+            {
+                "workspace_id": team.workspace,
+                "level": "normal",
+                "headline": "good headline",
+                "starts_at": _iso(_now()),
+                "ends_at": _iso(_now() + timedelta(days=1)),
+                "created_by_name": "Alex 👩‍💻",
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        db.insert(
+            "announcements",
+            {
+                "workspace_id": team.workspace,
+                "level": "normal",
+                "headline": "bad\u200dheadline",
+                "starts_at": _iso(_now()),
+                "ends_at": _iso(_now() + timedelta(days=1)),
+                "created_by_name": "Alex",
+            },
+        ).status_code
+        == 400
+    )
     assert (
         db.insert(
             "announcements",
@@ -778,6 +806,78 @@ def test_db_rejects_bidi_and_zero_width_and_accepts_thai_and_emoji(team, db):
         ).status_code
         == 400
     )
+
+
+def test_workspace_announcement_enqueues_selected_channels_only(team, db):
+    ch_selected = db.insert(
+        "notification_channels",
+        {
+            "workspace_id": team.workspace,
+            "provider": "slack",
+            "label": "selected",
+            "webhook_hint": "ab12",
+            "status": "active",
+            "paused": False,
+        },
+    )
+    assert ch_selected.status_code == 201, ch_selected.text
+    selected_id = ch_selected.json()[0]["id"]
+
+    ch_other = db.insert(
+        "notification_channels",
+        {
+            "workspace_id": team.workspace,
+            "provider": "discord",
+            "label": "unselected",
+            "webhook_hint": "cd34",
+            "status": "active",
+            "paused": False,
+        },
+    )
+    assert ch_other.status_code == 201, ch_other.text
+    other_id = ch_other.json()[0]["id"]
+
+    ch_paused = db.insert(
+        "notification_channels",
+        {
+            "workspace_id": team.workspace,
+            "provider": "slack",
+            "label": "paused",
+            "webhook_hint": "ef56",
+            "status": "active",
+            "paused": True,
+        },
+    )
+    assert ch_paused.status_code == 201, ch_paused.text
+    paused_id = ch_paused.json()[0]["id"]
+
+    # Paused channel is rejected at create time
+    bad = _create_ws(team.admin, team.workspace, channelIds=[paused_id])
+    assert bad.status_code == 422, bad.text
+
+    # Active selected channel is stored and enqueued immediately
+    created = _create_ws(team.admin, team.workspace, channelIds=[selected_id])
+    assert created.status_code == 201, created.text
+    assert created.json()["channelIds"] == [selected_id]
+    ann_id = created.json()["id"]
+
+    enqueued = db.rpc("enqueue_channel_deliveries", {"p_limit": 200})
+    assert enqueued.is_success, enqueued.text
+    deliveries = db.select(
+        "notification_channel_deliveries",
+        workspace_id=team.workspace,
+        event_type="workspace.announcement",
+    )
+    assert [row["channel_id"] for row in deliveries] == [selected_id]
+    assert other_id not in [row["channel_id"] for row in deliveries]
+    assert deliveries[0]["is_announcement"] is True
+    assert deliveries[0]["payload_data"]["announcement_id"] == ann_id
+
+    # Claiming keeps the delivery active (does not cancel for enabled_events)
+    claimed = db.rpc("claim_channel_delivery_batch", {"p_lease_seconds": 60})
+    assert claimed.is_success, claimed.text
+    assert claimed.json() is not None
+    assert claimed.json()["channel"]["id"] == selected_id
 
 
 def test_rewrite_after_ownership_transfer_updates_author(team, person, db):

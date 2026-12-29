@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowUpDown, Plus, Search, X } from 'lucide-react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -27,16 +28,14 @@ import { LabelDetail } from './label-detail'
 import { LabelForm, type LabelValues } from './label-form'
 import { LabelList, LabelListSkeleton } from './label-list'
 import { MergeLabelDialog } from './merge-label-dialog'
-import { DuplicateName, LABEL_GONE, labelKey, policyCountText, sameName, type LabelEntry } from './types'
+import { DuplicateName, labelKey, policyCountText, sameName, type LabelEntry } from './types'
 import { useNarrow } from './use-narrow'
 import '@/components/policies.css'
 import './labels.css'
 
-const SORTS = { name: 'Name A–Z', used: 'Most used', newest: 'Newest' } as const
+const SORTS = { name: 'labels.sort.name', used: 'labels.sort.used', newest: 'labels.sort.newest' } as const
 type Sort = keyof typeof SORTS
 
-const SAVE_FAILED = 'The label wasn’t saved. Check your connection, then try again.'
-const skippedText = (count: number) => count ? `${policyCountText(count)} already ${count === 1 ? 'has' : 'have'} ${MAX_POLICY_LABELS} labels and ${count === 1 ? 'was' : 'were'} skipped.` : undefined
 // Below this width the page shows the list and the open label one at a time.
 const NARROW = 860
 
@@ -69,6 +68,13 @@ const NEW_BUTTON: FocusTarget = { attribute: 'id', value: 'labels-new' }
 const findTarget = ({ attribute, value }: FocusTarget) => [...document.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) => element.getAttribute(attribute) === value)
 
 export function LabelsPage() {
+  const { t } = useTranslation('policies')
+  const skippedText = (count: number) => count
+    ? t(count === 1 ? 'labels.errors.skippedOne' : 'labels.errors.skippedMany', { policies: policyCountText(count), max: MAX_POLICY_LABELS })
+    : undefined
+  const renameHint = (count: number) => count
+    ? (count === 1 ? t('labels.form.renameHintOne') : t('labels.form.renameHintMany', { n: count }))
+    : t('labels.form.hintDefault')
   const { labels, labelRecords, hasLoaded, isLoading, error, refetch, refetchNames, create, update, remove, merge, choosePolicies } = useLabels()
   const { policies, isLoading: policiesLoading, error: policiesError, refetch: refetchPolicies } = usePolicies()
   const { role } = useWorkspaceRole()
@@ -224,7 +230,7 @@ export function LabelsPage() {
     setEditor(null)
     setQuery('')
     setTab('all')
-    toast.success(`“${record.name}” created.`)
+    toast.success(t('labels.page.created', { name: record.name }))
   }
 
   async function submitEdit(oldName: string, values: LabelValues) {
@@ -243,7 +249,7 @@ export function LabelsPage() {
     focusTarget.current = { attribute: 'data-label-edit', value: values.name }
     setEditor(null)
     setQuery('')
-    toast.success('Label saved.')
+    toast.success(t('labels.page.saved'))
   }
 
   function openExisting(name: string) {
@@ -267,9 +273,10 @@ export function LabelsPage() {
   async function send(verb: 'deleted' | 'merged' | 'saved', change: () => Promise<void>) {
     changeDialog({ isSaving: true, error: '', sent: entries })
     const opened = shownParam()
+    const failure = verb === 'deleted' ? 'labels.errors.notDeleted' : verb === 'merged' ? 'labels.errors.notMerged' : 'labels.errors.saveFailed'
     try {
       // Creating a label that was removed meanwhile would bring it back.
-      if (!dialog || !labels.includes(dialog.name)) throw new ApiError(LABEL_GONE, 404)
+      if (!dialog || !labels.includes(dialog.name)) throw new ApiError(t('labels.types.gone'), 404)
       await change()
       changeDialog({ open: false, isSaving: false })
     } catch (cause) {
@@ -278,13 +285,13 @@ export function LabelsPage() {
       const names = refused ? await refetchNames() : []
       // Something else may be what is missing: only a label that is gone ends the window.
       if (refused?.status === 404 && dialog && ![dialog.name, dialog.keep || dialog.name].every((name) => names.includes(name))) return void await leaveGone(opened)
-      changeDialog({ isSaving: false, sent: undefined, error: refused?.message ?? `The label wasn’t ${verb}. Check your connection, then try again.` })
+      changeDialog({ isSaving: false, sent: undefined, error: refused?.message ?? t(failure) })
     }
   }
 
   /** Someone else merged or deleted a label: say so, and go back to the list. */
   async function leaveGone(opened: string | null) {
-    toast.error(LABEL_GONE)
+    toast.error(t('labels.types.gone'))
     openedName.current = null
     await refetchNames()
     changeDialog({ open: false, isSaving: false })
@@ -315,7 +322,7 @@ export function LabelsPage() {
           closeLabel()
         }
       } else if (wasOpen && next) setOpenParam(labelKey(next))
-      toast.success(`“${name}” deleted.`)
+      toast.success(t('labels.page.deleted', { name }))
     })
   }
 
@@ -335,7 +342,7 @@ export function LabelsPage() {
         openedName.current = null
         setOpenParam(label.id)
       }
-      toast.success(`Merged into “${label.name}”.${updatedCount ? ` ${policyCountText(updatedCount)} updated.` : ''}`)
+      toast.success(`${t('labels.page.merged', { name: label.name })}${updatedCount ? ` ${t('labels.page.updatedCount', { policies: policyCountText(updatedCount) })}` : ''}`)
     })
   }
 
@@ -352,7 +359,7 @@ export function LabelsPage() {
         setOpenParam(id)
         focusTarget.current = { attribute: 'id', value: 'labels-choose' }
       }
-      toast.success(`${policyCountText(updatedCount)} updated.`, { description: skippedText(skipped) })
+      toast.success(t('labels.page.updatedCount', { policies: policyCountText(updatedCount) }), { description: skippedText(skipped) })
     })
   }
 
@@ -364,7 +371,7 @@ export function LabelsPage() {
       setOpenParam(id)
       await choosePolicies(id, { add: [], remove: [policy.id] })
       focusTarget.current = { attribute: 'data-label-heading', value: name }
-      toast.success(`Label removed from “${formatPolicyDisplayName(policy.name)}”.`, { action: { label: 'Undo', onClick: () => void putBack(id, policy.id) } })
+      toast.success(t('labels.page.removedFromPolicy', { name: formatPolicyDisplayName(policy.name) }), { action: { label: t('labels.page.undo'), onClick: () => void putBack(id, policy.id) } })
     } catch (cause) {
       await removalFailed(cause)
     } finally {
@@ -384,7 +391,7 @@ export function LabelsPage() {
   async function removalFailed(cause: unknown) {
     const refused = cause instanceof ApiError && cause.status < 500 ? cause : null
     if (refused) await refetchNames()
-    toast.error(refused?.status === 404 && refused.message.startsWith('This label') ? LABEL_GONE : refused?.message ?? SAVE_FAILED)
+    toast.error(refused?.status === 404 && refused.message.startsWith('This label') ? t('labels.types.gone') : refused?.message ?? t('labels.errors.saveFailed'))
   }
 
   /** The edit form found its name taken: close it and offer to merge into that label. */
@@ -412,17 +419,17 @@ export function LabelsPage() {
   }
   const windowProps = { entry: dialogEntry, isSaving: dialog?.isSaving ?? false, error: dialog?.error ?? '', finalFocus: dialogFocus, onClose: () => { if (!dialog?.isSaving) changeDialog({ open: false }) } }
 
-  const newLabelButton = <Button size="page" id="labels-new" className={`primary-action library-new${narrow ? ' labels-new-round' : ''}`} aria-label="New label" onClick={() => setEditor({ mode: 'create' })}><Plus aria-hidden="true" />{!narrow && 'New label'}</Button>
+  const newLabelButton = <Button size="page" id="labels-new" className={`primary-action library-new${narrow ? ' labels-new-round' : ''}`} aria-label={t('labels.page.newLabel')} onClick={() => setEditor({ mode: 'create' })}><Plus aria-hidden="true" />{!narrow && t('labels.page.newLabel')}</Button>
 
   // Wide, the form takes the right half; narrow, it is a sheet over whatever is on screen.
   const formProps = { sheet: narrow, onCancel: cancelEditor, onOpenExisting: openExisting }
   const editedName = editing && editor?.mode === 'edit' ? editor.name : ''
   const editedRecord = recordByName.get(editedName)
   const form = creating && editor?.mode === 'create'
-    ? <LabelForm key="create" {...formProps} title="New label" initial={{ name: editor.name ?? '', color: 'blue', description: '' }} hint="2 to 32 characters." submitLabel="Create label" pendingLabel="Creating…" onSubmit={submitCreate} />
+    ? <LabelForm key="create" {...formProps} title={t('labels.page.newLabel')} initial={{ name: editor.name ?? '', color: 'blue', description: '' }} hint={t('labels.form.hintDefault')} submitLabel={t('labels.form.create')} pendingLabel={t('labels.form.creating')} onSubmit={submitCreate} />
     : editedName
-      ? <LabelForm key="edit" {...formProps} title="Edit label" initial={{ name: editedName, color: labelColor(editedName, editedRecord?.color), description: editedRecord?.description ?? '' }}
-        hint={renameHint(countsKnown ? policiesByLabel.get(editedName)?.length ?? 0 : 0)} submitLabel="Save changes" pendingLabel="Saving…" onSubmit={(values) => submitEdit(editedName, values)} onMergeInto={(keep) => mergeFromForm(editedName, keep)} />
+      ? <LabelForm key="edit" {...formProps} title={t('labels.form.editTitle')} initial={{ name: editedName, color: labelColor(editedName, editedRecord?.color), description: editedRecord?.description ?? '' }}
+        hint={renameHint(countsKnown ? policiesByLabel.get(editedName)?.length ?? 0 : 0)} submitLabel={t('labels.form.saveChanges')} pendingLabel={t('labels.form.saving')} onSubmit={(values) => submitEdit(editedName, values)} onMergeInto={(keep) => mergeFromForm(editedName, keep)} />
       : null
 
   const open = (!narrow && form) || (selected && <LabelDetail key={labelKey(selected)} entry={selected} colorOf={(name) => recordByName.get(name)?.color} canManage={canManage} narrow={narrow}
@@ -436,35 +443,35 @@ export function LabelsPage() {
 
   function body() {
     if (isLoading) return <LabelListSkeleton narrow={narrow} />
-    if (failed) return <StateView kind="error" title="Labels didn’t load" description="Check your connection, then try again." action={{ label: 'Try again', onClick: () => void refetch() }} />
-    if (isEmpty) return (!narrow && form) || <StateView kind="empty" illustration={<LabelsIllustration />} title="No labels yet"
-      description={canManage ? 'Labels group related policies, so your team can find them later.' : 'Labels group related policies. A security admin or the owner creates them.'}
-      action={canManage ? { id: 'labels-new', label: 'Create a label', icon: Plus, onClick: () => setEditor({ mode: 'create' }) } : undefined} />
+    if (failed) return <StateView kind="error" title={t('labels.page.loadErrorTitle')} description={t('labels.page.loadErrorBody')} action={{ label: t('labels.page.tryAgain'), onClick: () => void refetch() }} />
+    if (isEmpty) return (!narrow && form) || <StateView kind="empty" illustration={<LabelsIllustration />} title={t('labels.page.emptyTitle')}
+      description={canManage ? t('labels.page.emptyManage') : t('labels.page.emptyRead')}
+      action={canManage ? { id: 'labels-new', label: t('labels.page.createLabel'), icon: Plus, onClick: () => setEditor({ mode: 'create' }) } : undefined} />
     if (showOne) return <>
-      <Button variant="ghost" className="labels-back" onClick={closeLabel}><ArrowLeft aria-hidden="true" />Labels</Button>
+      <Button variant="ghost" className="labels-back" onClick={closeLabel}><ArrowLeft aria-hidden="true" />{t('labels.title')}</Button>
       {open}
     </>
 
     return <>
       <div className="library-toolbar">
-        {canManage && <nav className="library-lens-tabs" aria-label="Views">
-          <button type="button" className={`library-lens-tab${unusedOnly ? '' : ' is-active'}`} aria-pressed={!unusedOnly} onClick={() => { setEditor(null); setTab('all') }}>All labels</button>
-          <button type="button" className={`library-lens-tab${unusedOnly ? ' is-active' : ''}`} aria-pressed={unusedOnly} aria-label={unused.length ? `Unused ${unused.length}` : 'Unused'} disabled={!countsKnown} onClick={() => { setEditor(null); setTab('unused') }}>
-            Unused{unused.length > 0 && <span className="library-lens-count">{unused.length}</span>}
+        {canManage && <nav className="library-lens-tabs" aria-label={t('labels.page.views')}>
+          <button type="button" className={`library-lens-tab${unusedOnly ? '' : ' is-active'}`} aria-pressed={!unusedOnly} onClick={() => { setEditor(null); setTab('all') }}>{t('labels.page.allLabels')}</button>
+          <button type="button" className={`library-lens-tab${unusedOnly ? ' is-active' : ''}`} aria-pressed={unusedOnly} aria-label={unused.length ? t('labels.page.unusedCount', { n: unused.length }) : t('labels.page.unused')} disabled={!countsKnown} onClick={() => { setEditor(null); setTab('unused') }}>
+            {t('labels.page.unused')}{unused.length > 0 && <span className="library-lens-count">{unused.length}</span>}
           </button>
         </nav>}
         <div className="library-toolbar-controls">
           <label className="library-search">
             <Search aria-hidden="true" />
-            <span className="sr-only">Search labels</span>
-            <Input ref={searchRef} value={query} placeholder="Search labels" autoComplete="off" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setQuery('') }} />
+            <span className="sr-only">{t('labels.page.search')}</span>
+            <Input ref={searchRef} value={query} placeholder={t('labels.page.search')} autoComplete="off" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setQuery('') }} />
             {query
-              ? <button type="button" aria-label="Clear search" onClick={() => setQuery('')}><X aria-hidden="true" /></button>
+              ? <button type="button" aria-label={t('labels.page.clearSearch')} onClick={() => setQuery('')}><X aria-hidden="true" /></button>
               : !narrow && <kbd aria-hidden="true">/</kbd>}
           </label>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="sm" className="library-sort-button" aria-label={`Sort: ${SORTS[sort]}`} />}>
-              <ArrowUpDown aria-hidden="true" /><span>{SORTS[sort]}</span>
+            <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="sm" className="library-sort-button" aria-label={t('labels.page.sortAria', { sort: t(SORTS[sort]) })} />}>
+              <ArrowUpDown aria-hidden="true" /><span>{t(SORTS[sort])}</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
               <DropdownMenuRadioGroup value={sort} onValueChange={(value) => {
@@ -472,7 +479,7 @@ export function LabelsPage() {
                 if (selected) setOpenParam(labelKey(selected))
                 setSort(value as Sort)
               }}>
-                {Object.entries(SORTS).map(([value, label]) => <DropdownMenuRadioItem key={value} value={value} closeOnClick>{label}</DropdownMenuRadioItem>)}
+                {Object.entries(SORTS).map(([value]) => <DropdownMenuRadioItem key={value} value={value} closeOnClick>{t(SORTS[value as Sort])}</DropdownMenuRadioItem>)}
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -481,9 +488,9 @@ export function LabelsPage() {
 
       {!visible.length && !form
         ? search
-          ? <StateView kind="no-results" size="section" title={`No labels match “${wanted}”`} description="Try a shorter word, or check the spelling." action={{ label: 'Clear search', onClick: () => setQuery('') }}
-            secondaryAction={canCreateWanted ? { label: `Create “${wanted}”`, onClick: () => { setEditor({ mode: 'create', name: wanted }); setQuery('') } } : undefined} />
-          : <StateView kind="done" size="section" title="Every label is in use" description="There’s nothing to clean up." action={{ label: 'Show all labels', onClick: () => setTab('all') }} />
+          ? <StateView kind="no-results" size="section" title={t('labels.page.noMatch', { q: wanted })} description={t('labels.page.noMatchBody')} action={{ label: t('labels.page.clearSearch'), onClick: () => setQuery('') }}
+            secondaryAction={canCreateWanted ? { label: t('labels.page.createWanted', { q: wanted }), onClick: () => { setEditor({ mode: 'create', name: wanted }); setQuery('') } } : undefined} />
+          : <StateView kind="done" size="section" title={t('labels.page.allInUse')} description={t('labels.page.allInUseBody')} action={{ label: t('labels.page.showAll'), onClick: () => setTab('all') }} />
         : <div className="labels-split">
           <LabelList entries={visible} openKey={!narrow && !creating && selected ? labelKey(selected) : undefined} countsKnown={countsKnown} canManage={canManage} narrow={narrow}
             onSelect={select} onEdit={startEdit} onDelete={(entry) => ask('delete', entry.name, 'row')} onMerge={canMerge ? (entry) => ask('merge', entry.name, 'row') : undefined} onShowPolicies={(entry) => showPolicies(entry.name)} />
@@ -495,12 +502,12 @@ export function LabelsPage() {
   return <MainPage className={`policy-library labels-page${narrow ? ' is-narrow' : ''}`}>
     <div ref={rootRef}>
       {!showOne && <MainPageHeader
-        title="Labels"
+        title={t('labels.title')}
         count={isLoading || failed ? '—' : labels.length}
         actions={canManage && !isLoading && !failed && !isEmpty && newLabelButton}
       />}
 
-      {!isLoading && error && hasLoaded && <StateNotice kind="error" message="Labels couldn’t be refreshed. You’re seeing the last version." action={{ label: 'Try again', onClick: () => void refetch() }} />}
+      {!isLoading && error && hasLoaded && <StateNotice kind="error" message={t('labels.page.refreshFailed')} action={{ label: t('labels.page.tryAgain'), onClick: () => void refetch() }} />}
 
       {body()}
       {narrow && form}
@@ -512,9 +519,4 @@ export function LabelsPage() {
       onKeep={(keep) => changeDialog({ keep, error: '' })} onMerge={confirmMerge} />
     <ChoosePoliciesSheet {...windowProps} open={canManage && dialog?.kind === 'choose' && dialog.open} sheet={narrow} policies={policies} onSave={confirmPolicies} />
   </MainPage>
-}
-
-function renameHint(count: number) {
-  if (!count) return '2 to 32 characters.'
-  return count === 1 ? 'A new name shows on its 1 policy. Approved policies stay approved.' : `A new name shows on all ${count} policies. Approved policies stay approved.`
 }

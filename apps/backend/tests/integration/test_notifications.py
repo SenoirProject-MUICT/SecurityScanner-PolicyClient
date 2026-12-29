@@ -580,3 +580,37 @@ def test_the_retention_job_runs_and_reports_success(person, db, api, monkeypatch
 
     assert purge_notifications.main() == 0
     assert not db.select("notifications", id=old["id"])
+
+
+def test_retention_deletes_notification_events_older_than_90_days(person, db, api):
+    from tests.integration.test_audit_log import sql
+
+    ada = person("Ada")
+    ws = ada.new_workspace("Events Retention")
+    old_id = service.record_event(
+        "workspace.policy_published",
+        workspace_id=ws,
+        subject_type="policy",
+        subject_id="p-old",
+        link=f"/{ws}/policies/p-old",
+    )
+    fresh_id = service.record_event(
+        "workspace.policy_published",
+        workspace_id=ws,
+        subject_type="policy",
+        subject_id="p-fresh",
+        link=f"/{ws}/policies/p-fresh",
+    )
+    assert old_id and fresh_id
+    sql(
+        "update public.notification_events "
+        f"set occurred_at = now() - interval '91 days' where id = '{old_id}';"
+    )
+    sql(
+        "update public.notification_events "
+        f"set occurred_at = now() - interval '89 days' where id = '{fresh_id}';"
+    )
+
+    assert service.purge_expired(batch_size=2) >= 0
+    assert not db.select("notification_events", id=old_id)
+    assert db.select("notification_events", id=fresh_id)

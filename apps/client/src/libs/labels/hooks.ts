@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { compareNames } from '../format/index.ts'
+import i18n from '../i18n/index.ts'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { labelMutationKeys, labelQueryKeys } from './query-keys'
@@ -34,8 +35,8 @@ export function useLabels() {
   const createMutation = useMutation({
     mutationKey: labelMutationKeys.create(workspaceId),
     mutationFn: async (input: LabelInput) => {
-      if (!user) throw new Error('Sign in before creating a label.')
-      if (!workspaceId) throw new Error('Choose a workspace before creating a label.')
+      if (!user) throw new Error(i18n.t('policies:labelHooks.signInCreate'))
+      if (!workspaceId) throw new Error(i18n.t('policies:labelHooks.workspaceCreate'))
       return createLabel(input, user.id, user.name, workspaceId)
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: labelQueryKeys.list(workspaceId) }),
@@ -43,7 +44,7 @@ export function useLabels() {
   const updateMutation = useMutation({
     mutationKey: labelMutationKeys.update(workspaceId),
     mutationFn: async ({ id, input }: { id: string; input: LabelInput }) => {
-      if (!workspaceId) throw new Error('Choose a workspace before updating a label.')
+      if (!workspaceId) throw new Error(i18n.t('policies:labelHooks.workspaceUpdate'))
       return updateLabel(id, input, workspaceId)
     },
     onSuccess: refreshAll,
@@ -51,7 +52,7 @@ export function useLabels() {
   const removeMutation = useMutation({
     mutationKey: labelMutationKeys.remove(workspaceId),
     mutationFn: async ({ id, removeFromPolicies }: { id: string; removeFromPolicies: boolean }) => {
-      if (!workspaceId) throw new Error('Choose a workspace before removing a label.')
+      if (!workspaceId) throw new Error(i18n.t('policies:labelHooks.workspaceRemove'))
       return deleteLabel(id, workspaceId, removeFromPolicies)
     },
     onSuccess: refreshAll,
@@ -59,7 +60,7 @@ export function useLabels() {
   const mergeMutation = useMutation({
     mutationKey: labelMutationKeys.merge(workspaceId),
     mutationFn: async ({ id, targetId }: { id: string; targetId: string }) => {
-      if (!workspaceId) throw new Error('Choose a workspace before merging labels.')
+      if (!workspaceId) throw new Error(i18n.t('policies:labelHooks.workspaceMerge'))
       return mergeLabel(id, targetId, workspaceId)
     },
     onSuccess: refreshAll,
@@ -68,7 +69,7 @@ export function useLabels() {
   const policiesMutation = useMutation({
     mutationKey: labelMutationKeys.policies(workspaceId),
     mutationFn: async ({ id, choice: { add, remove } }: { id: string; choice: PolicyChoice }) => {
-      if (!workspaceId) throw new Error('Choose a workspace before changing labels.')
+      if (!workspaceId) throw new Error(i18n.t('policies:labelHooks.workspaceChange'))
       const all = [...add.map((policyId) => ({ policyId, adds: true })), ...remove.map((policyId) => ({ policyId, adds: false }))]
       let updatedCount = 0
       let skipped = 0

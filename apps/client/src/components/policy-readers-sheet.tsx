@@ -1,4 +1,6 @@
 import { Circle, CircleCheck, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import i18n from '@/libs/i18n'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -12,18 +14,21 @@ import type { Policy, PolicyReadConfirmationsReport, PolicyReaderEntry } from '@
 import type { PolicyReadRemindOutcome } from '@/libs/policies/hooks'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { formatReadDate, readConfirmationVersion } from '@/libs/policies/read-confirmation'
-import { roleLabels } from '@/libs/workspaces/permissions'
-import type { WorkspaceRole } from '@/libs/workspaces/types'
 
-function formatRoleLabel(role: string): string {
-  return roleLabels[role as WorkspaceRole] ?? role
+function formatRoleLabel(role: string, language?: string): string {
+  const t = i18n.getFixedT<'policies'>(language ?? i18n.language, 'policies')
+  if (role === 'owner') return t('roles.owner')
+  if (role === 'security_admin') return t('roles.securityAdmin')
+  if (role === 'reviewer') return t('roles.reviewer')
+  return role
 }
 
-function formatPeople(count: number): string {
-  return count === 1 ? '1 person' : `${count} people`
+function formatPeople(count: number, language?: string): string {
+  const t = i18n.getFixedT<'policies'>(language ?? i18n.language, 'policies')
+  return count === 1 ? t('policyDetail.common.peopleOne') : t('policyDetail.common.peopleOther', { n: count })
 }
 
-function formatLastConfirmedDay(value: string | null): string {
+function formatLastConfirmedDay(value: string | null, language?: string): string {
   if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
@@ -32,7 +37,7 @@ function formatLastConfirmedDay(value: string | null): string {
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate()
-  return sameDay ? 'today' : formatReadDate(value)
+  return sameDay ? i18n.getFixedT<'policies'>(language ?? i18n.language, 'policies')('policyDetail.spine.days.today') : formatReadDate(value)
 }
 
 function ReaderRow({
@@ -44,18 +49,19 @@ function ReaderRow({
   confirmed: boolean
   currentVersion: number
 }) {
+  const { t, i18n } = useTranslation('policies')
   const showPreviousVersion = !confirmed && entry.confirmedVersion !== null && entry.confirmedVersion < currentVersion
   return (
     <div className="policy-readers-person">
       <Avatar name={entry.displayName} src={entry.avatarUrl} size={32} />
       <div className="policy-readers-person-copy">
         <b title={entry.displayName}>{entry.displayName}</b>
-        <small>{formatRoleLabel(entry.role)}</small>
+        <small>{formatRoleLabel(entry.role, i18n.language)}</small>
       </div>
       {confirmed && entry.confirmedAt ? (
         <time dateTime={entry.confirmedAt}>{formatReadDate(entry.confirmedAt)}</time>
       ) : showPreviousVersion ? (
-        <span className="policy-readers-meta">Read v{entry.confirmedVersion}</span>
+        <span className="policy-readers-meta">{t('policyDetail.readers.readVersion', { version: entry.confirmedVersion })}</span>
       ) : null}
     </div>
   )
@@ -88,6 +94,8 @@ export function PolicyReadersSheet({
   onRetry,
   onRemind,
 }: PolicyReadersSheetProps) {
+  const { t, i18n } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   const isPhone = useIsMobile()
   const currentVersion = readConfirmationVersion(policy)
   const matchingReport = report && report.readConfirmationVersion === currentVersion ? report : undefined
@@ -97,7 +105,7 @@ export function PolicyReadersSheet({
   const confirmedCount = matchingReport?.confirmed.length ?? 0
   const allRead = Boolean(matchingReport && matchingReport.totalCount > 0 && pendingCount === 0)
   const lastConfirmed = allRead && matchingReport ? matchingReport.confirmed[0] ?? null : null
-  const lastConfirmedDay = lastConfirmed ? formatLastConfirmedDay(lastConfirmed.confirmedAt) : ''
+  const lastConfirmedDay = lastConfirmed ? formatLastConfirmedDay(lastConfirmed.confirmedAt, i18n.language) : ''
   const showFooter = Boolean(matchingReport && matchingReport.required && matchingReport.status === 'active' && pendingCount > 0)
   const showLoading = isLoading || Boolean(report && !matchingReport && !isError)
 
@@ -105,7 +113,7 @@ export function PolicyReadersSheet({
     const outcome = await onRemind()
     if (outcome.kind === 'busy') return
     if (outcome.kind === 'sent') {
-      toast.success(`Reminder sent to ${formatPeople(outcome.result.remindedCount)}`)
+      toast.success(t('policyDetail.readers.reminderSent', { people: formatPeople(outcome.result.remindedCount, i18n.language) }))
       return
     }
     if (outcome.kind === 'cooldown') {
@@ -124,22 +132,22 @@ export function PolicyReadersSheet({
       <SheetContent
         side={isPhone ? 'bottom' : 'right'}
         showCloseButton={false}
-        aria-label="Who has read this"
+        aria-label={t('policyDetail.readers.title')}
         className={`policy-readers-sheet${isPhone ? ' is-phone' : ''}`}
       >
         {isPhone ? <SheetGrab onDismiss={() => onOpenChange(false)} /> : null}
         <div className="policy-readers-head">
           <div className="policy-readers-head-copy">
-            <SheetTitle>Who has read this</SheetTitle>
+            <SheetTitle>{t('policyDetail.readers.title')}</SheetTitle>
             <SheetDescription>
-              {displayName}, version {version}
+              {t('policyDetail.readers.subtitle', { name: displayName, version })}
             </SheetDescription>
           </div>
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Close"
+            aria-label={tCommon('actions.close')}
             onClick={() => onOpenChange(false)}
           >
             <X aria-hidden="true" />
@@ -148,7 +156,7 @@ export function PolicyReadersSheet({
 
         <div className="policy-readers-body">
           {showLoading ? (
-            <LoadingStatus className="policy-readers-skeleton" label="Loading who has read this">
+            <LoadingStatus className="policy-readers-skeleton" label={t('policyDetail.readers.loading')}>
               {[0, 1, 2, 3, 4, 5].map((index) => (
                 <Skeleton key={index} className="h-8 w-full" />
               ))}
@@ -158,9 +166,9 @@ export function PolicyReadersSheet({
               <StateView
                 kind="error"
                 size="section"
-                title="We couldn’t load this list"
-                description="Check your connection, then try again."
-                action={{ label: 'Try again', onClick: onRetry }}
+                title={t('policyDetail.readers.loadTitle')}
+                description={t('policyDetail.readers.loadDescription')}
+                action={{ label: t('policyDetail.common.tryAgain'), onClick: onRetry }}
               />
             </div>
           ) : matchingReport ? (
@@ -168,8 +176,8 @@ export function PolicyReadersSheet({
               {isError ? (
                 <StateNotice
                   kind="error"
-                  message="Couldn’t refresh this list."
-                  action={{ label: 'Try again', onClick: onRetry }}
+                  message={t('policyDetail.readers.refreshFailed')}
+                  action={{ label: t('policyDetail.common.tryAgain'), onClick: onRetry }}
                 />
               ) : null}
 
@@ -178,11 +186,11 @@ export function PolicyReadersSheet({
                   <StateView
                     kind="done"
                     size="section"
-                    title={`Everyone has read version ${matchingReport.readConfirmationVersion}`}
+                    title={t('policyDetail.readers.allRead', { version: matchingReport.readConfirmationVersion })}
                     description={
                       lastConfirmed && lastConfirmedDay
-                        ? `All ${formatPeople(matchingReport.totalCount)} confirmed. The last one was ${lastConfirmed.displayName}, ${lastConfirmedDay}.`
-                        : `All ${formatPeople(matchingReport.totalCount)} confirmed.`
+                        ? t('policyDetail.readers.confirmedAllLast', { people: formatPeople(matchingReport.totalCount, i18n.language), name: lastConfirmed.displayName, day: lastConfirmedDay })
+                        : t('policyDetail.readers.confirmedAll', { people: formatPeople(matchingReport.totalCount, i18n.language) })
                     }
                   />
                 </div>
@@ -190,7 +198,7 @@ export function PolicyReadersSheet({
                 <>
                   <h3 className="policy-readers-group">
                     <Circle aria-hidden="true" />
-                    Not yet <span>{pendingCount}</span>
+                    {t('policyDetail.readers.notYet')} <span>{pendingCount}</span>
                   </h3>
                   {matchingReport.pending.map((entry) => (
                     <ReaderRow
@@ -205,7 +213,7 @@ export function PolicyReadersSheet({
 
               <h3 className="policy-readers-group is-done">
                 <CircleCheck aria-hidden="true" />
-                Read <span>{confirmedCount}</span>
+                {t('policyDetail.readers.readGroup')} <span>{confirmedCount}</span>
               </h3>
               {matchingReport.confirmed.map((entry) => (
                 <ReaderRow
@@ -222,17 +230,17 @@ export function PolicyReadersSheet({
         {showFooter ? (
           <div className="policy-readers-foot">
             {remindedToday ? (
-              <span>Reminded today. You can remind them again tomorrow.</span>
+              <span>{t('policyDetail.readers.remindedToday')}</span>
             ) : (
               <>
-                <span>They get a notification in Zentra.</span>
+                <span>{t('policyDetail.readers.notify')}</span>
                 <Button
                   type="button"
                   className="primary-action"
                   disabled={offline || isReminding}
                   onClick={() => void handleRemind()}
                 >
-                  {isReminding ? 'Sending…' : `Remind ${formatPeople(pendingCount)}`}
+                  {isReminding ? t('policyDetail.readers.sending') : t('policyDetail.readers.remind', { people: formatPeople(pendingCount, i18n.language) })}
                 </Button>
               </>
             )}

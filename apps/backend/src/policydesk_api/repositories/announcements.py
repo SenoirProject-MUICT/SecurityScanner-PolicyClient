@@ -15,7 +15,7 @@ logger = logging.getLogger("policydesk.api.announcements")
 
 COLUMNS = (
     "id,workspace_id,level,headline,details,link_url,starts_at,ends_at,ended_at,"
-    "version,created_by,created_by_name,created_at,updated_at"
+    "version,created_by,created_by_name,channel_ids,created_at,updated_at"
 )
 ID_BATCH_SIZE = 100
 
@@ -316,6 +316,25 @@ def list_platform_recipient_ids(
         {"p_after": after, "p_limit": limit},
     ).execute()
     return [str(item) for item in (response.data or []) if item]
+
+
+def list_active_workspace_channel_ids(
+    admin: Any, workspace_id: str, channel_ids: list[str]
+) -> set[str]:
+    if not channel_ids:
+        return set()
+    rows = (
+        admin.table("notification_channels")
+        .select("id")
+        .eq("workspace_id", workspace_id)
+        .eq("status", "active")
+        .eq("paused", False)
+        .in_("id", channel_ids)
+        .execute()
+        .data
+        or []
+    )
+    return {str(row["id"]) for row in rows if row.get("id")}
 
 
 def delete_announcement_notifications(

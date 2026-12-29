@@ -195,9 +195,10 @@ function normalizePermissionsAndHash(destRoot, prefix) {
   return files
 }
 
-function copyLocalTreeIntoBackup({ sourceDir, stagingDir, prefix, files, changedFiles, hooks }) {
+function copyLocalTreeIntoBackup({ sourceDir, stagingDir, prefix, files, changedFiles, hooks, excludeRel = new Set() }) {
   const entries = listTreeFiles(sourceDir, prefix)
   for (const item of entries) {
+    if (excludeRel.has(item.rel)) continue
     const snapshot = readSingleFileSnapshot(item.abs, item.rel, hooks)
     if (snapshot.changed) {
       changedFiles.push(item.rel)
@@ -328,8 +329,11 @@ export function createBackup({
       files.push(...normalizePermissionsAndHash(stagingDir, 'storage'))
     }
 
-    // 5. Server settings, keys and certificates from /etc/zentra.
-    copyLocalTreeIntoBackup({ sourceDir: etcDir, stagingDir, prefix: 'etc', files, changedFiles, hooks })
+    // 5. Server settings, keys and certificates from /etc/zentra (never the active update journal).
+    copyLocalTreeIntoBackup({
+      sourceDir: etcDir, stagingDir, prefix: 'etc', files, changedFiles, hooks,
+      excludeRel: new Set(['etc/update.json']),
+    })
 
     if (changedFiles.length) {
       warnings.push(

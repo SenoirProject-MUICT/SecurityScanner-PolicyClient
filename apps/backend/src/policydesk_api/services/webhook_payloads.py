@@ -12,6 +12,10 @@ import unicodedata
 from typing import Any
 
 from policydesk_api.core.config import get_settings, parse_app_origin
+from policydesk_api.schemas.announcements import (
+    sanitize_platform_author_name,
+    sanitize_workspace_author_name,
+)
 
 _SLACK_ESCAPE = str.maketrans({"&": "&amp;", "<": "&lt;", ">": "&gt;"})
 _MENTION_WORDS = re.compile(r"@(everyone|here|channel)\b", re.IGNORECASE)
@@ -200,22 +204,40 @@ def format_announcement_payload(
     headline: str,
     details: str = "",
     hide_names: bool = False,
+    scope: str = "platform",
 ) -> dict[str, Any]:
-    """Format a platform announcement with mention neutralization and optional author redaction."""
+    """Format an announcement with mention neutralization, author guards, and optional redaction."""
     important = level == "important"
-    clean_author = _sanitize(provider, (author_name or "").strip())
-    if hide_names or not clean_author:
-        header = (
-            "Important announcement from the platform owner"
-            if important
-            else "Announcement from the platform owner"
-        )
+    if scope == "workspace":
+        safe_author = sanitize_workspace_author_name(author_name)
+        clean_author = _sanitize(provider, safe_author)
+        if hide_names or safe_author == "Workspace owner" or not clean_author:
+            header = (
+                "Important announcement from your workspace owner"
+                if important
+                else "Announcement from your workspace owner"
+            )
+        else:
+            header = (
+                f"Important announcement from {clean_author}"
+                if important
+                else f"Announcement from {clean_author}"
+            )
     else:
-        header = (
-            f"Important announcement from {clean_author}, platform owner"
-            if important
-            else f"Announcement from {clean_author}, platform owner"
-        )
+        safe_author = sanitize_platform_author_name(author_name)
+        clean_author = _sanitize(provider, safe_author)
+        if hide_names or safe_author == "Platform owner" or not clean_author:
+            header = (
+                "Important announcement from the platform owner"
+                if important
+                else "Announcement from the platform owner"
+            )
+        else:
+            header = (
+                f"Important announcement from {clean_author}, platform owner"
+                if important
+                else f"Announcement from {clean_author}, platform owner"
+            )
     lines = [header, _sanitize(provider, headline)]
     clean_details = _sanitize(provider, details)
     if clean_details:

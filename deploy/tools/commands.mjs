@@ -2,6 +2,7 @@ import { fail } from './release.mjs'
 
 export const COMMAND_HELP =
   'sudo zentra status | start | stop | logs [service] | setup-code | address | ' +
+  'update [--check | --version <tag> | repair] | ' +
   'backup [options] | restore [options] | ' +
   'reset-owner | reset-password <email> | convert-pictures [options] | ' +
   'mail-relay [status|set ...] | help | uninstall [--delete-data]'

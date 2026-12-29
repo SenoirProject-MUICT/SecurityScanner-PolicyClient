@@ -1,4 +1,5 @@
 import { formatCount } from '../format/index.ts'
+import i18n from '../i18n/index.ts'
 
 export const POLICY_EXPORT_MAX_POLICIES = 500
 export const POLICY_EXPORT_MAX_HISTORY = 10_000
@@ -42,10 +43,9 @@ export function verifyExportComplete(text: string, expectedCount: number): boole
 }
 
 export function exportDoneMessage(count: number, missing: number): string {
-  const noun = count === 1 ? '1 policy' : `${count} policies`
-  const base = `Export ready. ${noun} in one file.`
+  const base = count === 1 ? i18n.t('policies:export.doneOne') : i18n.t('policies:export.doneMany', { n: count })
   if (missing > 0) {
-    return `${base} ${missing} ${missing === 1 ? 'was' : 'were'} deleted.`
+    return i18n.t(missing === 1 ? 'policies:export.doneMissingOne' : 'policies:export.doneMissingMany', { base, n: missing })
   }
   return base
 }
@@ -91,20 +91,20 @@ export function classifyExportError(error: unknown): ExportFailure {
     if (/history/i.test(raw)) {
       return {
         kind: 'too_many_history',
-        title: 'Too much history for one file',
-        detail: `These policies have more than ${formatCount(POLICY_EXPORT_MAX_HISTORY)} history entries.`,
-        hint: 'Add a filter, or select fewer policies.',
+        title: i18n.t('policies:export.err.historyTitle'),
+        detail: i18n.t('policies:export.err.historyDetail', { n: formatCount(POLICY_EXPORT_MAX_HISTORY) }),
+        hint: i18n.t('policies:export.err.historyHint'),
       }
     }
     const matchCount = /^(\d+)\s+policies match/i.exec(raw)?.[1]
     const detail = matchCount
-      ? `${formatCount(Number(matchCount))} policies match. One file holds up to ${POLICY_EXPORT_MAX_POLICIES}.`
-      : `One file holds up to ${POLICY_EXPORT_MAX_POLICIES} policies.`
+      ? i18n.t('policies:export.err.tooManyDetailMatch', { n: formatCount(Number(matchCount)), max: POLICY_EXPORT_MAX_POLICIES })
+      : i18n.t('policies:export.err.tooManyDetailDefault', { max: POLICY_EXPORT_MAX_POLICIES })
     return {
       kind: 'too_many_policies',
-      title: 'Too many policies for one file',
+      title: i18n.t('policies:export.err.tooManyTitle'),
       detail,
-      hint: 'Add a filter, or select the policies you need.',
+      hint: i18n.t('policies:export.err.tooManyHint'),
     }
   }
   if (info.status === 429) {
@@ -112,24 +112,24 @@ export function classifyExportError(error: unknown): ExportFailure {
     const minutes = Math.max(1, Math.ceil(seconds / 60))
     return {
       kind: 'rate_limited',
-      message: `You can export again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+      message: i18n.t(minutes === 1 ? 'policies:export.err.rateOne' : 'policies:export.err.rateMany', { n: minutes }),
       retryAfterSeconds: seconds,
     }
   }
   if (info.status === 403) {
-    return { kind: 'forbidden', message: POLICY_EXPORT_FORBIDDEN_MESSAGE }
+    return { kind: 'forbidden', message: i18n.t('policies:export.err.forbidden') }
   }
   if (info.status === 404) {
     return {
       kind: 'empty',
-      message: info.message || 'These policies are no longer in this workspace. Reload the list.',
+      message: info.message || i18n.t('policies:export.err.empty'),
     }
   }
   if (info.status === 0) {
-    return { kind: 'offline', message: POLICY_EXPORT_OFFLINE_MESSAGE }
+    return { kind: 'offline', message: i18n.t('policies:export.err.offline') }
   }
   if (info.status === 409 && info.reason === 'incomplete') {
-    return { kind: 'incomplete', message: POLICY_EXPORT_INCOMPLETE_MESSAGE }
+    return { kind: 'incomplete', message: i18n.t('policies:export.err.incomplete') }
   }
-  return { kind: 'unknown', message: POLICY_EXPORT_GENERIC_MESSAGE }
+  return { kind: 'unknown', message: i18n.t('policies:export.err.generic') }
 }

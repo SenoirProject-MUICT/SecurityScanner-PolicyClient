@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { Check, ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import { GithubIcon } from '@/components/github-icon'
@@ -29,6 +30,7 @@ type Props = {
  * one thing to do now. The dashboard replaces it once there is a policy.
  */
 export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePolicy, onNavigate }: Props) {
+  const { t } = useTranslation('policies')
   const team = useTeamStep(isOwner)
   const github = useGithubStep(isOwner)
   const progressKey = useSetupKey()
@@ -49,28 +51,28 @@ export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePoli
     if (isOwner && !readStored(progressKey)) writeStored(progressKey, serializeSetupGuide({ state: 'open' }))
   }, [isOwner, progressKey])
 
-  return <section aria-label="Getting started" className="getting-started">
-    <SectionHeading title={`Set up ${workspaceName}`} clampTitle />
+  return <section aria-label={t('overview.setup.aria')} className="getting-started">
+    <SectionHeading title={t('overview.setup.title', { name: workspaceName })} clampTitle />
     <SetupCount done={team.done ? 2 : 1} isLoading={team.isLoading} />
     <ol className="setup-steps">
-      <li><div className="setup-row is-done"><StepMark done /><strong>{isOwner ? 'Workspace created' : 'Workspace joined'}<span className="sr-only">, done</span></strong></div></li>
+      <li><div className="setup-row is-done"><StepMark done /><strong>{isOwner ? t('overview.setup.created') : t('overview.setup.joined')}<span className="sr-only">{t('overview.setup.doneSuffix')}</span></strong></div></li>
       <li aria-current="step">
         {canCreate ? <div className="setup-current">
           <StepMark />
-          <h2>Add your first policy</h2>
-          <p>A rule your team agrees to follow.</p>
-          <Button size="page" className="primary-action" onClick={() => onCreatePolicy()}><Plus data-icon="inline-start" /> Create policy</Button>
+          <h2>{t('overview.setup.firstPolicyTitle')}</h2>
+          <p>{t('overview.setup.firstPolicyBody')}</p>
+          <Button size="page" className="primary-action" onClick={() => onCreatePolicy()}><Plus data-icon="inline-start" /> {t('overview.setup.createPolicy')}</Button>
           <details ref={examples}>
-            <summary><span>Start from an example</span><ChevronDown aria-hidden="true" /></summary>
+            <summary><span>{t('overview.setup.examples')}</span><ChevronDown aria-hidden="true" /></summary>
             <ul>
               {POLICY_STARTERS.map((starter) => <li key={starter.name}><button type="button" onClick={() => onCreatePolicy(starter)}>{starter.name}</button></li>)}
-              <li><button type="button" onClick={() => onNavigate('/assistant')}>Draft from a description</button></li>
+              <li><button type="button" onClick={() => onNavigate('/assistant')}>{t('overview.setup.draftFromDescription')}</button></li>
             </ul>
           </details>
         </div> : <div className="setup-current">
           <StepMark />
-          <h2>No policies yet</h2>
-          <p>A security admin or the workspace owner will add the first one. You can read and follow along here.</p>
+          <h2>{t('overview.setup.noneTitle')}</h2>
+          <p>{t('overview.setup.noneBody')}</p>
         </div>}
       </li>
       <li><StepLink {...team} onClick={isOwner ? () => onNavigate('/workspace-management?section=members') : undefined} /></li>
@@ -84,8 +86,9 @@ export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePoli
  * and none of its words, as someone may have added a policy since.
  */
 export function GettingStartedLoading() {
+  const { t } = useTranslation('policies')
   return <div className="getting-started getting-started-loading" role="status">
-    <span className="sr-only">Loading workspace setup…</span>
+    <span className="sr-only">{t('overview.setup.loading')}</span>
     <div aria-hidden="true">
       <div className="section-heading"><Skeleton className="loading-setup-title" /></div>
       <div className="setup-count"><span className="setup-bar">{[1, 2, 3].map((step) => <i key={step} />)}</span><Skeleton className="loading-setup-count" /></div>
@@ -116,9 +119,10 @@ function LoadingStep({ className = '', hasDetail = false }: { className?: string
 
 /** Workspace, first policy and team. GitHub is optional, so it is not counted. */
 function SetupCount({ done, isLoading = false }: { done: number; isLoading?: boolean }) {
+  const { t } = useTranslation('policies')
   return <div className="setup-count">
     <span className="setup-bar" aria-hidden="true">{[1, 2, 3].map((step) => <i key={step} data-done={!isLoading && step <= done ? '' : undefined} />)}</span>
-    <span>{isLoading ? 'Checking…' : `${done} of 3 done`}</span>
+    <span>{isLoading ? t('overview.setup.checking') : t('overview.setup.progress', { done })}</span>
   </div>
 }
 
@@ -128,10 +132,11 @@ function StepMark({ done = false }: { done?: boolean }) {
 
 /** A step that is not the current one: short, quiet, and still a way in. Without an action it is just a status line. */
 function StepLink({ title, detail, done, icon, onClick }: { title: string; detail: string; done: boolean; icon?: React.ReactNode; onClick?: () => void }) {
+  const { t } = useTranslation('policies')
   const id = useId()
   const mark = <StepMark done={done} />
   const copy = <span>
-    <strong id={`${id}-title`} className="inline-flex items-center gap-1.5">{icon}{title}{done && <span className="sr-only">, done</span>}</strong>
+    <strong id={`${id}-title`} className="inline-flex items-center gap-1.5">{icon}{title}{done && <span className="sr-only">{t('overview.setup.doneSuffix')}</span>}</strong>
     {!done && <small id={`${id}-detail`}>{detail}</small>}
   </span>
   if (!onClick) return <div className={`setup-row${done ? ' is-done' : ''}`}>{mark}{copy}</div>
@@ -149,6 +154,7 @@ function useSetupKey() {
 }
 
 function useGithubStep(isOwner: boolean) {
+  const { t } = useTranslation('policies')
   const status = useGithubStatus()
   const repositories = useRepositoryConnections()
   const linked = repositories.connections.flatMap((connection) => connection.repositories).filter((repository) => repository.isLinked).length
@@ -156,12 +162,14 @@ function useGithubStep(isOwner: boolean) {
 
   return {
     done,
-    title: done ? `${linked} ${linked === 1 ? 'repository' : 'repositories'} linked` : 'Connect GitHub',
-    detail: repositories.isLoading || status.isLoading ? 'Optional · checking…'
-      : repositories.error ? 'Optional · couldn’t check'
-      : repositories.connections.length ? 'Optional · no repositories linked yet'
-      : !status.configured ? 'Optional · not set up here'
-      : isOwner ? 'Optional · scan your pull requests'
-      : 'Optional · the owner connects it',
+    title: done
+      ? t(linked === 1 ? 'overview.setup.repoLinkedOne' : 'overview.setup.repoLinkedMany', { n: linked })
+      : t('overview.setup.connectGithub'),
+    detail: repositories.isLoading || status.isLoading ? t('overview.setup.optionalChecking')
+      : repositories.error ? t('overview.setup.optionalCantCheck')
+      : repositories.connections.length ? t('overview.setup.optionalNoRepos')
+      : !status.configured ? t('overview.setup.optionalNotSetUp')
+      : isOwner ? t('overview.setup.optionalScan')
+      : t('overview.setup.optionalOwnerConnects'),
   }
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check, Search } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -10,7 +11,7 @@ import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { SeverityWord } from '@/components/scan-reviews/severity'
 import { compareNames } from '@/libs/format'
 import { POLICY_SEVERITIES, type PolicySeverity } from '@/libs/policies'
-import { POLICY_STATE_OPTIONS, type PolicyFacetCounts, type PolicyLifecycle } from '@/libs/policies/library'
+import { POLICY_STATE_OPTIONS, policyStateLabel, type PolicyFacetCounts, type PolicyLifecycle } from '@/libs/policies/library'
 
 const COLLAPSED_LABEL_LIMIT = 8
 
@@ -47,6 +48,7 @@ export function PolicyFilterSheet({
   onToggleSeverity: (severity: PolicySeverity) => void
   onClearAll: () => void
 }) {
+  const { t, i18n } = useTranslation('policies')
   const [labelSearch, setLabelSearch] = useState('')
   const [showAllLabels, setShowAllLabels] = useState(false)
 
@@ -75,7 +77,7 @@ export function PolicyFilterSheet({
   const hiddenLabelCount = Math.max(0, filteredLabels.length - visibleLabels.length)
   const hasFilters = Boolean(selectedStatus || selectedLabels.length || selectedAuthors.length || selectedSeverities.length)
   const showCountLabel =
-    resultCount === 1 ? 'Show 1 policy' : `Show ${resultCount} policies`
+    resultCount === 1 ? t('policyFilter.showOne') : t('policyFilter.showMany', { n: resultCount })
 
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen) {
@@ -90,13 +92,13 @@ export function PolicyFilterSheet({
       <SheetContent
         side={isMobile ? 'bottom' : 'right'}
         className={`policy-filter-sheet${isMobile ? ' is-mobile' : ''}`}
-        aria-label="Filter policies"
+        aria-label={t('policyFilter.aria')}
       >
         {isMobile && <span className="policy-filter-grab" aria-hidden="true" />}
         <SheetHeader className="policy-filter-header">
-          <SheetTitle>Filter</SheetTitle>
+          <SheetTitle>{t('policyFilter.title')}</SheetTitle>
           <SheetDescription className="sr-only">
-            Narrow the policy library by state, severity, label, or author.
+            {t('policyFilter.description')}
           </SheetDescription>
           {isMobile && (
             <button
@@ -105,7 +107,7 @@ export function PolicyFilterSheet({
               disabled={!hasFilters}
               onClick={onClearAll}
             >
-              Clear all
+              {t('policyFilter.clearAll')}
             </button>
           )}
         </SheetHeader>
@@ -113,7 +115,7 @@ export function PolicyFilterSheet({
         <ScrollArea className="policy-filter-scroll" viewportClassName="policy-filter-viewport">
           <div className="policy-filter-body">
             <section className="policy-filter-section" aria-labelledby="policy-filter-state-heading">
-              <h3 id="policy-filter-state-heading">State</h3>
+              <h3 id="policy-filter-state-heading">{t('policyFilter.state')}</h3>
               <div role="radiogroup" aria-labelledby="policy-filter-state-heading" className="policy-filter-options">
                 <button
                   type="button"
@@ -123,7 +125,7 @@ export function PolicyFilterSheet({
                   onClick={() => onChangeStatus('')}
                 >
                   <span className={`policy-filter-radio${!selectedStatus ? ' is-checked' : ''}`} aria-hidden="true" />
-                  <span className="policy-filter-label">Any state</span>
+                  <span className="policy-filter-label">{t('policyFilter.anyState')}</span>
                   <span className="policy-filter-count">{facets.total}</span>
                 </button>
                 {stateOptions.map((option) => {
@@ -139,7 +141,7 @@ export function PolicyFilterSheet({
                     >
                       <span className={`policy-filter-radio${active ? ' is-checked' : ''}`} aria-hidden="true" />
                       <PolicyStatusMark status={option.value} />
-                      <span className="policy-filter-label">{option.label}</span>
+                      <span className="policy-filter-label">{policyStateLabel(option.value as PolicyLifecycle, i18n.language)}</span>
                       <span className="policy-filter-count">{facets.states[option.value] ?? 0}</span>
                     </button>
                   )
@@ -148,7 +150,7 @@ export function PolicyFilterSheet({
             </section>
 
             <section className="policy-filter-section" aria-labelledby="policy-filter-severity-heading">
-              <h3 id="policy-filter-severity-heading">Severity</h3>
+              <h3 id="policy-filter-severity-heading">{t('policyFilter.severity')}</h3>
               <div className="policy-filter-options">
                 {POLICY_SEVERITIES.map((severity) => {
                   const checked = selectedSeverities.includes(severity)
@@ -173,21 +175,21 @@ export function PolicyFilterSheet({
             </section>
 
             <section className="policy-filter-section" aria-labelledby="policy-filter-labels-heading">
-              <h3 id="policy-filter-labels-heading">Labels</h3>
+              <h3 id="policy-filter-labels-heading">{t('policyFilter.labels')}</h3>
               {showLabelSearch && (
                 <label className="policy-filter-search">
                   <Search aria-hidden="true" />
-                  <span className="sr-only">Find a label</span>
+                  <span className="sr-only">{t('policyFilter.findLabel')}</span>
                   <Input
                     value={labelSearch}
                     onChange={(event) => setLabelSearch(event.target.value)}
-                    placeholder="Find a label"
+                    placeholder={t('policyFilter.findLabel')}
                   />
                 </label>
               )}
               {visibleLabels.length === 0 ? (
                 <p className="policy-filter-empty">
-                  {allLabels.length === 0 ? 'No labels yet.' : 'No labels match your search.'}
+                  {allLabels.length === 0 ? t('policyFilter.noLabels') : t('policyFilter.noLabelMatch')}
                 </p>
               ) : (
                 <div className="policy-filter-options">
@@ -217,7 +219,7 @@ export function PolicyFilterSheet({
                       className="policy-filter-more"
                       onClick={() => setShowAllLabels(true)}
                     >
-                      Show {hiddenLabelCount} more {hiddenLabelCount === 1 ? 'label' : 'labels'}
+                      {hiddenLabelCount === 1 ? t('policyFilter.showMoreOne') : t('policyFilter.showMoreMany', { n: hiddenLabelCount })}
                     </button>
                   )}
                 </div>
@@ -226,7 +228,7 @@ export function PolicyFilterSheet({
 
             {facets.authors.length > 0 && (
               <section className="policy-filter-section" aria-labelledby="policy-filter-people-heading">
-                <h3 id="policy-filter-people-heading">People</h3>
+                <h3 id="policy-filter-people-heading">{t('policyFilter.people')}</h3>
                 <div className="policy-filter-options">
                   {facets.authors.map((author) => {
                     const checked = selectedAuthors.includes(author.id)
@@ -267,7 +269,7 @@ export function PolicyFilterSheet({
               disabled={!hasFilters}
               onClick={onClearAll}
             >
-              Clear all
+              {t('policyFilter.clearAll')}
             </button>
           )}
           <Button size="page"

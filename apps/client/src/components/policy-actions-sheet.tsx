@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CopyPlus, Eye, Pencil, Power, PowerOff, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -43,6 +44,8 @@ export function PolicyActionsSheet({
   onDelete: (policy: Policy) => void
   onToggleStatus?: (policy: Policy, next: PolicyToggleStatus) => void
 }) {
+  const { t } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   const drag = useRef<{ surface: HTMLElement; startY: number; distance: number; controller: AbortController } | null>(null)
   const switchingToPreviewRef = useRef(false)
   useEffect(() => () => drag.current?.controller.abort(), [])
@@ -107,7 +110,7 @@ export function PolicyActionsSheet({
               }}
             >
               <Eye aria-hidden="true" />
-              <span>Preview</span>
+              <span>{t('policyComponents.actions.preview')}</span>
             </button>
           )}
           {canToggle && canTogglePolicyOnList(policy, now) && (
@@ -122,16 +125,16 @@ export function PolicyActionsSheet({
               }}
             >
               {policy.status === 'active' ? <PowerOff aria-hidden="true" /> : <Power aria-hidden="true" />}
-              <span>{policy.status === 'active' ? 'Turn off' : 'Turn on'}</span>
-              {offline && <span className="policy-sheet-row-hint">You’re offline</span>}
+              <span>{policy.status === 'active' ? t('policyComponents.actions.turnOff') : t('policyComponents.actions.turnOn')}</span>
+              {offline && <span className="policy-sheet-row-hint">{t('policyComponents.offline')}</span>}
             </button>
           )}
-          {canEdit && <button type="button" className="policy-sheet-row" onClick={() => { onOpenChange(false); onEdit(policy) }}><Pencil aria-hidden="true" />Edit policy</button>}
-          {onDuplicate && <button type="button" className="policy-sheet-row" onClick={() => { onOpenChange(false); onDuplicate(policy) }}><CopyPlus aria-hidden="true" />Duplicate as draft</button>}
-          {canDelete && <button type="button" className="policy-sheet-row is-danger" onClick={() => { onOpenChange(false); onDelete(policy) }}><Trash2 aria-hidden="true" />Delete policy</button>}
+          {canEdit && <button type="button" className="policy-sheet-row" onClick={() => { onOpenChange(false); onEdit(policy) }}><Pencil aria-hidden="true" />{t('policyComponents.actions.editPolicy')}</button>}
+          {onDuplicate && <button type="button" className="policy-sheet-row" onClick={() => { onOpenChange(false); onDuplicate(policy) }}><CopyPlus aria-hidden="true" />{t('policyDetail.common.duplicateAsDraft')}</button>}
+          {canDelete && <button type="button" className="policy-sheet-row is-danger" onClick={() => { onOpenChange(false); onDelete(policy) }}><Trash2 aria-hidden="true" />{t('policyComponents.actions.deletePolicy')}</button>}
         </div>
         <SheetFooter className="policy-actions-footer">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{tCommon('actions.cancel')}</Button>
         </SheetFooter>
       </>}
     </SheetContent>

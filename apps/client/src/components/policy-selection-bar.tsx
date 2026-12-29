@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import { Download, Loader2, Power, PowerOff, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -7,7 +8,6 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/com
 import { PolicyExportContent } from '@/components/policy-export'
 import {
   bulkBusyLabel,
-  POLICY_BULK_LIMIT_MESSAGE,
   POLICY_BULK_MAX,
   type PolicyBulkAction,
 } from '@/libs/policies/bulk'
@@ -52,6 +52,8 @@ export function PolicySelectionBar({
   onRequestAction,
   onExportDone,
 }: PolicySelectionBarProps) {
+  const { t } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   const [actionsSheetOpen, setActionsSheetOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportCycle, setExportCycle] = useState(0)
@@ -63,12 +65,12 @@ export function PolicySelectionBar({
   const overBulkLimit = count > POLICY_BULK_MAX
   const mutateDisabled = count === 0 || busy || offline || overBulkLimit
   const exportDisabled = count === 0 || busy || !workspaceId
-  const countLabel = busyAction ? bulkBusyLabel(busyAction, count) : `${count} selected`
+  const countLabel = busyAction ? bulkBusyLabel(busyAction, count) : t('selection.count', { n: count })
   const selectAllLabel = allSelected
-    ? 'Clear selection'
+    ? t('selection.clear')
     : isMobile
-      ? 'Select all'
-      : `Select all ${totalCount}`
+      ? t('selection.selectAll')
+      : t('selection.selectAllCount', { n: totalCount })
 
   function openExport() {
     if (exportDisabled) return
@@ -95,7 +97,7 @@ export function PolicySelectionBar({
 
   if (isMobile) {
     const dock = (
-      <section className="sel-dock" aria-label="Selection">
+      <section className="sel-dock" aria-label={t('selection.aria')}>
         <span className="sel-count">
           {busy && <Loader2 className="sel-spin animate-spin" aria-hidden="true" />}
           {countLabel}
@@ -112,7 +114,7 @@ export function PolicySelectionBar({
           disabled={count === 0 || busy}
           onClick={() => setActionsSheetOpen(true)}
         >
-          Actions
+          {t('selection.actions')}
         </Button>
       </section>
     )
@@ -131,10 +133,10 @@ export function PolicySelectionBar({
             <div className="policy-actions-handle" aria-hidden="true" />
             <SheetHeader className="policy-actions-head">
               <SheetTitle className="policy-actions-title">
-                {count} {count === 1 ? 'policy' : 'policies'} selected
+                {t(count === 1 ? 'selection.selectedOne' : 'selection.selectedMany', { n: count })}
               </SheetTitle>
               {overBulkLimit && (
-                <p className="sel-limit-note" role="status">{POLICY_BULK_LIMIT_MESSAGE}</p>
+                <p className="sel-limit-note" role="status">{t('bulk.validation.limit')}</p>
               )}
             </SheetHeader>
             <div className="policy-actions-rows">
@@ -150,8 +152,8 @@ export function PolicySelectionBar({
                     }}
                   >
                     <Power aria-hidden="true" />
-                    <span>Turn on</span>
-                    {offline && <span className="policy-sheet-row-hint">You’re offline</span>}
+                    <span>{t('policyComponents.actions.turnOn')}</span>
+                    {offline && <span className="policy-sheet-row-hint">{t('policyComponents.offline')}</span>}
                   </button>
                   <button
                     type="button"
@@ -163,8 +165,8 @@ export function PolicySelectionBar({
                     }}
                   >
                     <PowerOff aria-hidden="true" />
-                    <span>Turn off</span>
-                    {offline && <span className="policy-sheet-row-hint">You’re offline</span>}
+                    <span>{t('policyComponents.actions.turnOff')}</span>
+                    {offline && <span className="policy-sheet-row-hint">{t('policyComponents.offline')}</span>}
                   </button>
                 </>
               )}
@@ -180,7 +182,7 @@ export function PolicySelectionBar({
                   }}
                 >
                   <Download aria-hidden="true" />
-                  <span>Export</span>
+                  <span>{t('selection.export')}</span>
                 </button>
               )}
               {canDelete && (
@@ -194,14 +196,14 @@ export function PolicySelectionBar({
                   }}
                 >
                   <Trash2 aria-hidden="true" />
-                  <span>Delete</span>
-                  {offline && <span className="policy-sheet-row-hint">You’re offline</span>}
+                  <span>{t('selection.delete')}</span>
+                  {offline && <span className="policy-sheet-row-hint">{t('policyComponents.offline')}</span>}
                 </button>
               )}
             </div>
             <SheetFooter className="policy-actions-footer">
               <Button variant="outline" onClick={() => setActionsSheetOpen(false)}>
-                Cancel
+                {tCommon('actions.cancel')}
               </Button>
             </SheetFooter>
           </SheetContent>
@@ -229,7 +231,7 @@ export function PolicySelectionBar({
 
   return (
     <div className="sel-bar-wrap">
-      <div className="sel-bar" role="toolbar" aria-label="Selection">
+      <div className="sel-bar" role="toolbar" aria-label={t('selection.aria')}>
         <span className="sel-count">
           {busy && <Loader2 className="sel-spin animate-spin" aria-hidden="true" />}
           {countLabel}
@@ -249,7 +251,7 @@ export function PolicySelectionBar({
               onClick={() => onRequestAction('activate')}
             >
               <Power aria-hidden="true" />
-              Turn on
+              {t('policyComponents.actions.turnOn')}
             </Button>
             <Button
               type="button"
@@ -259,7 +261,7 @@ export function PolicySelectionBar({
               onClick={() => onRequestAction('deactivate')}
             >
               <PowerOff aria-hidden="true" />
-              Turn off
+              {t('policyComponents.actions.turnOff')}
             </Button>
           </>
         )}
@@ -277,7 +279,7 @@ export function PolicySelectionBar({
               }
             >
               <Download aria-hidden="true" />
-              Export
+              {t('selection.export')}
             </PopoverTrigger>
             <PopoverContent align="end" sideOffset={6} className="policy-export-box">
               {exportContent((text) => <PopoverTitle className="policy-export-title">{text}</PopoverTitle>)}
@@ -294,15 +296,15 @@ export function PolicySelectionBar({
             onClick={() => onRequestAction('delete')}
           >
             <Trash2 aria-hidden="true" />
-            Delete
+            {t('selection.delete')}
           </Button>
         )}
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
-          Cancel
+          {tCommon('actions.cancel')}
         </Button>
       </div>
       {overBulkLimit && !busy && (
-        <p className="sel-limit-note" role="status">{POLICY_BULK_LIMIT_MESSAGE}</p>
+        <p className="sel-limit-note" role="status">{t('bulk.validation.limit')}</p>
       )}
     </div>
   )

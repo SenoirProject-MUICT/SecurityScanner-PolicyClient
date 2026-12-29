@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
@@ -22,6 +23,8 @@ import { toDateKey, type Policy, type PolicyDraftInput, type PolicyToggleStatus 
 import { workspaceQueryKeys } from '@/libs/workspaces/query-keys'
 
 export function PoliciesPage() {
+  const { t } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
   const { policies, isLoading, error, refetch, create, update, remove, setStatusIfChanged, pendingStatusById, bulkChange, refetchPolicies } = usePolicies()
   const navigate = useWorkspaceNavigate()
@@ -68,14 +71,20 @@ export function PoliciesPage() {
     setEditorOpen(true)
   }
 
+  const savedLabel = (policy: Policy) => policy.status === 'pending'
+    ? t('policiesPage.submittedForApproval')
+    : policy.status === 'active'
+      ? t('policiesPage.published')
+      : t('policiesPage.draftSaved')
+
   async function save(input: PolicyDraftInput, signal?: AbortSignal): Promise<Policy> {
     try {
       const created = await create(input)
       if (signal?.aborted) {
         // Cancel closed the dialog, but the server already applied the change. Say so instead of hiding it.
-        toast.success(`${savedLabel(created)} before you cancelled`, {
+        toast.success(t('policiesPage.beforeCancel', { outcome: savedLabel(created) }), {
           description: created.name,
-          action: { label: 'Open policy', onClick: () => navigate(`/policies/${created.id}`) },
+          action: { label: t('policyDetail.page.openPolicy'), onClick: () => navigate(`/policies/${created.id}`) },
         })
         return created
       }
@@ -86,24 +95,24 @@ export function PoliciesPage() {
       navigate(`/policies/${created.id}`, { replace: requested })
       return created
     } catch (cause) {
-      if (!signal?.aborted) toast.error('Could not create policy', { description: getMessage(cause) })
+      if (!signal?.aborted) toast.error(t('policiesPage.couldNotCreate'), { description: getMessage(cause, t('policyDetail.common.pleaseTryAgain')) })
       throw cause
     }
   }
 
   async function saveUpdate(input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number): Promise<Policy> {
-    if (!editing) throw new Error('Policy not found')
+    if (!editing) throw new Error(t('policyDetail.page.notFoundTitle'))
     try {
       const saved = await update(editing.id, input, expectedVersion ?? editing.version)
       if (signal?.aborted) {
-        toast.success('Policy updated before you cancelled', { description: formatPolicyDisplayName(saved.name) })
+        toast.success(t('policiesPage.updatedBeforeCancel'), { description: formatPolicyDisplayName(saved.name) })
         return saved
       }
       setEditing(null)
-      toast.success('Policy updated', { description: formatPolicyDisplayName(saved.name) })
+      toast.success(t('policiesPage.updated'), { description: formatPolicyDisplayName(saved.name) })
       return saved
     } catch (cause) {
-      if (!signal?.aborted) toast.error('Could not update policy', { description: getMessage(cause) })
+      if (!signal?.aborted) toast.error(t('policyDetail.page.couldNotUpdate'), { description: getMessage(cause, t('policyDetail.common.pleaseTryAgain')) })
       throw cause
     }
   }
@@ -127,10 +136,10 @@ export function PoliciesPage() {
     setDeleteError('')
     try {
       await remove(deleteTarget.id)
-      toast.success('Policy deleted', { description: formatPolicyDisplayName(deleteTarget.name) })
+      toast.success(t('policiesPage.deleted'), { description: formatPolicyDisplayName(deleteTarget.name) })
       setDeleteTarget(null)
     } catch (cause) {
-      setDeleteError(getMessage(cause))
+      setDeleteError(getMessage(cause, t('policyDetail.common.pleaseTryAgain')))
     } finally {
       setDeleting(false)
     }
@@ -147,28 +156,28 @@ export function PoliciesPage() {
       const result = await setStatusIfChanged(policy.id, target)
       if (result.outcome === 'busy' || result.outcome === 'skipped') return result
       if (result.outcome === 'deleted') {
-        if (!options?.quiet) toast.error('This policy was deleted.', { description: displayName })
+        if (!options?.quiet) toast.error(t('policiesPage.wasDeleted'), { description: displayName })
         return result
       }
       const updated = result.policy
       if (options?.quiet) return result
       const turningOn = target === 'active'
       if (options?.isUndo) {
-        toast.success(turningOn ? 'Policy turned on' : 'Policy turned off', { description: displayName })
+        toast.success(turningOn ? t('policyDetail.page.turnedOn') : t('policyDetail.page.turnedOff'), { description: displayName })
         return result
       }
       const startsLater = turningOn && updated.effectiveFrom && updated.effectiveFrom > toDateKey(new Date())
       const title = startsLater
-        ? `Policy turned on. It starts on ${formatFullDateKey(updated.effectiveFrom!)}.`
+        ? t('policiesPage.turnedOnStarts', { date: formatFullDateKey(updated.effectiveFrom!) })
         : turningOn
-          ? 'Policy turned on'
-          : 'Policy turned off'
+          ? t('policyDetail.page.turnedOn')
+          : t('policyDetail.page.turnedOff')
       const undoTarget: PolicyToggleStatus = turningOn ? 'inactive' : 'active'
       toast.success(title, {
         description: displayName,
         duration: 10_000,
         action: {
-          label: 'Undo',
+          label: t('policiesPage.undo'),
           onClick: () => void toggleStatus(updated, undoTarget, { isUndo: true }),
         },
       })
@@ -176,30 +185,30 @@ export function PoliciesPage() {
     } catch (cause) {
       const status = cause instanceof ApiError ? cause.status : undefined
       if (status === 409) {
-        const message = target === 'active' ? 'Not turned on. It needs approval first.' : 'Not turned off. It needs approval first.'
+        const message = target === 'active' ? t('policiesPage.notTurnedOnApproval') : t('policiesPage.notTurnedOffApproval')
         if (!options?.quiet) {
           toast.error(message, {
             description: displayName,
-            action: { label: 'Open', onClick: () => navigate(`/policies/${policy.id}`) },
+            action: { label: t('policiesPage.open'), onClick: () => navigate(`/policies/${policy.id}`) },
           })
         }
         return { outcome: 'error', message }
       }
       if (status === 403) {
-        const message = 'You can’t change policies any more. Ask the workspace owner.'
+        const message = t('policiesPage.forbidden')
         if (!options?.quiet) toast.error(message, { description: displayName })
         void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.all() })
         return { outcome: 'error', message }
       }
       if (status === 404) {
-        if (!options?.quiet) toast.error('This policy was deleted.', { description: displayName })
+        if (!options?.quiet) toast.error(t('policiesPage.wasDeleted'), { description: displayName })
         return { outcome: 'deleted' }
       }
-      const message = target === 'active' ? 'Still off. Couldn’t save the change.' : 'Still on. Couldn’t save the change.'
+      const message = target === 'active' ? t('policiesPage.stillOff') : t('policiesPage.stillOn')
       if (!options?.quiet) {
         toast.error(message, {
           description: displayName,
-          action: { label: 'Try again', onClick: () => void toggleStatus(policy, target, options) },
+          action: { label: t('policiesPage.tryAgain'), onClick: () => void toggleStatus(policy, target, options) },
         })
       }
       return { outcome: 'error', message }
@@ -208,9 +217,9 @@ export function PoliciesPage() {
 
   const refreshPolicies = useCallback(async (): Promise<Policy[] | undefined> => {
     const result = await refetchPolicies()
-    if (result.isError) throw result.error ?? new Error('Could not check for changes.')
+    if (result.isError) throw result.error ?? new Error(t('policyDetail.page.couldNotCheckChanges'))
     return result.data
-  }, [refetchPolicies])
+  }, [refetchPolicies, t])
 
   return <>
     <PoliciesSection workspaceId={workspaceId} policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} canToggle={canToggle} canExport={canExport} canReview={canReview} offline={offline} pendingStatusById={pendingStatusById} onEdit={setEditing} onDuplicate={canCreate ? setDuplicating : undefined} onDelete={requestDelete} onToggleStatus={(policy, next, options) => toggleStatus(policy, next, options)} onBulkChange={bulkChange} onRefreshPolicies={refreshPolicies} />
@@ -224,18 +233,17 @@ export function PoliciesPage() {
     <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null) }}>
       <AlertDialogContent className="delete-dialog">
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete “{deleteTarget?.name}”?</AlertDialogTitle>
-          <AlertDialogDescription>This removes the policy from your library and from future checks. Its history stays in the activity log. This can’t be undone.</AlertDialogDescription>
+          <AlertDialogTitle>{t('policiesPage.deleteTitle', { name: deleteTarget?.name ?? '' })}</AlertDialogTitle>
+          <AlertDialogDescription>{t('policiesPage.deleteBody')}</AlertDialogDescription>
         </AlertDialogHeader>
         {deleteError && <p className="delete-dialog-error" role="alert">{deleteError}</p>}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-          <AlertDialogAction className="confirm-delete" disabled={deleting} onClick={() => void confirmDelete()}>{deleting ? 'Deleting…' : 'Delete policy'}</AlertDialogAction>
+          <AlertDialogCancel disabled={deleting}>{tCommon('actions.cancel')}</AlertDialogCancel>
+          <AlertDialogAction className="confirm-delete" disabled={deleting} onClick={() => void confirmDelete()}>{deleting ? t('policiesPage.deleting') : t('policiesPage.deleteConfirm')}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </>
 }
 
-function getMessage(error: unknown) { return error instanceof Error ? error.message : 'Please try again.' }
-function savedLabel(policy: Policy) { return policy.status === 'pending' ? 'Policy submitted for approval' : policy.status === 'active' ? 'Policy published' : 'Draft saved' }
+function getMessage(error: unknown, fallback: string) { return error instanceof Error ? error.message : fallback }

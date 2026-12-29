@@ -235,6 +235,116 @@ def test_scan_blocked_rules_once_per_pr_pass_then_block_daily_and_no_initial_imp
     assert not notifications.notify_scan_blocked(repo, 8, 1)
 
 
+def test_scan_blocked_skips_closed_and_merged_pull_requests(db, scanner_workspace):
+    _, _, _, _, workspace, _, repo, _ = scanner_workspace
+    connection = db.select("repositories", id=repo)[0]["connection_id"]
+    assert db.update("repositories", {"is_linked": True}, id=repo).is_success
+
+    for pr_num, run_id, pr_state in ((11, 101, "closed"), (12, 102, "merged")):
+        ins = db.insert(
+            "merge_requests",
+            {
+                "workspace_id": workspace,
+                "repository_id": repo,
+                "provider": "github",
+                "provider_request_id": 9000 + pr_num,
+                "number": pr_num,
+                "title": f"PR {pr_num}",
+                "state": pr_state,
+                "head_sha": f"{run_id:040x}",
+                "source_branch": f"feat-{pr_num}",
+                "target_branch": "main",
+                "html_url": f"https://github.com/org/repo/pull/{pr_num}",
+                "provider_created_at": _now(hours=-1),
+                "provider_updated_at": _now(minutes=-1),
+            },
+        )
+        assert ins.status_code == 201, ins.text
+        _store_scan(
+            db,
+            workspace=workspace,
+            repo=repo,
+            connection=connection,
+            run_id=run_id,
+            pr=pr_num,
+            verdict="block",
+            completed_at=_now(minutes=-2),
+        )
+        assert not notifications.notify_scan_blocked(repo, run_id, 1)
+
+    assert not db.select(
+        "notification_events", workspace_id=workspace, type="workspace.scan_blocked"
+    )
+    assert not db.select("notifications", workspace_id=workspace, type="workspace.scan_blocked")
+
+
+def test_scan_blocked_state_survives_90_day_event_retention(db, scanner_workspace):
+    _, _, _, _, workspace, _, repo, _ = scanner_workspace
+    connection = db.select("repositories", id=repo)[0]["connection_id"]
+    assert db.update("repositories", {"is_linked": True}, id=repo).is_success
+
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=201,
+        pr=21,
+        verdict="block",
+        completed_at=_now(minutes=-30),
+    )
+    assert notifications.notify_scan_blocked(repo, 201, 1)
+    [ev] = db.select("notification_events", workspace_id=workspace, type="workspace.scan_blocked")
+
+    # Age the event beyond 90 days and purge it.
+    sql(
+        f"update public.notification_events set occurred_at = now() - interval '91 days' "
+        f"where id = '{ev['id']}';"
+    )
+    sql(
+        f"update public.scan_blocked_alert_state set last_alerted_at = now() - interval '91 days' "
+        f"where workspace_id = '{workspace}' and repository_id = '{repo}' and pr_number = 21;"
+    )
+    assert notifications.purge_expired_events(batch_size=100) >= 1
+    assert not db.select("notification_events", id=ev["id"])
+
+    # Another blocked scan with NO intervening pass still stays quiet.
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=202,
+        pr=21,
+        verdict="block",
+        completed_at=_now(minutes=-20),
+    )
+    assert not notifications.notify_scan_blocked(repo, 202, 1)
+
+    # Pass then block DOES alert again.
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=203,
+        pr=21,
+        verdict="allow",
+        completed_at=_now(minutes=-10),
+    )
+    _store_scan(
+        db,
+        workspace=workspace,
+        repo=repo,
+        connection=connection,
+        run_id=204,
+        pr=21,
+        verdict="block",
+        completed_at=_now(minutes=-5),
+    )
+    assert notifications.notify_scan_blocked(repo, 204, 1)
+
+
 def test_policy_notifications_approval_change_cooldown_and_defaults(person, db):
     owner, admin, reviewer = person("Owner"), person("Admin"), person("Reviewer")
     workspace = owner.new_workspace("Acme")

@@ -1,4 +1,5 @@
 import { formatDayMonthYear } from '../format/index.ts'
+import i18n from '../i18n/index.ts'
 import type { Policy } from './types.ts'
 
 export type ReadConfirmationConflict = 'version_changed' | 'not_active' | 'not_required'
@@ -90,27 +91,32 @@ export function getReadConfirmationState(
   return { kind: 'ask', version }
 }
 
-export const READ_CONFIRMATION_COPY = {
-  askTitle: 'Have you read this policy?',
-  askBody: (version: number) =>
-    `Choose the button when you have read version ${version}. Your name and the date are saved. The owner and security admins can see them.`,
-  askButton: 'I have read this',
-  newVersionTitle: 'The text changed since you read it',
-  newVersionBody: (previousVersion: number, previousDate: string | null, currentVersion: number) =>
-    previousDate
-      ? `You read version ${previousVersion} on ${previousDate}. Version ${currentVersion} is the one that applies now.`
-      : `You read version ${previousVersion}. Version ${currentVersion} is the one that applies now.`,
-  staleTitle: 'The text changed while you were reading',
-  staleBody: 'The newest version is shown above. Read it, then confirm.',
-  confirmVersionButton: (version: number) => `I have read version ${version}`,
-  seeWhatChanged: 'See what changed',
-  saving: 'Saving…',
-  saveError: 'Couldn’t save this. Check your connection, then try again.',
-  staleLoadError: 'The policy changed while you were reading, and we couldn’t load the newest version. Try again.',
-  tryAgain: 'Try again',
-  reloadPolicy: 'Reload policy',
-  savedToast: (version: number) => `Saved. You read version ${version}.`,
-  notApproved: 'People are asked when the policy is on.',
-  turnedOff: 'This policy is off. You don’t need to confirm.',
-  notRequired: 'This policy does not ask people to confirm reading it.',
-} as const
+/** Read-confirmation copy bound to a language, so a language switch recomputes it (React Compiler caches by argument). */
+export function readConfirmationCopy(language?: string) {
+  const t = i18n.getFixedT<'policies'>(language ?? i18n.language, 'policies')
+  return {
+    get askTitle() { return t('read.askTitle') },
+    askBody: (version: number) => t('read.askBody', { version }),
+    get askButton() { return t('read.askButton') },
+    get newVersionTitle() { return t('read.newVersionTitle') },
+    newVersionBody: (previousVersion: number, previousDate: string | null, currentVersion: number) =>
+      previousDate
+        ? t('read.newVersionBodyWithDate', { previous: previousVersion, date: previousDate, current: currentVersion })
+        : t('read.newVersionBody', { previous: previousVersion, current: currentVersion }),
+    get staleTitle() { return t('read.staleTitle') },
+    get staleBody() { return t('read.staleBody') },
+    confirmVersionButton: (version: number) => t('read.confirmVersionButton', { version }),
+    get seeWhatChanged() { return t('read.seeWhatChanged') },
+    get saving() { return t('read.saving') },
+    get saveError() { return t('read.saveError') },
+    get staleLoadError() { return t('read.staleLoadError') },
+    get tryAgain() { return t('read.tryAgain') },
+    get reloadPolicy() { return t('read.reloadPolicy') },
+    savedToast: (version: number) => t('read.savedToast', { version }),
+    get notApproved() { return t('read.notApproved') },
+    get turnedOff() { return t('read.turnedOff') },
+    get notRequired() { return t('read.notRequired') },
+  } as const
+}
+
+export const READ_CONFIRMATION_COPY = readConfirmationCopy()
