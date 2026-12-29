@@ -31,7 +31,7 @@ export function EmailStep({ onContinue }: { onContinue: () => void }) {
             <legend className="sr-only">Email service</legend>
             {EMAIL_PROVIDERS.map((service) => <label key={service.id} className={provider === service.id ? 'setup-choice on' : 'setup-choice'}>
               <input type="radio" name="email-provider" checked={provider === service.id} onChange={() => setProvider(service.id)} />
-              <span><EmailProviderLogo provider={service.id} size={20} /><strong>{service.name}</strong><span>{service.id === 'ses' ? 'You choose the region' : service.id === 'other' ? 'Any SMTP server' : 'Server filled in for you'}</span></span>
+              <span><EmailProviderLogo provider={service.id} size={20} /><strong>{service.name}</strong><span>{service.subtitle}</span></span>
             </label>)}
           </fieldset>
           <p className="setup-hint">You need an account there. You can switch later.</p>

@@ -25,3 +25,9 @@ for (const policy of ['open', 'inviteOrCode', 'unreadable'] as const) {
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
   })
 }
+
+test('a capabilities request failure still requires a join code @regression', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('zentra.mock.auth.capabilities.error', '1'))
+  await page.goto('/login?mode=create')
+  await expect(page.getByLabel('Join code')).toBeVisible()
+})

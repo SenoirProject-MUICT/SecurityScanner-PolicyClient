@@ -71,6 +71,9 @@ export function LoginPage() {
   }, [inviteToken])
   useEffect(() => {
     if (!emailProofToken) return
+    if (window.location.hash === `#token=${emailProofToken}`) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    }
     let active = true
     const controller = new AbortController()
     void apiRequest<{ admission: 'open' | 'joinCode' }>(
@@ -121,8 +124,8 @@ export function LoginPage() {
         }
         const created = await signUp(values.email, values.password, values.name.trim(), { admission, emailProofToken })
         if (created) {
-          if (inviteToken) clearPendingInviteToken()
-          navigate(redirectTo === '/invite' ? '/' : redirectTo, { replace: true })
+          if (inviteToken && isProd) clearPendingInviteToken()
+          navigate(inviteToken && isProd ? '/' : redirectTo, { replace: true })
         }
         else { setIsCreating(false); setMessage('Your account is ready. Check your email to confirm it, then sign in.') }
       } else {
@@ -213,6 +216,7 @@ export function LoginPage() {
             <button type="button" className="forgot-link" aria-expanded={showAccessHelp} onClick={() => setShowAccessHelp((shown) => !shown)}>I don’t have a link or a code</button>
             {showAccessHelp && <p>Ask someone on your team who already uses Zentra. The owner of a workspace can send you an invite link or give you a join code.</p>}
           </>}
+          {isCreating && openRegistration && !inviteToken && !emailProofToken && <p className="login-help">Have a join code? Enter it after you create your account.</p>}
           <p className="login-help">Connecting a tool? <Link to="/help/api">Read the API guide</Link></p>
           {maintenance.data?.enabled && (
             <p className="demo-hint" role="status">

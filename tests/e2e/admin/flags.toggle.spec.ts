@@ -76,3 +76,23 @@ test.describe('Administration: feature flags & visibility', () => {
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=account$`))
   })
 })
+
+test('registration governs the effective workspace creation switch @regression', async ({ page }) => {
+  await seedPlatform(page, { owner: true })
+  await openMockWorkspace(page, { path: '?settings=admin-flags', shell: false })
+  const panel = settingsDialog(page).getByRole('tabpanel', { name: 'Feature flags' })
+  const registration = panel.getByRole('switch', { name: 'Open registration' })
+  const workspaces = panel.getByRole('switch', { name: 'Everyone can create workspaces' })
+
+  await expect(registration).toBeChecked()
+  await expect(workspaces).toBeChecked()
+  await expect(workspaces).toBeDisabled()
+
+  await registration.focus()
+  await page.keyboard.press('Space')
+  await expect(registration).not.toBeChecked()
+  await expect(workspaces).toBeEnabled()
+  await expect(workspaces).not.toBeChecked()
+  await workspaces.click()
+  await expect(workspaces).toBeChecked()
+})
