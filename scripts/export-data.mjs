@@ -48,6 +48,51 @@ select json_build_object(
   'storage.objects', case when to_regclass('storage.objects') is not null then (select count(*) from storage.objects) else 0 end
 )::text;`
 
+const STORAGE_OBJECTS_SQL = `/* __ZENTRA_STORAGE_OBJECTS__ */
+select case
+  when to_regclass('storage.objects') is not null then
+    coalesce((
+      select json_agg(
+        json_build_object('bucket_id', bucket_id, 'name', name, 'version', version)
+        order by bucket_id, name
+      )
+      from storage.objects
+    ), '[]'::json)
+  else '[]'::json
+end::text;`
+
+function verifyStorageObjectsMatch(storageObjects, storageFiles) {
+  if (!Array.isArray(storageObjects) || storageObjects.length === 0) return
+  const presentKeys = new Set()
+  for (const file of storageFiles) {
+    const rel = String(file.path ?? '')
+    presentKeys.add(rel)
+    const slashIdx = rel.indexOf('/')
+    if (slashIdx > 0 && slashIdx < rel.length - 1) {
+      presentKeys.add(rel.slice(slashIdx + 1))
+    }
+  }
+  const missing = []
+  for (const obj of storageObjects) {
+    if (!obj || typeof obj.bucket_id !== 'string' || typeof obj.name !== 'string') {
+      throw new Error('Could not verify picture objects from the database snapshot.')
+    }
+    const cleanName = obj.name.replace(/^\/+/, '')
+    const hasVersion = typeof obj.version === 'string' && obj.version.length > 0
+    const expectedKey = hasVersion
+      ? `${obj.bucket_id}/${cleanName}/${obj.version}`
+      : `${obj.bucket_id}/${cleanName}`
+    if (!presentKeys.has(expectedKey)) {
+      missing.push(expectedKey)
+    }
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `One or more picture files (${missing.length}) changed or disappeared during the export. Stop Zentra and run pnpm export-data again.`,
+    )
+  }
+}
+
 function readProjectId() {
   const configPath = path.join(backend, 'supabase', 'config.toml')
   if (!fs.existsSync(configPath)) return 'policies-client'
@@ -199,7 +244,7 @@ export async function exportData({
     : 'supabase_service_role_key'
 
   const openSnapshot = withSnapshot ?? (work => defaultWithSnapshot(effectiveDb, work))
-  const { postgres, postgresMajor, migrations, openRegistration, counts, databaseSql } = await openSnapshot(async snapshotId => {
+  const { postgres, postgresMajor, migrations, openRegistration, counts, storageObjects, databaseSql } = await openSnapshot(async snapshotId => {
     if (typeof snapshotId !== 'string' || !SNAPSHOT_ID_PATTERN.test(snapshotId)) {
       throw new Error('Invalid database snapshot ID.')
     }
@@ -245,6 +290,17 @@ export async function exportData({
       throw new Error('Could not read row counts from the database.')
     }
 
+    const storageObjectsRaw = psqlQuery(STORAGE_OBJECTS_SQL, 'Reading picture metadata')
+    let parsedStorageObjects = []
+    try {
+      const jsonLine = storageObjectsRaw.split('\n').map(l => l.trim()).filter(l => l.startsWith('[')).at(-1) ?? ''
+      const parsed = JSON.parse(jsonLine)
+      if (!Array.isArray(parsed)) throw new Error('Invalid list')
+      parsedStorageObjects = parsed
+    } catch {
+      throw new Error('Could not read picture metadata from the database.')
+    }
+
     const sqlDump = runDocker(
       run,
       ['exec', '-i', '-u', 'postgres', effectiveDb, 'pg_dump', `--snapshot=${snapshotId}`, ...DUMP_ARGS],
@@ -256,6 +312,7 @@ export async function exportData({
       migrations: migs,
       openRegistration: openReg,
       counts: parsedCounts,
+      storageObjects: parsedStorageObjects,
       databaseSql: sqlDump,
     }
   })
@@ -263,6 +320,8 @@ export async function exportData({
   const storageFiles = storageDir !== undefined
     ? readStorageTree(storageDir, { required: true })
     : copyStorageReadOnly(run, effectiveStorage)
+
+  verifyStorageObjectsMatch(storageObjects, storageFiles)
 
   const manifest = {
     createdAt: now.toISOString(),

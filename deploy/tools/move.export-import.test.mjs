@@ -162,6 +162,9 @@ test('exportData writes a single 0600 encrypted archive read-only with no plaint
     if (input.includes('__ZENTRA_COUNTS__')) {
       return { status: 0, stdout: JSON.stringify({ 'auth.users': 2, 'public.workspaces': 1 }), stderr: '' }
     }
+    if (input.includes('__ZENTRA_STORAGE_OBJECTS__')) {
+      return { status: 0, stdout: JSON.stringify([{ bucket_id: 'avatars', name: 'owner.png', version: null }]), stderr: '' }
+    }
     return { status: 0, stdout: '', stderr: '' }
   }
 
@@ -485,6 +488,7 @@ test('exportData fails before writing archive when docker cp fails or explicit s
     if (input.includes('schema_migrations')) return { status: 0, stdout: '20261019000000\n', stderr: '' }
     if (input.includes('openRegistration')) return { status: 0, stdout: 't\n', stderr: '' }
     if (input.includes('__ZENTRA_COUNTS__')) return { status: 0, stdout: '{}', stderr: '' }
+    if (input.includes('__ZENTRA_STORAGE_OBJECTS__')) return { status: 0, stdout: '[]', stderr: '' }
     return { status: 0, stdout: '', stderr: '' }
   }
 
@@ -505,6 +509,58 @@ test('exportData fails before writing archive when docker cp fails or explicit s
     /storage folder could not be found/i,
   )
   assert.equal(fs.existsSync(outputPath), false)
+})
+
+test('exportData fails with retry message when a snapshot picture file is missing or has a different version', async t => {
+  const root = folder(t)
+  const envFile = path.join(root, 'backend.env')
+  const storageDir = path.join(root, 'storage')
+  const outputPath = path.join(root, 'zentra-move.zexport')
+  fs.writeFileSync(envFile, 'POLICYDESK_SUPABASE_SERVICE_ROLE_KEY=test-key\n')
+  fs.mkdirSync(path.join(storageDir, 'stub', 'avatars', 'old.webp'), { recursive: true })
+  fs.writeFileSync(path.join(storageDir, 'stub', 'avatars', 'old.webp', 'v2'), 'new-bytes')
+
+  const makeRun = storageObjects => (cmd, args, opts) => {
+    const input = String(opts?.input ?? '')
+    if (args.includes('pg_dump')) return { status: 0, stdout: 'COPY x FROM stdin;\n\\.\n', stderr: '' }
+    if (input.includes('server_version')) return { status: 0, stdout: '17.12.0.006\n', stderr: '' }
+    if (input.includes('schema_migrations')) return { status: 0, stdout: '20261019000000\n', stderr: '' }
+    if (input.includes('openRegistration')) return { status: 0, stdout: 't\n', stderr: '' }
+    if (input.includes('__ZENTRA_COUNTS__')) return { status: 0, stdout: '{}', stderr: '' }
+    if (input.includes('__ZENTRA_STORAGE_OBJECTS__')) return { status: 0, stdout: JSON.stringify(storageObjects), stderr: '' }
+    return { status: 0, stdout: '', stderr: '' }
+  }
+
+  // Missing previous UUID file (replaced during export)
+  await assert.rejects(
+    () => exportData({
+      outputPath, envFile, storageDir, dbContainer: 'db', version: '1.4.0', passphrase: 'pw',
+      withSnapshot: work => work('00000003-00000010-1'),
+      run: makeRun([{ bucket_id: 'avatars', name: 'deleted.webp', version: 'v1' }]),
+    }),
+    /changed or disappeared.*run pnpm export-data again/i,
+  )
+  assert.equal(fs.existsSync(outputPath), false)
+
+  // Version mismatch (same name, replaced version)
+  await assert.rejects(
+    () => exportData({
+      outputPath, envFile, storageDir, dbContainer: 'db', version: '1.4.0', passphrase: 'pw',
+      withSnapshot: work => work('00000003-00000010-1'),
+      run: makeRun([{ bucket_id: 'avatars', name: 'old.webp', version: 'v1' }]),
+    }),
+    /changed or disappeared.*run pnpm export-data again/i,
+  )
+  assert.equal(fs.existsSync(outputPath), false)
+
+  // Exact prefixed version matches cleanly
+  const ok = await exportData({
+    outputPath, envFile, storageDir, dbContainer: 'db', version: '1.4.0', passphrase: 'pw',
+    withSnapshot: work => work('00000003-00000010-1'),
+    run: makeRun([{ bucket_id: 'avatars', name: 'old.webp', version: 'v2' }]),
+  })
+  assert.equal(ok.ok, true)
+  assert.equal(fs.existsSync(outputPath), true)
 })
 
 test('storage import refuses overwrites and rolls back only newly created container paths on partial failure', async t => {
