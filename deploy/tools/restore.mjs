@@ -181,6 +181,8 @@ export function formatBackupList(items) {
   }).join('\n')
 }
 
+const EXCLUDED_ETC_FILES = new Set(['update.json'])
+
 function copyEtcTree({ sourceDir, targetDir }) {
   if (!fs.existsSync(sourceDir)) return
   prepareDirectory(targetDir, 0o700)
@@ -190,6 +192,7 @@ function copyEtcTree({ sourceDir, targetDir }) {
     const srcDir = rel ? path.join(sourceDir, rel) : sourceDir
     for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
       const childRel = rel ? `${rel}/${entry.name}` : entry.name
+      if (EXCLUDED_ETC_FILES.has(childRel)) continue
       const srcPath = path.join(sourceDir, childRel)
       const destPath = path.join(targetDir, childRel)
       if (entry.isSymbolicLink()) continue
@@ -232,6 +235,7 @@ function reconcileEtcTree({ snapshotDir, targetDir }) {
   const expected = listRelativeEntries(snapshotDir)
   const actual = listRelativeEntries(targetDir)
   for (const rel of actual.files) {
+    if (EXCLUDED_ETC_FILES.has(rel)) continue
     if (!expected.files.has(rel)) {
       fs.rmSync(path.join(targetDir, rel), { force: true })
     }

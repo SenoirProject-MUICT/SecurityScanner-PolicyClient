@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -8,7 +9,7 @@ import { readState, writeState } from './state.mjs'
 import { verifyRelease } from './verify.mjs'
 import { writeBackupFixture } from './update.test-helpers.mjs'
 import { readUpdateJournal, writeUpdateJournal } from './rollback.mjs'
-import { RECOVERY_UNIT, repairUpdate } from './update.mjs'
+import { PAUSE_GATE_UNIT, RECOVERY_UNIT, RECOVERY_UNITS, installRecoveryUnit, repairUpdate } from './update.mjs'
 
 const systemdSourceDir = path.resolve(import.meta.dirname, '../systemd')
 
@@ -64,13 +65,84 @@ function setupPowerCutServer(t, { fromVersion = '1.4.0', toVersion = '1.5.0' } =
   }
 }
 
-test('systemd recovery unit runs zentra update repair --on-boot after Docker starts', () => {
+test('systemd recovery units guard before Docker starts and run repair after Docker starts', t => {
+  assert.deepEqual([...RECOVERY_UNITS], [PAUSE_GATE_UNIT, RECOVERY_UNIT])
+  const gateUnit = fs.readFileSync(path.join(systemdSourceDir, PAUSE_GATE_UNIT), 'utf8')
+  assert.match(gateUnit, /Before=docker\.service/)
+  assert.match(gateUnit, /After=local-fs\.target/)
+  assert.match(gateUnit, /Type=oneshot/)
+  assert.match(gateUnit, /ExecStart=\/usr\/local\/bin\/zentra update gate/)
+  assert.match(gateUnit, /WantedBy=multi-user\.target docker\.service/)
+
   const unit = fs.readFileSync(path.join(systemdSourceDir, RECOVERY_UNIT), 'utf8')
-  assert.match(unit, /After=docker\.service/)
+  assert.match(unit, /After=docker\.service zentra-update-pause\.service/)
   assert.match(unit, /Requires=docker\.service/)
+  assert.match(unit, /Wants=zentra-update-pause\.service/)
   assert.match(unit, /Type=oneshot/)
   assert.match(unit, /ExecStart=\/usr\/local\/bin\/zentra update repair --on-boot/)
   assert.match(unit, /WantedBy=multi-user\.target/)
+
+  const targetDir = folder(t)
+  const installed = installRecoveryUnit({ sourceDir: systemdSourceDir, targetDir })
+  assert.equal(installed.ok, true)
+  for (const name of RECOVERY_UNITS) {
+    assert.equal(fs.statSync(path.join(targetDir, name)).mode & 0o777, 0o644)
+  }
+
+  // Wrapper installs and enables both units BEFORE running the update (no || true swallowing errors),
+  // and handles update gate before Docker is ever called.
+  const wrapper = fs.readFileSync(path.resolve(import.meta.dirname, '../zentra'), 'utf8')
+  const gatePos = wrapper.indexOf('if [ "${1:-}" = update ] && [ "${2:-}" = gate ]; then')
+  const updatePos = wrapper.indexOf('if [ "${1:-}" = update ] && [ "${2:-}" != --check ]')
+  assert.ok(gatePos > 0 && updatePos > gatePos)
+  const updateBlock = wrapper.slice(updatePos)
+  assert.ok(updateBlock.indexOf('run_tools update install-units') < updateBlock.indexOf('run_tools "$@"'))
+  assert.match(updateBlock, /systemctl enable zentra-update-pause\.service zentra-update-recover\.service\n/)
+  assert.doesNotMatch(updateBlock, /systemctl enable[^\n]*\|\|/)
+  assert.match(wrapper, /for unit in zentra-update-pause\.service zentra-update-recover\.service; do/)
+})
+
+test('update.power-cut gate refreshes paused:true before Docker for active or corrupt journals', t => {
+  const wrapper = fs.readFileSync(path.resolve(import.meta.dirname, '../zentra'), 'utf8')
+  const match = wrapper.match(/if \[ "\$\{1:-\}" = update \] && \[ "\$\{2:-\}" = gate \]; then\n([\s\S]*?)\nfi(?:\n|$)/)
+  assert.ok(match, 'missing update gate block in deploy/zentra')
+
+  const runGate = (journalContent) => {
+    const root = folder(t)
+    const journalPath = path.join(root, 'update.json')
+    const updateDir = path.join(root, 'update')
+    if (journalContent !== null) fs.writeFileSync(journalPath, journalContent)
+    const script = match[1]
+      .replace('journal=/etc/zentra/update.json', `journal=${JSON.stringify(journalPath)}`)
+      .replace('update_dir=/var/lib/zentra/update', `update_dir=${JSON.stringify(updateDir)}`)
+      .replaceAll('chown 10001:10001 ', 'true ')
+    const res = spawnSync('sh', ['-eu', '-c', script], { encoding: 'utf8' })
+    assert.equal(res.status, 0, res.stderr)
+    const statusPath = path.join(updateDir, 'status.json')
+    return {
+      exists: fs.existsSync(statusPath),
+      status: fs.existsSync(statusPath) ? JSON.parse(fs.readFileSync(statusPath, 'utf8')) : null,
+      mode: fs.existsSync(statusPath) ? (fs.statSync(statusPath).mode & 0o777) : null,
+    }
+  }
+
+  assert.equal(runGate(null).exists, false)
+  assert.equal(runGate(JSON.stringify({ format: 1, phase: 'idle', failedVolumes: ['zentra_db_failed_x'] })).exists, false)
+  assert.equal(runGate(JSON.stringify({ format: 1, phase: 'download' })).exists, false)
+  for (const content of [
+    JSON.stringify({ format: 1, phase: 'pause' }),
+    JSON.stringify({ format: 1, phase: 'backup' }),
+    JSON.stringify({ format: 1, phase: 'migrate' }),
+    JSON.stringify({ format: 1, phase: 'start' }),
+    JSON.stringify({ format: 1, phase: 'verify' }),
+    JSON.stringify({ format: 1, phase: 'opening' }),
+    '{corrupt json',
+  ]) {
+    const out = runGate(content)
+    assert.equal(out.exists, true, content)
+    assert.equal(out.status.paused, true, content)
+    assert.equal(out.mode, 0o640, content)
+  }
 })
 
 test('update.power-cut is a no-op when no interrupted update exists', async t => {

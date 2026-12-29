@@ -46,16 +46,45 @@ cleanup_backup_schedule() {
 }
 
 cleanup_update_recovery() {
-  if [ -f /etc/systemd/system/zentra-update-recover.service ]; then
-    if command -v systemctl >/dev/null 2>&1; then
-      systemctl disable zentra-update-recover.service >/dev/null 2>&1 || true
+  removed=0
+  for unit in zentra-update-pause.service zentra-update-recover.service; do
+    if [ -f "/etc/systemd/system/$unit" ]; then
+      if command -v systemctl >/dev/null 2>&1; then
+        systemctl disable "$unit" >/dev/null 2>&1 || true
+      fi
+      rm -f "/etc/systemd/system/$unit"
+      removed=1
     fi
-    rm -f /etc/systemd/system/zentra-update-recover.service
-    if command -v systemctl >/dev/null 2>&1; then
-      systemctl daemon-reload >/dev/null 2>&1 || true
-    fi
+  done
+  if [ "$removed" = 1 ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
   fi
 }
+
+if [ "${1:-}" = update ] && [ "${2:-}" = gate ]; then
+  journal=/etc/zentra/update.json
+  if [ ! -e "$journal" ] && [ ! -L "$journal" ]; then
+    exit 0
+  fi
+  if [ ! -L "$journal" ] && [ -f "$journal" ] \
+    && grep -Eq '"phase"[[:space:]]*:[[:space:]]*"(idle|check|download)"' "$journal" \
+    && ! grep -Eq '"phase"[[:space:]]*:[[:space:]]*"(pause|backup|migrate|start|verify|opening)"' "$journal"; then
+    exit 0
+  fi
+  update_dir=/var/lib/zentra/update
+  mkdir -p "$update_dir"
+  chown 10001:10001 "$update_dir"
+  chmod 0750 "$update_dir"
+  tmp=$(mktemp "$update_dir/.status.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT INT TERM
+  printf '%s' '{"state":"running","paused":true,"rolledBack":false,"message":"Recovering from an interrupted update.","steps":[],"log":[]}' > "$tmp"
+  chown 10001:10001 "$tmp"
+  chmod 0640 "$tmp"
+  mv -f "$tmp" "$update_dir/status.json"
+  trap - EXIT INT TERM
+  if command -v sync >/dev/null 2>&1; then sync "$update_dir/status.json" "$update_dir" 2>/dev/null || sync; fi
+  exit 0
+fi
 
 if [ "${1:-}" = uninstall ]; then
   if run_tools "$@"; then
@@ -68,13 +97,16 @@ if [ "${1:-}" = uninstall ]; then
 fi
 
 if [ "${1:-}" = update ] && [ "${2:-}" != --check ] && [ "${2:-}" != install-units ] && [ "${2:-}" != repair ]; then
-  rc=0
-  run_tools "$@" || rc=$?
-  if [ -f /etc/systemd/system/zentra-update-recover.service ] && command -v systemctl >/dev/null 2>&1; then
-    systemctl daemon-reload >/dev/null 2>&1 || true
-    systemctl enable zentra-update-recover.service >/dev/null 2>&1 || true
+  if command -v systemctl >/dev/null 2>&1; then
+    prev_tty="$tty"
+    tty=
+    run_tools update install-units
+    tty="$prev_tty"
+    systemctl daemon-reload
+    systemctl enable zentra-update-pause.service zentra-update-recover.service
   fi
-  exit "$rc"
+  run_tools "$@"
+  exit $?
 fi
 
 if [ "${1:-}" = backup ] && [ "${2:-}" = schedule ]; then

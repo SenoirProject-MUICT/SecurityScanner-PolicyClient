@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { Worker } from 'node:worker_threads'
 import { DEFAULT_BACKUP_DIR, createBackup, parsePostgresMajor } from './backup.mjs'
 import { runCompose } from './compose.mjs'
 import { fail, version } from './release.mjs'
@@ -15,7 +16,7 @@ import {
   writeUpdateJournal,
 } from './rollback.mjs'
 import { API_IDS, prepareDirectory, prepareUpdateDir, readState, writeAtomic, writeState, writeStatus } from './state.mjs'
-import { verifyRelease } from './verify.mjs'
+import { cleanEnv, verifyRelease } from './verify.mjs'
 
 export const UPDATE_REPOSITORY = 'SenoirProject-MUICT/SecurityScanner-PolicyClient'
 export const UPDATE_API_URL = 'https://api.github.com'
@@ -24,6 +25,8 @@ export const DEFAULT_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 export const PAUSE_REFRESH_MS = 5 * 60 * 1000
 export const DEFAULT_DRAIN_MS = 3000
 export const RECOVERY_UNIT = 'zentra-update-recover.service'
+export const PAUSE_GATE_UNIT = 'zentra-update-pause.service'
+export const RECOVERY_UNITS = Object.freeze([PAUSE_GATE_UNIT, RECOVERY_UNIT])
 export const RELEASE_ASSETS = Object.freeze([
   'release.json',
   'release.json.sigstore.json',
@@ -106,46 +109,113 @@ function makeToken() {
   return randomBytes(32).toString('base64url')
 }
 
-// Rewrites status.json atomically (mode 0640, owned by API user 10001) at least every 15 minutes
-// because the API ends the pause automatically after 15 minutes of silence.
+const HEARTBEAT_WORKER_SOURCE = `
+const { parentPort, workerData } = require('node:worker_threads')
+let currentStatus = workerData.status
+let stopped = false
+let timer = null
+
+parentPort.on('message', msg => {
+  if (msg && msg.type === 'status') {
+    currentStatus = msg.status
+  } else if (msg && msg.type === 'stop') {
+    stopped = true
+    if (timer) {
+      clearInterval(timer)
+      timer = null
+    }
+    parentPort.close()
+  }
+})
+
+import(workerData.stateModuleUrl).then(({ prepareUpdateDir, writeStatus }) => {
+  if (stopped) return
+  const tick = () => {
+    if (stopped) return
+    try {
+      prepareUpdateDir(workerData.updateDir, workerData.owner)
+      writeStatus(workerData.updateDir, { ...currentStatus, paused: true }, workerData.owner)
+    } catch {
+      // Best-effort background refresh; foreground steps also refresh synchronously.
+    }
+  }
+  timer = setInterval(tick, workerData.intervalMs)
+}).catch(() => {
+  parentPort.close()
+})
+`
+
+// Rewrites status.json atomically (mode 0640, owned by API user 10001) on a dedicated worker thread
+// so synchronous backup work (spawnSync, file copies, hashing) cannot stall the refresh past the
+// API's 15-minute silence timeout.
 export function createPauseHeartbeat({
   updateDir,
   getStatus,
   owner = API_IDS,
   intervalMs = PAUSE_REFRESH_MS,
 }) {
-  let timer = null
+  let worker = null
+  let exitPromise = null
   let active = false
 
-  const write = () => {
+  const writeSync = () => {
+    const status = { ...getStatus(), paused: true }
     prepareUpdateDir(updateDir, owner)
-    writeStatus(updateDir, { ...getStatus(), paused: true }, owner)
+    writeStatus(updateDir, status, owner)
+    return status
   }
 
   return {
     start() {
       active = true
-      write()
-      timer = setInterval(() => {
-        if (!active) return
-        try {
-          write()
-        } catch {
-          // Best-effort background refresh; foreground steps also call refresh().
-        }
-      }, intervalMs)
-      timer.unref?.()
+      const initial = writeSync()
+      worker = new Worker(HEARTBEAT_WORKER_SOURCE, {
+        eval: true,
+        workerData: {
+          updateDir,
+          owner,
+          intervalMs,
+          status: initial,
+          stateModuleUrl: new URL('./state.mjs', import.meta.url).href,
+        },
+      })
+      exitPromise = new Promise(resolve => {
+        worker.once('exit', resolve)
+        worker.once('error', resolve)
+      })
+      worker.unref?.()
     },
     refresh() {
       if (!active) return
-      write()
+      const next = writeSync()
+      worker?.postMessage({ type: 'status', status: next })
     },
-    stop() {
+    async stop() {
       active = false
-      if (timer) {
-        clearInterval(timer)
-        timer = null
+      const current = worker
+      const done = exitPromise
+      worker = null
+      exitPromise = null
+      if (!current) return
+      // Re-ref while shutting down so the event loop waits for the worker to finish any atomic write.
+      current.ref?.()
+      try {
+        current.postMessage({ type: 'stop' })
+      } catch {
+        // Worker may already have exited.
       }
+      let timeout
+      await Promise.race([
+        done,
+        new Promise(resolve => {
+          timeout = setTimeout(async () => {
+            try { await current.terminate() } catch { /* ignore */ }
+            resolve()
+          }, 5000)
+          timeout.unref?.()
+        }),
+      ])
+      if (timeout) clearTimeout(timeout)
     },
   }
 }
@@ -255,11 +325,13 @@ export function installRecoveryUnit({
   sourceDir = path.resolve(import.meta.dirname, 'systemd'),
   targetDir = fs.existsSync('/host-systemd') ? '/host-systemd' : '/etc/systemd/system',
 } = {}) {
-  const src = path.join(sourceDir, RECOVERY_UNIT)
-  if (!fs.existsSync(src)) fail('update-failed', 'The recovery startup unit is missing from the tools image.')
   prepareDirectory(targetDir, 0o755)
-  writeAtomic(path.join(targetDir, RECOVERY_UNIT), fs.readFileSync(src), { mode: 0o644 })
-  return { ok: true, unit: RECOVERY_UNIT, targetDir }
+  for (const unit of RECOVERY_UNITS) {
+    const src = path.join(sourceDir, unit)
+    if (!fs.existsSync(src)) fail('update-failed', `The startup unit ${unit} is missing from the tools image.`)
+    writeAtomic(path.join(targetDir, unit), fs.readFileSync(src), { mode: 0o644 })
+  }
+  return { ok: true, unit: RECOVERY_UNIT, units: [...RECOVERY_UNITS], targetDir }
 }
 
 function normalizeRegistration(value) {
@@ -483,6 +555,15 @@ export async function runUpdate({
     promoteStagingDir(stagingDir, targetReleaseDir)
     targetCompose = composeFor({ release: targetRelease, releaseDir: targetReleaseDir })
     targetCompose('pull')
+    // compose.yml has no tools service, so explicitly pull the verified tools digest before pausing.
+    const toolsPull = run('docker', ['pull', '--quiet', targetRelease.images.tools], {
+      env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
+      encoding: 'utf8',
+      timeout: 300_000,
+    })
+    if (toolsPull?.status !== 0 || toolsPull?.error) {
+      fail('update-failed', 'Could not download the Zentra tools image. Nothing was changed.')
+    }
     setStep(steps, 'download', 'done')
   } catch (error) {
     fs.rmSync(stagingDir, { recursive: true, force: true })
@@ -521,7 +602,7 @@ export async function runUpdate({
     setStep(steps, 'pause', 'done')
   } catch (error) {
     setStep(steps, 'pause', 'failed', error.message)
-    heartbeat.stop()
+    await heartbeat.stop()
     if (jobsStopped) {
       try { getPreviousCompose()('startJobs') } catch { /* best effort */ }
     }
@@ -581,7 +662,7 @@ export async function runUpdate({
     setStep(steps, 'backup', 'done')
   } catch (error) {
     setStep(steps, 'backup', 'failed', error.message)
-    heartbeat.stop()
+    await heartbeat.stop()
     try { getPreviousCompose()('startJobs') } catch { /* best effort */ }
     currentState = 'failed'
     statusMessage = error.message
@@ -617,10 +698,11 @@ export async function runUpdate({
         print,
         now,
         onHeartbeat: () => heartbeat.refresh(),
+        onBeforeUnpause: () => heartbeat.stop(),
       })
       return { ok: false, phase, rolledBack: true, failedVolumes: rb.failedVolumes, error }
     } finally {
-      heartbeat.stop()
+      await heartbeat.stop()
     }
   }
 
@@ -705,7 +787,7 @@ export async function runUpdate({
   })
   if (readState(etcDir)) writeState(etcDir, { installed: targetVersion, installing: null })
   updateHostWrapper(commandPath, targetVersion, targetRelease.images.tools)
-  heartbeat.stop()
+  await heartbeat.stop()
   setStep(steps, 'open', 'done')
   currentState = 'succeeded'
   statusMessage = `Updated to Zentra ${targetVersion}.`
@@ -827,7 +909,7 @@ export async function repairUpdate({
       targetCompose('checkReady')
       if (readState(etcDir)) writeState(etcDir, { installed: toVersion, installing: null })
       updateHostWrapper(commandPath, toVersion, targetRelease.images.tools)
-      heartbeat.stop()
+      await heartbeat.stop()
       writeStatus(updateDir, {
         ...(token ? { token } : {}),
         ...(fromVersion ? { from: fromVersion } : {}),
@@ -857,7 +939,7 @@ export async function repairUpdate({
       previousCompose('up')
       previousCompose('checkReady')
       if (readState(etcDir)) writeState(etcDir, { installed: fromVersion, installing: null })
-      heartbeat.stop()
+      await heartbeat.stop()
       writeStatus(updateDir, {
         ...(token ? { token } : {}),
         from: fromVersion,
@@ -899,11 +981,12 @@ export async function repairUpdate({
       print,
       now,
       onHeartbeat: () => heartbeat.refresh(),
+      onBeforeUnpause: () => heartbeat.stop(),
     })
-    heartbeat.stop()
+    await heartbeat.stop()
     return { ok: true, recovered: true, action: 'rolled-back', failedVolumes: rb.failedVolumes }
   } catch (error) {
-    heartbeat.stop()
+    await heartbeat.stop()
     throw error
   }
 }

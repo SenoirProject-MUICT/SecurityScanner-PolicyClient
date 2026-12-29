@@ -122,6 +122,47 @@ test('update.goes-back leaves everything untouched when release signature verifi
   assert.equal(status.state, 'failed')
 })
 
+test('update.goes-back fails cleanly before pausing when pulling the target tools digest fails', async t => {
+  const env = setupRollbackServer(t)
+  const events = []
+  const result = await runUpdate({
+    etcDir: env.etcDir,
+    updateDir: env.updateDir,
+    backupsDir: env.backupsDir,
+    releasesRoot: env.releasesRoot,
+    installed: '1.4.0',
+    fromRelease: env.verifiedFrom,
+    targetTag: 'v1.5.0',
+    owner: me,
+    drainMs: 0,
+    statfs: () => ({ bavail: 1000, bsize: 10 * 1024 * 1024 }),
+    downloadFn: env.downloadFn,
+    createBackupFn: () => {
+      events.push('backup')
+      throw new Error('must not back up when tools image pull fails')
+    },
+    composeFor: () => (action) => {
+      events.push(`compose:${action}`)
+      return ''
+    },
+    run: (_file, args) => {
+      if (args[0] === 'pull' && args.includes(env.toRel.images.tools)) {
+        return { status: 1, stdout: '', stderr: 'registry unavailable' }
+      }
+      return { status: 0, stdout: '', stderr: '' }
+    },
+  })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.phase, 'download')
+  assert.equal(result.rolledBack, false)
+  assert.deepEqual(events, ['compose:pull'])
+  assert.deepEqual(readState(env.etcDir), { format: 1, installed: '1.4.0', installing: null })
+  const status = JSON.parse(fs.readFileSync(path.join(env.updateDir, 'status.json'), 'utf8'))
+  assert.equal(status.paused, false)
+  assert.equal(status.state, 'failed')
+})
+
 test('update.goes-back reopens and restarts jobs when pre-update backup fails', async t => {
   const env = setupRollbackServer(t)
   const events = []

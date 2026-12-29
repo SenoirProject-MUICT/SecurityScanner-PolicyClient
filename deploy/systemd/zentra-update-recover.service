@@ -1,7 +1,8 @@
 [Unit]
 Description=Zentra interrupted update recovery
-After=docker.service
+After=docker.service zentra-update-pause.service
 Requires=docker.service
+Wants=zentra-update-pause.service
 
 [Service]
 Type=oneshot

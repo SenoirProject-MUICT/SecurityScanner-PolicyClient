@@ -270,6 +270,7 @@ export async function rollbackUpdate({
   postgresImage = fromRelease?.images?.db ?? DB_IMAGE,
   now = () => new Date(),
   onHeartbeat,
+  onBeforeUnpause,
 } = {}) {
   if (!backupId || !BACKUP_ID_PATTERN.test(backupId)) {
     fail('rollback-failed', 'No valid pre-update backup was found to roll back to.')
@@ -403,6 +404,7 @@ export async function rollbackUpdate({
       phase: 'idle',
       failedVolumes: allFailedVolumes,
     })
+    await onBeforeUnpause?.()
     pushStatus({
       state: 'failed',
       paused: false,

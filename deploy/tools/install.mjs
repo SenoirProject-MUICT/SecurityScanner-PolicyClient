@@ -278,7 +278,7 @@ async function main() {
     const parsed = validateUpdateArgs(args.slice(1))
     if (parsed.mode === 'install-units') {
       const unitResult = installRecoveryUnit()
-      print(`Installed ${unitResult.unit}.`)
+      print(`Installed ${unitResult.units.join(', ')}.`)
       return
     }
     const secrets = readSecrets(etc)

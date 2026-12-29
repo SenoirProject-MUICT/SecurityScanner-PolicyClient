@@ -6,6 +6,8 @@ import { folder, me, release, releaseFolder } from './fixtures.mjs'
 import { ensureSecrets, writeSettings } from './config.mjs'
 import { readState, writeState } from './state.mjs'
 import { verifyRelease } from './verify.mjs'
+import { createBackup } from './backup.mjs'
+import { restoreBackup } from './restore.mjs'
 import { writeBackupFixture } from './update.test-helpers.mjs'
 import {
   DEFAULT_UPDATE_JOURNAL_FILE,
@@ -142,32 +144,41 @@ test('validateUpdateArgs accepts safe commands and rejects invalid or dangerous 
   }
 })
 
-test('status.json pause heartbeat writes atomically with API-readable mode 0640 and refreshes', async t => {
+test('status.json pause heartbeat writes atomically with mode 0640 and refreshes while main thread is blocked', async t => {
   const dir = path.join(folder(t), 'update')
   fs.mkdirSync(dir, { recursive: true })
   const statusFile = path.join(dir, 'status.json')
 
-  let counter = 0
   const hb = createPauseHeartbeat({
     updateDir: dir,
     owner: me,
     intervalMs: 25,
-    getStatus: () => ({ state: 'running', step: ++counter }),
+    getStatus: () => ({ state: 'running', step: 1 }),
   })
-  t.after(() => hb.stop())
+  t.after(async () => { await hb.stop() })
 
   hb.start()
   const first = JSON.parse(fs.readFileSync(statusFile, 'utf8'))
   assert.equal(first.paused, true)
-  assert.equal(first.step, 1)
   assert.equal(fs.statSync(statusFile).mode & 0o777, 0o640)
   assert.deepEqual(fs.readdirSync(dir), ['status.json'])
 
-  await new Promise(resolve => setTimeout(resolve, 75))
-  hb.stop()
-  const refreshed = JSON.parse(fs.readFileSync(statusFile, 'utf8'))
-  assert.equal(refreshed.paused, true)
-  assert.ok(refreshed.step >= 2, `expected refresh, got step=${refreshed.step}`)
+  // Set mtime back by 10 seconds, then completely BLOCK the main thread (simulating spawnSync / hashing).
+  const oldTime = new Date(Date.now() - 10_000)
+  fs.utimesSync(statusFile, oldTime, oldTime)
+  const blockedBefore = fs.statSync(statusFile).mtimeMs
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150)
+
+  const afterBlock = fs.statSync(statusFile)
+  assert.ok(afterBlock.mtimeMs > blockedBefore, 'expected worker thread heartbeat to rewrite status.json while main thread was blocked')
+  assert.equal(JSON.parse(fs.readFileSync(statusFile, 'utf8')).paused, true)
+  assert.equal(afterBlock.mode & 0o777, 0o640)
+
+  // Stopping must complete before unpausing so no late worker tick overwrites paused:false.
+  await hb.stop()
+  fs.writeFileSync(statusFile, JSON.stringify({ state: 'succeeded', paused: false }))
+  await new Promise(resolve => setTimeout(resolve, 60))
+  assert.equal(JSON.parse(fs.readFileSync(statusFile, 'utf8')).paused, false)
 })
 
 test('update.previous-release runs all 8 steps in order, pauses, backs up, migrates, verifies, opens, and syncs repos', async t => {
@@ -225,6 +236,12 @@ test('update.previous-release runs all 8 steps in order, pauses, backs up, migra
   const wrapper = fs.readFileSync(env.commandPath, 'utf8')
   assert.match(wrapper, /version='1\.5\.0'/)
   assert.ok(wrapper.includes(env.toRel.images.tools))
+
+  // Target tools digest must be explicitly pulled during Step 2 download before pausing.
+  assert.ok(
+    env.dockerCalls.some(c => c.args[0] === 'pull' && c.args[1] === '--quiet' && c.args[2] === env.toRel.images.tools),
+    'expected explicit docker pull for targetRelease.images.tools',
+  )
 
   // Journal cleared and old failed volume cleaned up after step 8.
   assert.equal(fs.existsSync(journalFile), false)
@@ -421,4 +438,66 @@ test('rollbackUpdate keeps failed volumes, restores backup into new volumes, and
   assert.ok(isoCall, 'expected isolated DB check with --network none')
   assert.doesNotMatch(isoCall.options.input, /delete from auth\.sessions/i)
   assert.doesNotMatch(isoCall.options.input, /backup\.restored/i)
+})
+
+test('createBackup and restoreBackup exclude the active update.json journal', async t => {
+  const root = folder(t)
+  const etcDir = path.join(root, 'etc')
+  const backupsDir = path.join(root, 'backups')
+  const storageDir = path.join(root, 'storage')
+  const dbConfigDir = path.join(root, 'db_config')
+  for (const dir of [etcDir, backupsDir, storageDir, dbConfigDir]) fs.mkdirSync(dir, { recursive: true })
+  writeSettings(etcDir, { address: 'zentra.company.com', connection: 'auto' })
+  ensureSecrets(etcDir)
+  writeUpdateJournal(etcDir, { format: 1, phase: 'backup', fromVersion: '1.4.0', toVersion: '1.5.0' })
+  fs.writeFileSync(path.join(storageDir, 'pic.txt'), 'ok')
+  fs.writeFileSync(path.join(dbConfigDir, 'custom.conf'), '# cfg\n')
+
+  const created = createBackup({
+    etcDir,
+    backupsDir,
+    storageDir,
+    dbConfigDir,
+    version: '1.4.0',
+    postgres: '17.12.0.006',
+    kind: 'pre-update',
+    paused: true,
+    run: () => ({ status: 0, stdout: '', stderr: '' }),
+  })
+  assert.equal(created.manifest.files.some(item => item.path === 'etc/update.json'), false)
+  assert.equal(fs.existsSync(path.join(created.backupDir, 'etc', 'update.json')), false)
+
+  // Defense in depth: even an older backup that contains etc/update.json must never restore it.
+  const restoreEtc = path.join(root, 'restore-etc')
+  const legacyBackupDir = writeBackupFixture({
+    backupsDir,
+    id: 'legacy-with-journal',
+    version: '1.4.0',
+    postgres: '17.12.0.006',
+    kind: 'pre-update',
+    paused: true,
+    etcDir,
+  })
+  const legacyJournal = Buffer.from(JSON.stringify({ format: 1, phase: 'backup', fromVersion: '1.4.0', toVersion: '1.5.0' }))
+  fs.writeFileSync(path.join(legacyBackupDir, 'etc', 'update.json'), legacyJournal)
+  const manifestPath = path.join(legacyBackupDir, 'manifest.json')
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  const { sha256Hex, serializeManifest } = await import('./backup.mjs')
+  manifest.files.push({ path: 'etc/update.json', size: legacyJournal.length, sha256: sha256Hex(legacyJournal) })
+  manifest.files.sort((a, b) => a.path.localeCompare(b.path))
+  fs.writeFileSync(manifestPath, serializeManifest(manifest))
+
+  const restored = await restoreBackup({
+    from: legacyBackupDir,
+    backupsDir,
+    etcDir: restoreEtc,
+    version: '1.4.0',
+    postgres: '17.12.0.006',
+    hasLiveData: false,
+    yes: true,
+    run: () => ({ status: 0, stdout: '', stderr: '' }),
+  })
+  assert.equal(restored.ok, true)
+  assert.equal(fs.existsSync(path.join(restoreEtc, 'settings.env')), true)
+  assert.equal(fs.existsSync(path.join(restoreEtc, 'update.json')), false)
 })
