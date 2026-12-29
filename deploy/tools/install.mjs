@@ -369,6 +369,7 @@ async function main() {
       connection: choice.connection,
       ...(choice.trustedProxy ? { trustedProxy: choice.trustedProxy } : {}),
       ...(choice.webhooks !== undefined ? { webhooks: choice.webhooks } : {}),
+      ...(fs.existsSync('/host-systemd') ? { updateCheck: true } : {}),
     })
     settings = readSettings(etc)
   }
@@ -381,6 +382,7 @@ async function main() {
     writeAtomic(marked, number)
   }
   compose('up')
+  if (fs.existsSync('/host-systemd')) installRecoveryUnit({ targetDir: '/host-systemd' })
   const hash = await fingerprint(settings, ip)
   const script = fs.readFileSync(new URL('./zentra', import.meta.url), 'utf8')
   writeAtomic(command, script.replace('@VERSION@', number).replace('@TOOLS_IMAGE@', tools), { mode: 0o755 })
@@ -392,7 +394,8 @@ async function main() {
 }
 
 try {
-  await withLock('/var/lib/zentra/server.lock', main)
+  const waitForLock = mode === 'command' && args[0] === 'update' && args[1] === '--from-request'
+  await withLock('/var/lib/zentra/server.lock', main, undefined, waitForLock ? { waitSeconds: 1800 } : undefined)
 } catch (error) {
   const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy', 'command',
     'bad-command', 'damaged-backup', 'incompatible-backup', 'backup-failed', 'backup-db-failed',

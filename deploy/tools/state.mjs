@@ -125,11 +125,14 @@ export function writeState(dir, state) {
 
 // flock on inherited fd 3 holds the lock on our open file description even after
 // the utility exits. Never unlink the inode. The kernel closes it on process death.
-export function withLock(file, work, run = spawnSync) {
+export function withLock(file, work, run = spawnSync, { waitSeconds } = {}) {
   const fd = fs.openSync(file, fs.constants.O_CREAT | fs.constants.O_RDWR | fs.constants.O_NOFOLLOW, 0o600)
+  const flockArgs = Number.isInteger(waitSeconds) && waitSeconds > 0
+    ? ['-w', String(waitSeconds), '3']
+    : ['-n', '3']
   let asyncWork = false
   try {
-    const result = run('flock', ['-n', '3'], {
+    const result = run('flock', flockArgs, {
       env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'ignore', 'ignore', fd],
     })
     if (result.status === 1) fail('busy', 'Zentra is already running a server task.')

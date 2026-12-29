@@ -551,3 +551,43 @@ def test_job_file_ignores_symlink_fifo_and_oversized_files(tmp_path):
     inserted = fake_client.table.return_value.insert.call_args.args[0]
     assert inserted["area"] == "update"
     assert inserted["action"] == "update.succeeded"
+
+
+def test_server_update_recognizes_claimed_request_processing_file(
+    monkeypatch, settings_env, tmp_path
+):
+    _server_setup(monkeypatch, settings_env, tmp_path)
+    client = _client()
+    processing = tmp_path / ".request.processing"
+    processing.write_text(
+        json.dumps({"version": "v1.9.0", "token": VALID_TOKEN}),
+        "utf-8",
+    )
+
+    # Progress still reports waiting with the claimed token.
+    progress = client.get("/api/v1/updates/progress", headers={"X-Update-Token": VALID_TOKEN})
+    assert progress.status_code == 200
+    assert progress.json()["state"] == "waiting"
+    assert progress.json()["to"] == "1.9.0"
+
+    # Platform info shows waiting job.
+    info = client.get("/api/v1/platform/update").json()
+    assert info["job"] == {"token": VALID_TOKEN, "to": "1.9.0", "state": "waiting"}
+
+    # Second start request is refused with 409.
+    assert (
+        client.post(
+            "/api/v1/platform/update", json={"version": "v1.9.0"}, headers=SERVER_ORIGIN
+        ).status_code
+        == 409
+    )
+
+    # Cancel is refused with 409 because the helper already claimed the request.
+    assert (
+        client.delete(
+            "/api/v1/platform/update",
+            headers={**SERVER_ORIGIN, "X-Update-Token": VALID_TOKEN},
+        ).status_code
+        == 409
+    )
+    assert processing.exists()

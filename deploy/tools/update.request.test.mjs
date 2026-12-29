@@ -4,10 +4,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { folder, me, release, releaseFolder } from './fixtures.mjs'
-import { ensureSecrets, writeSettings } from './config.mjs'
-import { writeState } from './state.mjs'
+import { ensureSecrets, buildSettings, readSettings, writeSettings } from './config.mjs'
+import { withLock, writeState } from './state.mjs'
 import { verifyRelease } from './verify.mjs'
-import { writeUpdateJournal } from './rollback.mjs'
+import { readUpdateJournal, writeUpdateJournal } from './rollback.mjs'
 import { writeBackupFixture } from './update.test-helpers.mjs'
 import {
   REQUEST_PATH_UNIT,
@@ -15,6 +15,7 @@ import {
   REQUEST_UNITS,
   UPDATE_UNITS,
   installRecoveryUnit,
+  repairUpdate,
   runUpdate,
   runUpdateFromRequest,
   validateUpdateArgs,
@@ -371,4 +372,153 @@ test('runUpdate rejects invalid requestToken and preserves active pause on unfin
     refused('unfinished-update'),
   )
   assert.deepEqual(JSON.parse(fs.readFileSync(statusPath, 'utf8')), pausedStatus)
+})
+
+test('fresh server setup installs and enables update watcher and sets ZENTRA_UPDATE_CHECK=true', t => {
+  const dir = folder(t)
+  assert.equal(buildSettings({ address: 'zentra.company.com', connection: 'auto', updateCheck: true }).ZENTRA_UPDATE_CHECK, 'true')
+  assert.equal(buildSettings({ address: 'zentra.company.com', connection: 'auto' }).ZENTRA_UPDATE_CHECK, undefined)
+  writeSettings(dir, { address: 'zentra.company.com', connection: 'auto', updateCheck: true })
+  assert.equal(readSettings(dir).ZENTRA_UPDATE_CHECK, 'true')
+  writeSettings(dir, { address: 'zentra.company.com', connection: 'auto', updateCheck: false })
+  assert.equal(readSettings(dir).ZENTRA_UPDATE_CHECK, 'false')
+
+  const installSh = fs.readFileSync(path.resolve(import.meta.dirname, '../install.sh'), 'utf8')
+  assert.match(installSh, /\/etc\/systemd\/system:\/host-systemd/)
+  assert.match(installSh, /systemctl enable --now zentra-update\.path/)
+
+  const installMjs = fs.readFileSync(path.resolve(import.meta.dirname, './install.mjs'), 'utf8')
+  assert.match(installMjs, /updateCheck:\s*true/)
+  assert.match(installMjs, /installRecoveryUnit\(\{\s*targetDir:\s*'\/host-systemd'\s*\}\)/)
+  assert.match(installMjs, /waitSeconds/)
+})
+
+test('runUpdateFromRequest keeps .request.processing visible during getFromRelease and writes failure status safely', async t => {
+  const env = setupServer(t)
+  const reqFile = path.join(env.updateDir, 'request.json')
+  const processingFile = path.join(env.updateDir, '.request.processing')
+  fs.writeFileSync(reqFile, JSON.stringify({ version: 'v1.5.0', token: TOKEN }), { mode: 0o600 })
+
+  let sawProcessing = false
+  await assert.rejects(
+    () => runUpdateFromRequest({
+      ...env,
+      installed: '1.4.0',
+      owner: me,
+      expectedUid: process.getuid(),
+      getFromRelease: () => {
+        sawProcessing = fs.existsSync(processingFile)
+        assert.equal(fs.existsSync(reqFile), false)
+        throw Object.assign(new Error('signature bad'), { code: 'signature' })
+      },
+    }),
+    refused('signature'),
+  )
+  assert.equal(sawProcessing, true)
+  assert.equal(fs.existsSync(processingFile), false)
+  const status = JSON.parse(fs.readFileSync(path.join(env.updateDir, 'status.json'), 'utf8'))
+  assert.equal(status.token, TOKEN)
+  assert.equal(status.state, 'failed')
+  assert.equal(status.paused, false)
+  assert.equal(status.to, '1.5.0')
+
+  // Must NOT overwrite an active recovery pause if journal is non-idle.
+  const pausedStatus = { state: 'running', paused: true, token: 'P'.repeat(43) }
+  fs.writeFileSync(path.join(env.updateDir, 'status.json'), JSON.stringify(pausedStatus), { mode: 0o640 })
+  writeUpdateJournal(env.etcDir, { format: 1, phase: 'migrate', fromVersion: '1.4.0', toVersion: '1.5.0' })
+  fs.writeFileSync(reqFile, JSON.stringify({ version: 'v1.5.0', token: TOKEN }), { mode: 0o600 })
+  await assert.rejects(
+    () => runUpdateFromRequest({
+      ...env,
+      installed: '1.4.0',
+      owner: me,
+      expectedUid: process.getuid(),
+      getFromRelease: () => {
+        throw Object.assign(new Error('signature bad'), { code: 'signature' })
+      },
+    }),
+    refused('signature'),
+  )
+  assert.equal(fs.existsSync(processingFile), false)
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(env.updateDir, 'status.json'), 'utf8')), pausedStatus)
+})
+
+test('runUpdate persists check and download journals before running status and repairUpdate recovers after reboot', async t => {
+  const env = setupServer(t)
+  let journalDuringCheck = null
+  let journalDuringDownload = null
+
+  const result = await runUpdate({
+    ...env,
+    installed: '1.4.0',
+    fromRelease: env.fromRel,
+    targetTag: 'v1.5.0',
+    requestToken: TOKEN,
+    owner: me,
+    statfs: () => {
+      journalDuringCheck = readUpdateJournal(env.etcDir)
+      return { bavail: 10000000, bsize: 4096 }
+    },
+    downloadFn: async () => {
+      journalDuringDownload = readUpdateJournal(env.etcDir)
+      throw new Error('simulated reboot during download')
+    },
+  })
+
+  assert.equal(result.ok, false)
+  assert.equal(journalDuringCheck?.phase, 'check')
+  assert.equal(journalDuringCheck?.token, TOKEN)
+  assert.equal(journalDuringDownload?.phase, 'download')
+  assert.equal(journalDuringDownload?.token, TOKEN)
+  assert.equal(readUpdateJournal(env.etcDir), null)
+
+  // Simulate power cut mid-download: download journal + running status + stale .request.processing.
+  writeUpdateJournal(env.etcDir, {
+    format: 1,
+    phase: 'download',
+    fromVersion: '1.4.0',
+    toVersion: '1.5.0',
+    token: TOKEN,
+    startedAt: '2026-12-29T12:00:00Z',
+  })
+  fs.writeFileSync(path.join(env.updateDir, 'status.json'), JSON.stringify({
+    token: TOKEN,
+    state: 'running',
+    paused: false,
+    from: '1.4.0',
+    to: '1.5.0',
+  }), { mode: 0o640 })
+  fs.writeFileSync(path.join(env.updateDir, '.request.processing'), JSON.stringify({ version: 'v1.5.0', token: TOKEN }), { mode: 0o600 })
+
+  const repaired = await repairUpdate({
+    etcDir: env.etcDir,
+    updateDir: env.updateDir,
+    backupsDir: env.backupsDir,
+    releasesRoot: env.releasesRoot,
+    commandPath: env.commandPath,
+    owner: me,
+  })
+  assert.equal(repaired.ok, true)
+  assert.equal(repaired.action, 'cleaned')
+  assert.equal(readUpdateJournal(env.etcDir), null)
+  assert.equal(fs.existsSync(path.join(env.updateDir, '.request.processing')), false)
+  const after = JSON.parse(fs.readFileSync(path.join(env.updateDir, 'status.json'), 'utf8'))
+  assert.equal(after.token, TOKEN)
+  assert.equal(after.state, 'failed')
+  assert.equal(after.paused, false)
+})
+
+test('withLock waits for lock when waitSeconds is set and service allows lock wait timeout', t => {
+  const lock = path.join(folder(t), 'lock')
+  let capturedArgs = null
+  const result = withLock(lock, () => 'ok', (_cmd, args) => {
+    capturedArgs = args
+    return { status: 0 }
+  }, { waitSeconds: 1800 })
+  assert.equal(result, 'ok')
+  assert.deepEqual(capturedArgs, ['-w', '1800', '3'])
+
+  const serviceUnit = fs.readFileSync(path.join(systemdSourceDir, REQUEST_SERVICE_UNIT), 'utf8')
+  const match = serviceUnit.match(/TimeoutStartSec=(\d+)/)
+  assert.ok(match && Number(match[1]) >= 5400)
 })

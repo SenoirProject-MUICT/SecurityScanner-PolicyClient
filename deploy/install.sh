@@ -61,8 +61,16 @@ docker image inspect "$tools" >/dev/null 2>&1 || docker pull "$tools" >/dev/null
   fail 'Check the connection to ghcr.io and try again.'
 tty=
 if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
-exec docker run --rm --init -i $tty --log-driver none --network host \
+systemd_mount=
+if [ -d /etc/systemd/system ]; then systemd_mount='-v /etc/systemd/system:/host-systemd'; fi
+docker run --rm --init -i $tty --log-driver none --network host \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /etc/zentra:/etc/zentra -v /var/lib/zentra:/var/lib/zentra \
   -v /opt/zentra/releases:/opt/zentra/releases -v /usr/local/bin:/host-bin \
+  $systemd_mount \
   "$tools" install.mjs "$version" "$tools" install "$ip" "$@"
+if command -v systemctl >/dev/null 2>&1 && [ -f /etc/systemd/system/zentra-update.path ]; then
+  systemctl daemon-reload
+  systemctl enable zentra-update-pause.service zentra-update-recover.service
+  systemctl enable --now zentra-update.path
+fi

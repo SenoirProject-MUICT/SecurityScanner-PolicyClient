@@ -130,9 +130,12 @@ def start_platform(user: AuthenticatedUser, version: str, request: Request) -> d
         raise HTTPException(422, "Choose a known version newer than the installed version.")
     with _starting:
         req_path = directory / "request.json"
-        if _path_exists_no_follow(req_path) or _job_file(directory / "status.json").get(
-            "state"
-        ) in {"running", "restarting"}:
+        processing_path = directory / PROCESSING_FILE
+        if (
+            _path_exists_no_follow(req_path)
+            or (server and _path_exists_no_follow(processing_path))
+            or _job_file(directory / "status.json").get("state") in {"running", "restarting"}
+        ):
             raise HTTPException(status_code=409, detail="An update is already running.")
         if not _is_newer(version, APP_VERSION) or not any(
             item["tag"] == version for item in _releases()[0]
@@ -183,7 +186,9 @@ def cancel_platform(user: AuthenticatedUser, request: Request, token: str | None
         try:
             entry = os.lstat(req_path)
         except FileNotFoundError:
-            if status.get("state") in {"running", "restarting"}:
+            if (server and _path_exists_no_follow(directory / PROCESSING_FILE)) or status.get(
+                "state"
+            ) in {"running", "restarting"}:
                 raise HTTPException(
                     status_code=409,
                     detail="The update has already started and can't be cancelled.",
@@ -251,7 +256,7 @@ def platform_info(request: Request, *, force: bool = False) -> dict:
     installed_at = None
     if directory and (server or _is_local(request)):
         status = _job_file(directory / "status.json")
-        pending = _job_file(directory / "request.json", limit=MAX_REQUEST_BYTES)
+        pending = _pending_request(directory, include_processing=server)
         if server and status:
             _record_outcome_if_new(directory, status)
         if status.get("state") == "succeeded" and status.get("to") == APP_VERSION:
@@ -321,6 +326,16 @@ def _record_outcome_if_new(directory: Path, status: dict) -> None:
             )
         except OSError:
             logger.warning("Could not persist update audit marker")
+
+
+PROCESSING_FILE = ".request.processing"
+
+
+def _pending_request(directory: Path, *, include_processing: bool) -> dict:
+    pending = _job_file(directory / "request.json", limit=MAX_REQUEST_BYTES)
+    if pending.get("token") or not include_processing:
+        return pending
+    return _job_file(directory / PROCESSING_FILE, limit=MAX_REQUEST_BYTES)
 
 
 def _path_exists_no_follow(path: Path) -> bool:
@@ -403,7 +418,7 @@ def progress(token: str, request: Request) -> dict:
     directory = Path(settings.update_dir)
     status = _job_file(directory / "status.json")
     if not _has_token(status, token):
-        asked = _job_file(directory / "request.json") if server else {}
+        asked = _pending_request(directory, include_processing=True) if server else {}
         if not _has_token(asked, token):
             raise HTTPException(status_code=404, detail="No update is running.")
         status = {

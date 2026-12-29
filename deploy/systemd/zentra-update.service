@@ -9,4 +9,4 @@ ExecStart=/usr/local/bin/zentra update --from-request
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
-TimeoutStartSec=3600
+TimeoutStartSec=5400
