@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { BRAND } from '@/constants/brand'
@@ -39,37 +40,40 @@ function OwnerPreview({ message, backAt }: { message: string | null; backAt: str
 }
 
 function PreviewContent({ message, backAt }: { message: string | null; backAt: string | null }) {
+  const { t } = useTranslation()
   // Our preview link passes both fields, including an empty return time when it was cleared.
   // Direct links without a draft still preview the saved page.
   const needsSaved = message === null || backAt === null
   const saved = usePlatformMaintenance(needsSaved)
-  if (needsSaved && saved.isPending) return <PreviewStatus label="Loading maintenance preview…" />
+  if (needsSaved && saved.isPending) return <PreviewStatus label={t('maintenance.previewLoading')} />
   if (needsSaved && saved.isError) return <PreviewStatus retry={() => void saved.refetch()} />
   const formattedBack = formatBackAt(backAt ?? saved.data?.backAt ?? null)
 
   return (
-    <MaintenanceLayout preview footer={<span>Close this tab to return to settings.</span>}>
-      <MaintenanceCopy message={(message ?? saved.data?.message) || DEFAULT_MAINTENANCE_MESSAGE} formattedBack={formattedBack} />
-      <p className="mp-preview-caption">This is a preview. Maintenance settings haven’t changed.</p>
+    <MaintenanceLayout preview footer={<span>{t('maintenance.closeTab')}</span>}>
+      <MaintenanceCopy message={(message ?? saved.data?.message) || t('maintenance.defaultMessage')} formattedBack={formattedBack} />
+      <p className="mp-preview-caption">{t('maintenance.previewCaption')}</p>
     </MaintenanceLayout>
   )
 }
 
-function PreviewStatus({ label = 'Checking access…', retry }: { label?: string; retry?: () => void }) {
+function PreviewStatus({ label, retry }: { label?: string; retry?: () => void }) {
+  const { t } = useTranslation()
   return (
     <MaintenanceLayout preview>
-      <h1>Maintenance preview</h1>
+      <h1>{t('maintenance.previewTitle')}</h1>
       {retry ? (
         <>
-          <p className="mp-msg" role="alert">Couldn’t load the preview. Check your connection and try again.</p>
-          <Button type="button" className="mp-check" onClick={retry}>Try again</Button>
+          <p className="mp-msg" role="alert">{t('maintenance.previewError')}</p>
+          <Button type="button" className="mp-check" onClick={retry}>{t('maintenance.tryAgain')}</Button>
         </>
-      ) : <p className="mp-msg" role="status">{label}</p>}
+      ) : <p className="mp-msg" role="status">{label ?? t('maintenance.checkingAccess')}</p>}
     </MaintenanceLayout>
   )
 }
 
 function LiveMaintenancePage({ standalone }: { standalone: boolean }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
 
   const storeMessage = useMaintenanceStore((state) => state.message)
@@ -127,42 +131,45 @@ function LiveMaintenancePage({ standalone }: { standalone: boolean }) {
   }, [checkStatus])
 
   return (
-    <MaintenanceLayout footer={<>Platform owner? <Link to="/login" onClick={() => clear()}>Sign in</Link></>}>
+    <MaintenanceLayout footer={<>{t('maintenance.ownerQuestion')} <Link to="/login" onClick={() => clear()}>{t('maintenance.signIn')}</Link></>}>
       <MaintenanceCopy message={message || storeMessage || DEFAULT_MAINTENANCE_MESSAGE} formattedBack={formatBackAt(backAt ?? storeBackAt)} />
       <p className="mp-auto" role="status">
         {checking
-            ? 'Checking…'
-            : `This page checks every 30 seconds and reloads when ${BRAND.name} is back.`}
+            ? t('maintenance.checking')
+            : t('maintenance.autoNote', { name: BRAND.name })}
       </p>
       <Button type="button" className="mp-check" disabled={checking} onClick={() => void checkStatus(true)}>
-        Check again
+        {t('maintenance.checkAgain')}
       </Button>
     </MaintenanceLayout>
   )
 }
 
 function MaintenanceCopy({ message, formattedBack }: { message: string; formattedBack: string | null }) {
+  const { t } = useTranslation()
+  const text = message === DEFAULT_MAINTENANCE_MESSAGE ? t('maintenance.defaultMessage') : message
   return (
     <>
-      <h1>{BRAND.name} is down for maintenance</h1>
-      <p className="mp-msg">{message}</p>
-      {formattedBack && <p className="mp-when">Expected back around {formattedBack}.</p>}
+      <h1>{t('maintenance.downTitle', { name: BRAND.name })}</h1>
+      <p className="mp-msg">{text}</p>
+      {formattedBack && <p className="mp-when">{t('maintenance.backAround', { time: formattedBack })}</p>}
     </>
   )
 }
 
 function MaintenanceLayout({ children, footer, preview = false }: { children: ReactNode; footer?: ReactNode; preview?: boolean }) {
+  const { t } = useTranslation()
   useEffect(() => {
     const previousTitle = document.title
-    document.title = `${preview ? 'Maintenance preview' : 'Down for maintenance'} · ${BRAND.name}`
+    document.title = `${preview ? t('maintenance.previewTitle') : t('maintenance.downForTitle')} · ${BRAND.name}`
     return () => { document.title = previousTitle }
-  }, [preview])
+  }, [preview, t])
 
   return (
     <div className="mp-page">
       <div className="mp-wordmark">
         {BRAND.name}
-        {preview && <span className="mp-preview-note">Preview</span>}
+        {preview && <span className="mp-preview-note">{t('maintenance.preview')}</span>}
       </div>
       <main className="mp-main">{children}</main>
       {footer && <footer className="mp-footer">{footer}</footer>}

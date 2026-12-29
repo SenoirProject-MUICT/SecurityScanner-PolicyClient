@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ZentraMarkDrawn } from '@/components/zentra-mark-drawn'
 import { BRAND } from '@/constants/brand'
 
@@ -13,6 +14,7 @@ type WorkspaceLoadingProps = {
 }
 
 export function WorkspaceLoading({ onSettled, hidden = false }: WorkspaceLoadingProps) {
+  const { t } = useTranslation()
   const [isSlow, setIsSlow] = useState(false)
 
   useEffect(() => {
@@ -20,10 +22,10 @@ export function WorkspaceLoading({ onSettled, hidden = false }: WorkspaceLoading
     return () => window.clearTimeout(timer)
   }, [])
 
-  return <main className={`workspace-loading${hidden ? ' is-hidden' : ''}`} role="status" aria-live="polite" aria-label={`Loading ${BRAND.name}`}>
+  return <main className={`workspace-loading${hidden ? ' is-hidden' : ''}`} role="status" aria-live="polite" aria-label={t('common.loadingName', { name: BRAND.name })}>
     <div className="workspace-loading-stack">
       <ZentraMarkDrawn onSettled={onSettled} />
-      {isSlow && <span className="workspace-loading-slow">Still loading…</span>}
+      {isSlow && <span className="workspace-loading-slow">{t('common.stillLoading')}</span>}
     </div>
   </main>
 }

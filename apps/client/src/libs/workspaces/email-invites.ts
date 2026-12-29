@@ -1,5 +1,6 @@
 import type { EmailInvite, EmailInviteServiceName } from './types'
 import { formatMonthDayAutoYear, formatMonthDayLongAutoYear } from '../format/index.ts'
+import i18n from '../i18n/index.ts'
 
 export const INVITE_TOKEN_SESSION_KEY = 'zentra.pending-invite-token'
 export const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -84,15 +85,15 @@ export function isMaskedEmailMismatch(userEmail: string, maskedEmail: string): b
 }
 
 export function inviteEmailServiceName(service?: EmailInviteServiceName | null): string {
-  if (service === 'Other') return 'Your mail server'
+  if (service === 'Other') return i18n.t('workspaces.invite.lib.mailServer')
   if (service === 'Brevo' || service === 'Resend' || service === 'Amazon SES') return service
-  return 'The email service'
+  return i18n.t('workspaces.invite.lib.emailService')
 }
 
 export function inviteEmailFailureBadge(service?: EmailInviteServiceName | null): string {
-  if (service === 'Other') return 'Mail server can’t send'
-  if (service === 'Brevo' || service === 'Resend' || service === 'Amazon SES') return `${service} can’t send`
-  return 'Email service can’t send'
+  if (service === 'Other') return i18n.t('workspaces.invite.lib.badgeMailServer')
+  if (service === 'Brevo' || service === 'Resend' || service === 'Amazon SES') return i18n.t('workspaces.invite.lib.badgeService', { service })
+  return i18n.t('workspaces.invite.lib.badgeEmailService')
 }
 
 export function inviteEmailFailureCopy(
@@ -102,28 +103,28 @@ export function inviteEmailFailureCopy(
 ): { heading: string; dialogTip: string; rowTip: string } {
   const name = inviteEmailServiceName(service)
   const heading = failureCode === 'recipient_rejected'
-    ? `${name} can’t send to ${email}`
-    : `${name} can’t send email right now`
+    ? i18n.t('workspaces.invite.lib.headingRecipient', { name, email })
+    : i18n.t('workspaces.invite.lib.headingGeneral', { name })
   return {
     heading,
-    dialogTip: `${name} didn’t take this email. Your platform owner can check why.`,
-    rowTip: `${name} didn’t take this email. Copy a new link and send it yourself.`,
+    dialogTip: i18n.t('workspaces.invite.lib.dialogTip', { name }),
+    rowTip: i18n.t('workspaces.invite.lib.rowTip', { name }),
   }
 }
 
 export function inviteRateLimitMessage(retryAfterSeconds?: number): string {
   if (typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
     if (retryAfterSeconds >= 20 * 3600) {
-      return 'Too many invitations. Try again tomorrow.'
+      return i18n.t('workspaces.invite.lib.rateTomorrow')
     }
     if (retryAfterSeconds >= 3600) {
       const hours = Math.max(1, Math.ceil(retryAfterSeconds / 3600))
-      return `Too many invitations. Try again in ${hours} ${hours === 1 ? 'hour' : 'hours'}.`
+      return i18n.t(hours === 1 ? 'workspaces.invite.lib.rateHourOne' : 'workspaces.invite.lib.rateHourMany', { hours })
     }
     const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60))
-    return `Too many invitations. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+    return i18n.t(minutes === 1 ? 'workspaces.invite.lib.rateMinuteOne' : 'workspaces.invite.lib.rateMinuteMany', { minutes })
   }
-  return 'Too many invitations. Try again later.'
+  return i18n.t('workspaces.invite.lib.rateLater')
 }
 
 export function inviteCreateErrorMessage(error: unknown): string {
@@ -134,12 +135,12 @@ export function inviteCreateErrorMessage(error: unknown): string {
     : undefined
 
   if (status === 429 || code === 'rate_limited') return inviteRateLimitMessage(retryAfterSeconds)
-  if (code === 'membership_exists') return 'This person is already a member.'
-  if (code === 'invite_exists') return 'This person already has an invitation. Make a new link under Invitations.'
-  if (code === 'validation_error' || status === 422) return 'Enter a valid email address.'
-  if (code === 'email_unavailable') return 'Email isn’t available right now. Create a link and send it yourself.'
+  if (code === 'membership_exists') return i18n.t('workspaces.invite.lib.alreadyMember')
+  if (code === 'invite_exists') return i18n.t('workspaces.invite.lib.inviteExists')
+  if (code === 'validation_error' || status === 422) return i18n.t('workspaces.invite.lib.validEmail')
+  if (code === 'email_unavailable') return i18n.t('workspaces.invite.lib.emailUnavailable')
   if (error instanceof Error && error.message) return error.message
-  return 'Please try again.'
+  return i18n.t('workspaces.invite.lib.tryAgain')
 }
 
 export function isOpenInvite(invite: EmailInvite): boolean {

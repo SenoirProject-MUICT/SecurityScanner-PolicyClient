@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { AuthSplitLayout } from '@/components/auth/auth-split-layout'
@@ -97,6 +98,7 @@ export function ConfirmEmailPage() {
 }
 
 function ConfirmEmailInner({ token }: { token: string | null }) {
+  const { t } = useTranslation()
   const { user, isLoading: authLoading } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -145,7 +147,7 @@ function ConfirmEmailInner({ token }: { token: string | null }) {
         setError(rateLimitWaitText(meta.retryAfterSeconds))
         return
       }
-      setError(meta.message || 'Couldn’t confirm your address. Check your connection and try again.')
+      setError(meta.message || t('auth.confirm.error'))
     } finally {
       setConfirming(false)
     }
@@ -159,7 +161,7 @@ function ConfirmEmailInner({ token }: { token: string | null }) {
   if (authLoading) {
     return (
       <AuthSplitLayout footer="">
-        <LoadingStatus className="invite-page-skeleton" label="Checking session">
+        <LoadingStatus className="invite-page-skeleton" label={t('auth.confirm.checking')}>
           <Skeleton className="h-7 w-56 max-w-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-10 w-full mt-2" />
@@ -179,10 +181,10 @@ function ConfirmEmailInner({ token }: { token: string | null }) {
           <StateView
             kind="not-found"
             illustration={<LostPageIllustration />}
-            title="This link doesn’t work"
-            description="Email isn’t connected right now, so this can’t be confirmed."
+            title={t('auth.confirm.deadTitle')}
+            description={t('auth.confirm.emailOffDesc')}
             headingRef={headingRef}
-            action={{ label: 'Open account settings', onClick: () => dismissTo('/?settings=account') }}
+            action={{ label: t('auth.confirm.openAccount'), onClick: () => dismissTo('/?settings=account') }}
           />
         </div>
       </AuthSplitLayout>
@@ -196,12 +198,12 @@ function ConfirmEmailInner({ token }: { token: string | null }) {
           <StateView
             kind="done"
             illustration={<CaughtUpIllustration />}
-            title="Your email address is confirmed"
+            title={t('auth.confirm.doneTitle')}
             description={user
-              ? `If you forget your password, you can now get a reset link at ${user.email}.`
-              : 'If you forget your password, you can now get a reset link by email.'}
+              ? t('auth.confirm.doneDescUser', { email: user.email })
+              : t('auth.confirm.doneDesc')}
             headingRef={headingRef}
-            action={{ label: user ? 'Open Zentra' : 'Sign in', onClick: () => dismissTo(user ? '/' : '/login') }}
+            action={{ label: user ? t('auth.confirm.openZentra') : t('auth.confirm.signIn'), onClick: () => dismissTo(user ? '/' : '/login') }}
           />
         </div>
       </AuthSplitLayout>
@@ -215,10 +217,10 @@ function ConfirmEmailInner({ token }: { token: string | null }) {
           <StateView
             kind="not-found"
             illustration={<LostPageIllustration />}
-            title="This link doesn’t work"
-            description="It works once, for 30 minutes, and only for the account that asked for it. You can send a new one in Settings, under Account."
+            title={t('auth.confirm.deadTitle')}
+            description={t('auth.confirm.deadDesc')}
             headingRef={headingRef}
-            action={{ label: 'Open account settings', onClick: () => dismissTo(user ? '/?settings=account' : '/login') }}
+            action={{ label: t('auth.confirm.openAccount'), onClick: () => dismissTo(user ? '/?settings=account' : '/login') }}
           />
         </div>
       </AuthSplitLayout>
@@ -232,16 +234,16 @@ function ConfirmEmailInner({ token }: { token: string | null }) {
         <StateView
           kind="done"
           illustration={<WaitingIllustration />}
-          title="Confirm your email address?"
-          description={`You’re signed in as ${user.email}. Confirming shows that this address is yours.`}
+          title={t('auth.confirm.confirmTitle')}
+          description={t('auth.confirm.confirmDesc', { email: user.email })}
           headingRef={headingRef}
           action={{
-            label: confirming ? 'Confirming…' : 'Confirm address',
+            label: confirming ? t('auth.confirm.confirming') : t('auth.confirm.confirm'),
             busy: confirming,
             onClick: () => void handleConfirm(),
           }}
           secondaryAction={{
-            label: 'Not now',
+            label: t('auth.confirm.notNow'),
             disabled: confirming,
             onClick: () => dismissTo('/'),
           }}

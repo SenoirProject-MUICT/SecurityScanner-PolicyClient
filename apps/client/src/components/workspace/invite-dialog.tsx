@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -7,7 +8,6 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/c
 import { Input } from '@/components/ui/input'
 import { EmailProviderLogo } from '@/components/settings-overlay/sections/admin/email-logos'
 import '@/components/settings-overlay/sections/admin/admin-email.css'
-import { BRAND } from '@/constants/brand'
 import { usePlatformRole } from '@/libs/platform/hooks'
 import type { EmailProvider } from '@/libs/platform/types'
 import {
@@ -207,6 +207,7 @@ function InviteForm({
   onEmailUnavailable: () => void
   close: () => void
 }) {
+  const { t } = useTranslation()
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -216,7 +217,7 @@ function InviteForm({
     setError('')
     const trimmed = email.trim()
     if (!trimmed || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(trimmed)) {
-      setError('Enter a valid email address.')
+      setError(t('auth.login.errors.validEmail'))
       inputRef.current?.focus()
       return
     }
@@ -228,7 +229,7 @@ function InviteForm({
       const code = cause && typeof cause === 'object' && 'code' in cause ? (cause as { code?: string }).code : undefined
       if (delivery === 'email' && code === 'email_unavailable') {
         onEmailUnavailable()
-        setError('Email was turned off. Click “Create invite link” to share a link instead.')
+        setError(t('workspaces.invite.emailOffError'))
         return
       }
       setError(inviteCreateErrorMessage(cause))
@@ -239,13 +240,13 @@ function InviteForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Invite a member</DialogTitle>
-        <DialogDescription>They join {workspaceName} as a Reviewer. You can change their role later.</DialogDescription>
+        <DialogTitle>{t('workspaces.invite.title')}</DialogTitle>
+        <DialogDescription>{t('workspaces.invite.description', { workspace: workspaceName })}</DialogDescription>
       </DialogHeader>
       <form className="team-invite-form" onSubmit={(event) => void submit(event)} noValidate>
         <FieldGroup>
           <Field data-invalid={Boolean(error) || undefined}>
-            <FieldLabel htmlFor="team-invite-email">Email address</FieldLabel>
+            <FieldLabel htmlFor="team-invite-email">{t('workspaces.invite.emailLabel')}</FieldLabel>
             <Input
               ref={inputRef}
               id="team-invite-email"
@@ -254,7 +255,7 @@ function InviteForm({
               autoFocus
               required
               maxLength={254}
-              placeholder="name@company.com"
+              placeholder={t('workspaces.invite.emailPlaceholder')}
               value={email}
               aria-invalid={Boolean(error)}
               aria-describedby={error ? 'team-invite-error team-invite-desc' : 'team-invite-desc'}
@@ -262,7 +263,7 @@ function InviteForm({
             />
             {error && <FieldError id="team-invite-error" role="alert">{error}</FieldError>}
             <FieldDescription id="team-invite-desc">
-              The person doesn’t need a {BRAND.name} account yet. Only this address can use the invitation.
+              {t('workspaces.invite.emailDesc')}
             </FieldDescription>
           </Field>
         </FieldGroup>
@@ -276,11 +277,11 @@ function InviteForm({
         )}
 
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={close}>Cancel</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={close}>{t('actions.cancel')}</Button>
           <Button type="submit" className="primary-action" disabled={busy || !email.trim()}>
             {busy
-              ? (emailReady ? 'Sending…' : 'Creating…')
-              : (emailReady ? 'Send invitation' : 'Create invite link')}
+              ? (emailReady ? t('workspaces.invite.sending') : t('workspaces.invite.creating'))
+              : (emailReady ? t('workspaces.invite.send') : t('workspaces.invite.createLink'))}
           </Button>
         </DialogFooter>
       </form>
@@ -307,6 +308,7 @@ function InviteResultView({
   onTryEmailAgain?: (invite: EmailInvite) => Promise<void>
   onEmailUnavailable: () => void
 }) {
+  const { t } = useTranslation()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [retryError, setRetryError] = useState('')
   const { invite, inviteUrl } = result.issued
@@ -331,26 +333,26 @@ function InviteResultView({
     }
   }
 
-  let title = `Send this link to ${invite.email}`
-  let description = `${BRAND.name} can’t send email yet, so send it yourself.`
-  let note = `Works once, until ${expiresLabel}. You see this link only now.`
+  let title = t('workspaces.invite.linkTitle', { email: invite.email })
+  let description = t('workspaces.invite.linkDesc')
+  let note = t('workspaces.invite.worksOnce', { date: expiresLabel })
   let failureCopy: ReturnType<typeof inviteEmailFailureCopy> | null = null
 
   if (result.kind === 'sent') {
-    title = 'Invitation on its way'
-    description = `${BRAND.name} is sending an email to ${invite.email}. You can also share the link yourself.`
+    title = t('workspaces.invite.sentTitle')
+    description = t('workspaces.invite.sentDesc', { email: invite.email })
   } else if (result.kind === 'rotated') {
-    title = `Send this link to ${invite.email}`
+    title = t('workspaces.invite.linkTitle', { email: invite.email })
     description = plainHttp
-      ? `The old link no longer works. ${BRAND.name} can’t send email over http, so copy it and send it yourself. The link isn’t encrypted: use a network you trust.`
-      : `The old link no longer works. ${BRAND.name} didn’t send this one, so copy it and send it yourself.`
+      ? t('workspaces.invite.rotatedHttp')
+      : t('workspaces.invite.rotated')
   } else if (result.kind === 'failed') {
     failureCopy = inviteEmailFailureCopy(invite.delivery.service, invite.delivery.failureCode, invite.email)
     title = failureCopy.heading
-    description = `${invite.email} got no email. Send this link yourself.`
-    note = `Works once, until ${expiresLabel}. You see this link only now. “Try email again” makes a new one.`
+    description = t('workspaces.invite.failedDesc', { email: invite.email })
+    note = t('workspaces.invite.failedNote', { date: expiresLabel })
   } else if (plainHttp) {
-    description = `${BRAND.name} can’t send email over http, so send it yourself. The link isn’t encrypted: use a network you trust.`
+    description = t('workspaces.invite.plainHttpDesc')
   }
 
   const failureProvider = result.kind === 'failed' ? serviceToProvider(invite.delivery.service) : null
@@ -388,16 +390,16 @@ function InviteResultView({
       <DialogFooter>
         {result.kind === 'failed' && onTryEmailAgain && (
           <Button type="button" variant="outline" disabled={busy} onClick={() => void tryEmailAgain()}>
-            {busy ? 'Sending…' : 'Try email again'}
+            {busy ? t('workspaces.invite.sending') : t('workspaces.invite.tryEmailAgain')}
           </Button>
         )}
         {(result.kind === 'sent' || result.kind === 'link') && (
           <Button type="button" variant="outline" disabled={busy} onClick={onInviteAnother}>
-            Invite another person
+            {t('workspaces.invite.inviteAnother')}
           </Button>
         )}
         <Button type="button" className="primary-action" disabled={busy} onClick={onDone}>
-          Done
+          {t('workspaces.invite.done')}
         </Button>
       </DialogFooter>
     </>

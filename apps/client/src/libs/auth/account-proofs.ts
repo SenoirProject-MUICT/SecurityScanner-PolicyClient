@@ -1,3 +1,4 @@
+import i18n from '@/libs/i18n'
 import { clearInviteHashFromUrl, isPlainHttpInviteEnvironment } from '@/libs/workspaces/email-invites'
 
 export const ACCOUNT_PROOF_TOKEN_PATTERN = /^[0-9a-f]{64}$/
@@ -74,16 +75,16 @@ export function getApiErrorMeta(cause: unknown): {
   }
 }
 
-export function rateLimitWaitText(retryAfterSeconds?: number, fallback = 'Try again later.'): string {
+export function rateLimitWaitText(retryAfterSeconds?: number, fallback?: string): string {
   if (typeof retryAfterSeconds === 'number' && retryAfterSeconds > 0) {
     if (retryAfterSeconds >= 3600) {
       const hours = Math.max(1, Math.ceil(retryAfterSeconds / 3600))
-      return `Too many tries. Wait ${hours} ${hours === 1 ? 'hour' : 'hours'} and try again.`
+      return i18n.t(hours === 1 ? 'auth.reset.rateLimited.hourOne' : 'auth.reset.rateLimited.hourMany', { hours })
     }
     const mins = Math.max(1, Math.ceil(retryAfterSeconds / 60))
-    return `Too many tries. Wait ${mins} ${mins === 1 ? 'minute' : 'minutes'} and try again.`
+    return i18n.t(mins === 1 ? 'auth.reset.rateLimited.minuteOne' : 'auth.reset.rateLimited.minuteMany', { minutes: mins })
   }
-  return fallback
+  return fallback ?? i18n.t('auth.reset.rateLimited.later')
 }
 
 export function createIdempotencyKey(): string {

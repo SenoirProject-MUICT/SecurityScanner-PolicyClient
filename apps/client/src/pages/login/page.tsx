@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Navigate, useLocation, useNavigate, useSearchParams, Link } from 'react-router'
 import { ArrowRight, Fingerprint, LockKeyhole } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { AuthSplitLayout } from '@/components/auth/auth-split-layout'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -16,8 +17,9 @@ import { useAuthCapabilities, useAuthMutations } from '@/libs/auth/hooks'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { BRAND } from '@/constants/brand'
 import { clearProofHashFromUrl, installNoReferrerMeta, readProofTokenFromHash } from '@/libs/auth/account-proofs'
-import { isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
+import { isPasswordWithinByteLimit } from '@/libs/auth/password'
 import { signInRateLimitMessage } from '@/libs/auth/rate-limit'
+import i18n from '@/libs/i18n'
 import { clearPendingInviteToken, formatMaskedEmail, isSafeRelativeRedirect, readPendingInviteToken } from '@/libs/workspaces/email-invites'
 import { usePublicMaintenance } from '@/libs/platform/hooks'
 import { MaintenancePage } from '@/components/maintenance/maintenance-page'
@@ -27,15 +29,15 @@ import { inspectEmailInvite, type InspectedEmailInvite } from '@/libs/workspaces
 import type { RegistrationAdmission } from '@/libs/auth/types'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
 
-const email = z.email('Enter a valid email address.')
+const email = z.email('auth.login.errors.validEmail')
 // The length rule belongs to new passwords only; sign-in just needs whatever the account already has.
-const signInSchema = z.object({ name: z.string(), email, password: z.string().min(1, 'Enter your password.') })
+const signInSchema = z.object({ name: z.string(), email, password: z.string().min(1, 'auth.login.errors.enterPassword') })
 const signUpSchema = z.object({
-  name: z.string().trim().min(1, 'Enter your name.').max(60, 'Use 60 characters or fewer.'),
+  name: z.string().trim().min(1, 'auth.login.errors.enterName').max(60, 'auth.login.errors.nameTooLong'),
   email,
   password: z.string()
-    .min(8, 'Use at least 8 characters.')
-    .refine(isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE),
+    .min(8, 'auth.login.errors.passwordShort')
+    .refine(isPasswordWithinByteLimit, 'auth.login.errors.passwordBytes'),
 })
 type Values = z.infer<typeof signInSchema>
 
@@ -46,6 +48,7 @@ function captureRegistrationToken(isRegisterRoute: boolean): string | null {
 }
 
 export function LoginPage() {
+  const { t } = useTranslation()
   const { user } = useAuth()
   const { signIn, signUp } = useAuthMutations()
   const isProd = useRuntimeModeStore((state) => state.isProd)
@@ -138,6 +141,7 @@ export function LoginPage() {
   const form = useForm<Values>({ resolver: zodResolver(isCreating ? (sendLink ? signInSchema.extend({ password: z.string() }) : signUpSchema) : signInSchema), defaultValues: { name: '', email: '', password: '' } })
   // useFormState rather than form.formState, which the React Compiler can leave showing a stale render.
   const { errors, isSubmitting } = useFormState({ control: form.control })
+  const errorText = (message?: string): string | undefined => message ? String(t(message as never)) : undefined
   const setFocus = form.setFocus
   useEffect(() => {
     if (waiting || !shouldFocus.current) return
@@ -161,7 +165,7 @@ export function LoginPage() {
       if (isCreating) {
         if (waiting || invalidLink) return
         if (needsCode && !joinCode.trim()) {
-          setError('Enter a join code from your team.')
+          setError(t('auth.login.errors.enterJoinCode'))
           return
         }
         const admission: RegistrationAdmission = inviteToken
@@ -169,7 +173,7 @@ export function LoginPage() {
           : needsCode ? { kind: 'joinCode', code: joinCode.trim() } : { kind: 'open' }
         if (sendLink) {
           if (isProd) await apiRequest(ApiRoute.auth.registrationEmail, { method: HttpMethod.Post, data: { email: values.email, admission } }, false)
-          setMessage('Check your email for a link to finish your account.')
+          setMessage(t('auth.login.errors.emailSent'))
           return
         }
         const created = await signUp(values.email, values.password, values.name.trim(), { admission, emailProofToken })
@@ -177,14 +181,14 @@ export function LoginPage() {
           if (inviteToken && isProd) clearPendingInviteToken()
           navigate(inviteToken && isProd ? '/' : redirectTo, { replace: true })
         }
-        else { setIsCreating(false); setMessage('Your account is ready. Check your email to confirm it, then sign in.') }
+        else { setIsCreating(false); setMessage(t('auth.login.errors.accountReady')) }
       } else {
         await signIn(values.email, values.password)
         navigate(redirectTo, { replace: true })
       }
     } catch (cause) {
       const limited = signInRateLimitMessage(cause)
-      setError(limited ?? (cause instanceof Error ? friendlyAuthError(cause.message) : `Could not ${isCreating ? 'create your account' : 'sign in'}. Please try again.`))
+      setError(limited ?? (cause instanceof Error ? friendlyAuthError(cause.message) : t(isCreating ? 'auth.login.errors.createFailed' : 'auth.login.errors.signInFailed')))
     }
   }
 
@@ -197,93 +201,93 @@ export function LoginPage() {
   async function continueAsDemo() {
     setError(''); setMessage('')
     try { await signIn('alex@zentra.demo', 'demo-password'); navigate('/', { replace: true }) }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not open the demo workspace.') }
+    catch (cause) { setError(cause instanceof Error ? cause.message : t('auth.login.errors.demoFailed')) }
   }
 
   return (
     <AuthSplitLayout>
           <div className="login-welcome">
-            <h2>{inviteDetails ? `Join ${inviteDetails.workspaceName}` : isCreating ? 'Create your account' : 'Welcome back'}</h2>
-            <p>{inviteDetails ? `${inviteDetails.inviterName} invited you. You’ll join as a Reviewer and can read the workspace’s policies and pull requests.` : isCreating ? (needsCode ? 'This Zentra is invite only. Open your invite link, or enter a join code from your team.' : 'Set up an account to keep your team’s policies together.') : 'Sign in to continue to your policy workspace.'}</p>
+            <h2>{inviteDetails ? t('auth.login.joinWorkspace', { name: inviteDetails.workspaceName }) : isCreating ? t('auth.login.createAccountTitle') : t('auth.login.welcomeBack')}</h2>
+            <p>{inviteDetails ? t('auth.login.invitedBody', { inviter: inviteDetails.inviterName }) : isCreating ? (needsCode ? t('auth.login.inviteOnlyBody') : t('auth.login.createBody')) : t('auth.login.signInBody')}</p>
           </div>
           <ConnectionNotice before="sign-in" />
           {error && <div role="alert" className="login-alert">{error}</div>}
           {message && <div role="status" className="login-success">{message}</div>}
-          {waiting && <p role="status">Checking registration…</p>}
-          {invalidLink && <p role="alert">This link doesn’t work. Ask for a new link or sign in if you already have an account.</p>}
+          {waiting && <p role="status">{t('auth.login.checking')}</p>}
+          {invalidLink && <p role="alert">{t('auth.login.invalidLink')}</p>}
           {!waiting && !invalidLink && <form className="login-form" onSubmit={form.handleSubmit(submit)} noValidate>
             {needsCode && <Field className="login-field">
-              <FieldLabel htmlFor="login-join-code">Join code</FieldLabel>
+              <FieldLabel htmlFor="login-join-code">{t('auth.login.joinCodeLabel')}</FieldLabel>
               <Input id="login-join-code" value={joinCode} onChange={(event) => setJoinCode(event.target.value)} maxLength={64} autoComplete="off" />
-              <p>Codes start with PD- and expire after 1, 7 or 30 days.</p>
+              <p>{t('auth.login.joinCodeHint')}</p>
             </Field>}
             {isCreating && !sendLink && (
               <Field className="login-field" data-invalid={Boolean(errors.name) || undefined}>
-                <FieldLabel htmlFor="login-name">Your name</FieldLabel>
+                <FieldLabel htmlFor="login-name">{t('auth.login.yourName')}</FieldLabel>
                 <Input
                   id="login-name"
                   {...form.register('name')}
                   autoComplete="name"
-                  placeholder="e.g. Alex Morgan"
+                  placeholder={t('auth.login.namePlaceholder')}
                   aria-invalid={Boolean(errors.name)}
                   aria-describedby={errors.name ? 'login-name-error' : undefined}
                 />
-                {errors.name && <FieldError id="login-name-error">{errors.name.message}</FieldError>}
+                {errors.name && <FieldError id="login-name-error">{errorText(errors.name.message)}</FieldError>}
               </Field>
             )}
             <Field className="login-field" data-invalid={Boolean(errors.email) || undefined}>
-              <FieldLabel htmlFor="login-email">Email address</FieldLabel>
+              <FieldLabel htmlFor="login-email">{t('auth.login.emailLabel')}</FieldLabel>
               <Input
                 id="login-email"
                 {...form.register('email')}
                 type="email"
                 autoComplete="email"
-                placeholder="you@company.com"
+                placeholder={t('auth.login.emailPlaceholder')}
                 aria-invalid={Boolean(errors.email)}
                 aria-describedby={errors.email ? 'login-email-error' : undefined}
               />
-              {inviteDetails && <p>The invitation is for {formatMaskedEmail(inviteDetails.maskedEmail)}. Type the full address.</p>}
-              {errors.email && <FieldError id="login-email-error">{errors.email.message}</FieldError>}
+              {inviteDetails && <p>{t('auth.login.invitationFor', { email: formatMaskedEmail(inviteDetails.maskedEmail) })}</p>}
+              {errors.email && <FieldError id="login-email-error">{errorText(errors.email.message)}</FieldError>}
             </Field>
-            {sendLink && <p>We’ll email you a link to finish your account.</p>}
+            {sendLink && <p>{t('auth.login.emailLinkNote')}</p>}
             {!sendLink && <Field className="login-field" data-invalid={Boolean(errors.password) || undefined}>
-              <FieldLabel htmlFor="login-password">Password</FieldLabel>
+              <FieldLabel htmlFor="login-password">{t('auth.login.passwordLabel')}</FieldLabel>
               <Input
                 id="login-password"
                 {...form.register('password')}
                 type="password"
                 autoComplete={isCreating ? 'new-password' : 'current-password'}
-                placeholder={isCreating ? 'At least 8 characters' : 'Your password'}
+                placeholder={isCreating ? t('auth.login.passwordNewPlaceholder') : t('auth.login.passwordPlaceholder')}
                 aria-invalid={Boolean(errors.password)}
                 aria-describedby={errors.password ? 'login-password-error' : undefined}
               />
-              {errors.password && <FieldError id="login-password-error">{errors.password.message}</FieldError>}
+              {errors.password && <FieldError id="login-password-error">{errorText(errors.password.message)}</FieldError>}
             </Field>}
-            {!isCreating && <button type="button" className="forgot-link" onClick={() => navigate('/forgot-password', { state: { email: form.getValues('email').trim() } })}>Forgot password?</button>}
-            <Button type="submit" className="login-submit" disabled={isSubmitting}>{isSubmitting ? 'One moment…' : isCreating ? (sendLink ? 'Send me the link' : needsCode || inviteToken ? 'Create account and join' : 'Create account') : 'Sign in'}<ArrowRight size={15} /></Button>
+            {!isCreating && <button type="button" className="forgot-link" onClick={() => navigate('/forgot-password', { state: { email: form.getValues('email').trim() } })}>{t('auth.login.forgot')}</button>}
+            <Button type="submit" className="login-submit" disabled={isSubmitting}>{isSubmitting ? t('auth.login.submitting') : isCreating ? (sendLink ? t('auth.login.sendLink') : needsCode || inviteToken ? t('auth.login.createAndJoin') : t('auth.login.createAccount')) : t('auth.login.signIn')}<ArrowRight size={15} /></Button>
           </form>}
           {!waiting && !invalidLink && needsCode && <>
-            <button type="button" className="forgot-link" aria-expanded={showAccessHelp} onClick={() => setShowAccessHelp((shown) => !shown)}>I don’t have a link or a code</button>
-            {showAccessHelp && <p>Ask someone on your team who already uses Zentra. The owner of a workspace can send you an invite link or give you a join code.</p>}
+            <button type="button" className="forgot-link" aria-expanded={showAccessHelp} onClick={() => setShowAccessHelp((shown) => !shown)}>{t('auth.login.noLink')}</button>
+            {showAccessHelp && <p>{t('auth.login.helpBody')}</p>}
           </>}
-          {isCreating && openRegistration && !inviteToken && !emailProofToken && <p className="login-help">Have a join code? Enter it after you create your account.</p>}
-          <p className="login-help">Connecting a tool? <Link to="/help/api">Read the API guide</Link></p>
+          {isCreating && openRegistration && !inviteToken && !emailProofToken && <p className="login-help">{t('auth.login.haveCode')}</p>}
+          <p className="login-help">{t('auth.login.connectingPrefix')}<Link to="/help/api">{t('auth.login.apiGuide')}</Link></p>
           {maintenance.data?.enabled && (
             <p className="demo-hint" role="status">
-              {BRAND.name} is in maintenance. Only the platform owner can sign in.
+              {t('auth.login.maintenanceHint', { name: BRAND.name })}
             </p>
           )}
-          <div className="login-switch">{isCreating ? 'Already have an account?' : `New to ${BRAND.name}?`} <button type="button" onClick={switchMode}>{isCreating ? 'Sign in' : 'Create an account'}</button></div>
-          {!isProd && <><div className="login-divider"><span>OR</span></div><Button variant="outline" className="demo-button" onClick={() => void continueAsDemo()}><Fingerprint size={15} /> Continue as demo user</Button><p className="demo-hint"><LockKeyhole size={12} /> Mock sign-in stays on this device. Any valid email works.</p></>}
-          {isProd && !isUnencryptedPage() && <p className="demo-hint"><LockKeyhole size={12} /> Authentication is securely handled by {BRAND.name}.</p>}
+          <div className="login-switch">{isCreating ? t('auth.login.alreadyHave') : t('auth.login.newTo', { name: BRAND.name })} <button type="button" onClick={switchMode}>{isCreating ? t('auth.login.signIn') : t('auth.login.createAccountLink')}</button></div>
+          {!isProd && <><div className="login-divider"><span>{t('auth.login.or')}</span></div><Button variant="outline" className="demo-button" onClick={() => void continueAsDemo()}><Fingerprint size={15} /> {t('auth.login.demo')}</Button><p className="demo-hint"><LockKeyhole size={12} /> {t('auth.login.mockHint')}</p></>}
+          {isProd && !isUnencryptedPage() && <p className="demo-hint"><LockKeyhole size={12} /> {t('auth.login.secureHint', { name: BRAND.name })}</p>}
     </AuthSplitLayout>
   )
 }
 
 /** Reword Supabase Auth errors that don't tell people what to do next. */
 function friendlyAuthError(message: string) {
-  if (message === 'User already registered') return 'An account with this email already exists. Sign in instead.'
-  if (message === 'Invalid login credentials') return 'That email and password don’t match. Check them and try again.'
-  if (/password/i.test(message) && /72\s+characters/i.test(message)) return PASSWORD_BYTE_LIMIT_MESSAGE
+  if (message === 'User already registered') return i18n.t('auth.login.errors.alreadyRegistered')
+  if (message === 'Invalid login credentials') return i18n.t('auth.login.errors.invalidCredentials')
+  if (/password/i.test(message) && /72\s+characters/i.test(message)) return i18n.t('auth.login.errors.passwordBytes')
   return message
 }

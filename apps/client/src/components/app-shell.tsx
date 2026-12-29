@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation, useNavigate, useNavigation, useOutlet } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { AppSidebar } from '@/components/shell/sidebar'
@@ -29,6 +30,7 @@ export function AppShell() {
 }
 
 function AppLayout() {
+  const { t } = useTranslation()
   const location = useLocation()
   const navigationState = useNavigation().state
   const outlet = useOutlet()
@@ -39,13 +41,13 @@ function AppLayout() {
   const enterWorkspace = useWorkspaceStore((state) => state.enterWorkspace)
   const hasUnsavedChanges = useWorkspaceStore((state) => state.hasUnsavedChanges)
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
-  const routeTitle = getRouteTitle(location.pathname)
+  const routeTitle = t(getRouteTitleKey(location.pathname))
   const trail = useBreadcrumbTrail()
   const search = useWorkspaceSearch()
   const topbarSearchRef = useRef<HTMLButtonElement>(null)
   function switchWorkspace(workspaceId: string) {
     // The route blocker can't undo enterWorkspace, so stop before the edit is thrown away.
-    if (hasUnsavedChanges) { toast.warning('Save or discard your workspace name change before leaving.'); return }
+    if (hasUnsavedChanges) { toast.warning(t('shell.unsavedToast')); return }
     enterWorkspace(workspaceId)
     const segments = location.pathname.split('/').filter(Boolean).slice(1)
     const isDetailRoute = (segments[0] === 'policies' && segments.length > 1) || (segments[0] === 'repositories' && segments.length > 1)
@@ -62,7 +64,7 @@ function AppLayout() {
       <SidebarProvider className="app-workspace-layout" style={{ '--sidebar-width': '15rem', '--sidebar-width-icon': '3.5rem' } as CSSProperties}>
         <AppSidebar
           workspaceId={selectedWorkspaceId}
-          workspaceName={selectedWorkspace ? displayWorkspaceName(selectedWorkspace.name) : 'Your workspace'}
+          workspaceName={selectedWorkspace ? displayWorkspaceName(selectedWorkspace.name) : t('shell.yourWorkspace')}
           workspaces={workspaces}
           onSelectWorkspace={switchWorkspace}
           onSearch={(fromDrawer) => search.show(fromDrawer ? topbarSearchRef.current : null)}
@@ -72,21 +74,21 @@ function AppLayout() {
         <div className="app-panel">
         <header className="topbar">
           <div className="topbar-context">
-            <SidebarTrigger aria-label="Toggle sidebar" aria-keyshortcuts="Meta+B Control+B" title="Toggle sidebar (⌘B or Ctrl+B)" />
+            <SidebarTrigger aria-label={t('shell.toggleSidebar')} aria-keyshortcuts="Meta+B Control+B" title={t('shell.toggleSidebarTitle')} />
             <UpdateAttentionDot />
             <Breadcrumb className="workspace-breadcrumb">
               <BreadcrumbList>
-                <BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId('/', selectedWorkspaceId)} />}>{selectedWorkspace ? displayWorkspaceName(selectedWorkspace.name) : 'Workspace'}</BreadcrumbLink></BreadcrumbItem>
+                <BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId('/', selectedWorkspaceId)} />}>{selectedWorkspace ? displayWorkspaceName(selectedWorkspace.name) : t('shell.workspace')}</BreadcrumbLink></BreadcrumbItem>
                 <BreadcrumbSeparator />
                 {trail ? trail.map((step) => <Fragment key={step.label + (step.to ?? '')}>
-                  <BreadcrumbItem className={step.to ? undefined : 'breadcrumb-current'}>{step.pending ? <span className="breadcrumb-pending" role="status" aria-label="Loading"><span aria-hidden="true" /></span> : step.to ? <BreadcrumbLink render={<NavLink to={withWorkspaceId(step.to, selectedWorkspaceId)} />}>{step.label}</BreadcrumbLink> : <BreadcrumbPage title={step.label}>{step.label}</BreadcrumbPage>}</BreadcrumbItem>
+                  <BreadcrumbItem className={step.to ? undefined : 'breadcrumb-current'}>{step.pending ? <span className="breadcrumb-pending" role="status" aria-label={t('shell.loading')}><span aria-hidden="true" /></span> : step.to ? <BreadcrumbLink render={<NavLink to={withWorkspaceId(step.to, selectedWorkspaceId)} />}>{step.label}</BreadcrumbLink> : <BreadcrumbPage title={step.label}>{step.label}</BreadcrumbPage>}</BreadcrumbItem>
                   {step !== trail[trail.length - 1] && <BreadcrumbSeparator />}
                 </Fragment>) : <BreadcrumbItem><BreadcrumbPage>{routeTitle}</BreadcrumbPage></BreadcrumbItem>}
               </BreadcrumbList>
             </Breadcrumb>
           </div>
           <div className="topbar-bell"><NotificationBell layout="topbar" workspaceId={selectedWorkspaceId} /></div>
-          <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search Zentra" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
+          <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label={t('shell.searchAria')} onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
         </header>
         <UpdateDialogs />
         {note}
@@ -126,16 +128,16 @@ export function SectionHeading({ eyebrow, title, description, action, clampTitle
   return <div className="section-heading"><div>{eyebrow && <p className="section-eyebrow">{eyebrow}</p>}<h1 className={clampTitle ? 'line-clamp-2' : undefined} title={clampTitle ? title : undefined}>{title}</h1>{description && <p className="section-description">{description}</p>}</div>{action && <div className="section-action">{action}</div>}</div>
 }
 
-function getRouteTitle(pathname: string) {
+function getRouteTitleKey(pathname: string) {
   const routePath = `/${pathname.split('/').filter(Boolean).slice(1).join('/')}`
-  if (routePath.startsWith('/policies/')) return 'Policy details'
-  if (routePath.startsWith('/repositories/')) return routePath.split('/').length > 3 ? 'Pull request' : 'Repository'
-  if (routePath.startsWith('/security-reviews/')) return routePath === '/security-reviews/risk-types' ? 'Risk types' : 'Security review'
-  if (routePath.startsWith('/training-data/')) return 'Training sample'
-  if (routePath === '/workspace-management') return 'Workspace settings'
-  if (routePath === '/api-keys') return 'API keys'
-  if (routePath === '/notifications') return 'Notifications'
-  return navigationGroups.flatMap((group) => group.items).find((item) => item.to === routePath)?.label ?? 'Overview'
+  if (routePath.startsWith('/policies/')) return 'shell.routes.policyDetails' as const
+  if (routePath.startsWith('/repositories/')) return routePath.split('/').length > 3 ? 'shell.routes.pullRequest' as const : 'shell.routes.repository' as const
+  if (routePath.startsWith('/security-reviews/')) return routePath === '/security-reviews/risk-types' ? 'shell.routes.riskTypes' as const : 'shell.routes.securityReview' as const
+  if (routePath.startsWith('/training-data/')) return 'shell.routes.trainingSample' as const
+  if (routePath === '/workspace-management') return 'shell.routes.workspaceSettings' as const
+  if (routePath === '/api-keys') return 'shell.routes.apiKeys' as const
+  if (routePath === '/notifications') return 'shell.routes.notifications' as const
+  return navigationGroups.flatMap((group) => group.items).find((item) => item.to === routePath)?.labelKey ?? 'shell.routes.overview'
 }
 
 /** Query values that describe one workspace's list state (filters, paging, the create dialog). */

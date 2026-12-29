@@ -1,6 +1,7 @@
-/** The one place the client reads its display language. English until the language picker lands (KAN-66). */
+/** The one place the client reads its display language. Follows `<html lang>` (kept by i18next). */
 export function getLanguage(): string {
-  return 'en'
+  if (typeof document === 'undefined') return 'en'
+  return document.documentElement.lang.toLowerCase().startsWith('th') ? 'th' : 'en'
 }
 
 /** Intl locale for a language. English keeps its date-order variant where a caller asks for one. */

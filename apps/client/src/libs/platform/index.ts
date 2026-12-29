@@ -30,6 +30,7 @@ export const platformService: PlatformService = {
   getFlags: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getFlags(),
   setFlag: (key, enabled, note) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).setFlag(key, enabled, note),
   getFeatures: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getFeatures(),
+  getPublicFeatures: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getPublicFeatures(),
   getPublicMaintenance: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getPublicMaintenance(),
   getMaintenance: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getMaintenance(),
   setMaintenance: (input) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).setMaintenance(input),

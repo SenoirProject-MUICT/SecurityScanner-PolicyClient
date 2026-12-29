@@ -23,6 +23,7 @@ import { useFeature, useFeatures } from '@/libs/features/hooks'
 import { usePlatformRole } from '@/libs/platform/hooks'
 import { pruneRecentSearches } from '@/libs/search/recent'
 import { SetupGate } from '@/components/setup/setup-gate'
+import { LanguageSync } from '@/components/language-sync'
 import { MaintenancePage } from '@/components/maintenance/maintenance-page'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
 import { markdownRoutes } from '@/pages/help/markdown-routes'
@@ -152,7 +153,7 @@ function RouteErrorPage({ sessionUnavailable = false }: { sessionUnavailable?: b
 function AuthRoot() {
   const unavailable = useAuthStore(state => state.unavailable)
   useEffect(() => { void initializeAuthStore() }, [])
-  return <SetupGate>{unavailable ? <RouteErrorPage sessionUnavailable /> : <Outlet />}</SetupGate>
+  return <><LanguageSync /><SetupGate>{unavailable ? <RouteErrorPage sessionUnavailable /> : <Outlet />}</SetupGate></>
 }
 
 /**

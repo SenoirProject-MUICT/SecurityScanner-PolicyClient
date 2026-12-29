@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useNavigate } from 'react-router'
 import { ChevronsUpDown, LogOut, UserRound } from 'lucide-react'
@@ -21,6 +22,7 @@ import { SetupGuideRestoreItem, SetupGuideRestoreSheetRow } from '@/components/s
 
 /** The person, at the bottom of the sidebar, with the menu that belongs to them. */
 export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout; onCloseDrawer?: () => void }) {
+  const { t } = useTranslation()
   const { user } = useAuth()
   const { signOut } = useAuthMutations()
   const navigate = useNavigate()
@@ -31,13 +33,13 @@ export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout
   // The phone header has room for the avatar only.
   const compact = rail || layout === 'bar'
   const isMobile = layout === 'drawer' || layout === 'bar'
-  const name = user?.name ?? 'Your account'
+  const name = user?.name ?? t('shell.yourAccount')
   const email = user?.email ?? ''
 
   async function handleSignOut() {
     setOpen(false)
     try { await signOut() }
-    catch (cause) { toast.error('Could not sign out', { description: cause instanceof Error ? cause.message : 'Something went wrong. Try again.' }); return }
+    catch (cause) { toast.error(t('shell.signOutError'), { description: cause instanceof Error ? cause.message : t('shell.signOutErrorFallback') }); return }
     navigate('/login', { replace: true })
   }
 
@@ -54,7 +56,7 @@ export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout
       </span>}
       {!compact && <ChevronsUpDown className="shell-chevron" aria-hidden="true" strokeWidth={1.75} />}
     </>
-  const triggerLabel = `Account menu, ${name}`
+  const triggerLabel = t('shell.accountMenuTrigger', { name })
 
   if (isMobile) return <>
     <button ref={trigger} type="button" className="shell-profile-trigger" data-layout={layout} aria-label={triggerLabel} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>
@@ -62,15 +64,15 @@ export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout
     </button>
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent side="bottom" showCloseButton={false} className="shell-menu-sheet">
-        <SheetHeader className="sr-only"><SheetTitle>Account menu</SheetTitle><SheetDescription>Your profile, settings and sign out.</SheetDescription></SheetHeader>
+        <SheetHeader className="sr-only"><SheetTitle>{t('shell.accountMenu')}</SheetTitle><SheetDescription>{t('shell.accountMenuDescription')}</SheetDescription></SheetHeader>
         <SheetGrab onDismiss={() => setOpen(false)} />
         <div className="shell-sheet-body">
           {user && <ProfileHeader name={name} email={email} src={user.avatarUrl} />}
           <div className="shell-menu-divider" />
-          <button type="button" className="shell-sheet-row" onClick={() => { setOpen(false); onCloseDrawer?.(); openSettings('account', trigger.current) }}><UserRound aria-hidden="true" strokeWidth={1.75} />Account</button>
+          <button type="button" className="shell-sheet-row" onClick={() => { setOpen(false); onCloseDrawer?.(); openSettings('account', trigger.current) }}><UserRound aria-hidden="true" strokeWidth={1.75} />{t('shell.account')}</button>
           <div className="shell-menu-divider" />
           <SetupGuideRestoreSheetRow onDone={() => setOpen(false)} />
-          <button type="button" className="shell-sheet-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />Sign out</button>
+          <button type="button" className="shell-sheet-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />{t('shell.signOut')}</button>
         </div>
       </SheetContent>
     </Sheet>
@@ -85,10 +87,10 @@ export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout
       <DropdownMenuContent className="shell-menu shell-profile-menu" side="right" align="end" sideOffset={8}>
         <ProfileHeader name={name} email={email} src={user?.avatarUrl} />
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="shell-menu-row" onClick={() => openSettings('account', trigger.current)}><UserRound aria-hidden="true" strokeWidth={1.75} />Account</DropdownMenuItem>
+        <DropdownMenuItem className="shell-menu-row" onClick={() => openSettings('account', trigger.current)}><UserRound aria-hidden="true" strokeWidth={1.75} />{t('shell.account')}</DropdownMenuItem>
         <SetupGuideRestoreItem />
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="shell-menu-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />Sign out</DropdownMenuItem>
+        <DropdownMenuItem className="shell-menu-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />{t('shell.signOut')}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   </>

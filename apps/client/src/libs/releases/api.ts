@@ -20,8 +20,13 @@ export const markWhatsNewRead = (version: string) =>
   apiRequest<{ lastReadVersion: string }>(ApiRoute.me.whatsNew, { method: HttpMethod.Put, data: { version } })
 
 export type ChecksLabel = 'checks' | 'pipeline'
+export type LanguagePreference = 'en' | 'th'
+export type Preferences = { checksLabel: ChecksLabel; language?: LanguagePreference; effectiveLanguage?: LanguagePreference }
 
-export const getPreferences = () => apiRequest<{ checksLabel: ChecksLabel }>(ApiRoute.me.preferences)
+export const getPreferences = () => apiRequest<Preferences>(ApiRoute.me.preferences)
 
 export const putChecksLabel = (checksLabel: ChecksLabel) =>
-  apiRequest<{ checksLabel: ChecksLabel }>(ApiRoute.me.preferences, { method: HttpMethod.Put, data: { checksLabel } })
+  apiRequest<Preferences>(ApiRoute.me.preferences, { method: HttpMethod.Put, data: { checksLabel } })
+
+export const putLanguage = (language: LanguagePreference) =>
+  apiRequest<Preferences>(ApiRoute.me.preferences, { method: HttpMethod.Put, data: { language } })

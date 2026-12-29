@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
@@ -23,32 +24,34 @@ export function SetupFrame({ step, finishing = false, bare = false, children }: 
 }
 
 function SetupRail({ current, finishing }: { current: number; finishing: boolean }) {
-  return <aside className="setup-rail" aria-label="Setup progress">
+  const { t } = useTranslation()
+  return <aside className="setup-rail" aria-label={t('setup.frame.progressAria')}>
     <BrandLogo inverse className="setup-logo" />
     <div className="setup-rail-body">
-      <h2>Set up {BRAND.name}</h2>
-      <p>This install stays locked until setup is finished. It takes about two minutes.</p>
+      <h2>{t('setup.frame.heading', { name: BRAND.name })}</h2>
+      <p>{t('setup.frame.lede')}</p>
       <ol className="setup-steps">
         {STEPS.map((item, index) => {
           const state = index < current ? 'done' : index === current ? 'current' : 'todo'
           return <li key={item.id} className={state} aria-current={state === 'current' ? 'step' : undefined}>
             <span className="setup-mark" aria-hidden="true">{state === 'done' ? <Check /> : index + 1}</span>
-            <span><strong>{item.title}</strong>{item.hint && <small>{item.hint}</small>}
-              {state === 'done' && <span className="sr-only"> (done)</span>}{state === 'todo' && <span className="sr-only"> (not started)</span>}</span>
+            <span><strong>{t(item.title)}</strong>{item.hint && <small>{t(item.hint)}</small>}
+              {state === 'done' && <span className="sr-only">{t('setup.frame.srDone')}</span>}{state === 'todo' && <span className="sr-only">{t('setup.frame.srTodo')}</span>}</span>
           </li>
         })}
       </ol>
-      {finishing && <p className="setup-final">Steps 1 and 2 are final.</p>}
+      {finishing && <p className="setup-final">{t('setup.frame.final')}</p>}
     </div>
-    <p className="setup-rail-foot">Only someone with access to the server has the setup code.</p>
+    <p className="setup-rail-foot">{t('setup.frame.railFoot')}</p>
   </aside>
 }
 
 function SetupMobileProgress({ current, finishing }: { current: number; finishing: boolean }) {
+  const { t } = useTranslation()
   return <div className="setup-mtop">
     <BrandLogo className="setup-wordmark" />
     <div className="setup-mprog">
-      <p><span>Step {current + 1} of {STEPS.length} · {STEPS[current].title}</span>{finishing && <span>Steps 1–2 final</span>}</p>
+      <p><span>{t('setup.frame.mobileStep', { current: current + 1, total: STEPS.length, title: t(STEPS[current].title) })}</span>{finishing && <span>{t('setup.frame.mobileFinal')}</span>}</p>
       <div className="setup-bar" aria-hidden="true">{STEPS.map((item, index) => <i key={item.id} className={index < current ? 'd' : index === current ? 'c' : ''} />)}</div>
     </div>
   </div>

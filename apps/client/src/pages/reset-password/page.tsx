@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
@@ -24,19 +25,19 @@ import {
   rateLimitWaitText,
   readProofTokenFromHash,
 } from '@/libs/auth/account-proofs'
-import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
+import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH } from '@/libs/auth/password'
 import { useAuthStore } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import '@/pages/forgot-password/recovery.css'
 
 const resetSchema = z.object({
   newPassword: z.string()
-    .min(MIN_PASSWORD_LENGTH, 'Use at least 8 characters.')
-    .refine(isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE),
-  confirmPassword: z.string().min(1, 'The two passwords don’t match.'),
+    .min(MIN_PASSWORD_LENGTH, 'auth.login.errors.passwordShort')
+    .refine(isPasswordWithinByteLimit, 'auth.login.errors.passwordBytes'),
+  confirmPassword: z.string().min(1, 'auth.reset.mismatch'),
 }).superRefine((values, ctx) => {
   if (values.confirmPassword && values.confirmPassword !== values.newPassword) {
-    ctx.addIssue({ code: 'custom', path: ['confirmPassword'], message: 'The two passwords don’t match.' })
+    ctx.addIssue({ code: 'custom', path: ['confirmPassword'], message: 'auth.reset.mismatch' })
   }
 })
 type ResetValues = z.infer<typeof resetSchema>
@@ -98,6 +99,7 @@ export function ResetPasswordPage() {
 }
 
 function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const capabilities = useAuthCapabilities()
@@ -115,6 +117,7 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
     shouldFocusError: true,
   })
   const { errors, isSubmitting } = useFormState({ control: form.control })
+  const errorText = (message?: string): string | undefined => message ? String(t(message as never)) : undefined
 
   useEffect(() => {
     if (outcome.kind !== 'form') headingRef.current?.focus()
@@ -149,7 +152,7 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
         form.reset()
         setOutcome({
           kind: 'rejected',
-          message: meta.message || 'This password doesn’t meet the password rules. Ask for a new link and choose a different one.',
+          message: meta.message || t('auth.reset.rejectedFallback'),
         })
         return
       }
@@ -159,7 +162,7 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
         form.reset()
         setOutcome({
           kind: 'unknown',
-          message: 'We couldn’t check if your new password was saved. Try to sign in with it. If that doesn’t work, ask for a new link.',
+          message: t('auth.reset.unknownMessage'),
         })
         return
       }
@@ -169,17 +172,17 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
         form.reset()
         setOutcome({
           kind: 'unavailable',
-          message: meta.message || 'We couldn’t save your new password. Try again later with a new link.',
+          message: meta.message || t('auth.reset.unavailableFallback'),
         })
         return
       }
       if (meta.code === 'recovery_in_progress' || meta.status === 409) {
         // Link is NOT used up; keep it in memory so the user can retry later.
-        setFormError(meta.message || 'This password is already being changed. Try again in a few minutes.')
+        setFormError(meta.message || t('auth.reset.inProgressFallback'))
         return
       }
       if (meta.code === 'validation_error' || meta.status === 422) {
-        const fieldMsg = meta.fields?.newPassword || meta.message || 'Use at least 8 characters.'
+        const fieldMsg = meta.fields?.newPassword || meta.message || t('auth.reset.passwordRule')
         form.setError('newPassword', { message: fieldMsg })
         form.setFocus('newPassword')
         return
@@ -188,7 +191,7 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
         setFormError(rateLimitWaitText(meta.retryAfterSeconds))
         return
       }
-      setFormError(meta.message || 'Couldn’t save your new password. Check your connection and try again.')
+      setFormError(meta.message || t('auth.reset.saveError'))
     }
   }
 
@@ -199,10 +202,10 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
           <StateView
             kind="done"
             illustration={<CaughtUpIllustration />}
-            title="Your password is changed"
-            description="You’re signed out everywhere. Sign in with your new password."
+            title={t('auth.reset.doneTitle')}
+            description={t('auth.reset.doneDesc')}
             headingRef={headingRef}
-            action={{ label: 'Sign in', onClick: () => navigate('/login', { replace: true }) }}
+            action={{ label: t('auth.reset.signIn'), onClick: () => navigate('/login', { replace: true }) }}
           />
         </div>
       </AuthSplitLayout>
@@ -213,7 +216,7 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
     if (capabilities.isLoading) {
       return (
         <AuthSplitLayout footer="">
-          <LoadingStatus className="invite-page-skeleton" label="Loading reset options">
+          <LoadingStatus className="invite-page-skeleton" label={t('auth.reset.loading')}>
             <Skeleton className="h-7 w-56 max-w-full" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-10 w-full mt-2" />
@@ -227,15 +230,13 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
           <StateView
             kind="not-found"
             illustration={<LostPageIllustration />}
-            title="This reset link doesn’t work any more"
-            description={noEmailRecovery
-              ? 'Each link works once and only for a short time. Your password hasn’t changed. Ask your platform owner for a new link.'
-              : 'Each link works once and only for a short time. Your password hasn’t changed.'}
+            title={t('auth.reset.deadTitle')}
+            description={noEmailRecovery ? t('auth.reset.deadDescOwner') : t('auth.reset.deadDesc')}
             headingRef={headingRef}
             action={noEmailRecovery
-              ? { label: 'Back to sign in', onClick: () => navigate('/login', { replace: true }) }
-              : { label: 'Get a new link', onClick: () => navigate('/forgot-password', { replace: true }) }}
-            secondaryAction={noEmailRecovery ? undefined : { label: 'Back to sign in', href: '/login' }}
+              ? { label: t('auth.reset.back'), onClick: () => navigate('/login', { replace: true }) }
+              : { label: t('auth.reset.newLink'), onClick: () => navigate('/forgot-password', { replace: true }) }}
+            secondaryAction={noEmailRecovery ? undefined : { label: t('auth.reset.back'), href: '/login' }}
           />
         </div>
       </AuthSplitLayout>
@@ -249,13 +250,13 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
           <StateView
             kind="error"
             illustration={<UnpluggedIllustration />}
-            title={outcome.kind === 'rejected' ? 'Choose a different password' : 'Couldn’t save your new password'}
+            title={outcome.kind === 'rejected' ? t('auth.reset.rejectedTitle') : t('auth.reset.failedTitle')}
             description={outcome.message}
             headingRef={headingRef}
             action={noEmailRecovery
-              ? { label: 'Back to sign in', onClick: () => navigate('/login', { replace: true }) }
-              : { label: 'Get a new link', onClick: () => navigate('/forgot-password', { replace: true }) }}
-            secondaryAction={noEmailRecovery ? undefined : { label: 'Back to sign in', href: '/login' }}
+              ? { label: t('auth.reset.back'), onClick: () => navigate('/login', { replace: true }) }
+              : { label: t('auth.reset.newLink'), onClick: () => navigate('/forgot-password', { replace: true }) }}
+            secondaryAction={noEmailRecovery ? undefined : { label: t('auth.reset.back'), href: '/login' }}
           />
         </div>
       </AuthSplitLayout>
@@ -269,11 +270,11 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
           <StateView
             kind="error"
             illustration={<UnpluggedIllustration />}
-            title="Couldn’t check your new password"
+            title={t('auth.reset.unknownTitle')}
             description={outcome.message}
             headingRef={headingRef}
-            action={{ label: 'Sign in', onClick: () => navigate('/login', { replace: true }) }}
-            secondaryAction={noEmailRecovery ? undefined : { label: 'Get a new link', href: '/forgot-password' }}
+            action={{ label: t('auth.reset.signIn'), onClick: () => navigate('/login', { replace: true }) }}
+            secondaryAction={noEmailRecovery ? undefined : { label: t('auth.reset.newLink'), href: '/forgot-password' }}
           />
         </div>
       </AuthSplitLayout>
@@ -283,40 +284,40 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
   return (
     <AuthSplitLayout footer="">
       <div className="login-welcome">
-        <h2>Choose a new password</h2>
-        <p>Saving it signs you out on every device, also this one.</p>
+        <h2>{t('auth.reset.title')}</h2>
+        <p>{t('auth.reset.lede')}</p>
       </div>
       {formError && <div role="alert" className="login-alert">{formError}</div>}
       <form className="login-form" onSubmit={form.handleSubmit(submit)} noValidate>
         <Field className="login-field" data-invalid={Boolean(errors.newPassword) || undefined}>
-          <FieldLabel htmlFor="reset-new-password">New password</FieldLabel>
+          <FieldLabel htmlFor="reset-new-password">{t('auth.reset.newPassword')}</FieldLabel>
           <Input
             id="reset-new-password"
             {...form.register('newPassword')}
             type="password"
             autoComplete="new-password"
             autoFocus
-            placeholder="At least 8 characters"
+            placeholder={t('auth.reset.newPasswordPlaceholder')}
             aria-invalid={Boolean(errors.newPassword)}
             aria-describedby={errors.newPassword ? 'reset-new-password-error' : undefined}
           />
-          {errors.newPassword && <FieldError id="reset-new-password-error" className="recovery-field-error">{errors.newPassword.message}</FieldError>}
+          {errors.newPassword && <FieldError id="reset-new-password-error" className="recovery-field-error">{errorText(errors.newPassword.message)}</FieldError>}
         </Field>
         <Field className="login-field" data-invalid={Boolean(errors.confirmPassword) || undefined}>
-          <FieldLabel htmlFor="reset-confirm-password">New password again</FieldLabel>
+          <FieldLabel htmlFor="reset-confirm-password">{t('auth.reset.again')}</FieldLabel>
           <Input
             id="reset-confirm-password"
             {...form.register('confirmPassword')}
             type="password"
             autoComplete="new-password"
-            placeholder="Type it again"
+            placeholder={t('auth.reset.againPlaceholder')}
             aria-invalid={Boolean(errors.confirmPassword)}
             aria-describedby={errors.confirmPassword ? 'reset-confirm-password-error' : undefined}
           />
-          {errors.confirmPassword && <FieldError id="reset-confirm-password-error" className="recovery-field-error">{errors.confirmPassword.message}</FieldError>}
+          {errors.confirmPassword && <FieldError id="reset-confirm-password-error" className="recovery-field-error">{errorText(errors.confirmPassword.message)}</FieldError>}
         </Field>
         <Button type="submit" className="login-submit" disabled={isSubmitting}>
-          {isSubmitting ? 'Saving…' : 'Save new password'}
+          {isSubmitting ? t('auth.reset.saving') : t('auth.reset.save')}
           <ArrowRight size={15} />
         </Button>
       </form>

@@ -1,4 +1,4 @@
-import { PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
+import i18n from '@/libs/i18n'
 import { signInRateLimitMessage } from '@/libs/auth/rate-limit'
 
 /**
@@ -6,9 +6,9 @@ import { signInRateLimitMessage } from '@/libs/auth/rate-limit'
  * sign-in page stays exactly as it is.
  */
 function friendlyAuthError(message: string) {
-  if (message === 'User already registered') return 'An account with this email already exists. Sign in instead.'
-  if (message === 'Invalid login credentials') return "That email and password don't match. Check them and try again."
-  if (/password/i.test(message) && /72\s+characters/i.test(message)) return PASSWORD_BYTE_LIMIT_MESSAGE
+  if (message === 'User already registered') return i18n.t('auth.login.errors.alreadyRegistered')
+  if (message === 'Invalid login credentials') return i18n.t('auth.login.errors.invalidCredentials')
+  if (/password/i.test(message) && /72\s+characters/i.test(message)) return i18n.t('auth.login.errors.passwordBytes')
   return message
 }
 

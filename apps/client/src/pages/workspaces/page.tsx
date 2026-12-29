@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Building2, Search } from 'lucide-react'
@@ -17,7 +18,6 @@ import { BrandLogo } from '@/components/brand-logo'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { WorkspaceNameCounter } from '@/components/workspace-name-counter'
 import { BRAND } from '@/constants/brand'
-import { WORKSPACE_NAME_HINT, WORKSPACE_NAME_PLACEHOLDER } from '@/constants/workspace-form'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { AddWorkspace } from './add-workspace'
 import { WorkspaceList } from './workspace-list'
@@ -35,6 +35,7 @@ type Props = {
 }
 
 export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, createWorkspace, joinWorkspace, leaveWorkspace, isLoading = false, isMutating }: Props) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   // GitHub sends a return it cannot tie to a workspace here. One fixed sentence: nothing from the address is shown.
   const [params, setParams] = useSearchParams()
@@ -70,7 +71,7 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
     await joinWorkspace(code)
     // The route changes as soon as the join opens the workspace, so the toast does not wait on this page.
     const joined = queryClient.getQueryData<WorkspaceOption[]>(workspaceQueryKeys.list(user?.id ?? ''))?.find((workspace) => !workspaces.some((known) => known.id === workspace.id))
-    toast.success(joined ? `You joined ${displayWorkspaceName(joined.name)} as a Reviewer` : 'You joined the workspace as a Reviewer')
+    toast.success(joined ? t('workspaces.joinedNamed', { name: displayWorkspaceName(joined.name) }) : t('workspaces.joinedGeneric'))
   }
 
   function startCreate() { setWorkspaceName(''); setCreateError(''); setIsCreatingWorkspace(true) }
@@ -82,50 +83,50 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
     setCreateError('')
     try {
       await createWorkspace(workspaceName.trim())
-      toast.success('Workspace created')
-    } catch (cause) { setCreateError(message(cause)) }
+      toast.success(t('workspaces.createdToast'))
+    } catch (cause) { setCreateError(cause instanceof Error ? cause.message : t('workspaces.errorFallback')) }
     finally { createSubmitRef.current = false }
   }
 
-  const search = <label className="wsl-search"><Search aria-hidden="true" /><span className="sr-only">Search workspaces</span><input ref={searchRef} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search workspaces" autoComplete="off" />{!isPhone && <kbd aria-hidden="true">/</kbd>}</label>
+  const search = <label className="wsl-search"><Search aria-hidden="true" /><span className="sr-only">{t('workspaces.search')}</span><input ref={searchRef} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('workspaces.search')} autoComplete="off" />{!isPhone && <kbd aria-hidden="true">/</kbd>}</label>
 
   return <main className={`workspace-manager-page${isCreatingWorkspace ? ' workspace-create-mode' : ' wsl-page'}`}>
-    {!isCreatingWorkspace && !isPhone && <aside className="wsl-sidebar" aria-label="Workspace navigation">
-      <a className="wordmark wsl-sidebar-brand" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
+    {!isCreatingWorkspace && !isPhone && <aside className="wsl-sidebar" aria-label={t('workspaces.navigationAria')}>
+      <a className="wordmark wsl-sidebar-brand" href="/" aria-label={t('workspaces.homeAria', { name: BRAND.name })}><BrandLogo /></a>
       {search}
-      <nav className="wsl-nav" aria-label="Sections">
-        <a href="#wsl-workspaces" className="is-active" aria-current="page"><Building2 aria-hidden="true" />Workspaces<span>{workspaces.length}</span></a>
+      <nav className="wsl-nav" aria-label={t('workspaces.sectionsAria')}>
+        <a href="#wsl-workspaces" className="is-active" aria-current="page"><Building2 aria-hidden="true" />{t('workspaces.title')}<span>{workspaces.length}</span></a>
       </nav>
       <ShellFooter layout="expanded" />
     </aside>}
     {!isCreatingWorkspace && isPhone && <header className="workspace-manager-topbar">
-      <a className="wordmark" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
+      <a className="wordmark" href="/" aria-label={t('workspaces.homeAria', { name: BRAND.name })}><BrandLogo /></a>
       <div className="workspace-manager-account"><ShellFooter layout="bar" /></div>
     </header>}
 
     <div className={isCreatingWorkspace ? 'wsl-passthrough' : 'wsl-inset'}>
     <AnimatePresence mode="wait" initial={false}>
     {isCreatingWorkspace ? <motion.section key="create-workspace" className="workspace-create-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-6px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>
-      <button className="workspace-create-back" type="button" onClick={() => { setIsCreatingWorkspace(false); setCreateError(''); setCameBack(true) }}><ArrowLeft aria-hidden="true" /> Back to workspaces</button>
-      <h1>Create your workspace</h1>
-      <p className="workspace-create-lede">Give your team a shared home for policies, labels, and the work that keeps everything secure.</p>
+      <button className="workspace-create-back" type="button" onClick={() => { setIsCreatingWorkspace(false); setCreateError(''); setCameBack(true) }}><ArrowLeft aria-hidden="true" /> {t('workspaces.createBack')}</button>
+      <h1>{t('workspaces.createTitle')}</h1>
+      <p className="workspace-create-lede">{t('workspaces.createLede')}</p>
       <form className="workspace-create-form" onSubmit={(event) => void submitCreateWorkspace(event)}>
-        <label htmlFor="workspace-create-name">Workspace name</label>
-        <Input id="workspace-create-name" autoFocus required maxLength={100} value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} placeholder={WORKSPACE_NAME_PLACEHOLDER} aria-describedby="workspace-create-hint" />
-        <p id="workspace-create-hint" className="workspace-field-hint">{WORKSPACE_NAME_HINT}<WorkspaceNameCounter length={workspaceName.length} /></p>
+        <label htmlFor="workspace-create-name">{t('workspaces.nameLabel')}</label>
+        <Input id="workspace-create-name" autoFocus required maxLength={100} value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} placeholder={t('workspaces.namePlaceholder')} aria-describedby="workspace-create-hint" />
+        <p id="workspace-create-hint" className="workspace-field-hint">{t('workspaces.nameHint')}<WorkspaceNameCounter length={workspaceName.length} /></p>
         {createError && <p className="workspace-create-error" role="alert">{createError}</p>}
-        <Button size="page" className="primary-action" type="submit" disabled={isMutating || !workspaceName.trim()}>{isMutating ? 'Creating workspace…' : 'Create workspace'}<ArrowRight data-icon="inline-end" /></Button>
+        <Button size="page" className="primary-action" type="submit" disabled={isMutating || !workspaceName.trim()}>{isMutating ? t('workspaces.creating') : t('workspaces.create')}<ArrowRight data-icon="inline-end" /></Button>
       </form>
-      <p className="workspace-create-account">Signed in as {user?.email}</p>
+      <p className="workspace-create-account">{t('workspaces.signedInAs', { email: user?.email ?? '' })}</p>
     </motion.section> : <motion.section key="workspace-picker" className="workspace-manager-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-6px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>
       <div className="workspace-manager-heading">
-        <div id="wsl-workspaces"><h1>Workspaces</h1><p>{isLoading ? 'Loading your workspaces…' : `You’re in ${workspaces.length} ${workspaces.length === 1 ? 'workspace' : 'workspaces'}.`}</p></div>
+        <div id="wsl-workspaces"><h1>{t('workspaces.title')}</h1><p>{isLoading ? t('workspaces.loadingList') : t(workspaces.length === 1 ? 'workspaces.inCountOne' : 'workspaces.inCountMany', { count: workspaces.length })}</p></div>
         <div className="workspace-manager-heading-actions wsl-header-actions">
           <AddWorkspace onCreate={startCreate} onJoin={join} onOpenWorkspace={enterWorkspace} isMutating={isMutating} autoFocus={cameBack} joinOpen={joinOpen} onJoinOpenChange={setJoinOpen} />
         </div>
       </div>
 
-      {githubReturnFailed && <StateNotice kind="error" message="GitHub wasn’t connected. To try again, open your workspace and choose Connect GitHub on its Repositories page." action={{ label: 'Dismiss', onClick: () => setParams(withoutGithubCallback, { replace: true }) }} className="wsl-github-notice" />}
+      {githubReturnFailed && <StateNotice kind="error" message={t('workspaces.githubError')} action={{ label: t('workspaces.dismiss'), onClick: () => setParams(withoutGithubCallback, { replace: true }) }} className="wsl-github-notice" />}
       {accessNotice && <Alert variant="destructive"><AlertDescription>{accessNotice}</AlertDescription></Alert>}
 
       {isPhone && search}
@@ -137,5 +138,3 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
 
   </main>
 }
-
-function message(error: unknown) { return error instanceof Error ? error.message : 'Something went wrong. Try again.' }

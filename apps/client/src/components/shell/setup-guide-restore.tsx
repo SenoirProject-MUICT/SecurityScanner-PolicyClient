@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { ListChecks } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useSetupGuideRecord, useSetupProgress } from '@/libs/shell-cards/use-setup-guide'
@@ -19,16 +20,18 @@ function RestoreRow({ children }: { children: (restore: () => void) => React.Rea
 }
 
 export function SetupGuideRestoreItem() {
+  const { t } = useTranslation()
   const { show } = useCanRestore()
   if (!show) return null
-  return <RestoreRow>{(restore) => <DropdownMenuItem className="shell-menu-row" onClick={restore}><ListChecks aria-hidden="true" strokeWidth={1.75} />Show setup guide</DropdownMenuItem>}</RestoreRow>
+  return <RestoreRow>{(restore) => <DropdownMenuItem className="shell-menu-row" onClick={restore}><ListChecks aria-hidden="true" strokeWidth={1.75} />{t('shell.showSetupGuide')}</DropdownMenuItem>}</RestoreRow>
 }
 
 export function SetupGuideRestoreSheetRow({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation()
   const { show } = useCanRestore()
   if (!show) return null
   return <RestoreRow>{(restore) => <>
-    <button type="button" className="shell-sheet-row" onClick={() => { restore(); onDone() }}><ListChecks aria-hidden="true" strokeWidth={1.75} />Show setup guide</button>
+    <button type="button" className="shell-sheet-row" onClick={() => { restore(); onDone() }}><ListChecks aria-hidden="true" strokeWidth={1.75} />{t('shell.showSetupGuide')}</button>
     <div className="shell-menu-divider" />
   </>}</RestoreRow>
 }

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { ArrowUpCircle, TriangleAlert, LoaderCircle, LockOpen } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
-import { isUnencryptedPage, UNENCRYPTED_OWNER_TEXT } from '@/libs/platform/connection'
+import { isUnencryptedPage } from '@/libs/platform/connection'
 import { usePlatformRole } from '@/libs/platform/hooks'
 import { useAuth } from '@/stores/auth-store'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -76,6 +77,7 @@ type CardsProps = {
 
 /** Reads where setup stands, which asks the server. Only mounted while the guide is switched on. */
 function WithSetup(props: Omit<CardsProps, 'setup' | 'setupActions'>) {
+  const { t } = useTranslation()
   const guide = useSetupGuideRecord()
   const progress = useSetupProgress()
   const { userId, workspaceId, stage, loading, failed, wasShown, remember } = progress
@@ -95,10 +97,10 @@ function WithSetup(props: Omit<CardsProps, 'setup' | 'setupActions'>) {
 
   const actions: SetupActions = {
     hide: (days) => {
-      if (days === 0) { guide.turnOff(); props.setNote({ text: 'Setup guide hidden. Bring it back from your profile menu.', undo: guide.turnOn }) }
+      if (days === 0) { guide.turnOff(); props.setNote({ text: t('shellCards.setup.hiddenNote'), undo: guide.turnOn }) }
       else {
         const next = guide.snooze(days)
-        props.setNote({ text: `Setup guide hidden until ${untilLabel(next.state === 'snoozed' ? next.until : Date.now(), Date.now())}`, undo: guide.turnOn })
+        props.setNote({ text: t('shellCards.setup.hiddenUntil', { date: untilLabel(next.state === 'snoozed' ? next.until : Date.now(), Date.now()) }), undo: guide.turnOn })
       }
       focusProfile()
     },
@@ -108,6 +110,7 @@ function WithSetup(props: Omit<CardsProps, 'setup' | 'setupActions'>) {
 }
 
 function Cards({ layout, onCloseDrawer, note, setNote, update, setup, setupActions }: CardsProps) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { workspaces } = useWorkspaces()
@@ -117,7 +120,7 @@ function Cards({ layout, onCloseDrawer, note, setNote, update, setup, setupActio
   const short = useShortWindow()
   const [picked, setPicked] = useState<Which | null>(null)
   const workspace = workspaces.find((item) => item.id === workspaceId)
-  const name = workspace ? displayWorkspaceName(workspace.name) : 'your workspace'
+  const name = workspace ? displayWorkspaceName(workspace.name) : t('shell.yourWorkspaceLower')
 
   const hasUpdate = Boolean(update)
   const hasSetup = Boolean(setup)
@@ -157,14 +160,14 @@ function Cards({ layout, onCloseDrawer, note, setNote, update, setup, setupActio
 
   const setupCard = (bare = false) => setup && setupActions && <SetupCard model={setup} workspaceName={name} bare={bare} onAction={setupAction} onHide={setupActions.hide} onDone={setupActions.done} />
   const updateCard = (bare = false) => update && <UpdateCard model={update} bare={bare} onOpenDialog={update.kind === 'failed' || update.kind === 'rollback' ? openDetails : openDialog}
-    onRemind={() => hideUpdate(update.remindTomorrow, 'Update hidden until tomorrow')}
-    onSkip={() => hideUpdate(update.skip, `Skipped ${update.version}`)} />
+    onRemind={() => hideUpdate(update.remindTomorrow, t('shellCards.update.hiddenUntilTomorrow'))}
+    onSkip={() => hideUpdate(update.skip, t('shellCards.update.skipped', { version: update.version }))} />
 
   if (layout === 'rail') return <div className="shell-cards is-rail">
-    {update && <RailMarker label={`${updateRowLabel(update)}. Open`} alert={update.kind === 'failed' || update.kind === 'rollback'} card={updateCard(true)}>
+    {update && <RailMarker label={updateRowLabel(update)} alert={update.kind === 'failed' || update.kind === 'rollback'} card={updateCard(true)}>
       {update.kind === 'running' ? <LoaderCircle className="is-spinning" aria-hidden="true" strokeWidth={1.75} /> : update.kind === 'failed' || update.kind === 'rollback' ? <TriangleAlert aria-hidden="true" strokeWidth={1.75} /> : <ArrowUpCircle aria-hidden="true" strokeWidth={1.75} />}
     </RailMarker>}
-    {setup && <RailMarker label={`${setupRailLabel(setup)}. Open`} card={setupCard(true)}><Charter stage={setup.kind === 'done' ? 'done' : setup.kind === 'step' ? setup.stage : 'policy'} width={18} /></RailMarker>}
+    {setup && <RailMarker label={setupRailLabel(setup)} card={setupCard(true)}><Charter stage={setup.kind === 'done' ? 'done' : setup.kind === 'step' ? setup.stage : 'policy'} width={18} /></RailMarker>}
   </div>
 
   return <div className="shell-cards" data-layout={layout}>
@@ -172,17 +175,18 @@ function Cards({ layout, onCloseDrawer, note, setNote, update, setup, setupActio
     {setup && (open === 'setup' ? setupCard() : <SetupRow model={setup} onOpen={() => setPicked('setup')} />)}
     {note && <div className="shell-card-row is-note">
       <span>{note.text}</span>
-      <button type="button" className="shell-card-link" onClick={() => { note.undo(); setNote(null) }}>Undo</button>
+      <button type="button" className="shell-card-link" onClick={() => { note.undo(); setNote(null) }}>{t('shellCards.setup.undo')}</button>
     </div>}
   </div>
 }
 
 function RailMarker({ label, alert = false, card, children }: { label: string; alert?: boolean; card: React.ReactNode; children: React.ReactNode }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   return <Popover open={open} onOpenChange={setOpen}>
     <Tooltip disabled={open}>
-      <TooltipTrigger render={<PopoverTrigger className={`shell-card-marker${alert ? ' is-alert' : ''}`} aria-label={label} />}>{children}</TooltipTrigger>
-      <TooltipContent side="right">{label.replace(/\. Open$/, '')}</TooltipContent>
+      <TooltipTrigger render={<PopoverTrigger className={`shell-card-marker${alert ? ' is-alert' : ''}`} aria-label={t('shellCards.open', { label })} />}>{children}</TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
     <PopoverContent side="right" align="end" sideOffset={10} className="shell-card-popover">{card}</PopoverContent>
   </Popover>
@@ -197,6 +201,7 @@ function OwnerConnectionCard({ layout, onCloseDrawer }: { layout: FooterLayout; 
 }
 
 function UnencryptedCard({ storageKey, layout, onCloseDrawer }: { storageKey: string; layout: FooterLayout; onCloseDrawer?: () => void }) {
+  const { t } = useTranslation()
   const openSettings = useOpenSettings()
   const [state, setState] = useState<'card' | 'note' | 'hidden'>(() => {
     try { return localStorage.getItem(storageKey) === '1' ? 'hidden' : 'card' }
@@ -216,20 +221,20 @@ function UnencryptedCard({ storageKey, layout, onCloseDrawer }: { storageKey: st
 
   if (state === 'note') return <div className="shell-cards group-data-[collapsible=icon]:hidden">
     <div className="shell-card-row is-note">
-      <span role="status">Kept in Settings, Server</span>
-      <button type="button" className="shell-card-link" onClick={showSettings}>Open</button>
+      <span role="status">{t('shell.encryption.kept')}</span>
+      <button type="button" className="shell-card-link" onClick={showSettings}>{t('shell.encryption.open')}</button>
     </div>
   </div>
 
-  const card = <aside className="shell-card" aria-label="Not encrypted">
-    <h4 className="flex items-center gap-1.5 text-[var(--warning-text)]"><LockOpen aria-hidden="true" className="size-4 shrink-0" />Not encrypted</h4>
-    <p>{UNENCRYPTED_OWNER_TEXT}</p>
+  const card = <aside className="shell-card" aria-label={t('shell.encryption.notEncrypted')}>
+    <h4 className="flex items-center gap-1.5 text-[var(--warning-text)]"><LockOpen aria-hidden="true" className="size-4 shrink-0" />{t('shell.encryption.notEncrypted')}</h4>
+    <p>{t('shell.encryption.ownerText')}</p>
     <div className="shell-card-actions is-split">
-      <Button type="button" variant="outline" size="sm" onClick={showSettings}>Show me how</Button>
-      <button type="button" className="shell-card-link" onClick={dismiss}>Got it</button>
+      <Button type="button" variant="outline" size="sm" onClick={showSettings}>{t('shell.encryption.showHow')}</Button>
+      <button type="button" className="shell-card-link" onClick={dismiss}>{t('shell.encryption.gotIt')}</button>
     </div>
   </aside>
   return layout === 'rail'
-    ? <div className="shell-cards is-rail"><RailMarker label="Not encrypted. Open" alert card={card}><LockOpen aria-hidden="true" /></RailMarker></div>
+    ? <div className="shell-cards is-rail"><RailMarker label={t('shell.encryption.notEncrypted')} alert card={card}><LockOpen aria-hidden="true" /></RailMarker></div>
     : <div className="shell-cards" data-layout={layout}>{card}</div>
 }

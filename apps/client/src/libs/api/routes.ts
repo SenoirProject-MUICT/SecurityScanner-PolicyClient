@@ -49,6 +49,7 @@ export const ApiRoute = {
     passwordResetLinks: '/platform/password-reset-links',
   },
   features: '/features',
+  featuresPublic: '/features/public',
   maintenance: '/maintenance',
   github: {
     appHealth: '/github/app-health',

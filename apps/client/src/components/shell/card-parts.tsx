@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 
 /** One choice in a card that has turned over to ask a question. */
@@ -11,11 +12,12 @@ export function ChoiceOption({ icon, label, hint, onClick, first = false }: { ic
 
 /** The card's question, shown in the card's own place. Esc or "Keep it" puts the card back. */
 export function ChoiceView({ label, title, hint, onKeep, children }: { label: string; title: string; hint: string; onKeep: () => void; children: ReactNode }) {
+  const { t } = useTranslation()
   return <aside className="shell-card shell-card-choice" aria-label={label} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onKeep() } }}>
     <h4>{title}</h4>
     <p>{hint}</p>
     <div className="shell-card-options" role="group" aria-label={title}>{children}</div>
-    <div className="shell-card-keep"><button type="button" className="shell-card-link" onClick={onKeep}>Keep it</button></div>
+    <div className="shell-card-keep"><button type="button" className="shell-card-link" onClick={onKeep}>{t('cards.keepIt')}</button></div>
   </aside>
 }
 

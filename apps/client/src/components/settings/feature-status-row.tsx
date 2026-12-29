@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle,
   Ban,
@@ -28,13 +29,13 @@ export type FeatureStatusKind =
   | 'cant-use'
   | 'cant-send'
 
-const STATUS_META: Record<FeatureStatusKind, { label: string; tone: string }> = {
-  on: { label: 'On', tone: 'is-on' },
-  connected: { label: 'Connected', tone: 'is-on' },
-  'not-connected': { label: 'Not connected', tone: 'is-neutral' },
-  off: { label: 'Off', tone: 'is-off' },
-  'cant-use': { label: 'Can’t use', tone: 'is-cant-use' },
-  'cant-send': { label: 'Can’t send', tone: 'is-cant-send' },
+const STATUS_META: Record<FeatureStatusKind, { labelKey: 'featureStatus.on' | 'featureStatus.connected' | 'featureStatus.notConnected' | 'featureStatus.off' | 'featureStatus.cantUse' | 'featureStatus.cantSend'; tone: string }> = {
+  on: { labelKey: 'featureStatus.on', tone: 'is-on' },
+  connected: { labelKey: 'featureStatus.connected', tone: 'is-on' },
+  'not-connected': { labelKey: 'featureStatus.notConnected', tone: 'is-neutral' },
+  off: { labelKey: 'featureStatus.off', tone: 'is-off' },
+  'cant-use': { labelKey: 'featureStatus.cantUse', tone: 'is-cant-use' },
+  'cant-send': { labelKey: 'featureStatus.cantSend', tone: 'is-cant-send' },
 }
 
 function StatusIcon({ kind }: { kind: FeatureStatusKind }) {
@@ -66,10 +67,11 @@ export function StatusBadgeWithTip({
   tip?: ReactNode
   tipSide?: 'top' | 'bottom'
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const descriptionId = useId()
   const meta = STATUS_META[status]
-  const label = statusLabel ?? meta.label
+  const label = statusLabel ?? t(meta.labelKey)
   const needsTip = Boolean(tip) && (status === 'cant-use' || status === 'cant-send')
 
   if (!needsTip) {
@@ -169,6 +171,7 @@ export function EmailFeatureRows({
   indented?: boolean
   tipSide?: 'top' | 'bottom'
 }) {
+  const { t } = useTranslation()
   const status: FeatureStatusKind = available ? 'on' : 'cant-use'
   const tips = available ? null : emailStatusTips(reason ?? 'off', audience, serviceName)
 
@@ -176,21 +179,21 @@ export function EmailFeatureRows({
     <ul className={`fsr-list${indented ? ' is-indented' : ''}`}>
       <FeatureStatusRow
         icon={<UserPlus strokeWidth={1.75} />}
-        name="Invitation emails"
+        name={t('emailRows.invitationEmails')}
         status={status}
         tip={tips?.invitations}
         tipSide={tipSide}
       />
       <FeatureStatusRow
         icon={<LockKeyhole strokeWidth={1.75} />}
-        name="Password reset emails"
+        name={t('emailRows.passwordResetEmails')}
         status={status}
         tip={tips?.resets}
         tipSide={tipSide}
       />
       <FeatureStatusRow
         icon={<MailCheck strokeWidth={1.75} />}
-        name="Confirmation emails"
+        name={t('emailRows.confirmationEmails')}
         status={status}
         tip={tips?.confirmations}
         tipSide={tipSide}
@@ -200,16 +203,17 @@ export function EmailFeatureRows({
 }
 
 export function StillWorksRows() {
+  const { t } = useTranslation()
   return (
     <ul className="fsr-list">
       <FeatureStatusRow
         icon={<Link2 strokeWidth={1.75} />}
-        name="Invite links and join codes"
+        name={t('emailRows.linksAndCodes')}
         status="on"
       />
       <FeatureStatusRow
         icon={<KeyRound strokeWidth={1.75} />}
-        name="One-time reset links"
+        name={t('emailRows.oneTimeResetLinks')}
         status="on"
       />
     </ul>
