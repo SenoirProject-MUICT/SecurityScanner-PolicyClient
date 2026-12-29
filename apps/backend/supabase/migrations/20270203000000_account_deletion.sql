@@ -259,6 +259,9 @@ create trigger prevent_owner_auth_deletion
   for each row execute function public.prevent_owner_auth_deletion();
 
 -- Prevent granting, activating, or reattaching workspace roles to an account being deleted.
+-- Lock parent rows in the same order as accept_account_deletion (workspaces -> auth.users) so a
+-- concurrent deletion and grant serialize, then recheck private.account_deletion_jobs in a fresh
+-- statement under READ COMMITTED.
 create function public.prevent_deleting_account_membership_grant()
 returns trigger
 language plpgsql
@@ -266,7 +269,16 @@ security definer
 set search_path = ''
 as $$
 begin
-  if new.user_id is not null and exists (
+  if new.user_id is null then
+    return new;
+  end if;
+
+  if new.workspace_id is not null then
+    perform 1 from public.workspaces where id = new.workspace_id for share;
+  end if;
+  perform 1 from auth.users where id = new.user_id for key share;
+
+  if exists (
     select 1
     from private.account_deletion_jobs
     where user_id = new.user_id
@@ -320,6 +332,8 @@ end;
 $$;
 
 -- Refuse issuing a new API key for an account that is deleting.
+-- Lock parent rows in the same order as accept_account_deletion (workspaces -> auth.users) before
+-- checking private.account_deletion_jobs so an in-flight deletion cannot miss a newly inserted key.
 create or replace function public.enforce_api_key_limit()
 returns trigger
 language plpgsql
@@ -327,10 +341,14 @@ security definer
 set search_path = ''
 as $$
 begin
-  if new.created_by is not null and exists (
-    select 1 from private.account_deletion_jobs where user_id = new.created_by
-  ) then
-    raise exception 'This account is being deleted.' using errcode = 'check_violation';
+  if new.created_by is not null then
+    perform 1 from public.workspaces where id = new.workspace_id for share;
+    perform 1 from auth.users where id = new.created_by for key share;
+    if exists (
+      select 1 from private.account_deletion_jobs where user_id = new.created_by
+    ) then
+      raise exception 'This account is being deleted.' using errcode = 'check_violation';
+    end if;
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended('api_keys:' || new.workspace_id::text, 0));
@@ -343,6 +361,111 @@ begin
   ) >= 25 then
     raise exception 'A workspace can hold 25 active API keys.' using errcode = 'PT409';
   end if;
+  return new;
+end;
+$$;
+
+-- Allow account deletion to clear announcement author references and scrub created_by_name
+-- without changing content or version (audit_announcement ignores metadata-only updates).
+create or replace function public.enforce_announcement_rules()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' then
+    -- Allow FK ON DELETE SET NULL when an author's account is removed.
+    if pg_trigger_depth() > 1
+      and (to_jsonb(new) - 'created_by' - 'updated_by')
+        = (to_jsonb(old) - 'created_by' - 'updated_by')
+    then
+      return new;
+    end if;
+
+    -- Allow account deletion to scrub author identity and name snapshot atomically.
+    if (
+      coalesce(current_setting('policydesk.account_deletion_scrub', true), '') = old.created_by::text
+      or coalesce(current_setting('policydesk.account_deletion_scrub', true), '') = old.updated_by::text
+    )
+      and (to_jsonb(new) - 'created_by' - 'created_by_name' - 'updated_by')
+        = (to_jsonb(old) - 'created_by' - 'created_by_name' - 'updated_by')
+      and (
+        new.created_by_name = old.created_by_name
+        or (old.created_by is not null and new.created_by is null and new.created_by_name = 'Deleted account')
+      )
+    then
+      return new;
+    end if;
+
+    if new.id is distinct from old.id
+      or new.workspace_id is distinct from old.workspace_id
+      or new.created_at is distinct from old.created_at
+    then
+      raise exception 'Announcement identity and scope cannot change.'
+        using errcode = 'check_violation';
+    end if;
+
+    if new.created_by is distinct from old.created_by
+      and new.headline is not distinct from old.headline
+      and new.details is not distinct from old.details
+      and new.link_url is not distinct from old.link_url
+      and new.version is not distinct from old.version
+    then
+      raise exception 'Announcement author changes only with content or version.'
+        using errcode = 'check_violation';
+    end if;
+
+    if new.version < old.version then
+      raise exception 'Announcement version cannot decrease.'
+        using errcode = 'check_violation';
+    end if;
+
+    if new.version > old.version + 1 then
+      raise exception 'Announcement version must increment by 1.'
+        using errcode = 'check_violation';
+    end if;
+
+    new.updated_at := now();
+  elsif new.version <> 1 then
+    raise exception 'New announcements must start at version 1.'
+      using errcode = 'check_violation';
+  end if;
+
+  if tg_op = 'INSERT' and new.workspace_id is not null and new.ended_at is null then
+    perform pg_advisory_xact_lock(
+      hashtextextended('zentra.announcements:' || new.workspace_id::text, 0)
+    );
+    if (
+      select count(*)
+      from public.announcements a
+      where a.workspace_id = new.workspace_id
+        and a.ended_at is null
+        and a.ends_at > now()
+    ) >= 20 then
+      raise exception 'This workspace already has 20 active or scheduled announcements.'
+        using errcode = 'program_limit_exceeded';
+    end if;
+  end if;
+
+  if new.level = 'important' and new.ended_at is null then
+    perform pg_advisory_xact_lock(
+      hashtextextended('zentra.announcements:' || coalesce(new.workspace_id::text, 'platform'), 0)
+    );
+    if exists (
+      select 1
+      from public.announcements a
+      where a.id is distinct from new.id
+        and a.level = 'important'
+        and a.ended_at is null
+        and a.workspace_id is not distinct from new.workspace_id
+        and tstzrange(a.starts_at, a.ends_at, '[)') && tstzrange(new.starts_at, new.ends_at, '[)')
+    ) then
+      raise exception 'Another important announcement is already scheduled during this time.'
+        using errcode = 'exclusion_violation';
+    end if;
+  end if;
+
   return new;
 end;
 $$;
@@ -637,8 +760,12 @@ begin
     return jsonb_build_object('result', 'proof_required');
   end if;
 
-  -- Re-check ownership across ALL memberships (catches workspaces created while waiting on locks).
+  -- Re-check ownership and MFA across ALL memberships (catches changes while waiting on locks).
   v_preview := private.account_deletion_preview_data(p_user);
+
+  if (v_preview->>'hasVerifiedMfa')::boolean then
+    return jsonb_build_object('result', 'proof_required');
+  end if;
 
   if not (v_preview->>'canDelete')::boolean then
     return jsonb_build_object(
@@ -727,22 +854,22 @@ begin
   set created_by = null
   where created_by = p_user;
 
-  -- Cancel pending confirmation, reset, and invite emails tied to this account/address.
+  -- Cancel pending confirmation, reset, and invite emails tied to this account/address/creator.
   for v_job_id in
     select id from public.email_outbox
     where state in ('queued', 'sending')
       and (
         requested_by = p_user
         or id in (select job_id from zentra_proofs.accounts where user_id = p_user and job_id is not null)
-        or (
-          v_email is not null
-          and id in (
-            select job_id from public.workspace_email_invites
-            where lower(btrim(email)) = v_email
-              and consumed_at is null
-              and cancelled_at is null
-              and job_id is not null
-          )
+        or id in (
+          select job_id from public.workspace_email_invites
+          where consumed_at is null
+            and cancelled_at is null
+            and job_id is not null
+            and (
+              creator = p_user
+              or (v_email is not null and lower(btrim(email)) = v_email)
+            )
         )
       )
     for update
@@ -757,15 +884,7 @@ begin
     where user_id = p_user or (v_email is not null and lower(btrim(email)) = v_email);
   if v_email is not null then
     delete from zentra_joins.email_proofs where lower(btrim(email)) = v_email;
-    update public.workspace_email_invites
-    set cancelled_at = v_now
-    where lower(btrim(email)) = v_email
-      and consumed_at is null
-      and cancelled_at is null;
   end if;
-
-  update public.workspace_email_invites set creator = null where creator = p_user;
-  update public.workspace_email_invites set redeemer = null where redeemer = p_user;
 
   -- Revoke live join codes issued by this account and clear creator links.
   update public.workspace_join_codes
@@ -797,9 +916,15 @@ begin
   delete from public.email_service_tests where requested_by = p_user;
 
   -- Scrub mutable attribution while keeping policies, versions, reviews, training, and history.
-  update public.policies set owner_id = null where owner_id = p_user;
+  perform set_config('policydesk.account_deletion_scrub', p_user::text, true);
+
+  update public.policies
+    set owner_id = null, created_by = v_deleted_label
+    where owner_id = p_user;
   update public.policies set submitted_by = null where submitted_by = p_user;
-  update public.policy_labels set owner_id = null where owner_id = p_user;
+  update public.policy_labels
+    set owner_id = null, created_by = v_deleted_label
+    where owner_id = p_user;
   update public.policy_approval_events
     set actor_id = null, actor_name = v_deleted_label
     where actor_id = p_user;
@@ -846,7 +971,9 @@ begin
   update public.notifications set actor_id = null where actor_id = p_user;
   update public.notification_events set actor_id = null where actor_id = p_user;
   update public.workspace_notification_rules set updated_by = null where updated_by = p_user;
-  update public.announcements set created_by = null where created_by = p_user;
+  update public.announcements
+    set created_by = null, created_by_name = v_deleted_label
+    where created_by = p_user;
   update public.announcements set updated_by = null where updated_by = p_user;
   update public.notification_channels set created_by = null where created_by = p_user;
   update public.notification_channels set updated_by = null where updated_by = p_user;
@@ -857,9 +984,23 @@ begin
   update public.workspaces set created_by = null where created_by = p_user;
   update public.workspaces set deleted_by = null where deleted_by = p_user;
 
-  -- Remove all memberships (non-owner guaranteed above). Triggers keep workspace audit log locked.
+  -- Remove all memberships (non-owner guaranteed above). Triggers keep workspace audit log locked
+  -- and zentra_invites.end_membership() cancels pending invites created by or addressed to p_user.
   delete from public.workspace_memberships where user_id = p_user;
   get diagnostics v_removed_memberships = row_count;
+
+  -- Cancel any remaining pending invites tied to this user (e.g. if membership was already gone),
+  -- then clear creator/redeemer attribution.
+  update public.workspace_email_invites
+  set cancelled_at = v_now
+  where consumed_at is null
+    and cancelled_at is null
+    and (
+      creator = p_user
+      or (v_email is not null and lower(btrim(email)) = v_email)
+    );
+  update public.workspace_email_invites set creator = null where creator = p_user;
+  update public.workspace_email_invites set redeemer = null where redeemer = p_user;
 
   -- Immediately scrub Auth PII and block sign-in/refresh until the worker hard-deletes Auth user.
   update auth.users

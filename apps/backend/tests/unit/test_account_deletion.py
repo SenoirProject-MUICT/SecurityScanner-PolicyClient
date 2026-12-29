@@ -654,3 +654,30 @@ def test_account_deletion_migration_guards_and_privacy_invariants():
     jobs_block = stripped.split("create table private.account_deletion_jobs")[1].split(");")[0]
     assert "email" not in jobs_block
     assert "password" not in jobs_block
+    # Triggers lock parent rows in deletion order before checking deletion state.
+    api_key_trigger = stripped.split("create or replace function public.enforce_api_key_limit")[
+        1
+    ].split("create or replace function public.enforce_announcement_rules")[0]
+    assert "for share" in api_key_trigger and "for key share" in api_key_trigger
+    assert api_key_trigger.index("for share") < api_key_trigger.index("for key share")
+    assert api_key_trigger.index("for key share") < api_key_trigger.index("account_deletion_jobs")
+    membership_trigger = stripped.split(
+        "create function public.prevent_deleting_account_membership_grant"
+    )[1].split("drop trigger if exists prevent_deleting_account_membership_grant")[0]
+    assert "for share" in membership_trigger and "for key share" in membership_trigger
+    assert membership_trigger.index("for share") < membership_trigger.index("for key share")
+    assert membership_trigger.index("for key share") < membership_trigger.index(
+        "account_deletion_jobs"
+    )
+    # Acceptance rechecks hasVerifiedMfa after locking, scrubs name snapshots, and cancels
+    # invites created by the deleting user before clearing creator.
+    accept_block = stripped.split("create function public.accept_account_deletion")[1].split(
+        "create function public.claim_account_deletion_job"
+    )[0]
+    assert "hasverifiedmfa" in accept_block
+    assert "created_by = v_deleted_label" in accept_block
+    assert "created_by_name = v_deleted_label" in accept_block
+    assert "set cancelled_at = v_now" in accept_block
+    assert accept_block.index("delete from public.workspace_memberships") < accept_block.index(
+        "set creator = null"
+    )

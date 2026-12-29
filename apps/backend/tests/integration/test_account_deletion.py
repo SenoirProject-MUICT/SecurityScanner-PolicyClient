@@ -164,9 +164,11 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
         member.post("/me/avatar", files={"file": ("avatar.png", PNG_1PX, "image/png")}).status_code
         == 200
     )
-    # Seed a policy version, a join code authored by member (e.g. before ownership transfer),
+    # Seed a policy version, a policy label, an announcement, a join code authored by member,
+    # a pending invite issued by member (simulating a former owner who transferred ownership),
     # GitHub link, and personal notification.
-    member.policy(ws)
+    created_policy = member.policy(ws)
+    invite_digest = uuid.uuid4().hex + uuid.uuid4().hex
     member_join = owner.join_code(ws, days=7)
     member_join_code = member_join["code"]
     sql(
@@ -174,6 +176,18 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
         update public.workspace_join_codes
         set created_by = '{uuid.UUID(member.id)}'
         where id = '{uuid.UUID(member_join["id"])}';
+        insert into public.policy_labels (workspace_id, owner_id, name, created_by)
+        values ('{uuid.UUID(ws)}', '{uuid.UUID(member.id)}', 'MemberLabel', 'DeletingMember');
+        insert into public.workspace_email_invites (workspace_id, email, creator, digest)
+        values ('{uuid.UUID(ws)}', 'former-invitee@example.com', '{uuid.UUID(member.id)}', '{invite_digest}');
+        insert into public.announcements (
+          workspace_id, level, headline, details, starts_at, ends_at, version, created_by, created_by_name
+        )
+        values (
+          '{uuid.UUID(ws)}', 'normal', 'Team update', 'Details',
+          now() - interval '1 hour', now() + interval '1 day', 1,
+          '{uuid.UUID(member.id)}', 'DeletingMember'
+        );
         insert into public.github_user_links (user_id, github_user_id, github_login, access_token)
         values ('{uuid.UUID(member.id)}', 999999, 'delete-me-gh', 'enc-token');
         insert into public.notifications (user_id, workspace_id, category, type, title, link)
@@ -264,7 +278,34 @@ def test_full_account_deletion_revokes_scrubs_preserves_audit_and_allows_fresh_s
     )
     assert json.loads(owner_notices)
 
-    # Policy version attribution was scrubbed to Deleted account while keeping the record.
+    # Policy, label, announcement, and policy version attribution were scrubbed to Deleted account.
+    assert (
+        sql(
+            f"select created_by from public.policies where id = '{uuid.UUID(created_policy['id'])}';"
+        )
+        == "Deleted account"
+    )
+    assert (
+        sql(
+            f"select created_by from public.policy_labels where workspace_id = '{uuid.UUID(ws)}' "
+            "and name = 'MemberLabel';"
+        )
+        == "Deleted account"
+    )
+    assert (
+        sql(
+            f"select created_by_name from public.announcements where workspace_id = '{uuid.UUID(ws)}' "
+            "and headline = 'Team update';"
+        )
+        == "Deleted account"
+    )
+    assert (
+        sql(
+            f"select count(*) from public.workspace_email_invites where digest = '{invite_digest}' "
+            "and cancelled_at is not null and creator is null;"
+        )
+        == "1"
+    )
     scrubbed_names = json.loads(
         sql(
             "select coalesce(json_agg(created_by_name), '[]') from public.policy_versions "
