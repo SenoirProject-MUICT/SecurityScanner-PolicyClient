@@ -967,9 +967,9 @@ declare
   v_token uuid;
 begin
   -- Purge completed cleanup metadata once its short-lived receipt window has expired.
-  delete from private.account_deletion_jobs
-  where state = 'deleted'
-    and receipt_expires_at <= v_now;
+  delete from private.account_deletion_jobs as j
+  where j.state = 'deleted'
+    and j.receipt_expires_at <= v_now;
 
   for v_job in
     select j.user_id
