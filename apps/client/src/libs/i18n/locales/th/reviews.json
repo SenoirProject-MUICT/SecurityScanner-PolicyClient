@@ -1448,13 +1448,20 @@
     "noDates": "ไม่มีการสแกนในช่วงวันที่เหล่านี้",
     "noDatesBody": "{{when}}",
     "quantity": {
-      "scan": "{{count}} การสแกน",
-      "finding": "{{count}} ข้อพบ",
-      "review": "{{count}} การตรวจสอบ",
-      "day": "{{count}} วัน",
-      "hour": "{{count}} ชั่วโมง",
-      "minute": "{{count}} นาที",
-      "second": "{{count}} วินาที"
+      "scanOne": "{{count}} การสแกน",
+      "scanOther": "{{count}} การสแกน",
+      "findingOne": "{{count}} ข้อพบ",
+      "findingOther": "{{count}} ข้อพบ",
+      "reviewOne": "{{count}} การตรวจสอบ",
+      "reviewOther": "{{count}} การตรวจสอบ",
+      "dayOne": "{{count}} วัน",
+      "dayOther": "{{count}} วัน",
+      "hourOne": "{{count}} ชั่วโมง",
+      "hourOther": "{{count}} ชั่วโมง",
+      "minuteOne": "{{count}} นาที",
+      "minuteOther": "{{count}} นาที",
+      "secondOne": "{{count}} วินาที",
+      "secondOther": "{{count}} วินาที"
     }
   },
   "charts": {
@@ -1517,7 +1524,16 @@
     },
     "total": "Total",
     "moreThanBefore": "มากกว่าก่อนหน้า {{count}}",
-    "fewerThanBefore": "น้อยกว่าก่อนหน้า {{count}}"
+    "fewerThanBefore": "น้อยกว่าก่อนหน้า {{count}}",
+    "scanOne": "การสแกน",
+    "scanOther": "การสแกน",
+    "noNounLower": "ไม่มี{{noun}}",
+    "unitLower": {
+      "hour": "ชั่วโมง",
+      "day": "วัน",
+      "week": "สัปดาห์",
+      "month": "เดือน"
+    }
   },
   "dateRange": {
     "chooseDates": "เลือกวันที่",

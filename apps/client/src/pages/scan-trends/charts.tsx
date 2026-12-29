@@ -125,7 +125,7 @@ export function TrendsCharts({ data, now, workspaceId, risk, setRisk, showReview
                 <span>{scan.repository_name}{scan.pr_number ? ` #${scan.pr_number}` : ''} <time dateTime={scan.completed_at}>{stamp}</time></span>
               </li>
             })}</ul>}
-        </> : <ColumnChart label={label} noun={['scan', 'scans']} unit={range.unit} series={shownSeries}
+        </> : <ColumnChart label={label} noun={[t('charts.scanOne'), t('charts.scanOther')]} unit={range.unit} series={shownSeries}
           columns={scanColumns(range.unit, shownBuckets, now)} empty={t('charts.noScansRisk')} table={table} onTableChange={setTable} hideToggle />}
         <p className="trends-notes">
           {before && <span><ArrowUp aria-hidden="true" /><ArrowDown aria-hidden="true" />{t('charts.against', { range: formatRangeWords(before.from, before.to, now) })}</span>}

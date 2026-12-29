@@ -58,6 +58,7 @@ export type ColumnChartProps = ChartStateProps & {
 }
 
 const UNIT_KEYS: Record<BucketUnit, 'charts.unit.hour' | 'charts.unit.day' | 'charts.unit.week' | 'charts.unit.month'> = { hour: 'charts.unit.hour', day: 'charts.unit.day', week: 'charts.unit.week', month: 'charts.unit.month' }
+const UNIT_LOWER_KEYS: Record<BucketUnit, 'charts.unitLower.hour' | 'charts.unitLower.day' | 'charts.unitLower.week' | 'charts.unitLower.month'> = { hour: 'charts.unitLower.hour', day: 'charts.unitLower.day', week: 'charts.unitLower.week', month: 'charts.unitLower.month' }
 
 /** Round steps (1, 2, 2.5, 5, 10 …), at most about four of them. */
 function niceTicks(max: number) {
@@ -131,7 +132,7 @@ export function ColumnChart({
   function name(column: ChartColumn) {
     if (column.name) return column.name
     const said = series.filter((item) => (column.values[item.key] ?? 0) > 0).map((item) => `${item.label} ${formatCount(column.values[item.key])}`)
-    return `${column.label}: ${said.join(', ') || `no ${noun[1]}`}`
+    return `${column.label}: ${said.join(', ') || t('charts.noNounLower', { noun: noun[1] })}`
   }
 
   const tableRows = columns.filter((_, index) => tableAllRows || unit === 'week' || unit === 'month' || columnTotals[index] > 0)
@@ -154,7 +155,7 @@ export function ColumnChart({
           {ticks.map((value) => <div className="chart-grid" key={value} aria-hidden="true" style={{ bottom: `${(value / top) * 100}%` }}>
             <span className="chart-grid-label">{formatCount(value)}</span>
           </div>)}
-          <div className="chart-columns" role="group" aria-label={t('charts.useArrows', { label, unit })}>
+          <div className="chart-columns" role="group" aria-label={t('charts.useArrows', { label, unit: t(UNIT_LOWER_KEYS[unit]) })}>
             {columns.map((column, index) => {
               const segments = series.filter((item) => (column.values[item.key] ?? 0) > 0)
               const tick = shown(index, columns.length)

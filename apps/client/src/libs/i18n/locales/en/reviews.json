@@ -1448,13 +1448,20 @@
     "noDates": "No scans on these dates",
     "noDatesBody": "{{when}}.",
     "quantity": {
-      "scan": "{{count}} scans",
-      "finding": "{{count}} findings",
-      "review": "{{count}} reviews",
-      "day": "{{count}} days",
-      "hour": "{{count}} hours",
-      "minute": "{{count}} minutes",
-      "second": "{{count}} seconds"
+      "scanOne": "{{count}} scan",
+      "scanOther": "{{count}} scans",
+      "findingOne": "{{count}} finding",
+      "findingOther": "{{count}} findings",
+      "reviewOne": "{{count}} review",
+      "reviewOther": "{{count}} reviews",
+      "dayOne": "{{count}} day",
+      "dayOther": "{{count}} days",
+      "hourOne": "{{count}} hour",
+      "hourOther": "{{count}} hours",
+      "minuteOne": "{{count}} minute",
+      "minuteOther": "{{count}} minutes",
+      "secondOne": "{{count}} second",
+      "secondOther": "{{count}} seconds"
     }
   },
   "charts": {
@@ -1517,7 +1524,16 @@
     },
     "total": "Total",
     "moreThanBefore": "{{count}} more than before",
-    "fewerThanBefore": "{{count}} fewer than before"
+    "fewerThanBefore": "{{count}} fewer than before",
+    "scanOne": "scan",
+    "scanOther": "scans",
+    "noNounLower": "no {{noun}}",
+    "unitLower": {
+      "hour": "hour",
+      "day": "day",
+      "week": "week",
+      "month": "month"
+    }
   },
   "dateRange": {
     "chooseDates": "Choose dates",
