@@ -40,6 +40,7 @@
 .update-problem ol { display: grid; gap: 4px; margin: 0; padding-left: 20px; list-style: decimal; }
 .update-problem code { font-size: 12px; }
 .update-screen { display: grid; min-height: 100dvh; place-items: center; padding: 20px; }
+.update-screen.is-overlay { position: fixed; inset: 0; z-index: var(--z-progress); overflow: auto; background: var(--surface-canvas); }
 .update-panel { display: grid; width: min(100%, 640px); min-width: 0; gap: 16px; padding: 26px; color: var(--text-primary); background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: 13px; }
 .update-panel > * { min-width: 0; }
 .update-panel h1 { margin: 0; font-size: 21px; line-height: 1.3; }

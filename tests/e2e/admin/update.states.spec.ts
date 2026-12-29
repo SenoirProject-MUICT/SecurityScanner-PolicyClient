@@ -338,7 +338,7 @@ test.describe('Administration: App update states', () => {
 
     // A failed, still-paused job transitions to the full-screen UpdateGate repair view rather than claiming rollback.
     await expect(page.getByRole('heading', { level: 1, name: 'Zentra needs help on the server.' })).toBeVisible()
-    await expect(page.getByText('sudo zentra update repair')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Zentra needs help on the server.' }).getByText('sudo zentra update repair')).toBeVisible()
     await expect(page.getByText('The update didn’t start.')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Open Zentra' })).toHaveCount(0)
   })
@@ -375,5 +375,92 @@ test.describe('Administration: App update states', () => {
 
     paused = true
     await expect(page.getByRole('heading', { level: 1, name: 'Updating to v1.9.0' })).toBeVisible()
+  })
+
+  test('owner draft typed during download survives full-screen UpdateGate and shows reload notice @regression', async ({ page }) => {
+    let phase: 'waiting' | 'paused' | 'succeeded' = 'waiting'
+    await fakePlatformAdmin(page, {
+      update: { installKind: 'server' },
+      email: {
+        services: [{
+          id: 'svc-1',
+          provider: 'brevo',
+          label: 'Primary Brevo',
+          host: 'smtp-relay.brevo.com',
+          port: 587,
+          tlsMode: 'starttls',
+          region: null,
+          fromEmail: 'alerts@acme.example',
+          fromName: 'Zentra',
+          hasSecret: true,
+          revision: 1,
+          createdAt: '2026-12-10T09:00:00Z',
+          updatedAt: '2026-12-10T09:00:00Z',
+        }],
+      },
+      progress: () => ({
+        status: 200,
+        body: {
+          state: phase === 'succeeded' ? 'succeeded' : phase === 'paused' ? 'running' : 'waiting',
+          from: '1.8.0',
+          to: '1.9.0',
+          installKind: 'server',
+          paused: phase === 'paused',
+          steps: [],
+          message: '',
+          log: [],
+          rolledBack: false,
+        },
+      }),
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+    await settingsDialog(page).getByRole('button', { name: 'Update to v1.9.0…' }).click()
+    const updateDialog = page.getByRole('dialog', { name: 'Update to v1.9.0' })
+    await updateDialog.getByRole('button', { name: 'Continue' }).click()
+    await updateDialog.getByRole('button', { name: 'Update', exact: true }).click()
+    await expect(settingsDialog(page).getByText('Starting the update…')).toBeVisible()
+
+    // Switch to Email and edit a real controlled input while the update is still downloading.
+    await settingsDialog(page).getByRole('tab', { name: /Email/ }).click()
+    await settingsDialog(page).getByRole('button', { name: 'Actions for Primary Brevo' }).click()
+    await page.getByRole('menuitem', { name: 'Edit details' }).click()
+    const editDialog = page.getByRole('dialog', { name: 'Edit Primary Brevo' })
+    await editDialog.getByLabel('Sender name').fill('Owner draft during download')
+
+    phase = 'paused'
+    await expect(page.getByRole('heading', { level: 1, name: 'Updating to v1.9.0' })).toBeVisible()
+    await expect(page.locator('#em-edit-from-name')).toHaveValue('Owner draft during download')
+
+    phase = 'succeeded'
+    await expect(page.getByRole('heading', { level: 1, name: 'Zentra is now v1.9.0' })).toBeVisible()
+    await page.getByRole('button', { name: 'Open Zentra' }).click()
+    await expect(editDialog.getByLabel('Sender name')).toHaveValue('Owner draft during download')
+    await expect(page.getByRole('status').filter({ hasText: 'Zentra was updated. Save your text, then reload.' })).toBeVisible()
+  })
+
+  test('watcher clears stale sessionStorage watch when progress returns 404 and job is gone @regression', async ({ page }) => {
+    let progressCalls = 0
+    await fakePlatformAdmin(page, {
+      update: { installKind: 'server', job: null },
+      progress: () => {
+        progressCalls += 1
+        return { status: 404, body: { detail: 'No update is running.' } }
+      },
+    })
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem('policy-desk.update-watching.v1', JSON.stringify({
+        token: 'cancelled-elsewhere',
+        from: '1.8.0',
+        to: '1.9.0',
+        installKind: 'server',
+      }))
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+    await expect.poll(
+      () => page.evaluate(() => window.sessionStorage.getItem('policy-desk.update-watching.v1')),
+    ).toBeNull()
+    const callsAfterClear = progressCalls
+    await page.waitForTimeout(2000)
+    expect(progressCalls).toBe(callsAfterClear)
   })
 })

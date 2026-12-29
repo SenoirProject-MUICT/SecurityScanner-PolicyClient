@@ -5,42 +5,11 @@ import { BRAND } from '@/constants/brand'
 import { ApiError } from '@/libs/api/client'
 import { getPublicMaintenance } from '@/libs/platform/api'
 import { useUpdatingStore } from '@/stores/updating-store'
+import { applyInertUnderlay, hasUnsavedTypedText } from './update-draft'
 import '@/components/maintenance/maintenance.css'
 import './updates.css'
 
 const POLL_MS = 2500
-
-const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'email', 'url', 'tel', 'number'])
-
-function fieldHasText(el: Element): boolean {
-  if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
-    return el.value.trim().length > 0
-  }
-  return (el.textContent ?? '').trim().length > 0
-}
-
-function hasUnsavedTypedText(
-  overlayEl: HTMLElement | null,
-  dirtyElements: Set<Element>,
-): boolean {
-  for (const el of dirtyElements) {
-    if (document.body.contains(el) && !overlayEl?.contains(el) && fieldHasText(el)) {
-      return true
-    }
-  }
-  for (const field of document.body.querySelectorAll('textarea, input')) {
-    if (overlayEl?.contains(field)) continue
-    if (field instanceof HTMLTextAreaElement) {
-      if (!field.readOnly && field.value !== field.defaultValue && field.value.trim().length > 0) return true
-    } else if (field instanceof HTMLInputElement) {
-      const kind = (field.type || '').toLowerCase()
-      if (TEXT_INPUT_TYPES.has(kind) && !field.readOnly && field.value !== field.defaultValue && field.value.trim().length > 0) {
-        return true
-      }
-    }
-  }
-  return false
-}
 
 export function UpdatingOverlay({
   variant,
@@ -49,7 +18,7 @@ export function UpdatingOverlay({
 }: {
   variant: 'overlay' | 'page'
   underlayRef: RefObject<HTMLDivElement | null>
-  dirtyElementsRef: RefObject<Set<Element>>
+  dirtyElementsRef: RefObject<WeakSet<Element>>
 }) {
   const unavailable = useUpdatingStore((state) => state.unavailable)
   const finishWithNotice = useUpdatingStore((state) => state.finishWithNotice)
@@ -57,7 +26,6 @@ export function UpdatingOverlay({
   const clear = useUpdatingStore((state) => state.clear)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
   const [checking, setChecking] = useState(false)
 
   // Move focus to the overlay heading and keep the underlying page & portals inert without unmounting them.
@@ -66,34 +34,9 @@ export function UpdatingOverlay({
       headingRef.current?.focus()
       return
     }
-    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const overlayEl = overlayRef.current
-    const underlayEl = underlayRef.current
-    const saved: Array<{ el: HTMLElement; hadInert: boolean; ariaHidden: string | null }> = []
-
-    const markInert = (el: HTMLElement) => {
-      saved.push({ el, hadInert: el.hasAttribute('inert'), ariaHidden: el.getAttribute('aria-hidden') })
-      el.setAttribute('inert', '')
-      el.setAttribute('aria-hidden', 'true')
-    }
-
-    if (underlayEl) markInert(underlayEl)
-    for (const child of document.body.children) {
-      if (!(child instanceof HTMLElement) || child === overlayEl || child.contains(underlayEl)) continue
-      if (child.tagName === 'SCRIPT' || child.tagName === 'STYLE') continue
-      markInert(child)
-    }
-
+    const restore = applyInertUnderlay(overlayRef.current, underlayRef.current)
     headingRef.current?.focus()
-    return () => {
-      for (const { el, hadInert, ariaHidden } of saved) {
-        if (!hadInert) el.removeAttribute('inert')
-        if (ariaHidden === null) el.removeAttribute('aria-hidden')
-        else el.setAttribute('aria-hidden', ariaHidden)
-      }
-      const prev = previousFocusRef.current
-      if (prev && prev.isConnected) prev.focus()
-    }
+    return restore
   }, [variant, underlayRef, unavailable])
 
   const checkReady = useCallback(async (manual = false) => {
@@ -189,10 +132,11 @@ export function UpdatingOverlay({
 
 export function UpdatedNoticeBar() {
   const hasSavedNotice = useUpdatingStore((state) => state.hasSavedNotice)
+  const noticeMessage = useUpdatingStore((state) => state.noticeMessage)
   if (!hasSavedNotice) return null
   return createPortal(
     <div className="updating-notice is-floating" role="status" aria-live="polite">
-      <span>Zentra was updated. Save your text, then reload.</span>
+      <span>{noticeMessage}</span>
       <Button type="button" size="sm" variant="outline" onClick={() => window.location.reload()}>
         Reload
       </Button>

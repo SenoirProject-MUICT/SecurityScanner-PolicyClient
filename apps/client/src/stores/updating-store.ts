@@ -25,14 +25,18 @@ export type UpdatingDetail = {
   unavailable?: boolean
 }
 
+export const DEFAULT_SAVED_NOTICE_MESSAGE =
+  'Zentra was updated. Save your text, then reload.'
+
 type UpdatingStoreState = {
   active: boolean
   unavailable: boolean
   message: string
   hasSavedNotice: boolean
+  noticeMessage: string
   activate: (detail?: UpdatingDetail) => void
   markUnavailable: (message?: string) => void
-  finishWithNotice: () => void
+  finishWithNotice: (message?: string) => void
   dismissNotice: () => void
   clear: () => void
 }
@@ -44,6 +48,7 @@ export const useUpdatingStore = create<UpdatingStoreState>((set) => ({
   unavailable: initial.unavailable,
   message: initial.unavailable ? DEFAULT_UNAVAILABLE_MESSAGE : DEFAULT_UPDATING_MESSAGE,
   hasSavedNotice: false,
+  noticeMessage: DEFAULT_SAVED_NOTICE_MESSAGE,
   activate: (detail) =>
     set((state) => ({
       active: true,
@@ -59,12 +64,13 @@ export const useUpdatingStore = create<UpdatingStoreState>((set) => ({
       message: message?.trim() || DEFAULT_UNAVAILABLE_MESSAGE,
       hasSavedNotice: false,
     }),
-  finishWithNotice: () =>
+  finishWithNotice: (message) =>
     set({
       active: false,
       unavailable: false,
       message: DEFAULT_UPDATING_MESSAGE,
       hasSavedNotice: true,
+      noticeMessage: message?.trim() || DEFAULT_SAVED_NOTICE_MESSAGE,
     }),
   dismissNotice: () => set({ hasSavedNotice: false }),
   clear: () =>

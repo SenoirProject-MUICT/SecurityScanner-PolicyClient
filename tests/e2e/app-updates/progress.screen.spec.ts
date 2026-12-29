@@ -197,6 +197,37 @@ test.describe('Server install progress screen (mock)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Zentra is now v99.0.0' })).toBeVisible()
     await expect(page.getByRole('status')).toHaveText('The new version is running.')
   })
+
+  test('failed server job with paused=false and rolledBack=false offers Open Zentra instead of repair @regression', async ({ page }) => {
+    await fakeUpdateOwner(page)
+    await page.route('**/api/v1/updates/progress', (route) => route.fulfill({
+      json: {
+        state: 'failed',
+        from: installed,
+        to: '99.0.0',
+        installKind: 'server',
+        paused: false,
+        steps: serverSteps(3, 'failed'),
+        message: 'The backup didn’t work, so nothing was updated.',
+        log: ['backup failed'],
+        rolledBack: false,
+      },
+    }))
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem('policy-desk.update-job.v1', JSON.stringify({
+        token: 'resumed-fail-job',
+        from: '1.2.0',
+        to: '99.0.0',
+        installKind: 'server',
+      }))
+    })
+    await openMockWorkspace(page, { path: '/', shell: false })
+    await expect(page.getByRole('heading', { level: 1, name: 'The update didn’t finish.' })).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('You are still on v1.2.0. Zentra is running.')
+    await expect(page.getByRole('status')).toContainText('The backup didn’t work, so nothing was updated.')
+    await expect(page.getByRole('button', { name: 'Open Zentra' })).toBeVisible()
+    await expect(page.getByText('sudo zentra update repair')).toHaveCount(0)
+  })
 })
 
 test.describe('Trial install progress screen (stack)', () => {
