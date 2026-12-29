@@ -331,11 +331,11 @@ test.describe('Thai language QA sweep', () => {
       await switchLanguage(page, 'th')
       await expect(page.locator('html')).toHaveAttribute('lang', 'th')
       await expect(page.getByRole('heading', { level: 1, name: 'ดึงนโยบายทั้งหมดในครั้งเดียว' })).toBeVisible()
-      await expect(page.getByRole('navigation', { name: 'Topics' }).getByRole('link', { name: 'ตัวสแกน (Scanner)' })).toBeVisible()
+      await expect(page.getByRole('navigation', { name: 'หัวข้อ' }).getByRole('link', { name: 'ตัวสแกน (Scanner)' })).toBeVisible()
       await expectNoOverflow(page)
 
       // docs/help/channels/README.md has no Thai file yet: it falls back to English under lang="th".
-      await page.getByRole('navigation', { name: 'Topics' }).getByRole('link', { name: 'Channels' }).click()
+      await page.getByRole('navigation', { name: 'หัวข้อ' }).getByRole('link', { name: 'Channels' }).click()
       await expect(page).toHaveURL(/\/help\/channels$/)
       await expect(page.getByRole('heading', { level: 1, name: 'Connect Slack and Discord channels' })).toBeVisible()
       await expect(page.locator('html')).toHaveAttribute('lang', 'th')

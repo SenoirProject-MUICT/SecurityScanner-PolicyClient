@@ -857,5 +857,29 @@
     "confirmationEmails": "Confirmation emails",
     "linksAndCodes": "Invite links and join codes",
     "oneTimeResetLinks": "One-time reset links"
+  },
+  "help": {
+    "skip": "Skip to content",
+    "brand": "Help",
+    "topicsAria": "Topics",
+    "themeLabel": "Theme",
+    "themeSwitchLight": "Theme: switch to light",
+    "themeSwitchDark": "Theme: switch to dark",
+    "openApp": "Open app",
+    "signIn": "Sign in",
+    "pagesAria": "{{topic}} pages",
+    "previousAndNext": "Previous and next page",
+    "previousPage": "Previous page: {{name}}",
+    "nextPage": "Next page: {{name}}",
+    "somethingWrong": "Something wrong or missing?",
+    "editOnGithub": "Edit this page on GitHub",
+    "note": "Note",
+    "tip": "Tip",
+    "important": "Important",
+    "warning": "Warning",
+    "caution": "Caution",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyLabel": "Copy {{label}}"
   }
 }

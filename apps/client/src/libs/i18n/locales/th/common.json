@@ -857,5 +857,29 @@
     "confirmationEmails": "อีเมลยืนยัน",
     "linksAndCodes": "ลิงก์คำเชิญและรหัสเข้าร่วม",
     "oneTimeResetLinks": "ลิงก์รีเซ็ตรหัสผ่านแบบใช้ครั้งเดียว"
+  },
+  "help": {
+    "skip": "ข้ามไปที่เนื้อหา",
+    "brand": "ช่วยเหลือ",
+    "topicsAria": "หัวข้อ",
+    "themeLabel": "ธีม",
+    "themeSwitchLight": "ธีม: เปลี่ยนเป็นสว่าง",
+    "themeSwitchDark": "ธีม: เปลี่ยนเป็นมืด",
+    "openApp": "เปิดแอป",
+    "signIn": "ลงชื่อเข้าใช้",
+    "pagesAria": "หน้า {{topic}}",
+    "previousAndNext": "หน้าก่อนหน้าและถัดไป",
+    "previousPage": "หน้าก่อนหน้า: {{name}}",
+    "nextPage": "หน้าถัดไป: {{name}}",
+    "somethingWrong": "พบข้อผิดพลาดหรือข้อมูลขาดหายไหม",
+    "editOnGithub": "แก้ไขหน้านี้บน GitHub",
+    "note": "หมายเหตุ",
+    "tip": "เคล็ดลับ",
+    "important": "สำคัญ",
+    "warning": "คำเตือน",
+    "caution": "ระวัง",
+    "copy": "คัดลอก",
+    "copied": "คัดลอกแล้ว",
+    "copyLabel": "คัดลอก {{label}}"
   }
 }

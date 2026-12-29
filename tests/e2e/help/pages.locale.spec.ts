@@ -9,9 +9,9 @@ import { mockApi, reply, scannerBody, send } from '../support/try-it'
 // Thai pages load only then, and any page without a Thai file falls back to its English one.
 
 const THAI_HEADING = 'ดึงนโยบายทั้งหมดในครั้งเดียว'
-const topics = (page: Page) => page.getByRole('navigation', { name: 'Topics' })
-const pageMenu = (page: Page) => page.getByRole('navigation', { name: 'API pages' })
-const editLink = (page: Page) => page.getByRole('link', { name: 'Edit this page on GitHub' })
+const topics = (page: Page) => page.getByRole('navigation', { name: /^(Topics|หัวข้อ)$/ })
+const pageMenu = (page: Page) => page.getByRole('navigation', { name: /^(API pages|หน้า API)$/ })
+const editLink = (page: Page) => page.getByRole('link', { name: /^(Edit this page on GitHub|แก้ไขหน้านี้บน GitHub)$/ })
 
 test.describe('Help site: Thai and English pages', () => {
   test.skip(({ mode }) => mode !== 'mock', 'The language switch is exposed by the mock client.')
@@ -53,11 +53,11 @@ test.describe('Help site: Thai and English pages', () => {
     await pageMenu(page).getByRole('link', { name: 'ทีละหน้า' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'อ่านนโยบายทีละหน้า' })).toBeVisible()
     await expect(editLink(page)).toHaveAttribute('href', /\/docs\/help-th\/api\/list\.md$/)
-    const steps = page.getByRole('navigation', { name: 'Previous and next page' })
+    const steps = page.getByRole('navigation', { name: /^(Previous and next page|หน้าก่อนหน้าและถัดไป)$/ })
     await expect(steps.getByRole('link')).toHaveText(['นโยบายทั้งหมด', 'ลองใช้'])
 
     // Go back to a page first opened in English; it must still show its Thai copy.
-    await steps.getByRole('link', { name: 'Previous page: นโยบายทั้งหมด' }).click()
+    await steps.getByRole('link', { name: /^(?:Previous page|หน้าก่อนหน้า): นโยบายทั้งหมด$/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: THAI_HEADING })).toBeVisible()
     await expect(editLink(page)).toHaveAttribute('href', /\/docs\/help-th\/api\/README\.md$/)
 
@@ -129,7 +129,7 @@ test.describe('Help site: Thai and English pages', () => {
 
     // /help/api already resolved in English; returning in Thai needs its Thai page chunk.
     await page.route(/\.(js|mjs)(\?|$)/, (route) => route.abort())
-    await page.getByRole('navigation', { name: 'Previous and next page' }).getByRole('link', { name: 'Previous page: นโยบายทั้งหมด' }).click()
+    await page.getByRole('navigation', { name: /^(Previous and next page|หน้าก่อนหน้าและถัดไป)$/ }).getByRole('link', { name: /^(?:Previous page|หน้าก่อนหน้า): นโยบายทั้งหมด$/ }).click()
     await expect(page).toHaveURL(/\/help\/api$/)
     await expect(page.getByRole('heading', { name: 'This page didn’t load' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
