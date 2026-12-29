@@ -314,7 +314,7 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, re
         </p>
       ) : syncing ? (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />{t('repositories.list.aria.syncing')}
+          <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />{t('repositories.list.syncing')}
         </p>
       ) : outOfDate && !isConnectionOld ? (
         <p className="text-xs text-[var(--warning-text)]">{t('repositories.list.lastSynced', { when: formatRelative(repository.lastSyncedAt!) })}</p>

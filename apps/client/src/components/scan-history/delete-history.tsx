@@ -114,7 +114,7 @@ function DeleteHistoryDialog({ repository, open, onClose, finalFocus }: { reposi
         {error && <p role="alert" className="text-sm text-[var(--danger-text)] [overflow-wrap:anywhere]">{error}</p>}
         <AlertDialogFooter>
           <AlertDialogCancel className="max-sm:h-11" disabled={busy}>{t('securityReviews.common.cancel')}</AlertDialogCancel>
-          <Button type="submit" focusableWhenDisabled disabled={!matches || busy} className="bg-(--danger-strong) text-white hover:bg-(--danger-hover) aria-disabled:opacity-50 max-sm:h-11">{busy ? t('scanHistory.delete.deleting') : t('scanHistory.delete.delete')}</Button>
+          <Button type="submit" focusableWhenDisabled disabled={!matches || busy} className="bg-(--danger-strong) text-white hover:bg-(--danger-hover) aria-disabled:opacity-50 max-sm:h-11">{busy ? t('scanHistory.delete.deleting') : t('scanHistory.delete.confirm')}</Button>
         </AlertDialogFooter>
       </form>}
     </AlertDialogContent>

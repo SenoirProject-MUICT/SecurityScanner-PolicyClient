@@ -805,7 +805,8 @@
       "neverOne": " ยังไม่เคยตัดสินใจ",
       "neverOtherOne": " มี {{count}} รายการที่ยังไม่เคยตัดสินใจ",
       "neverOtherMany": " มี {{count}} รายการที่ยังไม่เคยตัดสินใจ",
-      "whatGoes": "{{counted}} และ{{reviewed}}{{never}} การตั้งค่าตัวสแกนจะหายไปด้วย"
+      "whatGoes": "{{counted}} และ{{reviewed}}{{never}} การตั้งค่าตัวสแกนจะหายไปด้วย",
+      "confirm": "ลบประวัติ"
     }
   },
   "repositories": {
@@ -922,7 +923,8 @@
       "openCount": "เปิดอยู่ {{count}} รายการ",
       "earlierOne": "การสแกนก่อนหน้า 1 รายการกลับมาแล้ว",
       "earlierOther": "การสแกนก่อนหน้า {{count}} รายการกลับมาแล้ว",
-      "noEarlier": "ไม่มีการสแกนก่อนหน้า"
+      "noEarlier": "ไม่มีการสแกนก่อนหน้า",
+      "syncing": "กำลังซิงก์"
     },
     "connections": {
       "noOpen": "ไม่มี Pull Request ที่เปิดอยู่",

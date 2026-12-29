@@ -805,7 +805,8 @@
       "neverOne": " It was never decided.",
       "neverOtherOne": " {{count}} of them was never decided.",
       "neverOtherMany": " {{count}} of them were never decided.",
-      "whatGoes": "{{counted}}, and {{reviewed}}.{{never}} Its scanner settings go too."
+      "whatGoes": "{{counted}}, and {{reviewed}}.{{never}} Its scanner settings go too.",
+      "confirm": "Delete history"
     }
   },
   "repositories": {
@@ -922,7 +923,8 @@
       "openCount": "{{count}} open",
       "earlierOne": "1 earlier scan is back",
       "earlierOther": "{{count}} earlier scans are back",
-      "noEarlier": "No earlier scans"
+      "noEarlier": "No earlier scans",
+      "syncing": "Syncing"
     },
     "connections": {
       "noOpen": "No open pull requests.",
