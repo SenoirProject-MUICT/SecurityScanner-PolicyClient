@@ -61,4 +61,5 @@ export async function finishRegistrationAndSkipEmail(page: Page) {
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect(heading(page, 'Connect email')).toBeVisible()
   await page.getByRole('button', { name: 'Skip for now' }).click()
+  await page.getByRole('button', { name: 'Continue without email' }).click()
 }

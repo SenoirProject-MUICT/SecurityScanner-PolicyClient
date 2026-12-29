@@ -90,6 +90,13 @@ test('registration governs the effective workspace creation switch @regression',
 
   await registration.focus()
   await page.keyboard.press('Space')
+  const confirm = page.getByRole('alertdialog', { name: 'Only allow people with an invitation?' })
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: 'Cancel' }).click()
+  await expect(registration).toBeChecked()
+
+  await registration.click()
+  await confirm.getByRole('button', { name: 'Turn off open registration' }).click()
   await expect(registration).not.toBeChecked()
   await expect(workspaces).toBeEnabled()
   await expect(workspaces).not.toBeChecked()

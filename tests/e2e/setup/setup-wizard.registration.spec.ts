@@ -15,6 +15,8 @@ test('registration defaults to invitation only before the optional steps @smoke 
 
   await expect(heading(page, 'Connect email')).toBeVisible()
   await page.getByRole('button', { name: 'Skip for now' }).click()
+  await expect(heading(page, 'Continue without email?')).toBeVisible()
+  await page.getByRole('button', { name: 'Continue without email' }).click()
   await expect(heading(page, 'Connect GitHub')).toBeVisible()
   await page.getByRole('button', { name: 'Skip for now' }).click()
   await expect(heading(page, "You're the platform owner")).toBeVisible()

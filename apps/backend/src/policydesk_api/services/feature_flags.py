@@ -56,8 +56,8 @@ REGISTRATION: tuple[FlagSpec, ...] = (
     FlagSpec(
         key="allowWorkspaceCreationWhenClosed",
         name="Everyone can create workspaces",
-        description="Signed-in people can create workspaces while registration is closed.",
-        off_effect="While off and registration is closed, only you can create workspaces.",
+        description="People with an account can create their own workspaces.",
+        off_effect="While off, only you can create workspaces.",
         default=False,
     ),
 )

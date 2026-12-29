@@ -106,8 +106,8 @@ const REGISTRY: FlagSpec[] = [
   {
     key: 'allowWorkspaceCreationWhenClosed',
     name: 'Everyone can create workspaces',
-    description: 'Signed-in people can create workspaces.',
-    offEffect: 'While off and registration is closed, only you can create workspaces.',
+    description: 'People with an account can create their own workspaces.',
+    offEffect: 'While off, only you can create workspaces.',
     default: false,
   },
 ]
