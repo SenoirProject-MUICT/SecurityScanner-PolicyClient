@@ -14,6 +14,7 @@ import { runCompose } from './compose.mjs'
 import { questions } from './questions.mjs'
 import { ensureInstalledCertificate } from './https.mjs'
 import { changeAddress, finishAddress, forgetOldAddress, undoAddress } from './address.mjs'
+import { COMMAND_HELP, isServerCommand, runServerCommand } from './commands.mjs'
 import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
 
 const [number, tools, mode, ...args] = process.argv.slice(2)
@@ -123,6 +124,10 @@ async function manage(compose, settings, owned) {
     if (!result.ok) process.exitCode = 1
     return
   }
+  if (isServerCommand(action)) {
+    await runServerCommand({ action, args: args.slice(1), compose, print })
+    return
+  }
   if (args.length > 2) stop('Run sudo zentra help.')
   if (action === 'uninstall') {
     if (option && option !== '--delete-data') stop('Run sudo zentra help.')
@@ -150,7 +155,7 @@ async function manage(compose, settings, owned) {
 async function main() {
   if (!version(number)) stop('Download install.sh from a published release.')
   if (mode === 'command' && (!args.length || args[0] === 'help')) {
-    return print('sudo zentra status | start | stop | logs [service] | setup-code | address | help | uninstall [--delete-data]')
+    return print(COMMAND_HELP)
   }
   const existing = fs.lstatSync(command, { throwIfNoEntry: false })
   if (existing && (!existing.isFile() || !ownsCommand(fs.readFileSync(command, 'utf8')))) {
@@ -221,7 +226,7 @@ async function main() {
 try {
   await withLock('/var/lib/zentra/server.lock', main)
 } catch (error) {
-  const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy']
+  const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy', 'command']
   console.error(safe.includes(error.code) ? failureText(error, mode) :
     error.code === 'signature' || error.code === 'changed-file' ? 'Zentra could not verify the release. Download it again.' :
       'Check the Zentra files, network and free disk space, then try again.')
