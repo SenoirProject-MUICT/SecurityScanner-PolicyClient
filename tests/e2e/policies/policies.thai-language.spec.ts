@@ -56,8 +56,7 @@ test('a Thai author-role search still matches after switching language @regressi
   const policies = JSON.parse(seed.storage[MOCK_KEYS.policies]!) as Array<Record<string, unknown>>
   policies[0] = { ...policies[0], createdBy: 'Riley Reviewer', createdByRole: 'reviewer' }
   const policyName = String(policies[0].name)
-  await seedOverview(page, { storage: { [MOCK_KEYS.policies]: JSON.stringify(policies) } })
-  await page.goto(`/${WORKSPACE_ID}/policies`)
+  await seedOverview(page, { storage: { [MOCK_KEYS.policies]: JSON.stringify(policies) }, path: '/policies' })
   await expect(page.getByRole('heading', { level: 1, name: 'Policies', exact: true })).toBeVisible()
 
   await page.getByRole('textbox', { name: 'Search policies' }).fill('ผู้รีวิว')
