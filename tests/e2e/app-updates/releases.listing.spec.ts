@@ -29,7 +29,7 @@ print(json.dumps({"tags": [r["tag"] for r in releases], "error": error,
   })
 }
 
-const published = (tag_name: string, extra: Record<string, unknown> = {}) => ({ tag_name, draft: false, prerelease: false, body: '', html_url: '', published_at: null, ...extra })
+const published = (tag_name: string, extra: Record<string, unknown> = {}) => ({ tag_name, draft: false, prerelease: false, body: '', html_url: '', published_at: null, assets: [{ name: 'release.json' }, { name: 'release.json.sigstore.json' }], ...extra })
 
 test.describe('Reading releases', () => {
   let directory: string
@@ -41,12 +41,17 @@ test.describe('Reading releases', () => {
     first[1] = published('v9.0.0', { draft: true })
     first[2] = published('v8.0.0', { prerelease: true })
     first[3] = published('nightly')
+    // Finished releases with no signed release files yet are not offered.
+    first[4] = published('v7.0.0', { assets: [] })
+    first[5] = published('v7.1.0', { assets: [{ name: 'release.json' }] })
     const second = [published('v1.10.0', { body: '## ⚠️ Database changes\n\n- x\n\n## Breaking changes' }), published('v1.9.0', { body: 'no database changes here' })]
     const github = await serveReleases((url) => ({ body: url.searchParams.get('page') === '1' ? first : second }))
     try {
       const result = await listing(github.url, directory)
       expect(result.tags.slice(0, 3)).toEqual(['v1.10.0', 'v1.9.0', 'v1.0.99'])
-      expect(result.tags).toHaveLength(99)
+      expect(result.tags).toHaveLength(97)
+      expect(result.tags).not.toContain('v7.0.0')
+      expect(result.tags).not.toContain('v7.1.0')
       expect(result.migrations).toEqual(['v1.10.0'])
       expect(result.breaking).toEqual(['v1.10.0'])
       expect(github.requests.map((url) => url.searchParams.get('page'))).toEqual(['1', '2'])

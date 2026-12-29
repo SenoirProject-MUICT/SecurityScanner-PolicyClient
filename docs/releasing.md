@@ -13,7 +13,7 @@ The tag must look like `vX.Y.Z` and must be higher than every finished (not pre-
 1. On GitHub open **Releases** and choose **Draft a new release**.
 2. Choose a tag: type `v1.4.0`, choose **Create new tag on publish**, and target `main`.
 3. Press **Generate release notes**, then edit them. Start with two or three sentences for users. Groups come from [`.github/release.yml`](../.github/release.yml).
-4. Tick **Set as a pre-release**. If you forget, the workflow marks it a pre-release first.
+4. Tick **Set as a pre-release**. **This is mandatory**: until the workflow attaches `release.json` and its signature, a release without the pre-release mark can be offered to older installations that do not check for those files. If you forget, the workflow marks it a pre-release first, but a short window exists until `prepare` starts.
 5. Choose **Publish release**.
 6. Open the workflow run. When GitHub shows **Review deployments**, choose the `release` environment and **Approve and deploy**.
 
@@ -42,10 +42,10 @@ Notes:
 
 ### The short moment without a mark
 
-If the pre-release box was not ticked, the release briefly looks finished until **prepare** starts. Two rules keep that harmless:
+If the pre-release box was not ticked, the release briefly looks finished until **prepare** starts. New installations and the current update helper ignore a release until both `release.json` and its signature are attached: the API's release list only includes releases with both files, and `scripts/update.mjs` checks discovery and preflight again. **Older installations do not have that check**, so ticking the pre-release box is mandatory; the workflow's automatic mark only limits the window.
 
-- A server offers a release only when the GitHub release list shows `release.json` **and** its signature attached, and the update helper checks again.
-- `releases/latest/download/install.sh` answers "not found" in that moment. Ticking the box is still better.
+- `releases/latest/download/install.sh` answers "not found" until the release job attaches it.
+- A release that is already finished with its signed files is never reprocessed: re-running the workflow for it fails before changing its status, because a higher version may already exist.
 
 ## Signing and protections
 
@@ -108,7 +108,7 @@ Use conventional pull request titles (`feat:`, `fix:`, `feat!:` for a breaking c
 
 ## What the updater relies on
 
-- Tags are exactly `vX.Y.Z`. Drafts and pre-releases are never offered.
+- Tags are exactly `vX.Y.Z`. Drafts and pre-releases are never offered, and neither is a release whose `release.json` and signature are not both attached yet.
 - A release descends from the one before it. The updater refuses to move a copy that has commits the release does not contain.
 - Migrations are only added. Never edit or delete a migration that has been released.
 - `pnpm-lock.yaml` is up to date: the updater installs with a frozen lockfile.

@@ -60,12 +60,29 @@ def test_release_headings_are_scanned_beyond_the_displayed_notes_prefix():
             "prerelease": False,
             "body": body,
             "published_at": "2026-12-29T00:00:00Z",
+            "assets": [{"name": "release.json"}, {"name": "release.json.sigstore.json"}],
         }
     )
     assert release is not None
     assert release["hasMigrations"] is True
     assert release["breaking"] is True
     assert release["notes"] == prefix
+
+
+def test_release_without_signed_files_is_not_offered():
+    from policydesk_api.services import updates
+
+    base = {"tag_name": "v1.9.0", "draft": False, "prerelease": False, "body": ""}
+    assert updates._map_release(base) is None
+    assert updates._map_release({**base, "assets": [{"name": "release.json"}]}) is None
+    assert (
+        updates._map_release({**base, "assets": [{"name": "release.json.sigstore.json"}]}) is None
+    )
+    ready = updates._map_release(
+        {**base, "assets": [{"name": "release.json"}, {"name": "release.json.sigstore.json"}]}
+    )
+    assert ready is not None
+    assert ready["tag"] == "v1.9.0"
 
 
 def test_platform_update_checks_preflight_and_preserves_supervisor_protocol(

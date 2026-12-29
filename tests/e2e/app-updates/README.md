@@ -7,7 +7,7 @@
 | `changelog.review.spec.ts` | Changelog before updating, safe markdown, confirm step | stack | @smoke @regression |
 | `history.whats-new.spec.ts` | Version history, shown once after an update, API access | stack | @smoke @regression |
 | `progress.screen.spec.ts` | Progress screen across a restart, success and rollback | stack | @smoke |
-| `updater.command.spec.ts` | `pnpm update-app` on a throwaway clone (not Windows) | mock | @smoke @regression |
+| `updater.command.spec.ts` | `pnpm update-app` on a throwaway clone (not Windows), including missing release files | mock | @smoke @regression |
 | `releases.listing.spec.ts` | Pagination, drafts, prereleases, offline cache | mock | @regression |
 | `releases.notes.spec.ts` | `scripts/release-notes.mjs` Database changes part | mock | @regression |
 

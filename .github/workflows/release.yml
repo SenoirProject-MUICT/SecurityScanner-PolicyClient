@@ -36,8 +36,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          is_prerelease=$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)
+          state="$RUNNER_TEMP/release-state.json"
+          gh release view "$TAG" --json isPrerelease,assets > "$state"
+          is_prerelease=$(jq -r '.isPrerelease' "$state")
+          has_assets=$(jq -r '([.assets[]?.name] | (index("release.json") != null) and (index("release.json.sigstore.json") != null))' "$state")
           if [[ "$is_prerelease" != "true" ]]; then
+            if [[ "$has_assets" == "true" ]]; then
+              echo "::error::$TAG is already a finished release with its signed files. Do not re-run the workflow for it; publish a higher version instead."
+              exit 1
+            fi
             gh release edit "$TAG" --prerelease
           fi
 
@@ -85,17 +92,19 @@ jobs:
             exit 1
           fi
 
-      - name: Check CI passed for the release commit
+      - name: Check CI passed on main for the release commit
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ steps.release.outputs.commit }}
         run: |
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" --jq \
-            '[.check_runs[] | select((.name == "CI result" or (.name | endswith(" / CI result"))) and .conclusion == "success")] | length')
-          if [[ "$passed" -lt 1 ]]; then
-            echo "::error::CI (CI result) did not pass for $COMMIT. Wait for CI on main first."
-            exit 1
-          fi
+          gh api --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&per_page=100" \
+            > "$RUNNER_TEMP/ci-runs.json"
+          run_id=$(node scripts/release/ci-check.mjs --commit "$COMMIT" --runs "$RUNNER_TEMP/ci-runs.json" --find-run-id)
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" \
+            > "$RUNNER_TEMP/ci-jobs.json"
+          node scripts/release/ci-check.mjs --commit "$COMMIT" --runs "$RUNNER_TEMP/ci-runs.json" \
+            --jobs "$RUNNER_TEMP/ci-jobs.json"
 
       - name: Check released migrations were not edited or deleted
         env:

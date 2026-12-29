@@ -86,9 +86,9 @@ async function reportPreflight() {
 }
 
 async function reportLatest() {
-  const release = await fetchRelease('latest')
+  const release = await fetchLatestReadyRelease()
   const current = currentVersion()
-  if (!release) console.log(`v${current} is installed. ${repository} has no releases yet.`)
+  if (!release) console.log(`v${current} is installed. ${repository} has no release ready to install yet.`)
   else if (compareReleaseTags(release.tag_name, `v${current}`) > 0) console.log(`Update available: v${current} → ${release.tag_name}. Run "pnpm update-app".`)
   else console.log(`v${current} is up to date.`)
 }
@@ -96,8 +96,8 @@ async function reportLatest() {
 async function update() {
   let tag = options.version
   if (!tag) {
-    const release = await fetchRelease('latest')
-    if (!release) return console.log(`${repository} has no releases yet.`)
+    const release = await fetchLatestReadyRelease()
+    if (!release) return console.log(`${repository} has no release ready to install yet.`)
     const current = currentVersion()
     if (compareReleaseTags(release.tag_name, `v${current}`) <= 0) return console.log(`v${current} is up to date.`)
     tag = release.tag_name
@@ -245,6 +245,7 @@ async function preflight(tag, { fromApp }) {
 
   const release = await fetchRelease(`tags/${tag}`)
   if (!release || release.tag_name !== tag || release.draft || release.prerelease) refuse('not-a-release', `${tag} is not a published release of ${repository}.`, [])
+  if (!hasReleaseAssets(release)) refuse('not-ready', `${tag} is not ready to install yet. Its release files are missing.`, [])
   const remote = git(['ls-remote', '--tags', gitUrl, `refs/tags/${tag}`, `refs/tags/${tag}^{}`], { network: true })
   if (!remote.ok) refuse('offline', `Could not reach the release repository: ${remote.err}`)
   const refs = Object.fromEntries(remote.out.split('\n').filter(Boolean).map((line) => line.split('\t').reverse()))
@@ -434,6 +435,24 @@ function log(text) {
 
 function currentVersion() {
   return readVersion(root).version
+}
+
+const RELEASE_ASSETS = ['release.json', 'release.json.sigstore.json']
+
+// The release workflow attaches the signed manifest and its signature last. A release without both
+// is not offered or installed, so a published release waiting for its files cannot start an update.
+function hasReleaseAssets(release) {
+  const names = new Set((Array.isArray(release?.assets) ? release.assets : []).map((asset) => asset?.name))
+  return RELEASE_ASSETS.every((name) => names.has(name))
+}
+
+function readyRelease(release) {
+  return Boolean(release) && !release.draft && !release.prerelease && hasReleaseAssets(release)
+}
+
+async function fetchLatestReadyRelease() {
+  const release = await fetchRelease('latest')
+  return readyRelease(release) ? release : null
 }
 
 // Unauthenticated: no token is ever sent. Returns null when there is no such release.
