@@ -70,6 +70,12 @@ TYPESAFE_API_KEY
 
 </details>
 
+## สแกน Pull Request อีกครั้ง
+
+เจ้าของพื้นที่ทำงานหรือผู้ดูแลความปลอดภัยเปิดแท็บ **Pipeline** ของ Pull Request แล้วเลือก **Scan again** และยืนยันได้ ระบบจะรันตัวสแกนบน commit เดิม และใช้ GitHub Actions minutes กับ API Key ของ TypeSafe ของคุณ ผลลัพธ์เดิมยังอยู่ในรายการ
+
+ถ้า GitHub ไม่ตอบ การสแกนอาจเริ่มไปแล้ว กลับมาตรวจอีกครั้งในหนึ่งนาที
+
 ## ตั้งให้ Checks นี้เป็นแบบบังคับ
 
 ทำหลัง merge Pull Request ตั้งค่าแล้ว และ Checks ได้ทำงานไปหนึ่งครั้ง
