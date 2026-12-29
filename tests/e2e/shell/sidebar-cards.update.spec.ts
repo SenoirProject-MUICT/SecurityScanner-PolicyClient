@@ -355,5 +355,54 @@ test.describe('New-version card', () => {
       await expect(card.getByRole('alert')).toContainText('The update has already started and can’t be cancelled.')
       await expect.poll(() => updateGets).toBeGreaterThan(getsBefore)
     })
+
+    test('independent observing tab clears stale waiting card and stops polling on 404 @regression', async ({ page }) => {
+      let cancelled = false
+      let missingTokenCalls = 0
+      await fakeUpdateOwner(page)
+      await page.route('**/api/v1/updates/progress', async (route) => {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        if (cancelled) {
+          missingTokenCalls += 1
+          return route.fulfill({ status: 404, json: { detail: 'No update is running.' } })
+        }
+        return route.fulfill({
+          json: { state: 'waiting', from: installed, to: '99.0.0', installKind: 'server', paused: false, steps: [], message: '', log: [], rolledBack: false },
+        })
+      })
+      await page.route(/\/api\/v1\/platform\/update$/, async (route) => {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, body: '' })
+        return route.fulfill({
+          json: {
+            installKind: 'server',
+            currentVersion: installed,
+            enabled: true,
+            latest: releases[0],
+            releases,
+            releasesUrl: 'https://github.com/example/fork/releases',
+            updateAvailable: true,
+            canUpdate: true,
+            blockedReason: null,
+            manualSteps: [],
+            checkError: null,
+            releasesBehind: releases.length,
+            installedAt: null,
+            checkedAt: null,
+            job: cancelled ? null : { token: 'other-tab-wait', to: '99.0.0', state: 'waiting' },
+          },
+        })
+      })
+
+      await openCardsWorkspace(page, { setup: 'none' })
+      const card = updateCard(page)
+      await expect(card.getByRole('heading', { name: 'Starting the update…' })).toBeVisible()
+
+      // Cancel in the initiating tab: no sessionStorage watch exists in this observing tab.
+      cancelled = true
+      await expect(card.getByRole('heading', { name: '99.0.0 is out' })).toBeVisible()
+      const callsAfterClear = missingTokenCalls
+      await page.waitForTimeout(2500)
+      expect(missingTokenCalls).toBe(callsAfterClear)
+    })
   })
 })

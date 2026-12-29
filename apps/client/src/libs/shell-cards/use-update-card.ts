@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '@/libs/api/client'
+import { getPlatformUpdate } from '@/libs/platform/api'
 import { platformQueryKeys, useCancelPlatformUpdate } from '@/libs/platform/hooks'
 import type { PlatformUpdateInfo } from '@/libs/platform/types'
 import { getUpdateProgress, type UpdateProgress } from '@/libs/updates/api'
@@ -20,6 +22,7 @@ const WAITING_SILENT_MS = 60_000
  * gets `kind: null`. A running or failed update can never be hidden; the owner has to see it.
  */
 export function useUpdateCard() {
+  const queryClient = useQueryClient()
   const { user } = useAuth()
   const { info } = useUpdateInfo()
   const cancelMutation = useCancelPlatformUpdate()
@@ -36,7 +39,25 @@ export function useUpdateCard() {
   const shouldFetchFailedDetail = jobState === 'failed' && info?.installKind === 'server'
   const progress = useQuery<UpdateProgress>({
     queryKey: ['update-progress', job?.token],
-    queryFn: () => getUpdateProgress(job!.token),
+    queryFn: async () => {
+      const token = job!.token
+      try {
+        return await getUpdateProgress(token)
+      } catch (error) {
+        if (info?.installKind === 'server' && error instanceof ApiError && error.status === 404) {
+          try {
+            const summary = await getPlatformUpdate()
+            queryClient.setQueryData(platformQueryKeys.update(), summary)
+            if (!summary.job || summary.job.token !== token) {
+              stopWatching()
+            }
+          } catch {
+            // Transient outage while reconciling: let refetchInterval retry.
+          }
+        }
+        throw error
+      }
+    },
     enabled: (summaryRunning || shouldFetchFailedDetail) && Boolean(job),
     refetchInterval: (query) => {
       if (!summaryRunning) return false
@@ -48,7 +69,6 @@ export function useUpdateCard() {
   // The platform summary is cached for hours, so a job that ends while the tab is open is read from its own progress.
   const polled = progress.data?.state
   const ended = polled === 'failed' || polled === 'rollback-failed' || polled === 'succeeded'
-  const queryClient = useQueryClient()
   useEffect(() => {
     if (ended && summaryRunning) void queryClient.invalidateQueries({ queryKey: platformQueryKeys.update() })
   }, [ended, summaryRunning, queryClient])
