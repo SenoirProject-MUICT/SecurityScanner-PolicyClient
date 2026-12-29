@@ -533,6 +533,7 @@ def test_the_install_callback_acts_as_the_owner_in_its_signed_state(
         return "https://app.test/done", None
 
     monkeypatch.setattr(repository_connections, "is_active_owner", check)
+    monkeypatch.setattr(repository_connections.workspaces_repo, "is_active", lambda *args: True)
     monkeypatch.setattr(repository_connections, "_link_installed", link)
     state = repository_connections.sign_install_state("w-1", user_id("ada"), STATE_SECRET)
 
@@ -556,6 +557,7 @@ def test_the_app_callback_acts_as_the_owner_in_its_signed_state(supabase, monkey
     monkeypatch.setattr(github_app_setup, "_verify", lambda value: state)
     monkeypatch.setattr(github_app_setup.repository, "consume_setup_state", lambda *args: True)
     monkeypatch.setattr(github_app_setup, "is_active_owner", lambda *args: owner)
+    monkeypatch.setattr(github_app_setup.workspaces_repo, "is_active", lambda *args: True)
 
     def guard(*args, **kwargs):
         write("saved")

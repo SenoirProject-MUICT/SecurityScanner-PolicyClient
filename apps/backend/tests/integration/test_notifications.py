@@ -394,6 +394,7 @@ def test_notify_never_raises_into_the_producer_and_rejects_unknown_types(person,
 def test_notify_dedupes_per_user_and_key(person, db, api):
     ada, bob = person("Ada"), person("Bob")
     workspace = ada.new_workspace("Acme")
+    assert bob.join(ada.join_code(workspace)["code"]).status_code == 200
     data = {"workspace_id": workspace, "workspace_name": "Acme", "repository": "acme/web"}
 
     assert service.notify(
@@ -418,8 +419,18 @@ def test_notify_dedupes_per_user_and_key(person, db, api):
         dedupe_key="sync:1:2026-12-17",
     )
 
-    assert len(ada.get("/me/notifications").json()["items"]) == 1
-    assert len(bob.get("/me/notifications").json()["items"]) == 1
+    ada_items = [
+        item
+        for item in ada.get("/me/notifications").json()["items"]
+        if item["type"] == "workspace.github_sync_failed"
+    ]
+    bob_items = [
+        item
+        for item in bob.get("/me/notifications").json()["items"]
+        if item["type"] == "workspace.github_sync_failed"
+    ]
+    assert len(ada_items) == 1
+    assert len(bob_items) == 1
 
 
 def test_notify_workspace_goes_to_default_roles_but_not_the_actor(person, db):

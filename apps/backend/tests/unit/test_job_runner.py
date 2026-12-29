@@ -202,7 +202,7 @@ def test_shutdown_waits_for_finishing_jobs_then_kills_only_overdue_workers(tmp_p
     scheduler.tick()
     clock.advance(60)
     scheduler.tick()
-    assert len(workers) == 5  # Three daily catch-ups and the two minute jobs.
+    assert len(workers) == 6  # Four daily catch-ups and the two minute jobs.
 
     def wait(seconds):
         clock.advance(seconds)
@@ -214,7 +214,7 @@ def test_shutdown_waits_for_finishing_jobs_then_kills_only_overdue_workers(tmp_p
     assert not workers[0].killed
     assert all(worker.killed for worker in workers[1:])
     scheduler.tick()
-    assert len(workers) == 5
+    assert len(workers) == 6
 
 
 def test_update_lock_waits_for_running_job_and_excludes_all_entry_points(tmp_path, monkeypatch):

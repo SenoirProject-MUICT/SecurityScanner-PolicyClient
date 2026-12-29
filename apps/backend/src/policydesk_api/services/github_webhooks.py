@@ -7,6 +7,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import GitHubError, get_github_app
 from policydesk_api.integrations.github_pull_requests import get_checks_state
 from policydesk_api.repositories import repository_integrations as repository
+from policydesk_api.repositories import workspaces as workspaces_repo
 from policydesk_api.services import (
     repository_sync,
     scan_checks,
@@ -148,7 +149,7 @@ def _handle_check_run(admin: Any, payload: dict) -> Outcome:
 
 
 def _handle_installation(admin: Any, payload: dict) -> Outcome:
-    connection = _connection_for(admin, payload)
+    connection = _connection_for(admin, payload, allow_paused=True)
     if not connection:
         return "ignored"
     if payload["action"] == "deleted":
@@ -214,7 +215,9 @@ def record_delivery(
     action = payload.get("action")
     # The App is public, so strangers can install it and GitHub sends their events too. An installation no
     # workspace linked costs this one lookup: nothing is stored or processed.
-    if (payload.get("installation") or {}).get("id") and not _connection_for(admin, payload):
+    if (payload.get("installation") or {}).get("id") and not _connection_for(
+        admin, payload, allow_paused=(event == "installation")
+    ):
         return "ignored", None
     delivery = repository.create_delivery_row(admin, delivery_id, event, action)
     if delivery is None:
@@ -249,10 +252,15 @@ def process_delivery(delivery: dict, payload: dict) -> None:
         repository.finish_delivery_row(admin, delivery["id"], outcome)
 
 
-def _connection_for(admin: Any, payload: dict) -> dict | None:
+def _connection_for(admin: Any, payload: dict, *, allow_paused: bool = False) -> dict | None:
     installation_id = (payload.get("installation") or {}).get("id")
-    return (
-        repository.get_connection_by_installation(admin, int(installation_id))
-        if installation_id
-        else None
-    )
+    if not installation_id:
+        return None
+    connection = repository.get_connection_by_installation(admin, int(installation_id))
+    if (
+        not connection
+        or (not allow_paused and connection.get("paused_at") is not None)
+        or not workspaces_repo.is_active(admin, connection["workspace_id"])
+    ):
+        return None
+    return connection

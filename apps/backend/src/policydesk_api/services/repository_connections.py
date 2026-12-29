@@ -25,6 +25,7 @@ from policydesk_api.integrations.github import (
 )
 from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.repositories import scan_history
+from policydesk_api.repositories import workspaces as workspaces_repo
 from policydesk_api.services import repository_sync
 from policydesk_api.services.state_tokens import InvalidState, sign_state, verify_state
 
@@ -128,8 +129,9 @@ def complete_github_installation(
         workspace_id = install_state.workspace_id
         # The state was signed for this workspace's owner, but ownership may have changed while they
         # were on GitHub. Checked through the admin client because no user token travels with the redirect.
-        if not is_active_owner(
-            get_admin_client(), install_state.workspace_id, install_state.user_id
+        admin = get_admin_client()
+        if not workspaces_repo.is_active(admin, install_state.workspace_id) or not is_active_owner(
+            admin, install_state.workspace_id, install_state.user_id
         ):
             raise CallbackRejected("not_admin")
         record_user(install_state.user_id)
@@ -239,15 +241,33 @@ def list_connections(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
 def sync_connection(user: AuthenticatedUser, workspace_id: str, connection_id: str) -> dict:
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     connection = _get_connection(user, workspace_id, connection_id)
+    paused_at = connection.get("paused_at")
     if connection["status"] == "suspended":
-        raise HTTPException(
-            status_code=409,
-            detail="This GitHub installation is suspended. Unsuspend it on GitHub, then sync again.",
-        )
+        # An unsuspend event may have arrived while the workspace was deleted and been ignored.
+        # Verify live installation status on GitHub before refusing an explicit owner sync.
+        if paused_at is not None:
+            try:
+                installation = _configured_app().get_installation(connection["installation_id"])
+            except GitHubError as error:
+                raise HTTPException(status_code=502, detail=str(error)) from error
+            if not installation.suspended:
+                repository.update_connection_status(
+                    get_admin_client(), connection_id, workspace_id, "active"
+                )
+                connection = {**connection, "status": "active"}
+        if connection["status"] == "suspended":
+            raise HTTPException(
+                status_code=409,
+                detail="This GitHub installation is suspended. Unsuspend it on GitHub, then sync again.",
+            )
     try:
         repository_sync.sync_connection(connection)
     except GitHubError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
+    if paused_at is not None:
+        repository.clear_connection_pause(
+            get_admin_client(), connection_id, workspace_id, paused_at
+        )
     return list_connection(user, workspace_id, connection_id)
 
 

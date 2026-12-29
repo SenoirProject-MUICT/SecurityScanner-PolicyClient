@@ -1058,5 +1058,13 @@ def test_deleting_a_workspace_leaves_one_entry(team):
     assert all(state())
     _, new = recorded(ws, lambda: owner.members("delete-workspace", ws), state)
 
-    assert brief(new) == [("workspace.deleted", "workspace", ws, "Team", {})]
-    assert (new[0]["actor_id"], new[0]["actor_role"]) == (owner.id, "owner")
+    deleted_entries = [row for row in new if row["action"] == "workspace.deleted"]
+    assert len(deleted_entries) == 1
+    assert (
+        deleted_entries[0]["target_type"],
+        deleted_entries[0]["target_id"],
+        deleted_entries[0]["target_label"],
+    ) == ("workspace", ws, "Team")
+    assert (deleted_entries[0]["actor_id"], deleted_entries[0]["actor_role"]) == (owner.id, "owner")
+    assert deleted_entries[0]["details"]["revoked_api_keys"] >= 1
+    assert deleted_entries[0]["details"]["revoked_join_codes"] >= 1

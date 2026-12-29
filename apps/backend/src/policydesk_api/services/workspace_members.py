@@ -20,8 +20,14 @@ from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, SECURITY_AD
 from policydesk_api.core.picture_links import banner_fields
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import audit_log
+from policydesk_api.repositories import workspaces as workspaces_repo
 from policydesk_api.schemas.workspace import WorkspaceAction
-from policydesk_api.services import notifications, policy_reading, registration, workspace_images
+from policydesk_api.services import (
+    notifications,
+    policy_reading,
+    registration,
+    workspace_lifecycle,
+)
 from policydesk_api.services.avatars import add_avatar_urls
 
 logger = logging.getLogger("policydesk.api.workspace")
@@ -89,6 +95,20 @@ def execute_workspace_member_action(
     if payload.action == "leave-workspace":
         return _leave_workspace(admin, workspace_id, user, memberships)
 
+    if payload.action == "delete-workspace":
+        if not is_owner:
+            raise HTTPException(status_code=403, detail=MANAGE_MEMBERS)
+        return workspace_lifecycle.soft_delete(
+            admin,
+            workspace_id,
+            user,
+            workspace_name=payload.workspace_name,
+            revision=payload.revision,
+        )
+
+    if not workspaces_repo.is_active(admin, workspace_id):
+        raise HTTPException(status_code=404, detail="This workspace could not be found.")
+
     if payload.action == "list-members":
         rows = (
             admin.table("workspace_memberships")
@@ -134,22 +154,6 @@ def execute_workspace_member_action(
                 ),
             }
         }
-
-    if payload.action == "delete-workspace":
-        result = _maybe_data(
-            admin.table("workspaces")
-            .delete()
-            .eq("id", workspace_id)
-            .select("id")
-            .maybe_single()
-            .execute()
-        )
-        if not result:
-            raise HTTPException(status_code=404, detail="This workspace could not be found.")
-        logger.info("Workspace deleted workspace_id=%s actor_id=%s", workspace_id, user.id)
-        # Only now that the workspace is gone, and by the ID the database answered with.
-        workspace_images.remove_all_files(admin, result["id"])
-        return {"success": True}
 
     if payload.action == "list-join-codes":
         rows = (
@@ -363,30 +367,34 @@ def _leave_workspace(admin: Any, workspace_id: str, user: AuthenticatedUser, own
     if was_default:
         _promote_next_default(admin, user.id)
     notifications.member_removed(workspace_id, user.id, tell_them=False)
-    notifications.notify_workspace(
-        workspace_id, "workspace.member_left", actor_id=user.id, data={"name": user.name}
-    )
+    if workspaces_repo.is_active(admin, workspace_id):
+        notifications.notify_workspace(
+            workspace_id, "workspace.member_left", actor_id=user.id, data={"name": user.name}
+        )
     logger.info("Workspace left workspace_id=%s user_id=%s", workspace_id, user.id)
     return {"success": True}
 
 
 def _promote_next_default(admin: Any, user_id: str) -> None:
-    """After the default workspace is left, make the oldest remaining one the default."""
+    """After the default workspace is left, make the oldest remaining active one the default."""
     rows = (
         admin.table("workspace_memberships")
-        .select("id")
+        .select("id,workspace_id")
         .eq("user_id", user_id)
         .eq("status", "active")
         .order("created_at")
-        .limit(1)
         .execute()
         .data
         or []
     )
-    if rows:
+    active_ids = workspaces_repo.filter_active_ids(
+        admin, [row["workspace_id"] for row in rows if row.get("workspace_id")]
+    )
+    first = next((row for row in rows if row.get("workspace_id") in active_ids), None)
+    if first:
         admin.table("workspace_memberships").update(
             {"is_default": True, "updated_at": datetime.now(UTC).isoformat()}
-        ).eq("id", rows[0]["id"]).execute()
+        ).eq("id", first["id"]).execute()
 
 
 def _refuse_owner_role_change(target: dict) -> None:
@@ -580,7 +588,12 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
             .execute()
             .data
         )
+        email_active_ids = workspaces_repo.filter_active_ids(
+            admin, [row["workspace_id"] for row in email_active]
+        )
         for membership in email_active:
+            if membership["workspace_id"] not in email_active_ids:
+                continue
             conflicting = _maybe_data(
                 admin.table("workspace_memberships")
                 .select("id")
@@ -650,21 +663,26 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
             # the user from creating or joining a different workspace.
             return []
         return []
+    names = (
+        admin.table("workspaces")
+        .select("id,name,banner_url,banner_placeholder")
+        .in_("id", [row["workspace_id"] for row in rows])
+        .eq("lifecycle_state", "active")
+        .is_("deleted_at", "null")
+        .execute()
+        .data
+        or []
+    )
+    by_id = {row["id"]: row for row in names}
+    rows = [row for row in rows if row["workspace_id"] in by_id]
+    if not rows:
+        return []
     if not any(row["is_default"] for row in rows):
         first = rows[0]
         admin.table("workspace_memberships").update(
             {"is_default": True, "updated_at": datetime.now(UTC).isoformat()}
         ).eq("workspace_id", first["workspace_id"]).eq("user_id", user.id).execute()
         first["is_default"] = True
-    names = (
-        admin.table("workspaces")
-        .select("id,name,banner_url,banner_placeholder")
-        .in_("id", [row["workspace_id"] for row in rows])
-        .execute()
-        .data
-        or []
-    )
-    by_id = {row["id"]: row for row in names}
     stats = _workspace_stats(admin, [row["workspace_id"] for row in rows])
     return [
         {
@@ -852,17 +870,21 @@ def _user_has_other_active_default(admin: Any, user_id: str | None, exclude_id: 
         return True
     rows = (
         admin.table("workspace_memberships")
-        .select("id")
+        .select("id,workspace_id")
         .eq("user_id", user_id)
         .eq("status", "active")
         .eq("is_default", True)
         .neq("id", exclude_id)
-        .limit(1)
         .execute()
         .data
         or []
     )
-    return bool(rows)
+    if not rows:
+        return False
+    active_ids = workspaces_repo.filter_active_ids(
+        admin, [row["workspace_id"] for row in rows if row.get("workspace_id")]
+    )
+    return any(row.get("workspace_id") in active_ids for row in rows)
 
 
 def _is_default_index_conflict(error: APIError) -> bool:

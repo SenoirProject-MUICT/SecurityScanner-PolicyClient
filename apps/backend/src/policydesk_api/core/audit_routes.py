@@ -34,7 +34,8 @@ ACTIONS = frozenset(
     risk_type.added risk_type.removed
     training.downloaded training.sample_excluded training.sample_included training.retention_changed
     repository.history_deleted
-    workspace.created workspace.renamed workspace.deleted workspace.banner_changed
+    workspace.created workspace.renamed workspace.deleted workspace.restored
+    workspace.banner_changed
     workspace.review_setting_changed workspace.self_approval_changed
     workspace.notification_rules_changed workspace.audit_started
     channel.connected channel.replaced channel.paused channel.resumed
@@ -151,6 +152,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /api-keys": ("api_key.created",),
     "POST /api-keys/{key_id}/revoke": ("api_key.revoked",),
     "PUT /workspace-settings": ("workspace.review_setting_changed",),
+    "POST /workspaces/{workspace_id}/restore": ("workspace.restored",),
     "PUT /workspaces/{workspace_id}/notification-rules": ("workspace.notification_rules_changed",),
     "POST /workspaces/{workspace_id}/notification-channels/test": NotAudited(
         "Sends a test message to a candidate webhook URL without saving anything."

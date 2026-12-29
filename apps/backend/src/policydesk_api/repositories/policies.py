@@ -3,6 +3,7 @@ from typing import Any
 
 from postgrest.exceptions import APIError
 
+from policydesk_api.repositories import workspaces as workspaces_repo
 from policydesk_api.repositories.pagination import (
     PAGE_SIZE,
     ResponseTooLargeError,
@@ -503,11 +504,11 @@ REMINDER_COLUMNS = "id,workspace_id,owner_id,name,effective_until"
 
 def list_policies_ending_on(client: Any, dates: list[str]) -> list[dict]:
     """Active policies whose end date matches any of ``dates`` (YYYY-MM-DD), across all
-    workspaces. Intended for the service-role reminder job."""
+    active workspaces. Intended for the service-role reminder job."""
     wanted = sorted(set(dates))
     if not wanted:
         return []
-    return fetch_all_rows_by_id(
+    rows = fetch_all_rows_by_id(
         lambda: (
             client.table("policies")
             .select(REMINDER_COLUMNS)
@@ -515,6 +516,12 @@ def list_policies_ending_on(client: Any, dates: list[str]) -> list[dict]:
             .in_("effective_until", wanted)
         )
     )
+    if not rows:
+        return []
+    active_ids = workspaces_repo.filter_active_ids(
+        client, [str(row["workspace_id"]) for row in rows if row.get("workspace_id")]
+    )
+    return [row for row in rows if str(row.get("workspace_id")) in active_ids]
 
 
 def _maybe_data(response: Any) -> dict | None:

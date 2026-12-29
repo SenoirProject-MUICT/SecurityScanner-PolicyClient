@@ -83,6 +83,7 @@ EXEMPT = {
     "training_sample_files": "Copies made by the background capture.",
     "workspace_audit_log": "The log itself.",
     "workspace_email_invites": "Only the database functions write it, and they record each invite, renewal and cancellation; joining is captured on the membership.",
+    "workspace_purge_jobs": "Service-only purge retry queue; workspace.purge_requested and workspace.purged are written explicitly by the lifecycle RPCs.",
 }
 
 

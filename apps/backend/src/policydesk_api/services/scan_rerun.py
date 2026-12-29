@@ -226,7 +226,7 @@ def _start(user: AuthenticatedUser, request: dict, expected_head_sha: str) -> di
         if repo and repo["is_linked"]
         else None
     )
-    if not connection or connection["status"] != "active":
+    if not integrations.is_connection_usable(connection):
         raise _refuse("repository_disconnected")
     number = request["number"]
     scan = history.latest_scan(admin, repo["id"], number)

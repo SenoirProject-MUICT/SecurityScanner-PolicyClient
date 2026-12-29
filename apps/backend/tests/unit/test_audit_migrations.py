@@ -57,6 +57,10 @@ ALLOWED = {
         {"audit_category"},
         "KAN-139: adds channel.connected, channel.replaced, channel.paused, channel.resumed, channel.updated, and channel.disconnected.",
     ),
+    "20270202000000_workspace_soft_delete.sql": (
+        {"audit_category", "audit_capture", "audit_workspace"},
+        "KAN-156: adds workspace.restored/purge_requested/purged categories, allows workspace.purged in audit_capture, and skips duplicate workspace.deleted on purge delete.",
+    ),
 }
 
 

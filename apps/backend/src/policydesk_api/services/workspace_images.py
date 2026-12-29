@@ -97,6 +97,11 @@ def remove_all_files(admin: Any, workspace_id: str) -> None:
     pictures.remove_folder(admin, BANNER_BUCKET, workspace_id, FOLDER_PAGE_SIZE)
 
 
+def remove_all_files_checked(admin: Any, workspace_id: str) -> None:
+    """Remove every banner file of a purged workspace and raise if cleanup is incomplete."""
+    pictures.remove_folder_checked(admin, BANNER_BUCKET, workspace_id, FOLDER_PAGE_SIZE)
+
+
 def _remove_previous_objects(admin: Any, workspace_id: str, stored: str | None) -> None:
     if not stored:
         return

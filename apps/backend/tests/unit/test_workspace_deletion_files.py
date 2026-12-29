@@ -1,4 +1,4 @@
-"""Deleting a workspace also removes its banner files."""
+"""Soft-deleting a workspace keeps banner files until purge; purge cleanup removes all of them."""
 
 import logging
 from types import SimpleNamespace
@@ -13,6 +13,8 @@ from tests.unit.test_picture_backfill import AVATARS, BANNERS, FakeStorage
 
 WORKSPACE = "bbbbbbbb-0000-4000-8000-000000000001"
 OTHER = "bbbbbbbb-0000-4000-8000-000000000002"
+DELETED_AT = "2026-12-29T12:00:00+00:00"
+PURGE_AFTER = "2027-01-28T12:00:00+00:00"
 
 
 class Table:
@@ -20,11 +22,6 @@ class Table:
 
     def __init__(self, answer) -> None:
         self.answer = answer
-        self.operation = "select"
-
-    def delete(self):
-        self.operation = "delete"
-        return self
 
     def select(self, *_args):
         return self
@@ -36,16 +33,29 @@ class Table:
         return self
 
     def execute(self):
-        return SimpleNamespace(data=self.answer(self.operation))
+        return SimpleNamespace(data=self.answer())
+
+
+class RpcCall:
+    def __init__(self, answer) -> None:
+        self.answer = answer
+
+    def execute(self):
+        return SimpleNamespace(data=self.answer())
 
 
 class World:
     def __init__(self) -> None:
         self.storage = FakeStorage()
         self.role = "owner"
-        self.row: dict | None = {"id": WORKSPACE}
+        self.result: dict = {
+            "result": "deleted",
+            "workspaceId": WORKSPACE,
+            "deletedAt": DELETED_AT,
+            "purgeAfter": PURGE_AFTER,
+            "revision": 2,
+        }
         self.delete_error: Exception | None = None
-        self.removed_at_delete: list | None = None
 
     def put(self, bucket: str, name: str) -> None:
         self.storage.objects[(bucket, name)] = b"x"
@@ -54,16 +64,18 @@ class World:
         return {name for kept, name in self.storage.objects if kept == bucket}
 
     def table(self, name: str) -> Table:
-        def answer(operation: str):
-            if name == "workspace_memberships":
-                return {"id": "m", "role": self.role, "status": "active", "is_default": True}
-            assert (name, operation) == ("workspaces", "delete")
-            self.removed_at_delete = list(self.storage.removed)
+        assert name == "workspace_memberships"
+        return Table(lambda: {"id": "m", "role": self.role, "status": "active", "is_default": True})
+
+    def rpc(self, name: str, _params: dict) -> RpcCall:
+        assert name == "soft_delete_workspace"
+
+        def answer():
             if self.delete_error:
                 raise self.delete_error
-            return self.row
+            return self.result
 
-        return Table(answer)
+        return RpcCall(answer)
 
 
 BANNER_FILES = {
@@ -79,7 +91,7 @@ def world(monkeypatch):
     for name in BANNER_FILES | KEPT:
         world.put(BANNERS, name)
     world.put(AVATARS, f"{WORKSPACE}/face.webp")
-    admin = SimpleNamespace(storage=world.storage, table=world.table)
+    admin = SimpleNamespace(storage=world.storage, table=world.table, rpc=world.rpc)
     monkeypatch.setattr(workspace_members, "get_admin_client", lambda: admin)
     return world
 
@@ -89,12 +101,23 @@ def delete_workspace():
     return workspace_members.execute_workspace_member_action(payload, make_user())
 
 
-def test_every_banner_file_of_the_workspace_is_removed(world):
-    assert delete_workspace() == {"success": True}
+def test_soft_deleting_a_workspace_keeps_its_banner_files(world):
+    assert delete_workspace() == {
+        "success": True,
+        "deletedAt": DELETED_AT,
+        "purgeAfter": PURGE_AFTER,
+        "revision": 2,
+    }
+    assert world.names() == BANNER_FILES | KEPT
+    assert world.names(AVATARS) == {f"{WORKSPACE}/face.webp"}
+
+
+def test_every_banner_file_of_the_workspace_is_removed_on_purge(world):
+    admin = SimpleNamespace(storage=world.storage)
+    workspace_images.remove_all_files(admin, WORKSPACE)
 
     assert world.names() == KEPT
     assert world.names(AVATARS) == {f"{WORKSPACE}/face.webp"}
-    assert world.removed_at_delete == []  # nothing went before the row did
 
 
 def test_a_folder_longer_than_a_page_is_emptied(world, monkeypatch):
@@ -102,7 +125,8 @@ def test_a_folder_longer_than_a_page_is_emptied(world, monkeypatch):
     for number in range(20):
         world.put(BANNERS, f"{WORKSPACE}/{number:02d}.png")
 
-    delete_workspace()
+    admin = SimpleNamespace(storage=world.storage)
+    workspace_images.remove_all_files(admin, WORKSPACE)
 
     assert world.names() == KEPT
 
@@ -110,12 +134,13 @@ def test_a_folder_longer_than_a_page_is_emptied(world, monkeypatch):
 def test_a_workspace_without_a_banner_removes_nothing(world):
     world.storage.objects.clear()
 
-    assert delete_workspace() == {"success": True}
+    admin = SimpleNamespace(storage=world.storage)
+    workspace_images.remove_all_files(admin, WORKSPACE)
     assert world.storage.removed == []
 
 
 def test_a_workspace_that_was_not_there_keeps_the_files(world):
-    world.row = None
+    world.result = {"result": "not_found"}
 
     with pytest.raises(HTTPException) as refused:
         delete_workspace()
@@ -143,11 +168,12 @@ def test_only_the_owner_gets_as_far_as_the_files(world):
 
 
 @pytest.mark.parametrize("operation", ["list", "remove"])
-def test_a_failed_clean_up_still_deletes_the_workspace_and_is_logged(world, caplog, operation):
+def test_a_failed_best_effort_clean_up_is_logged(world, caplog, operation):
     world.storage.fail.add((operation, WORKSPACE))
+    admin = SimpleNamespace(storage=world.storage)
 
     with caplog.at_level(logging.WARNING):
-        assert delete_workspace() == {"success": True}
+        workspace_images.remove_all_files(admin, WORKSPACE)
 
     assert f"folder={WORKSPACE}" in caplog.text
     assert "error_type=RuntimeError" in caplog.text

@@ -214,10 +214,16 @@ def test_renaming_and_deleting_the_workspace(team, db):
         ]["name"]
         == "Renamed"
     )
-    assert team.admin.members("delete-workspace", team.workspace).json() == {"success": True}
-
-    for table in ("workspace_memberships", "policies", "workspace_join_codes"):
-        assert db.select(table, workspace_id=team.workspace) == []
+    deleted = team.admin.members("delete-workspace", team.workspace).json()
+    assert deleted["success"] is True
+    assert deleted["deletedAt"] and deleted["purgeAfter"]
+    assert db.select("workspaces", id=team.workspace)[0]["lifecycle_state"] == "deleted"
+    # Rows are kept for the 30-day restore window; join codes are revoked immediately.
+    assert len(db.select("policies", workspace_id=team.workspace)) == 1
+    assert all(
+        row["revoked_at"] is not None
+        for row in db.select("workspace_join_codes", workspace_id=team.workspace)
+    )
 
 
 def test_legacy_invitation_needs_a_new_link(team, person, db):

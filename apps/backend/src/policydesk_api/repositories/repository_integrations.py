@@ -4,6 +4,7 @@ from typing import Any
 
 from postgrest.exceptions import APIError
 
+from policydesk_api.repositories import workspaces as workspaces_repo
 from policydesk_api.repositories.pagination import fetch_all_rows, fetch_all_rows_by_id
 
 PROVIDER = "github"
@@ -22,6 +23,15 @@ def _retrying_deadlocks(write: Callable[[], Any]) -> Any:
         except APIError as error:
             if error.code != "40P01" or attempt == DEADLOCK_ATTEMPTS:
                 raise
+
+
+def is_connection_usable(connection: dict | None) -> bool:
+    """True when the connection exists, is active, and is not paused after workspace restore."""
+    return (
+        bool(connection)
+        and connection["status"] == "active"
+        and connection.get("paused_at") is None
+    )
 
 
 def get_connection_row(client: Any, connection_id: str | None, workspace_id: str) -> dict | None:
@@ -78,15 +88,22 @@ def list_connection_rows(client: Any, workspace_id: str) -> list[dict]:
 
 
 def list_active_connection_rows(admin: Any) -> list[dict]:
-    return (
+    rows = (
         admin.table("repository_connections")
         .select("*")
         .eq("provider", PROVIDER)
         .eq("status", "active")
+        .is_("paused_at", "null")
         .execute()
         .data
         or []
     )
+    if not rows:
+        return []
+    active_ids = workspaces_repo.filter_active_ids(
+        admin, [row["workspace_id"] for row in rows if row.get("workspace_id")]
+    )
+    return [row for row in rows if row.get("workspace_id") in active_ids]
 
 
 def claim_connection(admin: Any, values: dict) -> dict:
@@ -105,6 +122,15 @@ def update_connection_status(
     admin.table("repository_connections").update({"status": status, "updated_at": _now()}).eq(
         "id", connection_id
     ).eq("workspace_id", workspace_id).execute()
+
+
+def clear_connection_pause(
+    admin: Any, connection_id: str, workspace_id: str, expected_paused_at: str
+) -> None:
+    """Clear the restore pause only if it still matches the timestamp observed at sync start."""
+    admin.table("repository_connections").update({"paused_at": None, "updated_at": _now()}).eq(
+        "id", connection_id
+    ).eq("workspace_id", workspace_id).eq("paused_at", expected_paused_at).execute()
 
 
 def update_connection_sync(

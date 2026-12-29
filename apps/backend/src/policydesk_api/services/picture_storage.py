@@ -111,10 +111,7 @@ def remove_folder(admin: Any, bucket: str, folder: str, page_size: int) -> None:
     if not folder:  # The empty name is the whole bucket.
         return
     try:
-        # Listed in full first: removing while paging would skip files.
-        names = [name for name, _size in walk(admin, bucket, folder, page_size)]
-        for start in range(0, len(names), page_size):
-            admin.storage.from_(bucket).remove(names[start : start + page_size])
+        remove_folder_checked(admin, bucket, folder, page_size)
     except Exception as error:
         logger.warning(
             "Picture folder could not be emptied bucket=%s folder=%s error_type=%s",
@@ -122,3 +119,16 @@ def remove_folder(admin: Any, bucket: str, folder: str, page_size: int) -> None:
             folder,
             type(error).__name__,
         )
+
+
+def remove_folder_checked(admin: Any, bucket: str, folder: str, page_size: int) -> None:
+    """Remove every file under `folder`, raising if listing, removing, or verification fails."""
+    if not folder:
+        raise ValueError("Refusing to remove the root storage folder.")
+    # Listed in full first: removing while paging would skip files.
+    names = [name for name, _size in walk(admin, bucket, folder, page_size)]
+    for start in range(0, len(names), page_size):
+        admin.storage.from_(bucket).remove(names[start : start + page_size])
+    remaining = next(walk(admin, bucket, folder, page_size), None)
+    if remaining is not None:
+        raise RuntimeError(f"Storage folder {bucket}/{folder} is not empty after removal.")

@@ -159,6 +159,7 @@ class World:
         monkeypatch.setattr(credentials, "get_admin_client", lambda: self.db)
         monkeypatch.setattr(setup, "get_github_app", current_app)
         monkeypatch.setattr(setup.repository_integrations, "list_connection_rows", lambda *a: [])
+        monkeypatch.setattr(setup.workspaces_repo, "is_active", lambda *a: True)
         current_app.cache_clear = lambda: None  # type: ignore[attr-defined]
 
     def user(self, user_id):
