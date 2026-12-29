@@ -22,7 +22,6 @@ import './notification-channels.css'
 
 type Props = {
   workspaceId: string
-  workspaceName: string
   channelLink: (channelId: string) => string
 }
 
@@ -37,7 +36,7 @@ function channelSummary(channel: NotificationChannel): string {
   return `${enabled} of ${CHANNEL_EVENTS.length} messages`
 }
 
-export function NotificationChannelsSection({ workspaceId, workspaceName, channelLink }: Props) {
+export function NotificationChannelsSection({ workspaceId, channelLink }: Props) {
   const query = useNotificationChannels(workspaceId)
   const [connectProvider, setConnectProvider] = useState<ChannelProvider | null>(null)
 
@@ -168,7 +167,6 @@ export function NotificationChannelsSection({ workspaceId, workspaceName, channe
       {connectProvider && (
         <ConnectChannelDialog
           workspaceId={workspaceId}
-          workspaceName={workspaceName}
           initialProvider={connectProvider}
           onClose={() => setConnectProvider(null)}
           onConnected={(created) => {

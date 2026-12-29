@@ -40,6 +40,7 @@ export function ReplaceWebhookDialog({
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const urlRef = useRef<HTMLInputElement>(null)
+  const testRequestRef = useRef(0)
   const { replaceWebhook } = useNotificationChannelActions(workspaceId)
 
   const handle = formatChannelHandle(channel.label)
@@ -51,21 +52,24 @@ export function ReplaceWebhookDialog({
   async function sendTest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    const validation = validateWebhookUrlInput(channel.provider, webhookUrl)
+    const testedUrl = webhookUrl.trim()
+    const validation = validateWebhookUrlInput(channel.provider, testedUrl)
     setUrlError(validation)
     setFormError(null)
     if (validation) {
       urlRef.current?.focus()
       return
     }
+    const requestId = ++testRequestRef.current
     setBusy(true)
     try {
       const result = await notificationChannels.testCandidate(workspaceId, {
         provider: channel.provider,
-        webhookUrl: webhookUrl.trim(),
+        webhookUrl: testedUrl,
         label: channel.label,
         hideNames: channel.hideNames,
       })
+      if (requestId !== testRequestRef.current) return
       if (!result.ok || !result.testToken) {
         setUrlError(result.errorDetail || `${providerName} rejected the test message. Check the new address and try again.`)
         urlRef.current?.focus()
@@ -75,6 +79,7 @@ export function ReplaceWebhookDialog({
       setTestedAt(result.testedAt)
       setStep('confirm')
     } catch (error) {
+      if (requestId !== testRequestRef.current) return
       if (error instanceof ApiError && error.code === 'webhook_url_invalid') {
         setUrlError(error.message)
         urlRef.current?.focus()
@@ -82,7 +87,7 @@ export function ReplaceWebhookDialog({
         setFormError(error instanceof Error && error.message ? error.message : 'Couldn’t send the test message. Try again.')
       }
     } finally {
-      setBusy(false)
+      if (requestId === testRequestRef.current) setBusy(false)
     }
   }
 
@@ -155,6 +160,7 @@ export function ReplaceWebhookDialog({
                       type="url"
                       value={webhookUrl}
                       maxLength={512}
+                      disabled={busy}
                       autoComplete="off"
                       spellCheck={false}
                       placeholder={
@@ -165,6 +171,7 @@ export function ReplaceWebhookDialog({
                       aria-invalid={Boolean(urlError) || undefined}
                       aria-describedby={urlError ? `${id}-new-url-error` : `${id}-new-url-help`}
                       onChange={(event) => {
+                        testRequestRef.current += 1
                         setWebhookUrl(event.target.value)
                         setTestToken(null)
                         if (urlError) setUrlError(null)

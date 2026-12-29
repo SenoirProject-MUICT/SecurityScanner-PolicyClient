@@ -30,6 +30,12 @@ function sameStringSet(a: readonly string[], b: readonly string[]): boolean {
   return a.every((item) => setB.has(item))
 }
 
+type DraftState = {
+  events: string[]
+  hideNames: boolean
+  baseRevision: number
+}
+
 export function ChannelDetail({
   workspaceId,
   workspaceName,
@@ -38,8 +44,7 @@ export function ChannelDetail({
   backHref,
   onDeleted,
 }: Props) {
-  const [draftEvents, setDraftEvents] = useState<string[]>(channel.enabledEvents)
-  const [draftHideNames, setDraftHideNames] = useState(channel.hideNames)
+  const [draft, setDraft] = useState<DraftState | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [replaceOpen, setReplaceOpen] = useState(false)
@@ -47,7 +52,13 @@ export function ChannelDetail({
   const [disconnectError, setDisconnectError] = useState<string | null>(null)
 
   const { update, pause, resume, testSaved, remove } = useNotificationChannelActions(workspaceId)
-  const dirty = draftHideNames !== channel.hideNames || !sameStringSet(draftEvents, channel.enabledEvents)
+  const currentEvents = draft ? draft.events : channel.enabledEvents
+  const currentHideNames = draft ? draft.hideNames : channel.hideNames
+  const dirty = draft !== null && (
+    draft.baseRevision !== channel.revision
+    || draft.hideNames !== channel.hideNames
+    || !sameStringSet(draft.events, channel.enabledEvents)
+  )
   const handle = formatChannelHandle(channel.label)
   const providerName = CHANNEL_PROVIDER_LABEL[channel.provider]
   const broken = channel.status === 'broken'
@@ -60,20 +71,19 @@ export function ChannelDetail({
   }
 
   async function handleSave() {
-    if (!canManage || update.isPending) return
+    if (!canManage || !draft || update.isPending) return
     setSaveError(null)
     setActionNotice(null)
     try {
-      const updated = await update.mutateAsync({
+      await update.mutateAsync({
         channelId: channel.id,
         input: {
-          enabledEvents: draftEvents,
-          hideNames: draftHideNames,
-          expectedRevision: channel.revision,
+          enabledEvents: draft.events,
+          hideNames: draft.hideNames,
+          expectedRevision: draft.baseRevision,
         },
       })
-      setDraftEvents(updated.enabledEvents)
-      setDraftHideNames(updated.hideNames)
+      setDraft(null)
       setActionNotice('Channel saved.')
     } catch (error) {
       setSaveError(
@@ -210,23 +220,31 @@ export function ChannelDetail({
       )}
 
       <ChannelEventToggles
-        enabledEvents={draftEvents}
-        hideNames={draftHideNames}
+        enabledEvents={currentEvents}
+        hideNames={currentHideNames}
         disabled={!canManage || update.isPending}
         broken={broken}
         onToggleEvent={(eventKey, enabled) => {
           setActionNotice(null)
           setSaveError(null)
-          setDraftEvents((current) =>
-            enabled
-              ? (current.includes(eventKey) ? current : [...current, eventKey])
-              : current.filter((key) => key !== eventKey),
-          )
+          setDraft((current) => {
+            const baseEvents = current ? current.events : channel.enabledEvents
+            const baseHideNames = current ? current.hideNames : channel.hideNames
+            const baseRevision = current ? current.baseRevision : channel.revision
+            const nextEvents = enabled
+              ? (baseEvents.includes(eventKey) ? baseEvents : [...baseEvents, eventKey])
+              : baseEvents.filter((key) => key !== eventKey)
+            return { events: nextEvents, hideNames: baseHideNames, baseRevision }
+          })
         }}
         onToggleHideNames={(next) => {
           setActionNotice(null)
           setSaveError(null)
-          setDraftHideNames(next)
+          setDraft((current) => ({
+            events: current ? current.events : channel.enabledEvents,
+            hideNames: next,
+            baseRevision: current ? current.baseRevision : channel.revision,
+          }))
         }}
       />
 
@@ -254,8 +272,7 @@ export function ChannelDetail({
             className="settings-button settings-button-secondary"
             disabled={!dirty || update.isPending}
             onClick={() => {
-              setDraftEvents(channel.enabledEvents)
-              setDraftHideNames(channel.hideNames)
+              setDraft(null)
               setSaveError(null)
             }}
           >

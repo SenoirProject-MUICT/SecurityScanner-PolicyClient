@@ -29,7 +29,6 @@ type Step = 'details' | 'confirm' | 'pick'
 
 type Props = {
   workspaceId: string
-  workspaceName: string
   initialProvider: ChannelProvider
   onClose: () => void
   onConnected: (channel: NotificationChannel) => void
@@ -43,7 +42,6 @@ function errorMessage(error: unknown, fallback: string): string {
 
 export function ConnectChannelDialog({
   workspaceId,
-  workspaceName,
   initialProvider,
   onClose,
   onConnected,
@@ -64,6 +62,7 @@ export function ConnectChannelDialog({
 
   const labelRef = useRef<HTMLInputElement>(null)
   const urlRef = useRef<HTMLInputElement>(null)
+  const testRequestRef = useRef(0)
   const { create } = useNotificationChannelActions(workspaceId)
 
   const handle = formatChannelHandle(label) || '#channel'
@@ -73,7 +72,8 @@ export function ConnectChannelDialog({
     : 'now'
 
   function switchProvider(next: ChannelProvider) {
-    if (next === provider) return
+    if (busy || next === provider) return
+    testRequestRef.current += 1
     setProvider(next)
     setTestToken(null)
     setUrlError(null)
@@ -84,7 +84,9 @@ export function ConnectChannelDialog({
     event.preventDefault()
     if (busy) return
     const nextLabelError = validateChannelLabel(label)
-    const nextUrlError = validateWebhookUrlInput(provider, webhookUrl)
+    const testedUrl = webhookUrl.trim()
+    const testedProvider = provider
+    const nextUrlError = validateWebhookUrlInput(testedProvider, testedUrl)
     setLabelError(nextLabelError)
     setUrlError(nextUrlError)
     setFormError(null)
@@ -96,14 +98,16 @@ export function ConnectChannelDialog({
       urlRef.current?.focus()
       return
     }
+    const requestId = ++testRequestRef.current
     setBusy(true)
     try {
+      // Never leak the workspace name or internal channel label to an unconfirmed webhook destination.
       const result = await notificationChannels.testCandidate(workspaceId, {
-        provider,
-        webhookUrl: webhookUrl.trim(),
-        label: cleanChannelLabel(label),
-        hideNames,
+        provider: testedProvider,
+        webhookUrl: testedUrl,
+        hideNames: true,
       })
+      if (requestId !== testRequestRef.current) return
       if (!result.ok || !result.testToken) {
         setUrlError(result.errorDetail || `${providerName} rejected the test message. Check the webhook address and try again.`)
         urlRef.current?.focus()
@@ -113,6 +117,7 @@ export function ConnectChannelDialog({
       setTestedAt(result.testedAt)
       setStep('confirm')
     } catch (error) {
+      if (requestId !== testRequestRef.current) return
       if (error instanceof ApiError && error.code === 'webhook_url_invalid') {
         setUrlError(error.message)
         urlRef.current?.focus()
@@ -120,7 +125,7 @@ export function ConnectChannelDialog({
         setFormError(errorMessage(error, 'Couldn’t send the test message. Try again in a minute.'))
       }
     } finally {
-      setBusy(false)
+      if (requestId === testRequestRef.current) setBusy(false)
     }
   }
 
@@ -199,6 +204,7 @@ export function ConnectChannelDialog({
                           type="radio"
                           name={`${id}-provider`}
                           checked={provider === option}
+                          disabled={busy}
                           onChange={() => switchProvider(option)}
                         />
                         <ChannelLogo provider={option} size={18} />
@@ -216,6 +222,7 @@ export function ConnectChannelDialog({
                       type="text"
                       value={label}
                       maxLength={80}
+                      disabled={busy}
                       autoComplete="off"
                       placeholder={provider === 'slack' ? '#security' : '#policy-news'}
                       aria-invalid={Boolean(labelError) || undefined}
@@ -244,6 +251,7 @@ export function ConnectChannelDialog({
                       type="url"
                       value={webhookUrl}
                       maxLength={512}
+                      disabled={busy}
                       autoComplete="off"
                       spellCheck={false}
                       placeholder={
@@ -254,6 +262,7 @@ export function ConnectChannelDialog({
                       aria-invalid={Boolean(urlError) || undefined}
                       aria-describedby={urlError ? `${id}-url-error` : `${id}-url-help`}
                       onChange={(event) => {
+                        testRequestRef.current += 1
                         setWebhookUrl(event.target.value)
                         setTestToken(null)
                         if (urlError) setUrlError(null)
@@ -319,9 +328,7 @@ export function ConnectChannelDialog({
                       <time>{clock}</time>
                     </div>
                     <p>
-                      {hideNames
-                        ? 'Test message from Zentra. Messages sent to this channel will appear here.'
-                        : `Test message from Zentra. This channel can now receive messages from the workspace ${workspaceName}.`}
+                      Test message from Zentra. Messages sent to this channel will appear here.
                     </p>
                   </div>
                 </div>

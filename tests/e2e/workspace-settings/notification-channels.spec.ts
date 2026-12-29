@@ -230,8 +230,29 @@ async function mockChannelsApi(
 test('shows empty Slack and Discord section and connects a Slack channel with signed test proof @smoke', async ({ team, mode }) => {
   test.skip(mode !== 'mock', 'Mock notification channel API')
   const page = await team.as('owner')
+  let testBody: Record<string, unknown> | undefined
   let createdBody: Record<string, unknown> | undefined
+  let releaseTest!: () => void
+  const testPending = new Promise<void>((resolve) => { releaseTest = resolve })
   await mockChannelsApi(page, team.workspaceId, [], {
+    testHandler: async (body, route) => {
+      testBody = body
+      await testPending
+      await route.fulfill({
+        json: {
+          ok: true,
+          status: 'sent',
+          testedAt: '2026-12-29T07:00:00Z',
+          webhookHint: '1234',
+          errorCode: null,
+          errorDetail: null,
+          permanent: false,
+          testToken: 'signed-test-proof-token',
+          channel: null,
+        },
+      })
+      return true
+    },
     onCreate: (body) => { createdBody = body },
   })
 
@@ -248,8 +269,16 @@ test('shows empty Slack and Discord section and connects a Slack channel with si
   await dialog.getByLabel('Webhook address').fill(SLACK_URL)
   await dialog.getByRole('button', { name: 'Send test message' }).click()
 
+  // Tested inputs stay disabled while the test request is in flight.
+  await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+  await expect(dialog.getByLabel('Webhook address')).toBeDisabled()
+  await expect(dialog.getByLabel('Channel name')).toBeDisabled()
+  await expect(dialog.getByRole('radio', { name: 'Discord' })).toBeDisabled()
+  releaseTest()
+
   const confirmDialog = page.getByRole('dialog', { name: 'Did the test message arrive in #security?' })
   await expect(confirmDialog).toBeVisible()
+  await expect(confirmDialog.getByText('Test message from Zentra. Messages sent to this channel will appear here.')).toBeVisible()
   await confirmDialog.getByRole('button', { name: 'Yes, it arrived' }).click()
 
   const pickDialog = page.getByRole('dialog', { name: 'What should #security receive?' })
@@ -259,6 +288,8 @@ test('shows empty Slack and Discord section and connects a Slack channel with si
   await expect(pickDialog).toBeHidden()
   await expect(page.getByRole('link', { name: /#security/ })).toBeVisible()
   await expect(page.getByText('On', { exact: true }).first()).toBeVisible()
+  expect(testBody).toMatchObject({ provider: 'slack', webhookUrl: SLACK_URL, hideNames: true })
+  expect(testBody).not.toHaveProperty('label')
   expect(createdBody).toMatchObject({
     provider: 'slack',
     label: 'security',
@@ -469,4 +500,94 @@ test('works cleanly on a 390px phone with keyboard Escape closing dialogs @mobil
 
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
+})
+
+test('pins dirty drafts to their original revision and refreshes pristine drafts from server updates @regression', async ({ team, mode }) => {
+  test.skip(mode !== 'mock', 'Mock notification channel API')
+  const page = await team.as('owner')
+  let patchExpectedRevision: number | undefined
+  let current = makeChannel(team.workspaceId, { id: 'c1', provider: 'slack', label: 'security', hideNames: false, revision: 1 })
+  await enableChannelsApi(page)
+  await page.route('**/api/v1/workspaces/*/notification-channels**', async (route) => {
+    const request = route.request()
+    const method = request.method()
+    const pathname = new URL(request.url()).pathname
+    if (method === 'GET') {
+      await route.fulfill({ json: { items: [current], limit: 10, canManage: true, eventOptions: EVENT_OPTIONS } })
+      return
+    }
+    if (method === 'POST' && pathname.endsWith('/pause')) {
+      // Simulate another tab disabling names (revision 2) before this pause succeeds (revision 3).
+      current = { ...current, hideNames: true, paused: true, revision: 3 }
+      await route.fulfill({ json: current })
+      return
+    }
+    if (method === 'PATCH') {
+      const body = request.postDataJSON() as Record<string, unknown>
+      patchExpectedRevision = body.expectedRevision as number | undefined
+      if (body.expectedRevision !== current.revision) {
+        await route.fulfill({ status: 409, json: { detail: 'This channel changed. Reload and try again.', code: 'revision_conflict' } })
+        return
+      }
+      current = { ...current, enabledEvents: body.enabledEvents as string[], hideNames: Boolean(body.hideNames), revision: current.revision + 1 }
+      await route.fulfill({ json: current })
+      return
+    }
+    await route.fulfill({ status: 404, json: { detail: 'Not found', code: 'not_found' } })
+  })
+
+  await page.goto(`${settingsPath(team.workspaceId, 'integrations')}&channel=c1`)
+  await expect(page.getByRole('switch', { name: /Include names/ })).toBeChecked()
+
+  // Dirty draft captured at revision 1; pausing pulls revision 3 with hideNames=true.
+  await page.getByRole('switch', { name: /An active policy is changed/ }).click()
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible()
+
+  // Saving the dirty draft must send original revision 1 and surface the conflict instead of re-enabling names.
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('This channel changed. Reload and try again.')).toBeVisible()
+  expect(patchExpectedRevision).toBe(1)
+
+  // Canceling discards the dirty draft and displays the latest server value (Include names off).
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('switch', { name: /Include names/ })).not.toBeChecked()
+})
+
+test('replace webhook dialog disables the URL input while a test request is in flight @regression', async ({ team, mode }) => {
+  test.skip(mode !== 'mock', 'Mock notification channel API')
+  const page = await team.as('owner')
+  let releaseTest!: () => void
+  const testPending = new Promise<void>((resolve) => { releaseTest = resolve })
+  await mockChannelsApi(page, team.workspaceId, [
+    makeChannel(team.workspaceId, { id: 'c1', provider: 'slack', label: 'security' }),
+  ], {
+    testHandler: async (_body, route) => {
+      await testPending
+      await route.fulfill({
+        json: {
+          ok: true,
+          status: 'sent',
+          testedAt: '2026-12-29T07:00:00Z',
+          webhookHint: '9876',
+          errorCode: null,
+          errorDetail: null,
+          permanent: false,
+          testToken: 'signed-replace-proof',
+          channel: null,
+        },
+      })
+      return true
+    },
+  })
+
+  await page.goto(`${settingsPath(team.workspaceId, 'integrations')}&channel=c1`)
+  await page.getByRole('button', { name: 'Replace…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Replace the address of #security' })
+  await dialog.getByLabel('New webhook address').fill(SLACK_URL_2)
+  await dialog.getByRole('button', { name: 'Send test message' }).click()
+  await expect(dialog.getByLabel('New webhook address')).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+  releaseTest()
+  await expect(page.getByRole('dialog', { name: 'Did the test message arrive in #security?' })).toBeVisible()
 })

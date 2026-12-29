@@ -82,7 +82,6 @@ export function IntegrationsSection() {
     {workspaceId && (
       <NotificationChannelsSection
         workspaceId={workspaceId}
-        workspaceName={workspaceName}
         channelLink={channelLink}
       />
     )}
