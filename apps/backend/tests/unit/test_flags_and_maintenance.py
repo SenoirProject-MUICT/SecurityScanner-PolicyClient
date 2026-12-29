@@ -535,6 +535,7 @@ def test_refresh_during_maintenance_revokes_session_and_returns_503_for_non_owne
     monkeypatch.setattr(auth, "_auth_request", fake_auth_request)
     monkeypatch.setattr(auth, "_session_with_avatar", fake_session)
     monkeypatch.setattr(auth, "discard_session", fake_discard)
+    monkeypatch.setattr("policydesk_api.services.two_step.sign_in_gate", lambda _uid: None)
 
     client = TestClient(app)
     non_owner = client.post("/api/v1/auth/refresh", json={"refreshToken": "member-refresh"})

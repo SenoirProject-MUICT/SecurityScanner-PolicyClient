@@ -331,7 +331,10 @@ begin
   if not found then return '{"result":"forbidden"}'; end if;
 
   if p_key = 'twoStepSignIn' and p_enabled = false then
-    v_req_count := private.mfa_workspace_requirements_count();
+    select count(*)::integer into v_req_count
+    from public.workspaces
+    where require_mfa = true
+      and lifecycle_state in ('active', 'deleted');
     if v_req_count > 0 then
       return jsonb_build_object(
         'result', 'workspace_requirements_active',
@@ -502,12 +505,58 @@ begin
 end;
 $$;
 
+create function public.mfa_check_access(
+  p_user uuid,
+  p_workspace_id uuid default null
+) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_enrolled boolean;
+  v_must_re_enroll boolean;
+  v_ws_required boolean := false;
+  v_platform_required boolean;
+begin
+  select (enabled_at is not null), coalesce(must_re_enroll, false)
+  into v_enrolled, v_must_re_enroll
+  from private.user_totp
+  where user_id = p_user;
+
+  v_enrolled := coalesce(v_enrolled, false);
+  v_must_re_enroll := coalesce(v_must_re_enroll, false);
+
+  if v_must_re_enroll then
+    return jsonb_build_object('allowed', false, 'reason', 'mfa_enrollment_required');
+  end if;
+
+  if v_enrolled then
+    return jsonb_build_object('allowed', true, 'reason', null);
+  end if;
+
+  v_platform_required := private.mfa_user_required_by_platform(p_user);
+  if v_platform_required then
+    return jsonb_build_object('allowed', false, 'reason', 'mfa_enrollment_required');
+  end if;
+
+  if p_workspace_id is not null then
+    select coalesce(w.require_mfa, false) into v_ws_required
+    from public.workspaces w
+    where w.id = p_workspace_id
+      and w.lifecycle_state in ('active', 'deleted');
+    if v_ws_required then
+      return jsonb_build_object('allowed', false, 'reason', 'mfa_enrollment_required');
+    end if;
+  end if;
+
+  return jsonb_build_object('allowed', true, 'reason', null);
+end;
+$$;
+
 create function public.mfa_confirm_enrollment(
   p_user uuid,
   p_enrollment_id uuid,
   p_used_step bigint,
   p_backup_hashes text[],
-  p_batch_id uuid
+  p_batch_id uuid,
+  p_pending_digest text default null
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_row private.user_totp%rowtype;
@@ -515,6 +564,7 @@ declare
   v_hash text;
   v_now timestamptz := clock_timestamp();
   v_count integer := 0;
+  v_pending_id uuid;
 begin
   select * into v_row from private.user_totp where user_id = p_user for update;
   if not found or v_row.pending_enrollment_id is distinct from p_enrollment_id then
@@ -525,6 +575,32 @@ begin
   end if;
   if v_row.last_used_step is not null and p_used_step <= v_row.last_used_step then
     return jsonb_build_object('result', 'replayed');
+  end if;
+
+  -- Re-enrollment path must atomically verify mandatory enrollment state and consume
+  -- its matching live pending challenge before committing the new factor.
+  if p_pending_digest is not null then
+    if not (
+      v_row.must_re_enroll = true
+      or (v_row.enabled_at is null and private.mfa_user_required_by_platform(p_user))
+    ) then
+      return jsonb_build_object('result', 'already_enrolled');
+    end if;
+
+    update private.mfa_pending_sign_ins
+    set consumed_at = v_now
+    where token_digest = p_pending_digest
+      and user_id = p_user
+      and purpose = 'mfa_re_enroll'
+      and consumed_at is null
+      and cancelled_at is null
+      and expires_at > v_now
+      and failed_attempts < max_attempts
+    returning id into v_pending_id;
+
+    if not found then
+      return jsonb_build_object('result', 'pending_invalid');
+    end if;
   end if;
 
   v_was_enrolled := v_row.enabled_at is not null;
@@ -543,6 +619,11 @@ begin
       updated_at = v_now
   where user_id = p_user
   returning * into v_row;
+
+  -- Invalidate all sibling pending sign-ins and outstanding action confirmations
+  -- whenever a factor is enrolled or replaced.
+  delete from private.mfa_pending_sign_ins where user_id = p_user;
+  delete from private.mfa_confirmations where user_id = p_user;
 
   delete from private.user_backup_codes where user_id = p_user;
   if p_backup_hashes is not null then
@@ -940,13 +1021,22 @@ create function public.mfa_create_confirmation(
   p_target_user_id uuid default null,
   p_target_revision integer default null
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_rev integer := p_target_revision;
 begin
   delete from private.mfa_confirmations where expires_at <= clock_timestamp() - interval '1 hour';
+
+  if v_rev is null and p_action in ('enroll', 'replace', 'backup_codes', 'disable') then
+    select coalesce(revision, 1) into v_rev
+    from private.user_totp
+    where user_id = p_user;
+    v_rev := coalesce(v_rev, 1);
+  end if;
 
   insert into private.mfa_confirmations (
     token_digest, user_id, session_id, action, target_user_id, target_revision, expires_at
   ) values (
-    p_digest, p_user, p_session_id, p_action, p_target_user_id, p_target_revision, p_expires_at
+    p_digest, p_user, p_session_id, p_action, p_target_user_id, v_rev, p_expires_at
   );
 
   return jsonb_build_object('result', 'ok', 'expiresAt', p_expires_at);
@@ -957,17 +1047,28 @@ create function public.mfa_consume_confirmation(
   p_digest text,
   p_user uuid,
   p_action text,
-  p_target_user_id uuid default null
+  p_target_user_id uuid default null,
+  p_session_id uuid default null
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_row private.mfa_confirmations%rowtype;
+  v_current_rev integer;
 begin
+  if p_action in ('enroll', 'replace', 'backup_codes', 'disable') then
+    select coalesce(revision, 1) into v_current_rev
+    from private.user_totp
+    where user_id = p_user;
+    v_current_rev := coalesce(v_current_rev, 1);
+  end if;
+
   update private.mfa_confirmations
   set used_at = clock_timestamp()
   where token_digest = p_digest
     and user_id = p_user
     and action = p_action
     and (p_target_user_id is null or target_user_id = p_target_user_id)
+    and (p_session_id is null or session_id = p_session_id)
+    and (v_current_rev is null or target_revision is null or target_revision = v_current_rev)
     and used_at is null
     and expires_at > clock_timestamp()
   returning * into v_row;
@@ -1119,13 +1220,16 @@ create function public.mfa_create_recovery_request(
   p_verification_method text,
   p_reason text,
   p_reference_code text,
-  p_cancel_token_digest text default null
+  p_cancel_token_digest text default null,
+  p_confirmation_digest text default null,
+  p_session_id uuid default null
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_now timestamptz := clock_timestamp();
   v_completes timestamptz := v_now + interval '24 hours';
   v_target_email text;
   v_row private.mfa_recovery_requests%rowtype;
+  v_conf private.mfa_confirmations%rowtype;
 begin
   perform 1 from public.platform_setup where singleton and owner_id = p_actor for update;
   if not found then
@@ -1134,6 +1238,25 @@ begin
 
   if p_target_user_id = p_actor then
     return jsonb_build_object('result', 'self_recovery_requires_server');
+  end if;
+
+  if p_confirmation_digest is null then
+    return jsonb_build_object('result', 'proof_required');
+  end if;
+
+  update private.mfa_confirmations
+  set used_at = v_now
+  where token_digest = p_confirmation_digest
+    and user_id = p_actor
+    and action = 'recovery_schedule'
+    and target_user_id = p_target_user_id
+    and (p_session_id is null or session_id = p_session_id)
+    and used_at is null
+    and expires_at > v_now
+  returning * into v_conf;
+
+  if not found then
+    return jsonb_build_object('result', 'proof_required');
   end if;
 
   select u.email into v_target_email
@@ -1582,9 +1705,10 @@ $$;
 
 revoke all on function
   public.mfa_get_status(uuid),
+  public.mfa_check_access(uuid, uuid),
   public.mfa_start_enrollment(uuid, text, uuid, timestamptz),
   public.mfa_get_pending_enrollment(uuid, uuid),
-  public.mfa_confirm_enrollment(uuid, uuid, bigint, text[], uuid),
+  public.mfa_confirm_enrollment(uuid, uuid, bigint, text[], uuid, text),
   public.mfa_get_verification_state(uuid),
   public.mfa_record_totp_step(uuid, bigint),
   public.mfa_list_unused_backup_codes(uuid),
@@ -1599,10 +1723,10 @@ revoke all on function
   public.mfa_check_rate_limit(text, integer, integer),
   public.mfa_clear_rate_limit(text),
   public.mfa_create_confirmation(text, uuid, uuid, text, timestamptz, uuid, integer),
-  public.mfa_consume_confirmation(text, uuid, text, uuid),
+  public.mfa_consume_confirmation(text, uuid, text, uuid, uuid),
   public.mfa_set_workspace_requirement(uuid, uuid, boolean),
   public.mfa_lookup_recovery_target(uuid, text),
-  public.mfa_create_recovery_request(uuid, text, uuid, text, text, text, text),
+  public.mfa_create_recovery_request(uuid, text, uuid, text, text, text, text, text, uuid),
   public.mfa_get_recovery_request(uuid, uuid),
   public.mfa_list_recovery_requests(uuid, text, integer),
   public.mfa_cancel_recovery_request(uuid, uuid, text, text, text, integer),
@@ -1614,9 +1738,10 @@ from public, anon, authenticated;
 
 grant execute on function
   public.mfa_get_status(uuid),
+  public.mfa_check_access(uuid, uuid),
   public.mfa_start_enrollment(uuid, text, uuid, timestamptz),
   public.mfa_get_pending_enrollment(uuid, uuid),
-  public.mfa_confirm_enrollment(uuid, uuid, bigint, text[], uuid),
+  public.mfa_confirm_enrollment(uuid, uuid, bigint, text[], uuid, text),
   public.mfa_get_verification_state(uuid),
   public.mfa_record_totp_step(uuid, bigint),
   public.mfa_list_unused_backup_codes(uuid),
@@ -1631,10 +1756,10 @@ grant execute on function
   public.mfa_check_rate_limit(text, integer, integer),
   public.mfa_clear_rate_limit(text),
   public.mfa_create_confirmation(text, uuid, uuid, text, timestamptz, uuid, integer),
-  public.mfa_consume_confirmation(text, uuid, text, uuid),
+  public.mfa_consume_confirmation(text, uuid, text, uuid, uuid),
   public.mfa_set_workspace_requirement(uuid, uuid, boolean),
   public.mfa_lookup_recovery_target(uuid, text),
-  public.mfa_create_recovery_request(uuid, text, uuid, text, text, text, text),
+  public.mfa_create_recovery_request(uuid, text, uuid, text, text, text, text, text, uuid),
   public.mfa_get_recovery_request(uuid, uuid),
   public.mfa_list_recovery_requests(uuid, text, integer),
   public.mfa_cancel_recovery_request(uuid, uuid, text, text, text, integer),

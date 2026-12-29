@@ -274,6 +274,7 @@ def initiate_recovery_request(
     return two_step.initiate_recovery(
         owner,
         target_user_id=str(payload.target_user_id),
+        confirmation_token=payload.confirmation_token,
         verification_method=payload.verification_method,
         reason=payload.reason,
     )

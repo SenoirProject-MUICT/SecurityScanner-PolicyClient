@@ -162,10 +162,16 @@ async def sign_in(payload: SignInInput, request: Request) -> dict | JSONResponse
     except BaseException:
         await discard_session(data)
         raise
-    if gate and (gate.get("mustReEnroll") or gate.get("enrolled")):
+    if gate and (
+        gate.get("mustReEnroll")
+        or gate.get("enrolled")
+        or (not gate.get("enrolled") and gate.get("requiredByPlatform"))
+    ):
         token = str(data.get("access_token") or "")
         session_id = sessions.verified_session_id(token, user_id)
-        if gate.get("mustReEnroll"):
+        if gate.get("mustReEnroll") or (
+            not gate.get("enrolled") and gate.get("requiredByPlatform")
+        ):
             pending_token, expires_at = await run_in_threadpool(
                 two_step.create_pending_sign_in,
                 user_id=user_id,
@@ -302,6 +308,23 @@ async def refresh(payload: RefreshInput) -> dict:
             raise sessions.invalid_session() from exc
         raise
     await _enforce_maintenance_for_session(data)
+    from policydesk_api.services import two_step
+
+    user_id = str((data.get("user") or {}).get("id") or "")
+    try:
+        gate = await run_in_threadpool(two_step.sign_in_gate, user_id) if user_id else None
+    except BaseException:
+        await discard_session(data)
+        raise
+    if gate and (
+        gate.get("mustReEnroll") or (not gate.get("enrolled") and gate.get("requiredByPlatform"))
+    ):
+        await discard_session(data)
+        raise CodedError(
+            403,
+            "mfa_enrollment_required",
+            "Turn on two-step sign-in to continue.",
+        )
     return await _session_with_avatar(data)
 
 

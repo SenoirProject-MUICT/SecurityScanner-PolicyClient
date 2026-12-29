@@ -91,7 +91,56 @@ def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person)
     )
     _sql(f"update public.platform_setup set owner_id = '{uuid.UUID(owner.id)}' where singleton;")
     try:
-        # 1. Initiate recovery (server enforces 24h wait).
+        # 0. Closing twoStepSignIn works as service_role when no workspace requires MFA.
+        flag_off = _rpc(
+            "set_platform_feature_flag",
+            p_actor=owner.id,
+            p_name="Owner",
+            p_key="twoStepSignIn",
+            p_enabled=False,
+            p_default=True,
+            p_note="test close",
+        )
+        assert flag_off["enabled"] is False
+        _rpc(
+            "set_platform_feature_flag",
+            p_actor=owner.id,
+            p_name="Owner",
+            p_key="twoStepSignIn",
+            p_enabled=True,
+            p_default=True,
+            p_note="test reopen",
+        )
+
+        def _issue_lookup_confirmation(target_id: str) -> str:
+            _tok, digest = totp.new_opaque_token()
+            _rpc(
+                "mfa_create_confirmation",
+                p_digest=digest,
+                p_user=owner.id,
+                p_session_id=None,
+                p_action="recovery_schedule",
+                p_expires_at=(datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
+                p_target_user_id=target_id,
+                p_target_revision=1,
+            )
+            return digest
+
+        # 1. Scheduling without a lookup confirmation token must be refused.
+        no_proof = _rpc(
+            "mfa_create_recovery_request",
+            p_actor=owner.id,
+            p_actor_name="Owner",
+            p_target_user_id=alice.id,
+            p_verification_method="directory_phone",
+            p_reason="Verified identity via company directory.",
+            p_reference_code=f"REC-{uuid4().hex[:8].upper()}",
+            p_cancel_token_digest=None,
+            p_confirmation_digest=None,
+        )
+        assert no_proof["result"] == "proof_required"
+
+        # Initiate recovery with a bound confirmation token (server enforces 24h wait).
         created = _rpc(
             "mfa_create_recovery_request",
             p_actor=owner.id,
@@ -101,6 +150,7 @@ def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person)
             p_reason="Verified identity via company directory.",
             p_reference_code=f"REC-{uuid4().hex[:8].upper()}",
             p_cancel_token_digest=None,
+            p_confirmation_digest=_issue_lookup_confirmation(alice.id),
         )
         assert created["result"] == "ok"
         req_id = created["id"]
@@ -142,6 +192,7 @@ def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person)
             p_reason="Confirmed in person at office.",
             p_reference_code=f"REC-{uuid4().hex[:8].upper()}",
             p_cancel_token_digest=None,
+            p_confirmation_digest=_issue_lookup_confirmation(alice.id),
         )
         assert second["result"] == "ok"
         second_id = second["id"]
@@ -171,6 +222,68 @@ def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person)
             f"and after->>'requestId' = '{uuid.UUID(second_id)}';"
         )
         assert audit_count == "1"
+
+        # 4. Two concurrent mandatory re-enrollment sign-ins: after the first completes,
+        # the second pending token is invalidated and cannot overwrite the new factor.
+        _tok1, dig1 = totp.new_opaque_token()
+        _tok2, dig2 = totp.new_opaque_token()
+        expires_pending = (datetime.now(UTC) + timedelta(minutes=5)).isoformat()
+        _rpc(
+            "mfa_create_pending_sign_in",
+            p_digest=dig1,
+            p_user=alice.id,
+            p_session_id=str(uuid4()),
+            p_purpose="mfa_re_enroll",
+            p_tokens_ciphertext=totp.encrypt_pending_tokens({"user": {"id": alice.id}}),
+            p_expires_at=expires_pending,
+        )
+        _rpc(
+            "mfa_create_pending_sign_in",
+            p_digest=dig2,
+            p_user=alice.id,
+            p_session_id=str(uuid4()),
+            p_purpose="mfa_re_enroll",
+            p_tokens_ciphertext=totp.encrypt_pending_tokens({"user": {"id": alice.id}}),
+            p_expires_at=expires_pending,
+        )
+        enroll1 = str(uuid4())
+        _rpc(
+            "mfa_start_enrollment",
+            p_user=alice.id,
+            p_secret_ciphertext=totp.encrypt_secret(totp.generate_secret()),
+            p_enrollment_id=enroll1,
+            p_expires_at=(datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
+        )
+        step_now = int(datetime.now(UTC).timestamp()) // 30
+        c1 = _rpc(
+            "mfa_confirm_enrollment",
+            p_user=alice.id,
+            p_enrollment_id=enroll1,
+            p_used_step=step_now,
+            p_backup_hashes=[totp.hash_backup_code(c) for c in totp.generate_backup_codes(10)],
+            p_batch_id=str(uuid4()),
+            p_pending_digest=dig1,
+        )
+        assert c1["result"] == "ok"
+        assert _rpc("mfa_get_pending_sign_in", p_digest=dig2)["result"] == "invalid"
+        enroll2 = str(uuid4())
+        _rpc(
+            "mfa_start_enrollment",
+            p_user=alice.id,
+            p_secret_ciphertext=totp.encrypt_secret(totp.generate_secret()),
+            p_enrollment_id=enroll2,
+            p_expires_at=(datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
+        )
+        c2 = _rpc(
+            "mfa_confirm_enrollment",
+            p_user=alice.id,
+            p_enrollment_id=enroll2,
+            p_used_step=step_now + 1,
+            p_backup_hashes=[totp.hash_backup_code(c) for c in totp.generate_backup_codes(10)],
+            p_batch_id=str(uuid4()),
+            p_pending_digest=dig2,
+        )
+        assert c2["result"] == "already_enrolled"
     finally:
         restore = f"'{uuid.UUID(previous_owner)}'" if previous_owner else "null"
         _sql(f"update public.platform_setup set owner_id = {restore} where singleton;")

@@ -13,6 +13,17 @@ def get_status(user_id: str) -> dict[str, Any]:
     return _rpc("mfa_get_status", p_user=user_id) or {}
 
 
+def check_access(user_id: str, workspace_id: str | None = None) -> dict[str, Any]:
+    return (
+        _rpc(
+            "mfa_check_access",
+            p_user=user_id,
+            p_workspace_id=workspace_id,
+        )
+        or {}
+    )
+
+
 def start_enrollment(
     user_id: str, secret_ciphertext: str, enrollment_id: str, expires_at: str
 ) -> dict[str, Any]:
@@ -45,6 +56,7 @@ def confirm_enrollment(
     used_step: int,
     backup_hashes: list[str],
     batch_id: str,
+    pending_digest: str | None = None,
 ) -> dict[str, Any]:
     return (
         _rpc(
@@ -54,6 +66,7 @@ def confirm_enrollment(
             p_used_step=used_step,
             p_backup_hashes=backup_hashes,
             p_batch_id=batch_id,
+            p_pending_digest=pending_digest,
         )
         or {}
     )
@@ -177,6 +190,7 @@ def consume_confirmation(
     user_id: str,
     action: str,
     target_user_id: str | None = None,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
     return (
         _rpc(
@@ -185,6 +199,7 @@ def consume_confirmation(
             p_user=user_id,
             p_action=action,
             p_target_user_id=target_user_id,
+            p_session_id=session_id,
         )
         or {}
     )
@@ -215,6 +230,8 @@ def create_recovery_request(
     reason: str,
     reference_code: str,
     cancel_token_digest: str | None = None,
+    confirmation_digest: str | None = None,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
     return (
         _rpc(
@@ -226,6 +243,8 @@ def create_recovery_request(
             p_reason=reason,
             p_reference_code=reference_code,
             p_cancel_token_digest=cancel_token_digest,
+            p_confirmation_digest=confirmation_digest,
+            p_session_id=session_id,
         )
         or {}
     )

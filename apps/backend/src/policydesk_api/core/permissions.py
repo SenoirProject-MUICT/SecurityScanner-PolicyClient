@@ -37,6 +37,9 @@ def require_reviewer_or_above(client: Any, workspace_id: str, user_id: str) -> d
     membership = get_membership_row(client, workspace_id, user_id)
     if not membership or membership["status"] != "active":
         raise HTTPException(status_code=403, detail=NOT_A_MEMBER)
+    from policydesk_api.services import two_step
+
+    two_step.enforce_workspace_mfa(user_id, workspace_id)
     return membership
 
 

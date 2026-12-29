@@ -10,6 +10,7 @@ from uuid import uuid4
 import httpx
 from fastapi import HTTPException
 from postgrest.exceptions import APIError
+from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings, parse_app_origin
@@ -206,6 +207,38 @@ def sign_in_gate(user_id: str) -> dict[str, Any] | None:
         raise sessions.unavailable() from exc
 
 
+def enforce_platform_mfa(user_id: str) -> None:
+    """Block unenrolled admins subject to requireTwoStepForAdmins or mandatory re-enrollment."""
+    try:
+        result = repo.check_access(user_id, None)
+    except APIError as exc:
+        if exc.code == "PGRST202":
+            return
+        raise sessions.unavailable() from exc
+    if result.get("allowed") is False:
+        raise CodedError(
+            403,
+            "mfa_enrollment_required",
+            "Turn on two-step sign-in to continue.",
+        )
+
+
+def enforce_workspace_mfa(user_id: str, workspace_id: str) -> None:
+    """Block unenrolled users from protected workspace operations when MFA is required."""
+    try:
+        result = repo.check_access(user_id, workspace_id)
+    except APIError as exc:
+        if exc.code == "PGRST202":
+            return
+        raise sessions.unavailable() from exc
+    if result.get("allowed") is False:
+        raise CodedError(
+            403,
+            "mfa_enrollment_required",
+            "Turn on two-step sign-in to access this workspace.",
+        )
+
+
 def create_pending_sign_in(
     *, user_id: str, session_id: str, purpose: str, upstream_tokens: dict[str, Any]
 ) -> tuple[str, str]:
@@ -240,7 +273,10 @@ def create_action_confirmation(
         raise CodedError(503, "temporarily_unavailable", "Password check is unavailable.")
 
     status = repo.get_status(user.id)
-    if status.get("enrolled"):
+    enrolled = bool(status.get("enrolled"))
+    if action in ("backup_codes", "disable", "replace") and not enrolled:
+        raise CodedError(409, "mfa_setup_incomplete", "Set up two-step sign-in first.")
+    if enrolled:
         if not code:
             raise CodedError(403, "proof_required", "Enter your authenticator code to continue.")
         if action in ("backup_codes", "disable") and method != "totp":
@@ -255,6 +291,7 @@ def create_action_confirmation(
         session_id=user.session_id or None,
         action=action,
         expires_at=expires_at,
+        target_revision=int(status.get("revision", 1)),
     )
     return {"confirmationToken": token, "expiresAt": expires_at}
 
@@ -267,24 +304,29 @@ def start_enrollment(
     from_re_enroll: bool = False,
 ) -> dict[str, Any]:
     totp.require_https()
+    status = repo.get_status(user_id)
+    enrolled = bool(status.get("enrolled"))
+    must_re_enroll = bool(status.get("mustReEnroll"))
+    required_by_platform = bool(status.get("requiredByPlatform"))
+
+    # First-time voluntary setup MUST obey the live platform setup switch even when
+    # a confirmation token is supplied. Recovery/mandatory enrollment and replacement
+    # of an existing factor remain available while new setup is closed.
+    if not enrolled and not must_re_enroll and not required_by_platform:
+        if not feature_flags.is_two_step_setup_allowed():
+            raise CodedError(409, "setup_closed", "New two-step sign-in setup is closed.")
+
     if confirmation_token:
+        expected_action = "replace" if enrolled else "enroll"
         consumed = repo.consume_confirmation(
-            totp.digest_token(confirmation_token), user_id, "replace"
+            totp.digest_token(confirmation_token), user_id, expected_action
         )
         if consumed.get("result") != "ok":
-            consumed_enroll = repo.consume_confirmation(
-                totp.digest_token(confirmation_token), user_id, "enroll"
-            )
-            if consumed_enroll.get("result") != "ok":
-                raise CodedError(403, "proof_required", "Confirm this action again to continue.")
-    elif not from_re_enroll:
-        status = repo.get_status(user_id)
-        if status.get("enrolled"):
-            raise CodedError(
-                403, "proof_required", "Confirm your identity to replace your authenticator."
-            )
-        if not status.get("mustReEnroll") and not feature_flags.is_two_step_setup_allowed():
-            raise CodedError(409, "setup_closed", "New two-step sign-in setup is closed.")
+            raise CodedError(403, "proof_required", "Confirm this action again to continue.")
+    elif not from_re_enroll and enrolled:
+        raise CodedError(
+            403, "proof_required", "Confirm your identity to replace your authenticator."
+        )
 
     secret = totp.generate_secret()
     ciphertext = totp.encrypt_secret(secret)
@@ -308,6 +350,7 @@ def confirm_enrollment(
     code: str,
     *,
     source: str | None = None,
+    pending_digest: str | None = None,
 ) -> dict[str, Any]:
     account_bucket = f"mfa:user:{user_id}"
     _rate_limit(account_bucket, ACCOUNT_MFA_WINDOW_SECONDS, ACCOUNT_MFA_LIMIT)
@@ -335,12 +378,23 @@ def confirm_enrollment(
 
     backup_codes = totp.generate_backup_codes(totp.BACKUP_CODE_COUNT)
     backup_hashes = [totp.hash_backup_code(item) for item in backup_codes]
+    confirm_kwargs: dict[str, Any] = {}
+    if pending_digest is not None:
+        confirm_kwargs["pending_digest"] = pending_digest
     saved = repo.confirm_enrollment(
-        user_id, enrollment_id, matched_step, backup_hashes, str(uuid4())
+        user_id,
+        enrollment_id,
+        matched_step,
+        backup_hashes,
+        str(uuid4()),
+        **confirm_kwargs,
     )
-    if saved.get("result") != "ok":
-        if saved.get("result") == "replayed":
+    outcome = saved.get("result")
+    if outcome != "ok":
+        if outcome == "replayed":
             raise CodedError(422, "mfa_code_invalid", "Invalid verification code.")
+        if outcome in ("pending_invalid", "already_enrolled"):
+            raise CodedError(401, "mfa_pending_invalid", "Sign in again to continue.")
         raise CodedError(404, "enrollment_expired", "This setup session expired. Start again.")
 
     _clear_rate_limit(account_bucket)
@@ -416,13 +470,18 @@ def disable_mfa(
 # ---------------------------------------------------------------------------
 
 
-async def verify_pending_sign_in(
+def _verify_pending_sign_in_sync(
     pending_token: str,
     code: str,
     *,
     method: str = "totp",
     source: str | None = None,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Run synchronous DB and scrypt checks off the event loop.
+
+    Returns (verified_tokens, None) on success, or (None, exhausted_tokens) when attempts
+    are exhausted so the caller can revoke the upstream session asynchronously.
+    """
     digest = totp.digest_token(pending_token)
     pending = repo.get_pending_sign_in(digest)
     if pending.get("result") != "ok" or pending.get("purpose") != "mfa_verify":
@@ -436,21 +495,39 @@ async def verify_pending_sign_in(
         if error.code == "mfa_code_invalid":
             failed = repo.fail_pending_sign_in(digest)
             if failed.get("exhausted"):
-                await _discard_upstream_tokens(tokens)
-                raise CodedError(
-                    401, "mfa_pending_invalid", "Too many wrong codes. Sign in again."
-                ) from None
+                return None, tokens
         raise
 
     consumed = repo.consume_pending_sign_in(digest)
     if consumed.get("result") != "ok":
         raise CodedError(401, "mfa_pending_invalid", "Sign in again to continue.")
+    return tokens, None
+
+
+async def verify_pending_sign_in(
+    pending_token: str,
+    code: str,
+    *,
+    method: str = "totp",
+    source: str | None = None,
+) -> dict[str, Any]:
+    tokens, exhausted_tokens = await run_in_threadpool(
+        _verify_pending_sign_in_sync,
+        pending_token,
+        code,
+        method=method,
+        source=source,
+    )
+    if exhausted_tokens is not None:
+        await _discard_upstream_tokens(exhausted_tokens)
+        raise CodedError(401, "mfa_pending_invalid", "Too many wrong codes. Sign in again.")
+    assert tokens is not None
     return tokens
 
 
 async def cancel_pending_sign_in(pending_token: str) -> None:
     digest = totp.digest_token(pending_token)
-    cancelled = repo.cancel_pending_sign_in(digest)
+    cancelled = await run_in_threadpool(repo.cancel_pending_sign_in, digest)
     ciphertext = cancelled.get("tokensCiphertext")
     if ciphertext:
         try:
@@ -466,6 +543,12 @@ def start_pending_re_enrollment(pending_token: str) -> dict[str, Any]:
     if pending.get("result") != "ok" or pending.get("purpose") != "mfa_re_enroll":
         raise CodedError(401, "mfa_pending_invalid", "Sign in again to continue.")
     user_id = str(pending["userId"])
+    status = repo.get_status(user_id)
+    if not (
+        status.get("mustReEnroll")
+        or (not status.get("enrolled") and status.get("requiredByPlatform"))
+    ):
+        raise CodedError(401, "mfa_pending_invalid", "Sign in again to continue.")
     tokens = totp.decrypt_pending_tokens(pending["tokensCiphertext"])
     email = str((tokens.get("user") or {}).get("email") or "")
     return start_enrollment(user_id, email, from_re_enroll=True)
@@ -484,10 +567,13 @@ def confirm_pending_re_enrollment(
         raise CodedError(401, "mfa_pending_invalid", "Sign in again to continue.")
     user_id = str(pending["userId"])
     tokens = totp.decrypt_pending_tokens(pending["tokensCiphertext"])
-    confirmed = confirm_enrollment(user_id, enrollment_id, code, source=source)
-    consumed = repo.consume_pending_sign_in(digest)
-    if consumed.get("result") != "ok":
-        raise CodedError(401, "mfa_pending_invalid", "Sign in again to continue.")
+    confirmed = confirm_enrollment(
+        user_id,
+        enrollment_id,
+        code,
+        source=source,
+        pending_digest=digest,
+    )
     return tokens, confirmed
 
 
@@ -542,14 +628,16 @@ def _queue_recovery_email(*, to_email: str, cancel_token: str, user_id: str) -> 
         mail = email_services.overview()
         if mail.get("emailLinkState") != "available":
             return "email_unavailable"
-        active = mail.get("active")
+        active_id = mail.get("activeServiceId")
+        services = mail.get("services") or []
+        active = next((svc for svc in services if svc.get("id") == active_id), None)
         if not active:
             return "email_unavailable"
         origin = parse_app_origin(get_settings().app_base_url, schemes=("https",))
         payload = {"to": to_email, "origin": origin, "cancelToken": cancel_token}
         settings = get_settings()
-        email_repo.rpc(
-            "enqueue_email",
+        queued = email_repo.rpc(
+            "queue_email",
             p_purpose="mfa_recovery",
             p_service=active["id"],
             p_revision=active["revision"],
@@ -557,10 +645,15 @@ def _queue_recovery_email(*, to_email: str, cancel_token: str, user_id: str) -> 
             p_payload=email_services.encrypt_payload(payload),
             p_requested_by=user_id,
             p_expires_at=_utc_iso(24 * 60 * 60),
-            p_daily=settings.email_daily_limit,
-            p_capacity=settings.email_queue_limit,
+            p_max_attempts=5,
+            p_daily_limit=settings.email_daily_limit,
+            p_queue_limit=settings.email_queue_limit,
         )
-        return "queued"
+        if isinstance(queued, dict) and queued.get("id"):
+            return "queued"
+        if isinstance(queued, dict) and queued.get("result") in ("daily_limit", "queue_full"):
+            return "rate_limited"
+        return "email_failed"
     except Exception:
         logger.warning("Could not queue assisted recovery email notice")
         return "email_failed"
@@ -591,9 +684,24 @@ def lookup_recovery_target(
             "self_recovery_requires_server",
             "Use the server recovery command to recover the Platform owner account.",
         )
+
+    target = result["target"]
+    confirmation_token, confirmation_digest = totp.new_opaque_token()
+    expires_at = _utc_iso(CONFIRMATION_TTL_SECONDS)
+    repo.create_confirmation(
+        digest=confirmation_digest,
+        user_id=owner.id,
+        session_id=owner.session_id or None,
+        action="recovery_schedule",
+        expires_at=expires_at,
+        target_user_id=str(target["id"]),
+        target_revision=int(target.get("revision", 1)),
+    )
     return {
-        "target": result["target"],
+        "target": target,
         "activeCase": result.get("activeCase"),
+        "confirmationToken": confirmation_token,
+        "expiresAt": expires_at,
     }
 
 
@@ -601,6 +709,7 @@ def initiate_recovery(
     owner: AuthenticatedUser,
     *,
     target_user_id: str,
+    confirmation_token: str,
     verification_method: str,
     reason: str,
 ) -> dict[str, Any]:
@@ -621,10 +730,18 @@ def initiate_recovery(
         reason=reason,
         reference_code=reference_code,
         cancel_token_digest=cancel_digest,
+        confirmation_digest=totp.digest_token(confirmation_token),
+        session_id=owner.session_id or None,
     )
     outcome = result.get("result")
     if outcome == "forbidden":
         raise HTTPException(403, "Only the Platform owner can do this.")
+    if outcome == "proof_required":
+        raise CodedError(
+            403,
+            "proof_required",
+            "Verify your identity with account lookup before scheduling recovery.",
+        )
     if outcome == "self_recovery_requires_server":
         raise CodedError(
             403,

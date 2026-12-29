@@ -84,6 +84,7 @@ class RecoveryLookupInput(_StrictModel):
 
 class CreateRecoveryInput(_StrictModel):
     target_user_id: UUID
+    confirmation_token: str = Field(pattern=r"^[0-9a-f]{64}$", repr=False)
     verification_method: VerificationMethod
     reason: str = Field(min_length=3, max_length=500)
     identity_checked: Literal[True]

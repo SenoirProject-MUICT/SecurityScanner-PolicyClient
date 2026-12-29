@@ -16,6 +16,15 @@ def _no_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", refuse)
 
 
+@pytest.fixture(autouse=True)
+def _default_mfa_access_gates(request, monkeypatch):
+    """Unrelated unit tests have no database; two-step tests exercise the real helpers directly."""
+    if "test_two_step_sign_in" in request.node.nodeid:
+        return
+    monkeypatch.setattr("policydesk_api.services.two_step.enforce_workspace_mfa", lambda *_a: None)
+    monkeypatch.setattr("policydesk_api.services.two_step.enforce_platform_mfa", lambda *_a: None)
+
+
 @pytest.fixture
 def settings_env(monkeypatch):
     """Set POLICYDESK_* values for one test."""

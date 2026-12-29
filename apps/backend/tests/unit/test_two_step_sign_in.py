@@ -550,6 +550,7 @@ class TestAssistedRecovery:
             "/api/v1/platform/account-recovery",
             json={
                 "targetUserId": USER_ID,
+                "confirmationToken": "c" * 64,
                 "verificationMethod": "directory_phone",
                 "reason": "Verified via company directory phone call.",
                 "identityChecked": True,
@@ -651,6 +652,7 @@ class TestAssistedRecovery:
                 "/api/v1/platform/account-recovery",
                 json={
                     "targetUserId": str(uuid4()),
+                    "confirmationToken": "c" * 64,
                     "verificationMethod": "in_person",
                     "reason": "Checked in person.",
                     "identityChecked": True,
@@ -669,6 +671,7 @@ class TestAssistedRecovery:
             "/api/v1/platform/account-recovery",
             json={
                 "targetUserId": OWNER_ID,
+                "confirmationToken": "c" * 64,
                 "verificationMethod": "in_person",
                 "reason": "Attempting self recovery.",
                 "identityChecked": True,
@@ -677,6 +680,95 @@ class TestAssistedRecovery:
         )
         assert resp.status_code == 403
         assert resp.json()["code"] == "self_recovery_requires_server"
+
+    def test_initiate_recovery_requires_confirmation_token_from_lookup(
+        self, owner_client, mfa_settings, monkeypatch
+    ):
+        from policydesk_api.services import two_step
+
+        client, _owner = owner_client
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        # Missing token is rejected at validation.
+        missing = client.post(
+            "/api/v1/platform/account-recovery",
+            json={
+                "targetUserId": USER_ID,
+                "verificationMethod": "in_person",
+                "reason": "No lookup token.",
+                "identityChecked": True,
+                "contactNotified": True,
+            },
+        )
+        assert missing.status_code == 422
+
+        # Invalid/expired/wrong-target token is rejected with 403 proof_required.
+        monkeypatch.setattr(
+            two_step.repo,
+            "create_recovery_request",
+            lambda **_kwargs: {"result": "proof_required"},
+        )
+        bad = client.post(
+            "/api/v1/platform/account-recovery",
+            json={
+                "targetUserId": USER_ID,
+                "confirmationToken": "d" * 64,
+                "verificationMethod": "in_person",
+                "reason": "Invalid lookup token.",
+                "identityChecked": True,
+                "contactNotified": True,
+            },
+        )
+        assert bad.status_code == 403
+        assert bad.json()["code"] == "proof_required"
+
+    def test_queue_recovery_email_uses_active_service_id_and_queue_email_rpc(
+        self, mfa_settings, monkeypatch
+    ):
+        from policydesk_api.services import two_step
+
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        monkeypatch.setattr(
+            two_step.email_services,
+            "overview",
+            lambda: {
+                "activeServiceId": "svc-1",
+                "generation": 7,
+                "emailLinkState": "available",
+                "services": [{"id": "svc-1", "revision": 3}],
+            },
+        )
+        monkeypatch.setattr(
+            two_step.email_services,
+            "encrypt_payload",
+            lambda payload: f"enc:{payload['to']}",
+        )
+        calls = {}
+
+        def fake_rpc(name, **kwargs):
+            calls["name"] = name
+            calls["kwargs"] = kwargs
+            return {"id": "queued-email-1"}
+
+        monkeypatch.setattr(two_step.email_repo, "rpc", fake_rpc)
+        status = two_step._queue_recovery_email(
+            to_email="alice@example.com", cancel_token="e" * 64, user_id=USER_ID
+        )
+        assert status == "queued"
+        assert calls["name"] == "queue_email"
+        assert calls["kwargs"]["p_service"] == "svc-1"
+        assert calls["kwargs"]["p_revision"] == 3
+        assert calls["kwargs"]["p_max_attempts"] == 5
+        assert "p_daily_limit" in calls["kwargs"]
+        assert "p_queue_limit" in calls["kwargs"]
+
+        # When queue_email returns no id, report email_failed rather than queued.
+        monkeypatch.setattr(two_step.email_repo, "rpc", lambda *_a, **_kw: {"result": "error"})
+        assert (
+            two_step._queue_recovery_email(
+                to_email="alice@example.com", cancel_token="e" * 64, user_id=USER_ID
+            )
+            == "email_failed"
+        )
 
 
 class TestSignInGateAndGuards:
@@ -811,3 +903,218 @@ class TestSignInGateAndGuards:
         )
         assert resp.status_code == 422
         assert secret_like not in resp.text
+
+    def test_unenrolled_admin_required_by_platform_gets_re_enroll_and_refresh_blocked(
+        self, mfa_settings, monkeypatch
+    ):
+        import jwt
+
+        from policydesk_api.api.v1.routes import auth
+        from policydesk_api.services import two_step
+
+        token = jwt.encode(
+            {"sub": USER_ID, "session_id": SESSION_ID},
+            "test-secret-key-at-least-32-bytes!",
+            algorithm="HS256",
+        )
+
+        async def fake_verify(email, password, request):
+            return {
+                "access_token": token,
+                "refresh_token": "ref",
+                "user": {"id": USER_ID, "email": email},
+            }
+
+        async def fake_refresh(method, path, *, json=None, access_token=None):
+            return {
+                "access_token": token,
+                "refresh_token": "ref",
+                "user": {"id": USER_ID, "email": "admin@example.com"},
+            }
+
+        discarded = []
+
+        async def fake_discard(data):
+            discarded.append(data.get("access_token"))
+
+        monkeypatch.setattr(auth, "verify_sign_in", fake_verify)
+        monkeypatch.setattr(auth, "_auth_request", fake_refresh)
+        monkeypatch.setattr(auth, "discard_session", fake_discard)
+        monkeypatch.setattr(
+            "policydesk_api.services.maintenance.current_state",
+            lambda: type("State", (), {"enabled": False})(),
+        )
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        monkeypatch.setattr(
+            two_step,
+            "sign_in_gate",
+            lambda _uid: {
+                "enrolled": False,
+                "mustReEnroll": False,
+                "requiredByPlatform": True,
+            },
+        )
+        monkeypatch.setattr(
+            two_step.repo,
+            "create_pending_sign_in",
+            lambda **_kwargs: {"result": "ok"},
+        )
+
+        with TestClient(app) as client:
+            sign_in_resp = client.post(
+                "/api/v1/auth/sign-in",
+                json={"email": "admin@example.com", "password": "pw"},
+            )
+            assert sign_in_resp.status_code == 202
+            assert sign_in_resp.json()["step"] == "mfa_re_enroll"
+            assert "session" not in sign_in_resp.json()
+
+            refresh_resp = client.post("/api/v1/auth/refresh", json={"refreshToken": "ref"})
+            assert refresh_resp.status_code == 403
+            assert refresh_resp.json()["code"] == "mfa_enrollment_required"
+            assert discarded == [token]
+
+    def test_enforce_access_blocks_unenrolled_workspace_and_platform_users(self, monkeypatch):
+        from policydesk_api.core.errors import CodedError
+        from policydesk_api.services import two_step
+
+        monkeypatch.setattr(
+            two_step.repo,
+            "check_access",
+            lambda _uid, _ws=None: {"allowed": False, "reason": "mfa_enrollment_required"},
+        )
+        with pytest.raises(CodedError) as ws_exc:
+            two_step.enforce_workspace_mfa(USER_ID, WORKSPACE_ID)
+        assert ws_exc.value.status_code == 403
+        assert ws_exc.value.code == "mfa_enrollment_required"
+
+        with pytest.raises(CodedError) as plat_exc:
+            two_step.enforce_platform_mfa(USER_ID)
+        assert plat_exc.value.status_code == 403
+        assert plat_exc.value.code == "mfa_enrollment_required"
+
+    def test_confirmation_rejects_disable_and_backup_codes_when_unenrolled(
+        self, user_client, mfa_settings, monkeypatch
+    ):
+        from policydesk_api.services import two_step
+
+        client, _user = user_client
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        monkeypatch.setattr(two_step.passwords, "current_password_matches", lambda _uid, _pw: True)
+        monkeypatch.setattr(
+            two_step.repo,
+            "get_status",
+            lambda _uid: {"enrolled": False, "mustReEnroll": False, "revision": 1},
+        )
+
+        for action in ("disable", "backup_codes", "replace"):
+            resp = client.post(
+                "/api/v1/auth/me/mfa/confirmation",
+                json={"action": action, "currentPassword": "pw"},
+            )
+            assert resp.status_code == 409, action
+            assert resp.json()["code"] == "mfa_setup_incomplete"
+
+    def test_start_enrollment_checks_setup_closed_even_with_confirmation_token(
+        self, user_client, mfa_settings, monkeypatch
+    ):
+        from policydesk_api.services import two_step
+
+        client, _user = user_client
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        monkeypatch.setattr(two_step.feature_flags, "is_two_step_setup_allowed", lambda: False)
+        monkeypatch.setattr(
+            two_step.repo,
+            "get_status",
+            lambda _uid: {
+                "enrolled": False,
+                "mustReEnroll": False,
+                "requiredByPlatform": False,
+            },
+        )
+
+        resp = client.post(
+            "/api/v1/auth/me/mfa/enroll",
+            json={"confirmationToken": "f" * 64},
+        )
+        assert resp.status_code == 409
+        assert resp.json()["code"] == "setup_closed"
+
+    def test_migration_inlines_workspace_count_in_set_platform_feature_flag(self):
+        sql = MIGRATION_PATH.read_text(encoding="utf-8")
+        fn_start = sql.index("create or replace function public.set_platform_feature_flag")
+        fn_end = sql.index("$$;", fn_start)
+        fn_body = sql[fn_start:fn_end]
+        assert "private.mfa_workspace_requirements_count" not in fn_body
+        assert "from public.workspaces" in fn_body
+
+    def test_pending_re_enroll_confirm_passes_digest_atomically_and_rejects_sibling(
+        self, mfa_settings, monkeypatch
+    ):
+        from policydesk_api.core.errors import CodedError
+        from policydesk_api.services import totp, two_step
+
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        secret = totp.generate_secret()
+        code = _rfc6238_totp(secret)
+        monkeypatch.setattr(
+            two_step.repo,
+            "get_pending_sign_in",
+            lambda _digest: {
+                "result": "ok",
+                "userId": USER_ID,
+                "sessionId": SESSION_ID,
+                "purpose": "mfa_re_enroll",
+                "tokensCiphertext": totp.encrypt_pending_tokens(
+                    {"access_token": "tok", "refresh_token": "ref", "user": {"id": USER_ID}}
+                ),
+            },
+        )
+        monkeypatch.setattr(
+            two_step.repo,
+            "check_rate_limit",
+            lambda *_a, **_kw: {"allowed": True, "retryAfter": 0},
+        )
+        monkeypatch.setattr(
+            two_step.repo,
+            "get_pending_enrollment",
+            lambda _uid, _eid: {
+                "result": "ok",
+                "pendingSecretCiphertext": totp.encrypt_secret(secret),
+                "expiresAt": (datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
+                "lastUsedStep": None,
+            },
+        )
+        captured = {}
+
+        def fake_confirm(*args, **kwargs):
+            captured["pending_digest"] = kwargs.get("pending_digest")
+            return {"result": "already_enrolled"}
+
+        monkeypatch.setattr(two_step.repo, "confirm_enrollment", fake_confirm)
+
+        with pytest.raises(CodedError) as exc:
+            two_step.confirm_pending_re_enrollment("a" * 64, ENROLLMENT_ID, code)
+        assert exc.value.status_code == 401
+        assert exc.value.code == "mfa_pending_invalid"
+        assert captured["pending_digest"] == totp.digest_token("a" * 64)
+
+    def test_verify_pending_sign_in_offloads_sync_work_to_threadpool(
+        self, mfa_settings, monkeypatch
+    ):
+        import asyncio
+
+        from policydesk_api.services import two_step
+
+        called = []
+
+        async def fake_threadpool(fn, *args, **kwargs):
+            called.append(fn.__name__)
+            return {"access_token": "ok", "refresh_token": "ref"}, None
+
+        monkeypatch.setattr(two_step, "run_in_threadpool", fake_threadpool)
+        result = asyncio.run(
+            two_step.verify_pending_sign_in("a" * 64, "123456", method="backup_code")
+        )
+        assert result["access_token"] == "ok"
+        assert called == ["_verify_pending_sign_in_sync"]
