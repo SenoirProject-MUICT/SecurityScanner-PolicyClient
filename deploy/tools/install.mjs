@@ -1,5 +1,7 @@
 import fs from 'node:fs'
+import { isIPv4 } from 'node:net'
 import os from 'node:os'
+import path from 'node:path'
 import tls from 'node:tls'
 import { spawnSync } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -10,6 +12,8 @@ import { fail, version } from './release.mjs'
 import { cleanEnv, verifyRelease } from './verify.mjs'
 import { runCompose } from './compose.mjs'
 import { questions } from './questions.mjs'
+import { installCertificateFiles } from './https.mjs'
+import { changeAddress, finishAddress, forgetOldAddress, undoAddress } from './address.mjs'
 import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
 
 const [number, tools, mode, ...args] = process.argv.slice(2)
@@ -78,17 +82,19 @@ function volumes() {
 
 // Ask the local web server, even if the public address is behind NAT.
 async function fingerprint(settings, ip) {
-  if (settings.ZENTRA_CONNECTION === 'http') return
+  if (settings.ZENTRA_CONNECTION === 'http' || settings.ZENTRA_CONNECTION === 'proxy') return
   const own = settings.ZENTRA_CONNECTION === 'own'
   const host = new URL(settings.SITE_URL).hostname
+  const hostIsIp = isIPv4(host)
   for (let attempt = 0; attempt < 30; attempt++) {
     const result = await new Promise(resolve => {
-      const socket = tls.connect({ host: ip, port: 443, servername: own ? undefined : host,
-        rejectUnauthorized: !own, timeout: 3000 })
+      const socket = tls.connect({ host: ip, port: 443, servername: own && hostIsIp ? undefined : host,
+        rejectUnauthorized: settings.ZENTRA_CONNECTION === 'auto', timeout: 3000 })
       const finish = value => { socket.destroy(); resolve(value) }
       socket.on('secureConnect', () => {
         const cert = socket.getPeerX509Certificate()
-        finish(own && !cert.checkIP(host) ? null : cert.fingerprint256)
+        const hostOk = hostIsIp ? Boolean(cert.checkIP(host)) : Boolean(cert.checkHost(host))
+        finish(!hostOk ? null : cert.fingerprint256)
       })
       socket.on('timeout', () => finish(null))
       socket.on('error', () => finish(null))
@@ -106,6 +112,17 @@ function setupCode(compose) {
 
 async function manage(compose, settings, owned) {
   const [action, option] = args
+  if (action === 'address') {
+    const rest = args.slice(1)
+    const addresses = Object.values(os.networkInterfaces()).flat().filter(Boolean).map(item => item.address)
+    const serverIp = addresses.find(addr => isIPv4(addr) && !addr.startsWith('127.')) ?? '127.0.0.1'
+    if (rest.length === 1 && rest[0] === '--forget-old') return forgetOldAddress({ etcDir: etc, print, compose })
+    if (rest.length === 1 && rest[0] === '--undo') return undoAddress({ etcDir: etc, ip: serverIp, print, compose })
+    if (rest.length === 1 && rest[0] === '--finish') return finishAddress({ etcDir: etc, print, compose })
+    const result = await changeAddress({ etcDir: etc, args: rest, ip: serverIp, addresses, ask, print, compose })
+    if (!result.ok) process.exitCode = 1
+    return
+  }
   if (args.length > 2) stop('Run sudo zentra help.')
   if (action === 'uninstall') {
     if (option && option !== '--delete-data') stop('Run sudo zentra help.')
@@ -133,7 +150,7 @@ async function manage(compose, settings, owned) {
 async function main() {
   if (!version(number)) stop('Download install.sh from a published release.')
   if (mode === 'command' && (!args.length || args[0] === 'help')) {
-    return print('sudo zentra status | start | stop | logs [service] | setup-code | help | uninstall [--delete-data]')
+    return print('sudo zentra status | start | stop | logs [service] | setup-code | address | help | uninstall [--delete-data]')
   }
   const existing = fs.lstatSync(command, { throwIfNoEntry: false })
   if (existing && (!existing.isFile() || !ownsCommand(fs.readFileSync(command, 'utf8')))) {
@@ -159,11 +176,24 @@ async function main() {
   prepareFolders({ etc, update })
   // Until an install has finished, its address and connection can still be corrected.
   if (!settings || !state?.installed) {
-    const addresses = Object.values(os.networkInterfaces()).flat().map(item => item.address)
-    const previous = settings ? { address: new URL(settings.SITE_URL).hostname, connection: settings.ZENTRA_CONNECTION } : undefined
+    const addresses = Object.values(os.networkInterfaces()).flat().filter(Boolean).map(item => item.address)
+    const previous = settings ? {
+      address: new URL(settings.SITE_URL).hostname,
+      connection: settings.ZENTRA_CONNECTION,
+      ...(settings.ZENTRA_TRUSTED_PROXY ? { trustedProxy: settings.ZENTRA_TRUSTED_PROXY.replace(/\/32$/, '') } : {}),
+      webhooks: settings.ZENTRA_GITHUB_WEBHOOKS === 'true',
+    } : undefined
     const choice = await questions({ args, ip, addresses, ask, print, previous })
     if (!choice) return
-    writeSettings(etc, choice)
+    if (choice.connection === 'files') {
+      installCertificateFiles({ certDir: path.join(etc, 'certs'), certPem: choice.certPem, keyPem: choice.keyPem })
+    }
+    writeSettings(etc, {
+      address: choice.address,
+      connection: choice.connection,
+      ...(choice.trustedProxy ? { trustedProxy: choice.trustedProxy } : {}),
+      ...(choice.webhooks !== undefined ? { webhooks: choice.webhooks } : {}),
+    })
     settings = readSettings(etc)
   }
   ensureSecrets(etc)
@@ -188,7 +218,7 @@ async function main() {
 try {
   await withLock('/var/lib/zentra/server.lock', main)
 } catch (error) {
-  const safe = ['install', 'question', 'busy', 'compose-failed']
+  const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy']
   console.error(safe.includes(error.code) ? failureText(error, mode) :
     error.code === 'signature' || error.code === 'changed-file' ? 'Zentra could not verify the release. Download it again.' :
       'Check the Zentra files, network and free disk space, then try again.')

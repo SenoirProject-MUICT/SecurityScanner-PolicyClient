@@ -1,0 +1,463 @@
+import fs from 'node:fs'
+import http from 'node:http'
+import https from 'node:https'
+import path from 'node:path'
+import tls from 'node:tls'
+import { isIPv4 } from 'node:net'
+import { setTimeout as delay } from 'node:timers/promises'
+import { parseArgs } from 'node:util'
+import { resolve4 } from 'node:dns/promises'
+import { buildSettings, readSettings, writeSettings } from './config.mjs'
+import {
+  buildCandidateCaddy,
+  buildOldAddressCaddy,
+  connectionLabel,
+  copyCertificateFiles,
+  installCertificateFiles,
+  removeCertificateFiles,
+} from './https.mjs'
+import { askConnection } from './questions.mjs'
+import { checkFormat, fail, readFile } from './release.mjs'
+import { API_IDS, writeAtomic } from './state.mjs'
+
+const ADDRESS_STATE_FILE = 'address.json'
+const CANDIDATE_FILE = 'candidate.caddy'
+const OLD_FILE = 'old.caddy'
+const yes = answer => /^(y|yes)$/i.test(answer)
+
+export function readAddressState(etcDir) {
+  const bytes = readFile(path.join(etcDir, ADDRESS_STATE_FILE), 65536, 'bad-state')
+  if (!bytes) return null
+  let data
+  try {
+    data = JSON.parse(bytes.toString())
+  } catch {
+    fail('bad-state')
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) fail('bad-state')
+  checkFormat(data.format, 'bad-state')
+  if (typeof data.pendingEndLinks !== 'boolean') fail('bad-state')
+  return data
+}
+
+export function writeAddressState(etcDir, state) {
+  const next = {
+    format: 1,
+    previous: state.previous ?? null,
+    old: state.old ?? null,
+    pendingEndLinks: Boolean(state.pendingEndLinks),
+  }
+  writeAtomic(path.join(etcDir, ADDRESS_STATE_FILE), JSON.stringify(next), { mode: 0o600 })
+  return next
+}
+
+function settingsToOptions(settings) {
+  return {
+    address: settings.SITE_URL,
+    connection: settings.ZENTRA_CONNECTION,
+    trustedProxy: settings.ZENTRA_TRUSTED_PROXY?.replace(/\/32$/, ''),
+    webhooks: settings.ZENTRA_GITHUB_WEBHOOKS === 'true',
+    bindAddress: settings.ZENTRA_BIND_ADDRESS,
+    appSubnet: settings.ZENTRA_APP_SUBNET,
+    appRange: settings.ZENTRA_APP_RANGE,
+    webIp: settings.ZENTRA_WEB_IP,
+  }
+}
+
+export function impactSummary(newSiteUrl) {
+  return `Change the address to ${newSiteUrl} ?
+
+  - Everyone signs in again.
+  - The old address sends people to the new one.
+  - Invite, reset and confirmation links you already sent stop working.
+    Send them again. Join codes still work.
+  - The GitHub App needs new addresses. Zentra shows them afterwards.
+  - Tools that use an API key need the new address.
+
+  Nothing changes until the new address works.`
+}
+
+export function githubAppSummary(siteUrl, webhooks) {
+  const lines = [
+    'Update your GitHub App settings:',
+    `  Homepage URL  ${siteUrl}`,
+    `  Callback URL  ${siteUrl}/api/v1/integrations/github/callback`,
+  ]
+  if (webhooks) {
+    lines.push(`  Webhook URL   ${siteUrl}/api/v1/integrations/github/webhook`)
+  }
+  return lines.join('\n')
+}
+
+function probeOnce({ host, connectHost, connection, certPem, staging = false, timeoutMs = 4000 }) {
+  const isHttp = connection === 'http' || connection === 'proxy'
+  const port = connection === 'proxy' ? 8080 : isHttp ? 80 : 443
+  return new Promise(resolve => {
+    const onResponse = res => {
+      const chunks = []
+      res.on('data', chunk => chunks.push(chunk))
+      res.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf8')
+        if (res.statusCode !== 200 || !body.includes('"status":"ok"')) {
+          return resolve({ ok: false, reason: `Zentra answered with status ${res.statusCode}` })
+        }
+        if (isHttp) return resolve({ ok: true })
+        const cert = res.socket.getPeerX509Certificate?.()
+        if (!cert) return resolve({ ok: false, reason: 'the server did not send a certificate' })
+        const hostOk = isIPv4(host) ? Boolean(cert.checkIP(host)) : Boolean(cert.checkHost(host))
+        if (!hostOk) return resolve({ ok: false, reason: `the certificate is not for ${host}` })
+        if (Date.now() > new Date(cert.validTo).getTime()) {
+          return resolve({ ok: false, reason: 'the certificate has expired' })
+        }
+        resolve({ ok: true, fingerprint256: cert.fingerprint256 })
+      })
+    }
+    const options = {
+      host: connectHost,
+      port,
+      path: '/api/v1/health/ready',
+      headers: { Host: host },
+      timeout: timeoutMs,
+      ...(isHttp ? {} : {
+        servername: isIPv4(host) ? undefined : host,
+        rejectUnauthorized: connection === 'auto' && !staging,
+        ...(connection === 'files' && certPem
+          ? { ca: [...tls.rootCertificates, certPem], rejectUnauthorized: true }
+          : {}),
+      }),
+    }
+    const mod = isHttp ? http : https
+    const req = mod.get(options, onResponse)
+    req.on('timeout', () => { req.destroy(); resolve({ ok: false, reason: `port ${port} did not answer in time` }) })
+    req.on('error', err => {
+      const reason = err.code === 'ECONNREFUSED'
+        ? `port ${port} could not be reached`
+        : err.code === 'DEPTH_ZERO_SELF_SIGNED_CERT' || err.code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
+          ? 'the certificate is not trusted yet'
+          : (connection === 'auto' ? "port 80 or 443 can't be reached from the internet" : err.message)
+      resolve({ ok: false, reason })
+    })
+  })
+}
+
+export async function probeAddress({ host, ip, bindAddress, connection, certPem, staging = false, attempts = 15, delayMs = 2000 }) {
+  const connectHost = bindAddress ?? ip ?? '127.0.0.1'
+  let last = { ok: false, reason: 'no response' }
+  for (let i = 0; i < attempts; i++) {
+    last = await probeOnce({ host, connectHost, connection, certPem, staging })
+    if (last.ok) return last
+    if (i < attempts - 1) await delay(delayMs)
+  }
+  return last
+}
+
+function writeCaddyFile(certDir, name, content, owner = API_IDS) {
+  writeAtomic(path.join(certDir, name), content, { mode: 0o644, owner })
+}
+
+function cleanupCandidate(certDir) {
+  fs.rmSync(path.join(certDir, CANDIDATE_FILE), { force: true })
+  removeCertificateFiles(certDir, 'candidate-')
+}
+
+function restorePrevious({ etcDir, certDir, previous, previousOldCaddy, owner }) {
+  writeSettings(etcDir, settingsToOptions(previous.settings))
+  if (previous.hadCerts) {
+    copyCertificateFiles({ certDir, fromPrefix: 'previous-', toPrefix: '', owner })
+  } else {
+    removeCertificateFiles(certDir, '')
+  }
+  const oldPath = path.join(certDir, OLD_FILE)
+  if (previousOldCaddy !== null) {
+    writeCaddyFile(certDir, OLD_FILE, previousOldCaddy, owner)
+  } else {
+    fs.rmSync(oldPath, { force: true })
+  }
+  cleanupCandidate(certDir)
+}
+
+export async function changeAddress({
+  etcDir,
+  args = [],
+  ip,
+  addresses = [ip],
+  ask,
+  print,
+  compose,
+  probe = probeAddress,
+  lookup = resolve4,
+  owner = API_IDS,
+}) {
+  const string = { type: 'string' }
+  const boolean = { type: 'boolean' }
+  const { values } = parseArgs({
+    args,
+    options: {
+      address: string,
+      https: string,
+      cert: string,
+      key: string,
+      'proxy-ip': string,
+      webhooks: boolean,
+      yes: boolean,
+      'accept-no-encryption': boolean,
+      'accept-other-address': boolean,
+    },
+  })
+
+  const current = readSettings(etcDir)
+  if (!current) fail('not-set-up', 'Zentra is not set up yet.')
+  const currentHost = new URL(current.SITE_URL).hostname
+  const certDir = path.join(etcDir, 'certs')
+  const automatic = Boolean(values.yes)
+
+  print(`Zentra's address now:  ${current.SITE_URL}  (${connectionLabel(current.ZENTRA_CONNECTION)})`)
+  print(`
+  New address, for example  zentra.company.com
+  Press Enter to keep the address and change only the connection.`)
+
+  const choice = await askConnection({
+    values,
+    ip,
+    addresses,
+    ask,
+    print,
+    lookup,
+    keepHost: currentHost,
+    previous: { address: currentHost, connection: current.ZENTRA_CONNECTION },
+  })
+  if (!choice) {
+    print('Nothing was changed.')
+    return { ok: false, cancelled: true }
+  }
+
+  const nextSettings = buildSettings({
+    ...settingsToOptions(current),
+    address: choice.address,
+    connection: choice.connection,
+    trustedProxy: choice.trustedProxy,
+    webhooks: choice.webhooks ?? (choice.connection === 'auto'),
+    bindAddress: choice.connection === 'proxy' ? undefined : current.ZENTRA_BIND_ADDRESS,
+  })
+  const newSiteUrl = nextSettings.SITE_URL
+  const newHost = choice.address
+  const sameHost = newHost === currentHost
+
+  print('\n' + impactSummary(newSiteUrl))
+  if (!automatic && !yes(await ask('  Continue? [y/N] '))) {
+    print('Nothing was changed.')
+    return { ok: false, cancelled: true }
+  }
+
+  // Step 2: save current settings (and live certs, if any) as the undo copy.
+  const hadCerts = fs.existsSync(path.join(certDir, 'cert.pem')) && fs.existsSync(path.join(certDir, 'key.pem'))
+  const oldCaddyPath = path.join(certDir, OLD_FILE)
+  const previousOldCaddy = fs.existsSync(oldCaddyPath) ? fs.readFileSync(oldCaddyPath, 'utf8') : null
+  const previous = { settings: current, hadCerts }
+  if (hadCerts) {
+    copyCertificateFiles({ certDir, fromPrefix: '', toPrefix: 'previous-', owner })
+  } else {
+    removeCertificateFiles(certDir, 'previous-')
+  }
+
+  const failAndKeepOld = reason => {
+    print(`The new address doesn't work yet: ${reason}. Zentra still runs at ${current.SITE_URL}. Nothing was changed.`)
+    return { ok: false, reason }
+  }
+
+  // Steps 3–5: add candidate site next to old address and verify it (only when port overlay matches).
+  const overlayChanges = (current.ZENTRA_CONNECTION === 'proxy') !== (choice.connection === 'proxy')
+  if (!overlayChanges && !sameHost) {
+    try {
+      if (choice.connection === 'files') {
+        installCertificateFiles({ certDir, prefix: 'candidate-', certPem: choice.certPem, keyPem: choice.keyPem, owner })
+      }
+      if (choice.connection === 'auto') {
+        // Step 4: trial (staging) certificate first so failed attempts do not consume rate limits.
+        writeCaddyFile(certDir, CANDIDATE_FILE, buildCandidateCaddy({ address: newHost, connection: 'auto', staging: true }), owner)
+        compose('restartWeb')
+        const stagingProbe = await probe({
+          host: newHost, ip, bindAddress: nextSettings.ZENTRA_BIND_ADDRESS,
+          connection: 'auto', staging: true,
+        })
+        if (!stagingProbe.ok) {
+          cleanupCandidate(certDir)
+          compose('restartWeb')
+          return failAndKeepOld(stagingProbe.reason)
+        }
+        // Step 4b: real certificate now that the trial certificate succeeded.
+        writeCaddyFile(certDir, CANDIDATE_FILE, buildCandidateCaddy({ address: newHost, connection: 'auto', staging: false }), owner)
+        compose('restartWeb')
+        const prodProbe = await probe({
+          host: newHost, ip, bindAddress: nextSettings.ZENTRA_BIND_ADDRESS,
+          connection: 'auto', staging: false,
+        })
+        if (!prodProbe.ok) {
+          cleanupCandidate(certDir)
+          compose('restartWeb')
+          return failAndKeepOld(prodProbe.reason)
+        }
+      } else {
+        writeCaddyFile(certDir, CANDIDATE_FILE, buildCandidateCaddy({ address: newHost, connection: choice.connection }), owner)
+        compose('restartWeb')
+        const check = await probe({
+          host: newHost, ip, bindAddress: nextSettings.ZENTRA_BIND_ADDRESS,
+          connection: choice.connection, certPem: choice.certPem, staging: false,
+        })
+        if (!check.ok) {
+          cleanupCandidate(certDir)
+          compose('restartWeb')
+          return failAndKeepOld(check.reason)
+        }
+      }
+    } catch (error) {
+      cleanupCandidate(certDir)
+      try { compose('restartWeb') } catch { /* Best-effort restore of web server. */ }
+      return failAndKeepOld(error.message || 'could not start the new address')
+    }
+  }
+
+  // Steps 6–7: cut over settings, preserve old cert if needed, restart API/jobs/web, and re-test.
+  const priorState = readAddressState(etcDir)
+  let oldInfo = null
+  try {
+    const hasOldCerts = !sameHost && current.ZENTRA_CONNECTION === 'files' && hadCerts
+    if (hasOldCerts) {
+      copyCertificateFiles({ certDir, fromPrefix: 'previous-', toPrefix: 'old-', owner })
+    } else if (!sameHost) {
+      removeCertificateFiles(certDir, 'old-')
+    }
+    if (choice.connection === 'files') {
+      installCertificateFiles({ certDir, prefix: '', certPem: choice.certPem, keyPem: choice.keyPem, owner })
+    }
+    writeSettings(etcDir, settingsToOptions(nextSettings))
+    cleanupCandidate(certDir)
+    if (!sameHost) {
+      writeCaddyFile(certDir, OLD_FILE, buildOldAddressCaddy({
+        oldSettings: current,
+        newSiteUrl,
+        newConnection: choice.connection,
+      }), owner)
+      oldInfo = { siteUrl: current.SITE_URL, host: currentHost, connection: current.ZENTRA_CONNECTION, hasOldCerts }
+    } else if (priorState?.old && previousOldCaddy !== null && !overlayChanges) {
+      // Changing only the connection on the current host keeps the existing old-address redirect.
+      oldInfo = priorState.old
+    } else {
+      fs.rmSync(oldCaddyPath, { force: true })
+      removeCertificateFiles(certDir, 'old-')
+    }
+    compose('restartApi')
+    compose('restartJobs')
+    compose('restartWeb')
+
+    const finalProbe = await probe({
+      host: newHost, ip, bindAddress: nextSettings.ZENTRA_BIND_ADDRESS,
+      connection: choice.connection, certPem: choice.certPem, staging: false,
+    })
+    if (!finalProbe.ok) {
+      restorePrevious({ etcDir, certDir, previous, previousOldCaddy, owner })
+      compose('restartApi')
+      compose('restartJobs')
+      compose('restartWeb')
+      return failAndKeepOld(finalProbe.reason)
+    }
+  } catch (error) {
+    try {
+      restorePrevious({ etcDir, certDir, previous, previousOldCaddy, owner })
+      compose('restartApi')
+      compose('restartJobs')
+      compose('restartWeb')
+    } catch { /* Caller sees failure below. */ }
+    return failAndKeepOld(error.message || 'could not apply the new address')
+  }
+
+  // Persist undo/old state before step 8 so a step 8 failure can always be retried cleanly.
+  writeAddressState(etcDir, { previous, old: oldInfo, pendingEndLinks: true })
+
+  // Step 8: end all open links and sessions and cancel waiting emails with old links.
+  let pendingEndLinks = false
+  try {
+    compose('endLinks')
+    writeAddressState(etcDir, { previous, old: oldInfo, pendingEndLinks: false })
+  } catch {
+    pendingEndLinks = true
+    print(`Zentra now runs at ${newSiteUrl}, but open links and sessions could not be ended yet.`)
+    print('Run  sudo zentra address --finish  to try that step again.')
+  }
+
+  if (!pendingEndLinks) {
+    print(`Zentra now runs at ${newSiteUrl}.`)
+  }
+  if (current.ZENTRA_CONNECTION === 'http' && choice.connection !== 'http') {
+    print('Anyone who used Zentra over http should change their password.')
+  }
+  print('\n' + githubAppSummary(newSiteUrl, nextSettings.ZENTRA_GITHUB_WEBHOOKS === 'true'))
+  if (oldInfo) {
+    print('\nTo stop serving the old address later:  sudo zentra address --forget-old')
+  }
+  print('To go back to the previous address:     sudo zentra address --undo')
+  return { ok: true, siteUrl: newSiteUrl, pendingEndLinks }
+}
+
+export async function forgetOldAddress({ etcDir, print, compose }) {
+  const state = readAddressState(etcDir)
+  if (!state?.old) {
+    print('There is no old address to forget.')
+    return { ok: true, removed: false }
+  }
+  const certDir = path.join(etcDir, 'certs')
+  fs.rmSync(path.join(certDir, OLD_FILE), { force: true })
+  removeCertificateFiles(certDir, 'old-')
+  writeAddressState(etcDir, { ...state, old: null })
+  compose('restartWeb')
+  print(`The old address ${state.old.siteUrl} is no longer served.`)
+  return { ok: true, removed: true }
+}
+
+export async function undoAddress({ etcDir, ip, print, compose, probe = probeAddress, owner = API_IDS }) {
+  const state = readAddressState(etcDir)
+  if (!state?.previous) {
+    fail('address', 'There is no previous address to go back to.')
+  }
+  const certDir = path.join(etcDir, 'certs')
+  const { settings, hadCerts } = state.previous
+  writeSettings(etcDir, settingsToOptions(settings))
+  if (hadCerts) {
+    copyCertificateFiles({ certDir, fromPrefix: 'previous-', toPrefix: '', owner })
+  } else {
+    removeCertificateFiles(certDir, '')
+  }
+  fs.rmSync(path.join(certDir, OLD_FILE), { force: true })
+  removeCertificateFiles(certDir, 'old-')
+  cleanupCandidate(certDir)
+  compose('restartApi')
+  compose('restartJobs')
+  compose('restartWeb')
+  const prevHost = new URL(settings.SITE_URL).hostname
+  const certPem = hadCerts && fs.existsSync(path.join(certDir, 'cert.pem'))
+    ? fs.readFileSync(path.join(certDir, 'cert.pem'), 'utf8')
+    : undefined
+  const check = await probe({
+    host: prevHost, ip, bindAddress: settings.ZENTRA_BIND_ADDRESS,
+    connection: settings.ZENTRA_CONNECTION, certPem, staging: false,
+  })
+  writeAddressState(etcDir, { previous: null, old: null, pendingEndLinks: state.pendingEndLinks })
+  print(`Zentra is back at ${settings.SITE_URL}. Ended links and sessions stay ended.`)
+  if (!check.ok) {
+    print(`Warning: ${settings.SITE_URL} did not answer the check (${check.reason}).`)
+  }
+  print('\n' + githubAppSummary(settings.SITE_URL, settings.ZENTRA_GITHUB_WEBHOOKS === 'true'))
+  return { ok: true, siteUrl: settings.SITE_URL }
+}
+
+export async function finishAddress({ etcDir, print, compose }) {
+  const state = readAddressState(etcDir)
+  if (!state?.pendingEndLinks) {
+    print('All open links and sessions are already ended.')
+    return { ok: true, finished: false }
+  }
+  compose('endLinks')
+  writeAddressState(etcDir, { ...state, pendingEndLinks: false })
+  print('Open links and sessions were ended, and waiting emails with old links were cancelled.')
+  return { ok: true, finished: true }
+}
