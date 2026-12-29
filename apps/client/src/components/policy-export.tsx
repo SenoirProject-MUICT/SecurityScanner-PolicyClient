@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download, Ellipsis } from 'lucide-react'
 import { toast } from 'sonner'
@@ -49,11 +50,14 @@ export function PolicyExport({
   policyIds,
   filterLabels = [],
   onChangeFilters,
-  label = 'Export',
+  label,
   disabled = false,
-  disabledTooltip = 'No policies to export',
+  disabledTooltip,
   extraMenuItems,
 }: PolicyExportProps) {
+  const { t } = useTranslation('policies')
+  const shownLabel = label ?? t('policyExport.button')
+  const shownTooltip = disabledTooltip ?? t('policyExport.noPolicies')
   const [open, setOpen] = useState(false)
   const [openCycle, setOpenCycle] = useState(0)
   const moreButtonRef = useRef<HTMLButtonElement>(null)
@@ -96,8 +100,8 @@ export function PolicyExport({
                 variant="ghost"
                 size="icon"
                 className="library-more-actions"
-                aria-label="More policy actions"
-                title="More policy actions"
+                aria-label={t('policyExport.moreActions')}
+                title={t('policyExport.moreActions')}
               />
             }
           >
@@ -114,8 +118,8 @@ export function PolicyExport({
             >
               <Download aria-hidden="true" />
               <span className="policy-more-item-text">
-                <span>{label}</span>
-                {disabled && <span className="policy-more-item-hint">{disabledTooltip}</span>}
+                <span>{shownLabel}</span>
+                {disabled && <span className="policy-more-item-hint">{shownTooltip}</span>}
               </span>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -137,7 +141,7 @@ export function PolicyExport({
   const buttonContent = (
     <>
       <Download aria-hidden="true" />
-      {label}
+      {shownLabel}
     </>
   )
 
@@ -149,7 +153,7 @@ export function PolicyExport({
             <span
               className="policy-export-disabled-wrap"
               tabIndex={0}
-              aria-label={`${disabledTooltip}. Can’t export`}
+              aria-label={t('policyExport.cantExportAria', { reason: shownTooltip })}
             />
           }
         >
@@ -158,13 +162,13 @@ export function PolicyExport({
             variant="outline"
             size="page"
             className="library-export"
-            aria-label={label}
+            aria-label={shownLabel}
             disabled
           >
             {buttonContent}
           </Button>
         </TooltipTrigger>
-        <TooltipContent role="tooltip" side="bottom" align="end">{disabledTooltip}</TooltipContent>
+        <TooltipContent role="tooltip" side="bottom" align="end">{shownTooltip}</TooltipContent>
       </Tooltip>
     )
   }
@@ -175,7 +179,7 @@ export function PolicyExport({
       variant="outline"
       size="page"
       className="library-export"
-      aria-label={label}
+      aria-label={shownLabel}
     />
   )
 
@@ -209,6 +213,7 @@ export function PolicyExportContent({
   onDone,
   onChangeFilters,
 }: PolicyExportContentProps) {
+  const { t } = useTranslation('policies')
   const queryClient = useQueryClient()
   const abortRef = useRef<AbortController | null>(null)
   const [failure, setFailure] = useState<ExportFailure | null>(null)
@@ -256,9 +261,9 @@ export function PolicyExportContent({
       : count > POLICY_EXPORT_MAX_POLICIES
         ? {
             kind: 'too_many_policies',
-            title: 'Too many policies for one file',
-            detail: `${formatCount(count)} policies match. One file holds up to ${POLICY_EXPORT_MAX_POLICIES}.`,
-            hint: 'Add a filter, or select the policies you need.',
+            title: t('export.err.tooManyTitle'),
+            detail: t('export.err.tooManyDetailMatch', { n: formatCount(count), max: POLICY_EXPORT_MAX_POLICIES }),
+            hint: t('export.err.tooManyHint'),
           }
         : null
 
@@ -270,7 +275,7 @@ export function PolicyExportContent({
         <p>{limitFailure.hint}</p>
         {onChangeFilters && (
           <Button type="button" className="primary-action policy-export-wide" onClick={onChangeFilters}>
-            Change filters
+            {t('policyExport.changeFilters')}
           </Button>
         )}
       </>
@@ -283,16 +288,16 @@ export function PolicyExportContent({
       : null
   const busy = exportMutation.isPending
   const blocked = inlineFailure?.kind === 'rate_limited' || inlineFailure?.kind === 'forbidden'
-  const heading = count === 1 ? 'Export 1 policy' : `Export ${formatCount(count)} policies`
+  const heading = count === 1 ? t('policyExport.headingOne') : t('policyExport.headingMany', { n: formatCount(count) })
   const scopeText =
     filterLabels.length > 0
-      ? `One Markdown file with every policy that matches: ${filterLabels.join(', ')}.`
-      : 'One Markdown file: text, status, dates, author and approvals.'
+      ? t('policyExport.scopeFiltered', { filters: filterLabels.join(', ') })
+      : t('policyExport.scopeAll')
   const actionLabel = busy
-    ? 'Preparing…'
+    ? t('policyExport.preparing')
     : inlineFailure && !blocked
-      ? 'Try again'
-      : 'Export Markdown'
+      ? t('policyExport.tryAgain')
+      : t('policyExport.submit')
 
   function start() {
     if (busy || blocked) return
@@ -304,7 +309,7 @@ export function PolicyExportContent({
     <>
       {title(heading)}
       <p>{scopeText}</p>
-      <p>It includes people’s names. The audit log records the export.</p>
+      <p>{t('policyExport.privacyNote')}</p>
       {inlineFailure && (
         <p role="alert" className="policy-export-error">
           {inlineFailure.message}

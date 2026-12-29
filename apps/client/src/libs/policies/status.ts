@@ -1,3 +1,4 @@
+import i18n from '../i18n/index.ts'
 import type { Policy } from './types'
 
 export function toDateKey(date: Date) {
@@ -20,12 +21,12 @@ export function getPolicyLifecycle(policy: Policy, at = new Date()) {
 type PolicyLifecycle = ReturnType<typeof getPolicyLifecycle>
 
 export const policyLifecycleLabels: Record<PolicyLifecycle, string> = {
-  active: 'Active',
-  scheduled: 'Scheduled',
-  pending: 'Pending approval',
-  rejected: 'Rejected',
-  draft: 'Draft',
-  inactive: 'Inactive',
+  get active() { return i18n.t('policies:status.lifecycle.active') },
+  get scheduled() { return i18n.t('policies:status.lifecycle.scheduled') },
+  get pending() { return i18n.t('policies:status.lifecycle.pending') },
+  get rejected() { return i18n.t('policies:status.lifecycle.rejected') },
+  get draft() { return i18n.t('policies:status.lifecycle.draft') },
+  get inactive() { return i18n.t('policies:status.lifecycle.inactive') },
 }
 
 /** Approved policies are the only ones an admin can switch on and off. */

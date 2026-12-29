@@ -8,6 +8,7 @@ import { rememberWorkspaceEmpty } from './empty-workspace'
 import { policyMutationKeys, policyQueryKeys } from './query-keys'
 import { toDateKey } from './status'
 import { compareText } from '../format/index.ts'
+import i18n from '../i18n/index.ts'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { approvePolicy, bulkChangePolicies, confirmPolicyRead, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, listPolicyReadConfirmations, publishPolicy, rejectPolicy, remindPolicyReadConfirmations, setPolicyReadConfirmation, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyBulkRequest, type PolicyDraftInput, type PolicyReadRemindResult, type PolicyToggleStatus } from './index'
 
@@ -71,8 +72,8 @@ export function usePolicies() {
   const createMutation = useMutation({
     mutationKey: policyMutationKeys.create(workspaceId),
     mutationFn: async (input: PolicyDraftInput) => {
-      if (!user) throw new Error('Sign in before creating a policy.')
-      if (!workspaceId) throw new Error('Choose a workspace before creating a policy.')
+      if (!user) throw new Error(i18n.t('policies:policyHooks.signInCreate'))
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspaceCreate'))
       // The server records the activity entry (added, and draft or scheduled) with the change.
       return createPolicy({ ...input, workspaceId, ownerId: user.id, createdBy: user.name, localDate: localToday() })
     },
@@ -86,8 +87,8 @@ export function usePolicies() {
   const updateMutation = useMutation({
     mutationKey: policyMutationKeys.update(workspaceId),
     mutationFn: async ({ id, input, expectedVersion }: { id: string; input: PolicyDraftInput; expectedVersion: number }) => {
-      if (!user) throw new Error('Sign in before updating a policy.')
-      if (!workspaceId) throw new Error('Choose a workspace before updating a policy.')
+      if (!user) throw new Error(i18n.t('policies:policyHooks.signInUpdate'))
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspaceUpdate'))
       return updatePolicy(id, { ...input, expectedVersion, workspaceId, ownerId: user.id, createdBy: user.name, localDate: localToday() })
     },
     onError: refreshOnConflict,
@@ -96,7 +97,7 @@ export function usePolicies() {
   const removeMutation = useMutation({
     mutationKey: policyMutationKeys.remove(workspaceId),
     mutationFn: async (id: string) => {
-      if (!workspaceId) throw new Error('Choose a workspace before removing a policy.')
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspaceRemove'))
       await deletePolicy(id, workspaceId)
     },
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
@@ -104,7 +105,7 @@ export function usePolicies() {
   const statusMutation = useMutation({
     mutationKey: policyMutationKeys.setStatus(workspaceId),
     mutationFn: async ({ id, status }: { id: string; status: PolicyToggleStatus }) => {
-      if (!workspaceId) throw new Error('Choose a workspace before changing policy status.')
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspaceStatus'))
       return setPolicyStatus(id, status, workspaceId, localToday())
     },
     onError: refreshOnConflict,
@@ -153,7 +154,7 @@ export function usePolicies() {
       // Recheck latest server state inside the pending guard so the UI shows saving immediately
       // and duplicate clicks cannot fire a second request.
       const latest = await policiesQuery.refetch()
-      if (latest.isError) throw latest.error ?? new Error('Could not load the latest policy state.')
+      if (latest.isError) throw latest.error ?? new Error(i18n.t('policies:policyHooks.latestState'))
       const fresh = latest.data?.find((item) => item.id === id)
       if (!fresh) return { outcome: 'deleted' }
       if (fresh.status === target) return { outcome: 'skipped' }
@@ -166,7 +167,7 @@ export function usePolicies() {
   const submitMutation = useMutation({
     mutationKey: policyMutationKeys.submit(workspaceId),
     mutationFn: async ({ id, note, expectedVersion }: { id: string; note: string; expectedVersion?: number }) => {
-      if (!workspaceId) throw new Error('Choose a workspace before submitting a policy.')
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspaceSubmit'))
       return submitPolicy(id, workspaceId, note, expectedVersion)
     },
     onError: refreshOnConflict,
@@ -175,7 +176,7 @@ export function usePolicies() {
   const reviewMutation = useMutation({
     mutationKey: policyMutationKeys.review(workspaceId),
     mutationFn: async ({ id, decision, note, expectedVersion }: { id: string; decision: 'approve' | 'reject'; note: string; expectedVersion: number }) => {
-      if (!workspaceId) throw new Error('Choose a workspace before reviewing a policy.')
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspaceReview'))
       if (decision === 'reject') return rejectPolicy(id, workspaceId, note, expectedVersion)
       return approvePolicy(id, workspaceId, note, expectedVersion, localToday())
     },
@@ -186,7 +187,7 @@ export function usePolicies() {
   const publishMutation = useMutation({
     mutationKey: policyMutationKeys.publish(workspaceId),
     mutationFn: async (id: string) => {
-      if (!workspaceId) throw new Error('Choose a workspace before publishing a policy.')
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspacePublish'))
       return publishPolicy(id, workspaceId, localToday())
     },
     onError: refreshSettings,
@@ -195,7 +196,7 @@ export function usePolicies() {
   const bulkMutation = useMutation({
     mutationKey: policyMutationKeys.bulk(workspaceId),
     mutationFn: async (input: Omit<PolicyBulkRequest, 'localDate'>) => {
-      if (!workspaceId) throw new Error('Choose a workspace before changing policies.')
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspaceBulk'))
       return bulkChangePolicies(workspaceId, { ...input, localDate: localToday() })
     },
     onSettled: () => {
@@ -212,7 +213,7 @@ export function usePolicies() {
   const confirmReadMutation = useMutation({
     mutationKey: policyMutationKeys.confirmRead(workspaceId),
     mutationFn: async ({ id, expectedVersion }: { id: string; expectedVersion: number }) => {
-      if (!workspaceId) throw new Error('Choose a workspace before confirming.')
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspaceConfirm'))
       return confirmPolicyRead(id, workspaceId, expectedVersion)
     },
     onSuccess: (result) => {
@@ -243,7 +244,7 @@ export function usePolicies() {
   const readSettingMutation = useMutation({
     mutationKey: policyMutationKeys.setReadConfirmation(workspaceId),
     mutationFn: async ({ id, required }: { id: string; required: boolean }) => {
-      if (!workspaceId) throw new Error('Choose a workspace before changing this setting.')
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspaceSetting'))
       return setPolicyReadConfirmation(id, workspaceId, required)
     },
     onError: refreshOnConflict,
@@ -336,8 +337,8 @@ export type PolicyReadRemindOutcome =
   | { kind: 'cooldown'; nextRemindAt: string | null; message: string }
   | { kind: 'error'; message: string }
 
-const REMIND_FALLBACK_ERROR = 'Couldn’t send the reminder. Try again.'
-const REMINDED_TODAY_COPY = 'Reminded today. You can remind them again tomorrow.'
+const remindFallbackError = () => i18n.t('policies:policyHooks.remindFailed')
+const remindedTodayCopy = () => i18n.t('policies:policyHooks.remindedToday')
 
 export function usePolicyReadConfirmations(
   policyId: string | undefined,
@@ -433,7 +434,7 @@ export function usePolicyReadConfirmations(
   const remindMutation = useMutation({
     mutationKey: policyMutationKeys.remindReadConfirmations(workspaceId),
     mutationFn: async (targetId: string) => {
-      if (!workspaceId) throw new Error('Choose a workspace before sending a reminder.')
+      if (!workspaceId) throw new Error(i18n.t('policies:policyHooks.workspaceRemind'))
       return remindPolicyReadConfirmations(targetId, workspaceId)
     },
     onSettled: (_data, _error, targetId) => {
@@ -448,7 +449,7 @@ export function usePolicyReadConfirmations(
   }
 
   async function remind(): Promise<PolicyReadRemindOutcome> {
-    if (!policyId || !workspaceId) return { kind: 'error', message: REMIND_FALLBACK_ERROR }
+    if (!policyId || !workspaceId) return { kind: 'error', message: remindFallbackError() }
     if (remindingRef.current) return { kind: 'busy' }
     remindingRef.current = true
     setIsReminding(true)
@@ -463,9 +464,9 @@ export function usePolicyReadConfirmations(
       if (cause instanceof ApiError && cause.status === HttpStatus.Conflict && cause.reason === 'cooldown') {
         const nextValue = typeof cause.body?.nextRemindAt === 'string' ? cause.body.nextRemindAt : null
         rememberCooldown(nextValue ?? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString())
-        return { kind: 'cooldown', nextRemindAt: nextValue, message: REMINDED_TODAY_COPY }
+        return { kind: 'cooldown', nextRemindAt: nextValue, message: remindedTodayCopy() }
       }
-      return { kind: 'error', message: REMIND_FALLBACK_ERROR }
+      return { kind: 'error', message: remindFallbackError() }
     } finally {
       remindingRef.current = false
       setIsReminding(false)

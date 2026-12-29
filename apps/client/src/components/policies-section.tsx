@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDownUp, Check, ListChecks, ListFilter, Plus, Search, X } from 'lucide-react'
@@ -28,7 +29,6 @@ import {
   bulkFailureRowText,
   bulkLiveSummary,
   bulkPartialNotice,
-  POLICY_BULK_FORBIDDEN_MESSAGE,
   summarizeBulkResults,
   withBulkRefreshFailed,
   type PolicyBulkAction,
@@ -43,9 +43,13 @@ import {
   filterAndSortPolicies,
   isYourTurn,
   parsePolicySort,
+  policySortAppliedLabel,
+  policySortLabel,
+  policyStateLabel,
   POLICY_SORT_OPTIONS,
   POLICY_STATE_OPTIONS,
   type PolicyLibraryTab,
+  type PolicyLifecycle,
   type PolicySortKey,
 } from '@/libs/policies/library'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
@@ -107,6 +111,8 @@ export function PoliciesSection({
   onBulkChange?: (input: Omit<PolicyBulkRequest, 'localDate'>) => Promise<PolicyBulkResult[]>
   onRefreshPolicies?: () => Promise<Policy[] | undefined>
 }) {
+  const { t, i18n } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const isMobile = useIsMobile()
@@ -181,8 +187,8 @@ export function PoliciesSection({
   )
 
   const facets = useMemo(
-    () => computeFacetCounts(policies, labels, now),
-    [labels, now, policies],
+    () => computeFacetCounts(policies, labels, now, i18n.language),
+    [labels, now, policies, i18n.language],
   )
 
   const authorById = useMemo(
@@ -203,8 +209,9 @@ export function PoliciesSection({
         reviewEnabled: reviewOn,
         canReview,
         now,
+        language: i18n.language,
       }),
-    [canReview, now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
+    [canReview, i18n.language, now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
   )
 
   // Keep rows in place after a toggle until the user reloads, sorts, or filters.
@@ -247,10 +254,9 @@ export function PoliciesSection({
       const dropped = [...selectedIdSet].filter((id) => !nextVisibleIds.has(id))
       if (dropped.length > 0) {
         setSelectedIdSet(new Set([...selectedIdSet].filter((id) => nextVisibleIds.has(id))))
-        const notice =
-          dropped.length === 1
-            ? '1 selected policy is no longer shown and was unselected.'
-            : `${dropped.length} selected policies are no longer shown and were unselected.`
+        const notice = dropped.length === 1
+          ? t('policiesSection.unselectedOne')
+          : t('policiesSection.unselectedMany', { n: dropped.length })
         setBulkNotice({ kind: 'info', message: notice })
         setBulkLiveMessage(notice)
       }
@@ -336,7 +342,7 @@ export function PoliciesSection({
       })
     }
     const count = displayed.filter((item) => next.has(item.id)).length
-    setBulkLiveMessage(`${count} ${count === 1 ? 'policy' : 'policies'} selected`)
+    setBulkLiveMessage(count === 1 ? t('policiesSection.selectedOne', { n: count }) : t('policiesSection.selectedMany', { n: count }))
   }
 
   function toggleSelectAll() {
@@ -344,12 +350,12 @@ export function PoliciesSection({
     if (allDisplayedSelected) {
       setSelectedIdSet(new Set())
       setBulkErrorsById({})
-      setBulkLiveMessage('0 policies selected')
+      setBulkLiveMessage(t('policiesSection.selectedMany', { n: 0 }))
       return
     }
     const next = new Set(displayed.map((policy) => policy.id))
     setSelectedIdSet(next)
-    setBulkLiveMessage(`${next.size} ${next.size === 1 ? 'policy' : 'policies'} selected`)
+    setBulkLiveMessage(next.size === 1 ? t('policiesSection.selectedOne', { n: next.size }) : t('policiesSection.selectedMany', { n: next.size }))
   }
 
   function requestBulkAction(action: PolicyBulkAction) {
@@ -422,14 +428,14 @@ export function PoliciesSection({
     } catch (cause) {
       const status = cause instanceof ApiError ? cause.status : undefined
       if (status === 403) {
-        toast.error(POLICY_BULK_FORBIDDEN_MESSAGE)
+        toast.error(t('policiesPage.forbidden'))
         void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.all() })
         void refreshPoliciesOrFail()
         exitSelectMode({ restoreFocus: true })
         return
       }
       if (status === 422) {
-        toast.error(cause instanceof Error ? cause.message : 'Could not change these policies.')
+        toast.error(cause instanceof Error ? cause.message : t('policiesSection.bulkChangeFailed'))
         return
       }
       const refreshFailed = await refreshPoliciesOrFail()
@@ -592,22 +598,22 @@ export function PoliciesSection({
 
   const sheetFilterCount = (selectedStatus ? 1 : 0) + selectedLabels.length + selectedAuthors.length + selectedSeverities.length
   const isFiltered = Boolean(query || sheetFilterCount > 0)
-  const sortOption = POLICY_SORT_OPTIONS.find((option) => option.value === sort) ?? POLICY_SORT_OPTIONS[0]
+  const sortLabel = policySortLabel(sort, i18n.language)
+  const sortAppliedLabel = policySortAppliedLabel(sort, i18n.language)
   const stateLabel = selectedStatus
-    ? POLICY_STATE_OPTIONS.find((option) => option.value === selectedStatus)?.label ?? selectedStatus
+    ? policyStateLabel(selectedStatus as PolicyLifecycle, i18n.language)
     : ''
   const isEmptyLibrary = !isLoading && !loadError && policies.length === 0 && !isFiltered
   const showAppliedLine = !isLoading && !loadError && (isFiltered || sort !== 'updated-desc')
-  const countWord = displayed.length === 1 ? 'policy' : 'policies'
   const headerCount = isLoading || loadError ? '—' : displayed.length
   const exportFiltered = isFiltered || tab === 'turn'
   const exportFilterLabels = exportFiltered
     ? [
-        ...(tab === 'turn' ? ['Your turn'] : []),
+        ...(tab === 'turn' ? [t('policiesSection.exportYourTurn')] : []),
         ...(selectedStatus ? [stateLabel] : []),
-        ...selectedSeverities.map((severity) => `${severityLabel[severity]} severity`),
+        ...selectedSeverities.map((severity) => t('policiesSection.exportSeverity', { severity: severityLabel[severity] })),
         ...selectedLabels,
-        ...selectedAuthors.map((authorId) => authorById.get(authorId)?.name ?? 'Member'),
+        ...selectedAuthors.map((authorId) => authorById.get(authorId)?.name ?? t('policiesSection.member')),
         ...(query ? [`“${query}”`] : []),
       ]
     : []
@@ -625,8 +631,8 @@ export function PoliciesSection({
     >
       <ListChecks aria-hidden="true" />
       <span className="policy-more-item-text">
-        <span>Select policies</span>
-        {displayed.length === 0 && <span className="policy-more-item-hint">No policies to select</span>}
+        <span>{t('policiesSection.selectPolicies')}</span>
+        {displayed.length === 0 && <span className="policy-more-item-hint">{t('policiesSection.noPoliciesToSelect')}</span>}
       </span>
     </DropdownMenuItem>
   ) : null
@@ -634,9 +640,9 @@ export function PoliciesSection({
   return (
     <MainPage className={`policy-library${selecting && isMobile ? ' is-selecting-mobile' : ''}`}>
       <MainPageHeader
-        title="Policies"
+        title={t('title')}
         countTestId="policy-library-count"
-        count={<>{headerCount}{!isLoading && !loadError && <span className="sr-only"> {countWord}</span>}</>}
+        count={<>{headerCount}{!isLoading && !loadError && <span className="sr-only"> {displayed.length === 1 ? t('policiesSection.policyNounOne') : t('policiesSection.policyNounMany')}</span>}</>}
         actions={
           selecting ? (
             isMobile ? (
@@ -647,7 +653,7 @@ export function PoliciesSection({
                 disabled={bulkBusyAction !== null}
                 onClick={() => exitSelectMode({ restoreFocus: true })}
               >
-                Cancel
+                {tCommon('actions.cancel')}
               </Button>
             ) : undefined
           ) : (
@@ -664,7 +670,7 @@ export function PoliciesSection({
                     onClick={enterSelectMode}
                   >
                     <ListChecks aria-hidden="true" />
-                    Select
+                    {t('policiesSection.select')}
                   </Button>
                 )}
                 {showExportButton && (
@@ -687,18 +693,18 @@ export function PoliciesSection({
                     onClick={enterSelectMode}
                   >
                     <ListChecks aria-hidden="true" />
-                    Select
+                    {t('policiesSection.select')}
                   </Button>
                 )}
                 {showNewButton && (
                   <Button
                     className="primary-action library-new"
                     size={isMobile ? 'icon' : 'page'}
-                    aria-label="New policy"
+                    aria-label={t('policiesSection.newPolicy')}
                     onClick={onCreate}
                   >
                     <Plus aria-hidden="true" />
-                    {!isMobile && 'New policy'}
+                    {!isMobile && t('policiesSection.newPolicy')}
                   </Button>
                 )}
               </>
@@ -714,8 +720,8 @@ export function PoliciesSection({
       {loadError && policies.length > 0 && (
         <StateNotice
           kind="error"
-          message={`Couldn’t refresh policies: ${loadError}`}
-          action={onRetry ? { label: 'Try again', onClick: onRetry } : undefined}
+          message={t('policiesSection.refreshError', { error: loadError })}
+          action={onRetry ? { label: t('policiesSection.tryAgain'), onClick: onRetry } : undefined}
         />
       )}
 
@@ -744,14 +750,14 @@ export function PoliciesSection({
       {!isEmptyLibrary && !selecting && (
       <div className="library-toolbar">
         <div className="library-tabs-row">
-          <nav className="library-lens-tabs" aria-label="Views">
+          <nav className="library-lens-tabs" aria-label={t('policiesSection.views')}>
             <button
               type="button"
               className={`library-lens-tab${tab === 'all' ? ' is-active' : ''}`}
               aria-current={tab === 'all' ? 'page' : undefined}
               onClick={() => updateTab('all')}
             >
-              All policies
+              {t('policiesSection.allPolicies')}
             </button>
             {showYourTurnTab && (
               <button
@@ -760,9 +766,9 @@ export function PoliciesSection({
                 aria-current={tab === 'turn' ? 'page' : undefined}
                 onClick={() => updateTab('turn')}
               >
-                Your turn
+                {t('policiesSection.yourTurn')}
                 {!isLoading && !loadError && yourTurnCount > 0 && (
-                  <span className="library-lens-count" aria-label={`${yourTurnCount} need action`}>
+                  <span className="library-lens-count" aria-label={t('policiesSection.needAction', { n: yourTurnCount })}>
                     {yourTurnCount}
                   </span>
                 )}
@@ -775,15 +781,15 @@ export function PoliciesSection({
         <div className="library-toolbar-controls">
           <label className="library-search">
             <Search aria-hidden="true" />
-            <span className="sr-only">Search policies</span>
+            <span className="sr-only">{t('policiesSection.searchPolicies')}</span>
             <Input
               ref={searchInputRef}
               value={query}
               onChange={(event) => updateQuery(event.target.value)}
-              placeholder={isMobile ? 'Search' : 'Search titles, text, labels, people'}
+              placeholder={isMobile ? t('policiesSection.search') : t('policiesSection.searchPlaceholder')}
             />
             {query ? (
-              <button type="button" onClick={() => updateQuery('')} aria-label="Clear search">
+              <button type="button" onClick={() => updateQuery('')} aria-label={t('policiesSection.clearSearch')}>
                 <X aria-hidden="true" />
               </button>
             ) : (
@@ -800,9 +806,9 @@ export function PoliciesSection({
             aria-expanded={filterOpen}
           >
             <ListFilter aria-hidden="true" />
-            <span>Filter</span>
+            <span>{t('policiesSection.filter')}</span>
             {sheetFilterCount > 0 && (
-              <span className="library-filter-badge" aria-label={`${sheetFilterCount} applied`}>
+              <span className="library-filter-badge" aria-label={t('policiesSection.applied', { n: sheetFilterCount })}>
                 {sheetFilterCount}
               </span>
             )}
@@ -817,12 +823,12 @@ export function PoliciesSection({
                   }
                 >
                   <ArrowDownUp aria-hidden="true" />
-                  <span>{sortOption.label}</span>
+                  <span>{sortLabel}</span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   {POLICY_SORT_OPTIONS.map((option) => (
                     <DropdownMenuItem key={option.value} onClick={() => updateSort(option.value)}>
-                      <span className="library-sort-item-label">{option.label}</span>
+                      <span className="library-sort-item-label">{policySortLabel(option.value, i18n.language)}</span>
                       {sort === option.value && <Check className="ml-auto size-4" aria-hidden="true" />}
                     </DropdownMenuItem>
                   ))}
@@ -839,14 +845,14 @@ export function PoliciesSection({
       {showAppliedLine && !selecting && (
         <div className="library-applied" role="status" aria-live="polite">
           <span className="library-applied-count">
-            {displayed.length} {countWord}
+            {displayed.length} {displayed.length === 1 ? t('policiesSection.policyNounOne') : t('policiesSection.policyNounMany')}
           </span>
           {selectedStatus && (
             <button
               type="button"
               className="library-applied-chip"
               onClick={() => updateStatus('')}
-              aria-label={`Remove state filter ${stateLabel}`}
+              aria-label={t('policiesSection.removeState', { label: stateLabel })}
             >
               <span>{stateLabel}</span>
               <X aria-hidden="true" />
@@ -858,9 +864,9 @@ export function PoliciesSection({
               type="button"
               className="library-applied-chip"
               onClick={() => toggleMultiParam('severity', severity)}
-              aria-label={`Remove severity filter ${severityLabel[severity]}`}
+              aria-label={t('policiesSection.removeSeverity', { label: severityLabel[severity] })}
             >
-              <span>{severityLabel[severity]} severity</span>
+              <span>{t('policiesSection.exportSeverity', { severity: severityLabel[severity] })}</span>
               <X aria-hidden="true" />
             </button>
           ))}
@@ -870,21 +876,21 @@ export function PoliciesSection({
               type="button"
               className="library-applied-chip"
               onClick={() => toggleMultiParam('label', label)}
-              aria-label={`Remove label filter ${label}`}
+              aria-label={t('policiesSection.removeLabel', { label })}
             >
               <span>{label}</span>
               <X aria-hidden="true" />
             </button>
           ))}
           {selectedAuthors.map((authorId) => {
-            const label = authorById.get(authorId)?.name ?? 'Member'
+            const label = authorById.get(authorId)?.name ?? t('policiesSection.member')
             return (
               <button
                 key={`author-${authorId}`}
                 type="button"
                 className="library-applied-chip"
                 onClick={() => toggleMultiParam('author', authorId)}
-                aria-label={`Remove author filter ${label}`}
+                aria-label={t('policiesSection.removeAuthor', { label })}
               >
                 <span>{label}</span>
                 <X aria-hidden="true" />
@@ -896,25 +902,25 @@ export function PoliciesSection({
               type="button"
               className="library-applied-chip"
               onClick={() => updateQuery('')}
-              aria-label={`Remove search filter ${query}`}
+              aria-label={t('policiesSection.removeSearch', { query })}
             >
               <span>“{query}”</span>
               <X aria-hidden="true" />
             </button>
           )}
           {sort !== 'updated-desc' && (
-            <span className="library-applied-sort">· {sortOption.appliedLabel}</span>
+            <span className="library-applied-sort">· {sortAppliedLabel}</span>
           )}
           {isFiltered && (
             <button type="button" className="library-applied-clear" onClick={clearAllFilters}>
-              Clear all
+              {t('policiesSection.clearAll')}
             </button>
           )}
         </div>
       )}
 
       {isLoading && displayView === 'list' ? (
-        <LoadingStatus className="policy-feed-skeleton" label="Loading policies">
+        <LoadingStatus className="policy-feed-skeleton" label={t('policiesSection.loading')}>
           {[0, 1, 2, 3, 4].map((index) => (
             <div className="policy-entry-skeleton" key={index}>
               <Skeleton className="policy-entry-skeleton-title" />
@@ -927,9 +933,9 @@ export function PoliciesSection({
         <StateView
           kind="error"
           size="page"
-          title="We couldn’t load your policies"
-          description={loadError || 'The server didn’t answer. Check your connection, then try again.'}
-          action={onRetry ? { label: 'Try again', onClick: onRetry } : undefined}
+          title={t('policiesSection.loadErrorTitle')}
+          description={loadError || t('policiesSection.loadErrorBody')}
+          action={onRetry ? { label: t('policiesSection.tryAgain'), onClick: onRetry } : undefined}
         />
       ) : displayView === 'calendar' ? (
         <PolicySchedule
@@ -943,7 +949,7 @@ export function PoliciesSection({
           ref={feedRef}
           className={`policy-feed${selecting ? ' is-selecting' : ''}`}
           role={selecting ? 'group' : 'feed'}
-          aria-label={selecting ? 'Select policies' : undefined}
+          aria-label={selecting ? t('policiesSection.selectPolicies') : undefined}
           aria-busy={selecting ? Boolean(bulkBusyAction) : 'false'}
         >
           {visible.map((policy) => (
@@ -982,13 +988,13 @@ export function PoliciesSection({
                 size="sm"
                 onClick={() => setVisibleCount((count) => Math.min(displayed.length, count + FEED_STEP))}
               >
-                Show more ({displayed.length - visible.length} remaining)
+                {t('policiesSection.showMore', { n: displayed.length - visible.length })}
               </Button>
             </div>
           )}
           {!hasMore && displayed.length > INITIAL_FEED_COUNT && (
             <p className="policy-feed-foot">
-              Showing all {displayed.length} policies
+              {t('policiesSection.showingAll', { n: displayed.length })}
             </p>
           )}
         </div>
@@ -996,39 +1002,39 @@ export function PoliciesSection({
         <StateView
           kind="no-results"
           size="page"
-          title={query ? `No policies match “${query}”` : 'No policies match these filters'}
-          description="Try another search or filter, or clear the filters."
-          action={{ label: 'Clear filters', onClick: clearAllFilters }}
+          title={query ? t('policiesSection.noMatchQuery', { query }) : t('policiesSection.noMatchFilters')}
+          description={t('policiesSection.noMatchBody')}
+          action={{ label: t('policiesSection.clearFilters'), onClick: clearAllFilters }}
         />
       ) : tab === 'turn' ? (
         <StateView
           kind="done"
           size="page"
-          title="You’re all caught up"
+          title={t('policiesSection.caughtUpTitle')}
           description={
             canReview
-              ? 'Nothing is waiting for your approval, nothing needs to be read, and nothing ends in the next 14 days.'
-              : 'There is nothing you need to read.'
+              ? t('policiesSection.caughtUpBodyReview')
+              : t('policiesSection.caughtUpBodyRead')
           }
-          action={{ label: 'See all policies', onClick: () => updateTab('all') }}
+          action={{ label: t('policiesSection.seeAllPolicies'), onClick: () => updateTab('all') }}
         />
       ) : canCreate ? (
         <StateView
           kind="empty"
           size="page"
-          title="Write your first policy"
-          description="A policy is a rule in plain words. Write it once, and your team and your tools can read it."
-          action={{ label: 'New policy', icon: Plus, onClick: onCreate }}
+          title={t('policiesSection.writeFirstTitle')}
+          description={t('policiesSection.writeFirstBody')}
+          action={{ label: t('policiesSection.newPolicy'), icon: Plus, onClick: onCreate }}
           secondaryAction={
-            onOpenStarters ? { label: 'Use a starter policy', onClick: onOpenStarters } : undefined
+            onOpenStarters ? { label: t('policiesSection.useStarter'), onClick: onOpenStarters } : undefined
           }
         />
       ) : (
         <StateView
           kind="empty"
           size="page"
-          title="No policies yet"
-          description="Security admins and the owner add policies. You’ll see them here as soon as they do."
+          title={t('policiesSection.noPoliciesTitle')}
+          description={t('policiesSection.noPoliciesBody')}
         />
       )}
 
@@ -1116,10 +1122,10 @@ function viewKeyFromParams(params: URLSearchParams, canReview: boolean) {
   return JSON.stringify([tab, query, status, labels, authors, severities, sort])
 }
 
-const DISPLAY_VIEWS: { value: DisplayView; label: string }[] = [
-  { value: 'list', label: 'List' },
-  { value: 'calendar', label: 'Calendar' },
-]
+const DISPLAY_VIEWS = [
+  { value: 'list', label: 'policiesSection.viewList' },
+  { value: 'calendar', label: 'policiesSection.viewCalendar' },
+] as const satisfies { value: DisplayView; label: string }[]
 
 function PolicyViewSwitch({
   value,
@@ -1128,6 +1134,7 @@ function PolicyViewSwitch({
   value: DisplayView
   onChange: (value: DisplayView) => void
 }) {
+  const { t } = useTranslation('policies')
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let nextIndex: number | null = null
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown')
@@ -1145,7 +1152,7 @@ function PolicyViewSwitch({
     radios?.[nextIndex]?.focus()
   }
   return (
-    <div className="library-view-switch" role="radiogroup" aria-label="Policy view">
+    <div className="library-view-switch" role="radiogroup" aria-label={t('policiesSection.viewAria')}>
       {DISPLAY_VIEWS.map((option, index) => (
         <button
           key={option.value}
@@ -1156,7 +1163,7 @@ function PolicyViewSwitch({
           onClick={() => onChange(option.value)}
           onKeyDown={(event) => handleKeyDown(event, index)}
         >
-          {option.label}
+          {t(option.label)}
         </button>
       ))}
     </div>

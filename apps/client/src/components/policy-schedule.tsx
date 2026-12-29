@@ -1,4 +1,6 @@
 import { useState, type CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18n from '@/libs/i18n'
 import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { compareNames, compareText, formatMonthDayYear, formatMonthLong, formatMonthYear, formatWeekdayShort } from '@/libs/format'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
@@ -11,14 +13,31 @@ import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
-import { getPolicyLifecycle, policyLifecycleLabels, toDateKey, type Policy } from '@/libs/policies'
+import { getPolicyLifecycle, toDateKey, type Policy } from '@/libs/policies'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { Select } from '@base-ui/react/select'
 import { popupMotion } from '@/libs/popup-motion'
 
 const WEEKDAYS = Array.from({ length: 7 }, (_, index) => formatWeekdayShort(new Date(2024, 0, index + 7)))
+const SCHEDULE_STATUS_KEY = {
+  active: 'policySchedule.statusWord.active',
+  scheduled: 'policySchedule.statusWord.scheduled',
+  pending: 'policySchedule.statusWord.pending',
+  rejected: 'policySchedule.statusWord.rejected',
+  draft: 'policySchedule.statusWord.draft',
+  inactive: 'policySchedule.statusWord.inactive',
+} as const
+const LIFECYCLE_LABEL_KEY = {
+  active: 'status.lifecycle.active',
+  scheduled: 'status.lifecycle.scheduled',
+  pending: 'status.lifecycle.pending',
+  rejected: 'status.lifecycle.rejected',
+  draft: 'status.lifecycle.draft',
+  inactive: 'status.lifecycle.inactive',
+} as const
 
 export function PolicySchedule({ isLoading = false, announceLoading = true, variant = 'default', onViewPolicies, policies: providedPolicies }: { isLoading?: boolean; announceLoading?: boolean; variant?: 'default' | 'page'; onViewPolicies?: () => void; policies?: Policy[] }) {
+  const { t, i18n } = useTranslation('policies')
   const { policies: workspacePolicies } = usePolicies()
   const policies = providedPolicies ?? workspacePolicies
   const navigate = useWorkspaceNavigate()
@@ -48,17 +67,17 @@ export function PolicySchedule({ isLoading = false, announceLoading = true, vari
 
   return <Card className={`schedule-card${variant === 'page' ? ' is-page' : ''}`}>
     <CardHeader className="schedule-heading">
-      <div><CardTitle>Policy schedule</CardTitle><CardDescription>Browse policy date ranges month by month.</CardDescription></div>
-      <div className="schedule-range-controls"><button type="button" aria-label="Previous month" onClick={() => shiftMonth(-1)}><ChevronLeft /></button>
-        <ScheduleSelect ariaLabel="Schedule month" value={String(viewMonth.getMonth())} items={months} onChange={selectMonth} />
-        <ScheduleSelect ariaLabel="Schedule year" value={String(viewMonth.getFullYear())} items={years.map((year) => ({ value: String(year), label: String(year) }))} onChange={selectYear} />
-        <button type="button" aria-label="Next month" onClick={() => shiftMonth(1)}><ChevronRight /></button></div>
+      <div><CardTitle>{t('policySchedule.title')}</CardTitle><CardDescription>{t('policySchedule.description')}</CardDescription></div>
+      <div className="schedule-range-controls"><button type="button" aria-label={t('policySchedule.prevMonth')} onClick={() => shiftMonth(-1)}><ChevronLeft /></button>
+        <ScheduleSelect ariaLabel={t('policySchedule.monthAria')} value={String(viewMonth.getMonth())} items={months} onChange={selectMonth} />
+        <ScheduleSelect ariaLabel={t('policySchedule.yearAria')} value={String(viewMonth.getFullYear())} items={years.map((year) => ({ value: String(year), label: String(year) }))} onChange={selectYear} />
+        <button type="button" aria-label={t('policySchedule.nextMonth')} onClick={() => shiftMonth(1)}><ChevronRight /></button></div>
     </CardHeader>
     <CardContent>
       <div className="schedule-content-layout">
       <TooltipProvider delay={350}>
-      <div className="schedule-scroll" role="region" aria-label={`Policy calendar for ${monthLabel}`} tabIndex={0}>
-        {isLoading ? <LoadingStatus className="calendar-loading" label="Loading schedule" announce={announceLoading}><div className="calendar-loading-weekdays">{Array.from({ length: 7 }, (_, index) => <Skeleton key={index} />)}</div>{Array.from({ length: 5 }, (_, week) => <div className="calendar-loading-week" key={week}>{Array.from({ length: 7 }, (_, day) => <Skeleton key={day} />)}</div>)}</LoadingStatus> : <>
+      <div className="schedule-scroll" role="region" aria-label={t('policySchedule.calendarAria', { month: monthLabel })} tabIndex={0}>
+        {isLoading ? <LoadingStatus className="calendar-loading" label={t('policySchedule.loading')} announce={announceLoading}><div className="calendar-loading-weekdays">{Array.from({ length: 7 }, (_, index) => <Skeleton key={index} />)}</div>{Array.from({ length: 5 }, (_, week) => <div className="calendar-loading-week" key={week}>{Array.from({ length: 7 }, (_, day) => <Skeleton key={day} />)}</div>)}</LoadingStatus> : <>
         <div className="calendar-month-grid">
           <div className="calendar-weekdays">{WEEKDAYS.map((weekday) => <span key={weekday}>{weekday}</span>)}</div>
           <div className="calendar-weeks">{weeks.map((week) => {
@@ -69,32 +88,32 @@ export function PolicySchedule({ isLoading = false, announceLoading = true, vari
               {segments.map(({ policy, start, end, track }) => {
                 const displayName = formatPolicyDisplayName(policy.name)
                 const lifecycle = getPolicyLifecycle(policy)
-                const dates = formatDateRange(policy.effectiveFrom, policy.effectiveUntil)
+                const dates = formatDateRange(policy.effectiveFrom, policy.effectiveUntil, i18n.language)
                 return <Tooltip key={`${policy.id}-${toDateKey(week[0])}`}>
-                  <TooltipTrigger render={<button type="button" className={`schedule-bar is-${lifecycle} ${selectedPolicyId === policy.id ? 'is-selected' : ''}`} style={{ gridColumn: `${start + 1} / ${end + 1}`, gridRow: track + 2 }} aria-label={`${displayName}, ${lifecycle}, ${dates}. Show schedule details`} onClick={() => setSelectedPolicyId(policy.id)} />}><span>{displayName}</span></TooltipTrigger>
-                  <TooltipContent className="schedule-tooltip"><strong>{displayName}</strong><span>{dates}</span><span className="schedule-tooltip-status">{policyLifecycleLabels[lifecycle]}</span></TooltipContent>
+                  <TooltipTrigger render={<button type="button" className={`schedule-bar is-${lifecycle} ${selectedPolicyId === policy.id ? 'is-selected' : ''}`} style={{ gridColumn: `${start + 1} / ${end + 1}`, gridRow: track + 2 }} aria-label={t('policySchedule.barAria', { name: displayName, status: t(SCHEDULE_STATUS_KEY[lifecycle]), dates })} onClick={() => setSelectedPolicyId(policy.id)} />}><span>{displayName}</span></TooltipTrigger>
+                  <TooltipContent className="schedule-tooltip"><strong>{displayName}</strong><span>{dates}</span><span className="schedule-tooltip-status">{t(LIFECYCLE_LABEL_KEY[lifecycle])}</span></TooltipContent>
                 </Tooltip>
               })}
             </div>
           })}</div>
         </div>
-        {!scheduledPolicies.length && <p className="schedule-month-empty">No date-ranged policies this month.</p>}
+        {!scheduledPolicies.length && <p className="schedule-month-empty">{t('policySchedule.monthEmpty')}</p>}
         </>}
       </div>
       </TooltipProvider>
       <aside className="schedule-detail-panel" aria-live="polite">
-        {isLoading ? <LoadingStatus className="schedule-detail-loading" label="Loading policy details" announce={announceLoading}><Skeleton className="loading-detail-label" /><Skeleton className="loading-detail-title" /><Skeleton className="loading-detail-copy" /><Skeleton className="loading-detail-copy short" /></LoadingStatus> : selectedPolicy ? <>
-          <div className="schedule-detail-topline"><span>POLICY DETAILS</span><button type="button" aria-label="Clear selected policy" onClick={() => { (document.querySelector<HTMLElement>('.schedule-bar.is-selected') ?? document.querySelector<HTMLElement>('.schedule-scroll'))?.focus(); setSelectedPolicyId(null) }}>×</button></div>
+        {isLoading ? <LoadingStatus className="schedule-detail-loading" label={t('policySchedule.loadingDetails')} announce={announceLoading}><Skeleton className="loading-detail-label" /><Skeleton className="loading-detail-title" /><Skeleton className="loading-detail-copy" /><Skeleton className="loading-detail-copy short" /></LoadingStatus> : selectedPolicy ? <>
+          <div className="schedule-detail-topline"><span>{t('policySchedule.detailsEyebrow')}</span><button type="button" aria-label={t('policySchedule.clearSelected')} onClick={() => { (document.querySelector<HTMLElement>('.schedule-bar.is-selected') ?? document.querySelector<HTMLElement>('.schedule-scroll'))?.focus(); setSelectedPolicyId(null) }}>×</button></div>
           <h3>{formatPolicyDisplayName(selectedPolicy.name)}</h3>
           <PolicyStatusBadge policy={selectedPolicy} />
-          <p className="schedule-detail-description">{selectedPolicy.description || 'No summary provided.'}</p>
-          <dl className="schedule-detail-facts"><div><dt>Effective</dt><dd>{formatDateRange(selectedPolicy.effectiveFrom, selectedPolicy.effectiveUntil)}</dd></div><div><dt>Owner</dt><dd>{selectedPolicy.createdBy}</dd></div></dl>
+          <p className="schedule-detail-description">{selectedPolicy.description || t('policySchedule.noSummary')}</p>
+          <dl className="schedule-detail-facts"><div><dt>{t('policySchedule.effective')}</dt><dd>{formatDateRange(selectedPolicy.effectiveFrom, selectedPolicy.effectiveUntil, i18n.language)}</dd></div><div><dt>{t('policySchedule.owner')}</dt><dd>{selectedPolicy.createdBy}</dd></div></dl>
           {selectedPolicy.labels.length > 0 && <div className="schedule-detail-labels">{selectedPolicy.labels.map((label) => <PolicyLabelBadge label={label} key={label} />)}</div>}
-          <Button variant="outline" size="sm" className="schedule-open-policy" onClick={() => navigate(`/policies/${selectedPolicy.id}`)}>Open policy <ArrowUpRight data-icon="inline-end" /></Button>
-        </> : <div className="schedule-detail-empty"><span>POLICY DETAILS</span><p>Select a policy on the calendar to see its dates, status, and labels.</p></div>}
+          <Button variant="outline" size="sm" className="schedule-open-policy" onClick={() => navigate(`/policies/${selectedPolicy.id}`)}>{t('policyDetail.page.openPolicy')} <ArrowUpRight data-icon="inline-end" /></Button>
+        </> : <div className="schedule-detail-empty"><span>{t('policySchedule.detailsEyebrow')}</span><p>{t('policySchedule.detailsEmpty')}</p></div>}
       </aside>
       </div>
-      <div className="schedule-footer"><span><i className="schedule-dot is-active" />Active</span><span><i className="schedule-dot is-scheduled" />Scheduled</span>{reviewEnabled && <span><i className="schedule-dot is-pending" />Pending</span>}<span><i className="schedule-dot is-draft" />Draft</span><span><i className="schedule-dot is-inactive" />Off</span><Button variant="ghost" size="sm" onClick={() => { if (onViewPolicies) onViewPolicies(); else navigate('/policies') }}>View policies</Button></div>
+      <div className="schedule-footer"><span><i className="schedule-dot is-active" />{t('policySchedule.legend.active')}</span><span><i className="schedule-dot is-scheduled" />{t('policySchedule.legend.scheduled')}</span>{reviewEnabled && <span><i className="schedule-dot is-pending" />{t('policySchedule.legend.pending')}</span>}<span><i className="schedule-dot is-draft" />{t('policySchedule.legend.draft')}</span><span><i className="schedule-dot is-inactive" />{t('policySchedule.legend.off')}</span><Button variant="ghost" size="sm" onClick={() => { if (onViewPolicies) onViewPolicies(); else navigate('/policies') }}>{t('policySchedule.viewPolicies')}</Button></div>
     </CardContent>
   </Card>
 }
@@ -125,7 +144,10 @@ function startOfDay(date: Date) { return new Date(date.getFullYear(), date.getMo
 function addDays(date: Date, days: number) { const next = new Date(date); next.setDate(date.getDate() + days); return next }
 function parseDateKey(value: string) { const [year, month, day] = value.split('-').map(Number); return new Date(year, month - 1, day) }
 function differenceInDays(left: Date, right: Date) { return Math.round((left.getTime() - right.getTime()) / 86400000) }
-function formatDateRange(from: string | null, until: string | null) { return `${from ? formatShort(parseDateKey(from)) : 'Any date'} – ${until ? formatShort(parseDateKey(until)) : 'No end'}` }
+function formatDateRange(from: string | null, until: string | null, language?: string) {
+  const lng = language ?? i18n.language
+  return `${from ? formatShort(parseDateKey(from)) : i18n.t('policies:policySchedule.anyDate', { lng })} – ${until ? formatShort(parseDateKey(until)) : i18n.t('policies:policySchedule.noEnd', { lng })}`
+}
 function formatShort(date: Date) { return formatMonthDayYear(date) }
 
 function ScheduleSelect({ ariaLabel, value, items, onChange }: { ariaLabel: string; value: string; items: { value: string; label: string }[]; onChange: (value: string | null) => void }) {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,6 +51,7 @@ export function PolicyBulkDialogs({
   onConfirmAction: (action: PolicyBulkAction, targets: Policy[]) => void
   onCloseUnknownOutcome: () => void
 }) {
+  const { t, i18n } = useTranslation('policies')
   return (
     <>
       {confirm && confirm.action === 'delete' && (
@@ -76,18 +78,19 @@ export function PolicyBulkDialogs({
       <AlertDialog open={Boolean(unknownOutcome)} onOpenChange={(open) => { if (!open) onCloseUnknownOutcome() }}>
         <AlertDialogContent className="blk-dialog">
           <AlertDialogHeader>
-            <AlertDialogTitle>Zentra didn’t answer</AlertDialogTitle>
+            <AlertDialogTitle>{t('policyBulk.unknownTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
               {unknownOutcome &&
                 bulkUnknownOutcomeMessage(
                   unknownOutcome.action,
                   unknownOutcome.count,
                   unknownOutcome.refreshFailed,
+                  i18n.language,
                 )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogAction onClick={onCloseUnknownOutcome}>Go to the list</AlertDialogAction>
+            <AlertDialogAction onClick={onCloseUnknownOutcome}>{t('policyBulk.goToList')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -96,12 +99,13 @@ export function PolicyBulkDialogs({
 }
 
 function BulkPolicyNameList({ policies, now }: { policies: Policy[]; now: Date }) {
+  const { i18n } = useTranslation('policies')
   return (
     <ul className="blk-names">
       {policies.map((policy) => {
         const lifecycle = getPolicyLifecycle(policy, now)
         const markStatus = isPolicyEnded(policy, now) ? 'inactive' : lifecycle
-        const word = getShortStatusWord(policy, lifecycle, now)
+        const word = getShortStatusWord(policy, lifecycle, now, i18n.language)
         return (
           <li key={policy.id}>
             <PolicyStatusMark status={markStatus} />
@@ -129,19 +133,20 @@ function BulkToggleDialog({
   onClose: () => void
   onConfirm: (eligible: Policy[]) => void
 }) {
+  const { t } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   const turningOn = action === 'activate'
   const { eligible, notApproved, alreadyTarget } = partitionForBulkToggle(policies, action)
-  const verbCap = turningOn ? 'Turn on' : 'Turn off'
   const total = policies.length
 
   if (eligible.length === 0) {
-    let title = `None can be ${turningOn ? 'turned on' : 'turned off'}`
-    let description = `None of these can be ${turningOn ? 'turned on' : 'turned off'}. They need approval first.`
+    let title = t(turningOn ? 'policyBulk.toggle.noneTurnOnTitle' : 'policyBulk.toggle.noneTurnOffTitle')
+    let description = t(turningOn ? 'policyBulk.toggle.noneTurnOnDesc' : 'policyBulk.toggle.noneTurnOffDesc')
     if (notApproved.length === 0 && alreadyTarget.length > 0) {
-      title = `All selected are already ${turningOn ? 'on' : 'off'}`
-      description = `Choose policies that are ${turningOn ? 'off' : 'on'}.`
+      title = t(turningOn ? 'policyBulk.toggle.alreadyOnTitle' : 'policyBulk.toggle.alreadyOffTitle')
+      description = t(turningOn ? 'policyBulk.toggle.chooseOff' : 'policyBulk.toggle.chooseOn')
     } else if (notApproved.length > 0 && alreadyTarget.length > 0) {
-      description = `The selected policies are already ${turningOn ? 'on' : 'off'} or need approval first.`
+      description = t(turningOn ? 'policyBulk.toggle.alreadyOnOrNeed' : 'policyBulk.toggle.alreadyOffOrNeed')
     }
     return (
       <AlertDialog open onOpenChange={(open) => { if (!open) onClose() }}>
@@ -151,19 +156,22 @@ function BulkToggleDialog({
             <AlertDialogDescription>{description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Close</AlertDialogCancel>
+            <AlertDialogCancel>{tCommon('actions.close')}</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     )
   }
 
-  const eligibleNoun = eligible.length === 1 ? 'policy' : 'policies'
-  const title = `${verbCap} ${eligible.length} ${eligibleNoun}?`
-  const description = turningOn
-    ? 'They apply now. You can turn them off again at any time.'
-    : 'They stop applying now. You can turn them on again at any time.'
-  const confirmLabel = busy ? `${turningOn ? 'Turning on' : 'Turning off'}…` : `${verbCap} ${eligible.length} ${eligibleNoun}`
+  const title = eligible.length === 1
+    ? t(turningOn ? 'policyBulk.toggle.titleOneOn' : 'policyBulk.toggle.titleOneOff')
+    : t(turningOn ? 'policyBulk.toggle.titleManyOn' : 'policyBulk.toggle.titleManyOff', { n: eligible.length })
+  const description = t(turningOn ? 'policyBulk.toggle.descOn' : 'policyBulk.toggle.descOff')
+  const confirmLabel = busy
+    ? t(turningOn ? 'policyBulk.toggle.confirmBusyOn' : 'policyBulk.toggle.confirmBusyOff')
+    : eligible.length === 1
+      ? t(turningOn ? 'policyBulk.toggle.confirmOneOn' : 'policyBulk.toggle.confirmOneOff')
+      : t(turningOn ? 'policyBulk.toggle.confirmManyOn' : 'policyBulk.toggle.confirmManyOff', { n: eligible.length })
 
   return (
     <AlertDialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
@@ -175,18 +183,18 @@ function BulkToggleDialog({
         {notApproved.length > 0 && (
           <div className="blk-skipped">
             <p className="blk-skipped-head">
-              {notApproved.length} of your {total} can’t be {turningOn ? 'turned on' : 'turned off'}:
+              {t(turningOn ? 'policyBulk.toggle.skippedCanTurnOn' : 'policyBulk.toggle.skippedCanTurnOff', { skipped: notApproved.length, total })}
             </p>
             <BulkPolicyNameList policies={notApproved} now={now} />
           </div>
         )}
         {alreadyTarget.length > 0 && (
           <p className="blk-already">
-            {alreadyTarget.length} already {turningOn ? 'on' : 'off'} and won’t be changed.
+            {t(turningOn ? 'policyBulk.toggle.alreadyOnNote' : 'policyBulk.toggle.alreadyOffNote', { n: alreadyTarget.length })}
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{tCommon('actions.cancel')}</AlertDialogCancel>
           <AlertDialogAction
             className="primary-action"
             disabled={busy}
@@ -214,26 +222,31 @@ function BulkDeleteDialog({
   onClose: () => void
   onConfirm: () => void
 }) {
+  const { t } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   const [typedCount, setTypedCount] = useState('')
   const count = policies.length
-  const noun = count === 1 ? 'policy' : 'policies'
   const needsTypedConfirm = count > POLICY_BULK_TYPED_CONFIRM_THRESHOLD
   const matchesCount = !needsTypedConfirm || typedCount.trim() === String(count)
-  const confirmLabel = busy ? 'Deleting…' : `Delete ${count} ${noun}`
+  const confirmLabel = busy
+    ? t('policyBulk.delete.deleting')
+    : count === 1
+      ? t('policyBulk.delete.confirmOne')
+      : t('policyBulk.delete.confirmMany', { n: count })
 
   return (
     <AlertDialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
       <AlertDialogContent className="blk-dialog delete-dialog">
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete {count} {noun}?</AlertDialogTitle>
+          <AlertDialogTitle>{count === 1 ? t('policyBulk.delete.titleOne') : t('policyBulk.delete.titleMany', { n: count })}</AlertDialogTitle>
           <AlertDialogDescription>
-            You can’t get them back. To stop a policy but keep it, turn it off.
+            {t('policyBulk.delete.description')}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <BulkPolicyNameList policies={policies} now={now} />
         {needsTypedConfirm && (
           <label className="blk-field">
-            <span>Type {count} to delete them</span>
+            <span>{t('policyBulk.delete.typeCount', { n: count })}</span>
             <Input
               value={typedCount}
               onChange={(event) => setTypedCount(event.target.value)}
@@ -245,7 +258,7 @@ function BulkDeleteDialog({
           </label>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{tCommon('actions.cancel')}</AlertDialogCancel>
           <Button
             type="button"
             className="confirm-delete"

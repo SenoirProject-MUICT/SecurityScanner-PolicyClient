@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ArrowUpRight, Merge, Pencil, Trash2 } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,6 +28,7 @@ type Props = Actions & {
 
 /** The labels, as one Tab stop: Up and Down open the label above or below. */
 export function LabelList({ entries, openKey, countsKnown, narrow, ...actions }: Props) {
+  const { t } = useTranslation('policies')
   const list = useRef<HTMLUListElement>(null)
   const openIndex = entries.findIndex((entry) => labelKey(entry) === openKey)
 
@@ -40,7 +42,7 @@ export function LabelList({ entries, openKey, countsKnown, narrow, ...actions }:
     list.current?.querySelectorAll('button')[index + step]?.focus()
   }
 
-  return <ul ref={list} className="labels-list" aria-label="Labels">
+  return <ul ref={list} className="labels-list" aria-label={t('labels.title')}>
     {entries.map((entry, index) => <li key={entry.name}>
       <LabelRow entry={entry} open={index === openIndex} tabStop={index === Math.max(openIndex, 0)} countsKnown={countsKnown} narrow={narrow} onArrow={(event) => move(event, index)} {...actions} />
     </li>)}
@@ -57,6 +59,7 @@ type RowProps = Actions & {
 }
 
 function LabelRow({ entry, open, tabStop, countsKnown, narrow, canManage, onSelect, onEdit, onDelete, onMerge, onShowPolicies, onArrow }: RowProps) {
+  const { t, i18n } = useTranslation('policies')
   const [menuOpen, setMenuOpen] = useState(false)
   // Edit and Delete move focus elsewhere, so the menu must not take it back.
   const returnFocus = useRef(true)
@@ -83,7 +86,7 @@ function LabelRow({ entry, open, tabStop, countsKnown, narrow, canManage, onSele
       {narrow && entry.record?.description && <span className="labels-row-description">{entry.record.description}</span>}
     </span>
     <span className="labels-row-count">
-      {count === undefined ? '—' : count === 0 ? 'Unused' : <><span aria-hidden="true">{count}</span><span className="sr-only">{policyCountText(count)}</span></>}
+      {count === undefined ? '—' : count === 0 ? t('labels.list.unused') : <><span aria-hidden="true">{count}</span><span className="sr-only">{policyCountText(count, i18n.language)}</span></>}
     </span>
   </button>
 
@@ -96,12 +99,12 @@ function LabelRow({ entry, open, tabStop, countsKnown, narrow, canManage, onSele
         handOff(onEdit)
       }
     }}>
-      {canManage && <ContextMenuItem onClick={() => handOff(onEdit)}><Pencil aria-hidden="true" />Edit<ContextMenuShortcut aria-hidden="true">E</ContextMenuShortcut></ContextMenuItem>}
-      {canManage && onMerge && <ContextMenuItem disabled={count === undefined} onClick={() => handOff(onMerge)}><Merge aria-hidden="true" />Merge into another label…</ContextMenuItem>}
-      {Boolean(count) && <ContextMenuItem onClick={() => onShowPolicies(entry)}><ArrowUpRight aria-hidden="true" />Show in Policies</ContextMenuItem>}
+      {canManage && <ContextMenuItem onClick={() => handOff(onEdit)}><Pencil aria-hidden="true" />{t('labels.common.edit')}<ContextMenuShortcut aria-hidden="true">E</ContextMenuShortcut></ContextMenuItem>}
+      {canManage && onMerge && <ContextMenuItem disabled={count === undefined} onClick={() => handOff(onMerge)}><Merge aria-hidden="true" />{t('labels.common.mergeInto')}</ContextMenuItem>}
+      {Boolean(count) && <ContextMenuItem onClick={() => onShowPolicies(entry)}><ArrowUpRight aria-hidden="true" />{t('labels.common.showInPolicies')}</ContextMenuItem>}
       {canManage && <>
         <ContextMenuSeparator />
-        <ContextMenuItem className="context-menu-danger" disabled={count === undefined} onClick={() => handOff(onDelete)}><Trash2 aria-hidden="true" />Delete label…</ContextMenuItem>
+        <ContextMenuItem className="context-menu-danger" disabled={count === undefined} onClick={() => handOff(onDelete)}><Trash2 aria-hidden="true" />{t('labels.common.deleteLabelEllipsis')}</ContextMenuItem>
       </>}
     </ContextMenuContent>
   </ContextMenu>
@@ -109,7 +112,8 @@ function LabelRow({ entry, open, tabStop, countsKnown, narrow, canManage, onSele
 
 /** Grey shapes in the form of the page. */
 export function LabelListSkeleton({ narrow }: { narrow: boolean }) {
-  return <div role="status" aria-label="Loading labels">
+  const { t } = useTranslation('policies')
+  return <div role="status" aria-label={t('labels.list.loading')}>
     <div className="library-toolbar labels-toolbar-skeleton">
       <Skeleton className="h-4 w-36" />
       <Skeleton className={narrow ? 'h-11 w-full rounded-full' : 'h-8 w-72 rounded-full'} />

@@ -1,5 +1,6 @@
 import { CopyButton } from '@/components/ui/copy-button'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ChevronDown, ChevronUp, CircleCheck } from 'lucide-react'
 import { toast } from 'sonner'
@@ -16,7 +17,7 @@ import {
   formatReadDate,
   getReadConfirmationState,
   needsPolicyReadConfirmation,
-  READ_CONFIRMATION_COPY,
+  readConfirmationCopy,
   readConfirmationVersion,
   type ReadConfirmationConflict,
 } from '@/libs/policies/read-confirmation'
@@ -67,6 +68,7 @@ export function PolicyDocument({
   onRefreshPolicies,
   mobileTimeline,
 }: PolicyDocumentProps) {
+  const { t } = useTranslation('policies')
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const lifecycle = getPolicyLifecycle(policy)
   const shared = (candidate: Policy) =>
@@ -82,31 +84,31 @@ export function PolicyDocument({
 
       <AuthorByline policy={policy} policies={policies} members={members} workspaceId={workspaceId} />
 
-      <div className="policy-phone-now" aria-label="Current status">
+      <div className="policy-phone-now" aria-label={t('policyDetail.document.currentStatus')}>
         <PolicyStatusMark status={lifecycle} />
         <div className="policy-phone-now-copy">
           <b>{view.title}</b>
           {policy.effectiveUntil && lifecycle === 'active' && (
-            <small>Applies until {formatDay(policy.effectiveUntil)}</small>
+            <small>{t('policyDetail.document.appliesUntil', { date: formatDay(policy.effectiveUntil) })}</small>
           )}
           {policy.effectiveFrom && lifecycle === 'scheduled' && (
-            <small>Starts {formatDay(policy.effectiveFrom)}</small>
+            <small>{t('status.word.startsOn', { date: formatDay(policy.effectiveFrom) })}</small>
           )}
         </div>
-        <a href="#policy-timeline" className="policy-phone-now-link">Timeline</a>
+        <a href="#policy-timeline" className="policy-phone-now-link">{t('policyDetail.document.timeline')}</a>
       </div>
 
-      <section className="policy-text" aria-label="Policy text">
+      <section className="policy-text" aria-label={t('policyDetail.document.policyText')}>
         {policy.description ? (
           <ExpandableText text={policy.description} initialExpanded={initialExpanded} />
         ) : (
           <p className="policy-text-empty">
-            No policy text yet.
+            {t('policyDetail.document.noText')}
             {canEdit && (
               <>
                 {' '}
                 <Button type="button" variant="ghost" size="sm" disabled={offline} onClick={onEdit}>
-                  Add a summary
+                  {t('policyDetail.document.addSummary')}
                 </Button>
               </>
             )}
@@ -128,7 +130,7 @@ export function PolicyDocument({
 
       {related.length > 0 && (
         <section className="policy-related" aria-labelledby="policy-related-title">
-          <h2 id="policy-related-title">Shares a label with</h2>
+          <h2 id="policy-related-title">{t('policyDetail.document.sharesLabel')}</h2>
           <ul>
             {related.slice(0, 4).map((item) => {
               const itemLifecycle = getPolicyLifecycle(item)
@@ -150,7 +152,7 @@ export function PolicyDocument({
               className="policy-related-all"
               to={withWorkspaceId(`/policies?label=${encodeURIComponent(firstShared)}`, workspaceId)}
             >
-              See all policies labelled {firstShared}
+              {t('policyDetail.document.seeAllLabelled', { label: firstShared })}
             </Link>
           )}
         </section>
@@ -170,8 +172,9 @@ function AuthorByline({
   members: WorkspaceMember[]
   workspaceId: string
 }) {
-  const authorName = getAuthorDisplayName(policy)
-  const authorRole = getAuthorRoleLabel(policy)
+  const { t, i18n } = useTranslation('policies')
+  const authorName = getAuthorDisplayName(policy, i18n.language)
+  const authorRole = getAuthorRoleLabel(policy, i18n.language)
   const isFormer = policy.createdByRole === null
   const member = members.find((m) => m.userId && m.userId === policy.ownerId)
   const writtenCount = policies.filter((p) => p.ownerId === policy.ownerId).length
@@ -184,7 +187,7 @@ function AuthorByline({
           openOnHover
           delay={150}
           className="policy-byline-who"
-          aria-label={`About ${authorName}`}
+          aria-label={t('policyDetail.document.about', { name: authorName })}
         >
           <span className={isFormer ? 'policy-avatar-former' : undefined}>
             <Avatar name={authorName} src={policy.createdByAvatarUrl} size={32} />
@@ -193,7 +196,7 @@ function AuthorByline({
             <span className="policy-byline-name">{authorName}</span>
             <span className="policy-byline-meta">
               {authorRole ? `${authorRole} · ` : ''}
-              wrote this on{' '}
+              {t('policyDetail.document.wroteOn')}{' '}
               <time dateTime={policy.createdAt}>{formatDay(policy.createdAt)}</time>
             </span>
           </span>
@@ -210,12 +213,12 @@ function AuthorByline({
           </div>
           <dl className="policy-author-card-facts">
             <div>
-              <dt>Policies written</dt>
+              <dt>{t('policyDetail.document.policiesWritten')}</dt>
               <dd>{writtenCount}</dd>
             </div>
             {member?.createdAt && (
               <div>
-                <dt>Member since</dt>
+                <dt>{t('policyDetail.document.memberSince')}</dt>
                 <dd>{formatDay(member.createdAt)}</dd>
               </div>
             )}
@@ -224,7 +227,7 @@ function AuthorByline({
             className="policy-author-card-link"
             to={withWorkspaceId(`/policies?author=${encodeURIComponent(policy.ownerId)}`, workspaceId)}
           >
-            Show their policies
+            {t('policyDetail.document.showTheirPolicies')}
           </Link>
         </PopoverContent>
       </Popover>
@@ -232,18 +235,18 @@ function AuthorByline({
       <div className="policy-byline-facts">
         {needsPolicyReadConfirmation(policy) && (
           <>
-            <span className="policy-entry-turn">Your turn: read and confirm</span>
+            <span className="policy-entry-turn">{t('library.yourTurn.readAndConfirm')}</span>
             <span className="policy-byline-sep" aria-hidden="true" />
           </>
         )}
         <span className="policy-byline-version">
           {lifecycle === 'active'
-            ? `Showing version ${policy.version}, the one that applies`
-            : `Version ${policy.version}`}
+            ? t('policyDetail.document.showingVersion', { version: policy.version })
+            : t('policyDetail.document.version', { version: policy.version })}
         </span>
         <span className="policy-byline-sep" aria-hidden="true" />
         <span className="policy-byline-updated">
-          Updated <time dateTime={policy.updatedAt} title={formatDay(policy.updatedAt)}>{formatDay(policy.updatedAt)}</time>
+          {t('policyDetail.document.updated')} <time dateTime={policy.updatedAt} title={formatDay(policy.updatedAt)}>{formatDay(policy.updatedAt)}</time>
         </span>
         <span className="policy-byline-sep" aria-hidden="true" />
         <PolicyVersionCompareTrigger policy={policy} className="policy-byline-compare" />
@@ -266,6 +269,7 @@ export function PolicyPlainText({
 }
 
 function ExpandableText({ text, initialExpanded }: { text: string; initialExpanded: boolean }) {
+  const { t } = useTranslation('policies')
   const canFold = shouldFoldText(text)
   const [expanded, setExpanded] = useState(initialExpanded)
   const folded = canFold && !expanded
@@ -292,26 +296,26 @@ function ExpandableText({ text, initialExpanded }: { text: string; initialExpand
               {expanded ? (
                 <>
                   <ChevronUp data-icon="inline-start" aria-hidden="true" />
-                  Show less
+                  {t('policyDetail.common.showLess')}
                 </>
               ) : (
                 <>
                   <ChevronDown data-icon="inline-start" aria-hidden="true" />
-                  Read the rest
+                  {t('policyDetail.document.readTheRest')}
                 </>
               )}
             </Button>
             {folded && (
               <span className="policy-fold-meta">
-                {formatCount(remainingChars)} more characters · about {remainingMinutes} min
+                {t('policyDetail.document.moreChars', { n: formatCount(remainingChars), minutes: remainingMinutes })}
               </span>
             )}
           </>
         )}
         <CopyButton variant="ghost" size="sm" className="policy-copy-text" content={text} selectTarget={textNode}
-          selectionLabel="policy text" onSelect={() => setExpanded(true)} onCopyChange={(copied) => {
-            if (copied) toast.success('Policy text copied')
-          }}>Copy text</CopyButton>
+          selectionLabel={t('policyDetail.document.policyTextLower')} onSelect={() => setExpanded(true)} onCopyChange={(copied) => {
+            if (copied) toast.success(t('policyDetail.document.policyTextCopied'))
+          }}>{t('policyDetail.document.copyText')}</CopyButton>
       </div>
     </div>
   )
@@ -328,6 +332,8 @@ function PolicyReadConfirmation({
   onConfirmRead: (policyId: string, expectedVersion: number) => Promise<PolicyReadConfirmResult>
   onRefreshPolicies?: () => Promise<Policy[] | undefined>
 }) {
+  const { t, i18n } = useTranslation('policies')
+  const readCopy = readConfirmationCopy(i18n.language)
   const [saving, setSaving] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [staleVersion, setStaleVersion] = useState<number | null>(null)
@@ -366,8 +372,9 @@ function PolicyReadConfirmation({
       <p ref={doneRef} tabIndex={-1} className="rd-done">
         <CircleCheck aria-hidden="true" />
         <span>
-          You read version {state.version} on{' '}
-          <time dateTime={state.confirmedAt}>{formatReadDate(state.confirmedAt)}</time>.
+          {t('policyDetail.document.readPrefix', { version: state.version })}{' '}
+          <time dateTime={state.confirmedAt}>{formatReadDate(state.confirmedAt)}</time>
+          {t('policyDetail.document.readSuffix')}
         </span>
       </p>
     )
@@ -375,24 +382,24 @@ function PolicyReadConfirmation({
 
   if (state.kind === 'not_approved') {
     return (
-      <section className="rd-ask" aria-label="Read confirmation">
-        <p className="rd-note">{READ_CONFIRMATION_COPY.notApproved}</p>
+      <section className="rd-ask" aria-label={t('policyDetail.common.readConfirmation')}>
+        <p className="rd-note">{readCopy.notApproved}</p>
       </section>
     )
   }
 
   if (state.kind === 'turned_off') {
     return (
-      <section className="rd-ask" aria-label="Read confirmation">
-        <p className="rd-note">{READ_CONFIRMATION_COPY.turnedOff}</p>
+      <section className="rd-ask" aria-label={t('policyDetail.common.readConfirmation')}>
+        <p className="rd-note">{readCopy.turnedOff}</p>
       </section>
     )
   }
 
   if (state.kind === 'not_required') {
     return (
-      <section className="rd-ask" aria-label="Read confirmation">
-        <p className="rd-note">{READ_CONFIRMATION_COPY.notRequired}</p>
+      <section className="rd-ask" aria-label={t('policyDetail.common.readConfirmation')}>
+        <p className="rd-note">{readCopy.notRequired}</p>
       </section>
     )
   }
@@ -402,7 +409,7 @@ function PolicyReadConfirmation({
   async function reloadAfterStale(fallbackVersion: number) {
     if (!onRefreshPolicies) {
       setStaleReloadFailed(true)
-      setErrorMessage(READ_CONFIRMATION_COPY.staleLoadError)
+      setErrorMessage(readCopy.staleLoadError)
       return
     }
     try {
@@ -410,7 +417,7 @@ function PolicyReadConfirmation({
       const fresh = latest?.find((item) => item.id === policy.id)
       if (!fresh) {
         setStaleReloadFailed(true)
-        setErrorMessage(READ_CONFIRMATION_COPY.staleLoadError)
+        setErrorMessage(readCopy.staleLoadError)
         return
       }
       setStaleReloadFailed(false)
@@ -423,7 +430,7 @@ function PolicyReadConfirmation({
       setStaleVersion(readConfirmationVersion(fresh) || fallbackVersion)
     } catch {
       setStaleReloadFailed(true)
-      setErrorMessage(READ_CONFIRMATION_COPY.staleLoadError)
+      setErrorMessage(readCopy.staleLoadError)
     }
   }
 
@@ -446,7 +453,7 @@ function PolicyReadConfirmation({
       setStaleReloadFailed(false)
       setConflictState(null)
       focusDoneRef.current = true
-      toast.success(READ_CONFIRMATION_COPY.savedToast(result.policyVersion))
+      toast.success(readCopy.savedToast(result.policyVersion))
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === HttpStatus.Conflict) {
         if (cause.reason === 'not_active' || cause.reason === 'not_required') {
@@ -476,7 +483,7 @@ function PolicyReadConfirmation({
           return
         }
       }
-      setErrorMessage(READ_CONFIRMATION_COPY.saveError)
+      setErrorMessage(readCopy.saveError)
     } finally {
       setSaving(false)
     }
@@ -484,31 +491,31 @@ function PolicyReadConfirmation({
 
   const heading =
     state.kind === 'new_version'
-      ? READ_CONFIRMATION_COPY.newVersionTitle
+      ? readCopy.newVersionTitle
       : state.kind === 'stale_conflict'
-        ? READ_CONFIRMATION_COPY.staleTitle
-        : READ_CONFIRMATION_COPY.askTitle
+        ? readCopy.staleTitle
+        : readCopy.askTitle
 
   const body =
     state.kind === 'new_version'
-      ? READ_CONFIRMATION_COPY.newVersionBody(
+      ? readCopy.newVersionBody(
           state.previousVersion,
           state.previousConfirmedAt ? formatReadDate(state.previousConfirmedAt) : null,
           state.version,
         )
       : state.kind === 'stale_conflict'
-        ? READ_CONFIRMATION_COPY.staleBody
-        : READ_CONFIRMATION_COPY.askBody(state.version)
+        ? readCopy.staleBody
+        : readCopy.askBody(state.version)
 
   const buttonLabel = saving
-    ? READ_CONFIRMATION_COPY.saving
+    ? readCopy.saving
     : staleReloadFailed
-      ? READ_CONFIRMATION_COPY.reloadPolicy
+      ? readCopy.reloadPolicy
       : errorMessage
-        ? READ_CONFIRMATION_COPY.tryAgain
+        ? readCopy.tryAgain
         : state.kind === 'ask'
-          ? READ_CONFIRMATION_COPY.askButton
-          : READ_CONFIRMATION_COPY.confirmVersionButton(state.version)
+          ? readCopy.askButton
+          : readCopy.confirmVersionButton(state.version)
 
   return (
     <section className="rd-ask" aria-labelledby="policy-read-heading">
@@ -536,7 +543,7 @@ function PolicyReadConfirmation({
               className="rd-link"
               onClick={() => setCompareOpen(true)}
             >
-              {READ_CONFIRMATION_COPY.seeWhatChanged}
+              {readCopy.seeWhatChanged}
             </button>
             <VersionCompare
               key={`${state.previousVersion}:${state.version}`}

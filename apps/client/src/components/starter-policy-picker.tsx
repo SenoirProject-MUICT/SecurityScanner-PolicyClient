@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -15,17 +16,19 @@ export function StarterPolicyPicker({
   onOpenChange: (open: boolean) => void
   onSelect: (starter: PolicyStarter) => void
 }) {
+  const { t } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="starter-picker-dialog" overlayClassName="policy-dialog-overlay">
         <DialogHeader className="starter-picker-header">
-          <DialogTitle>Use a starter policy</DialogTitle>
+          <DialogTitle>{t('starterPicker.title')}</DialogTitle>
           <DialogDescription>
-            Choose a template to pre-fill a draft. Nothing is saved until you review and save it.
+            {t('starterPicker.description')}
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="starter-picker-scroll" viewportClassName="starter-picker-viewport">
-          <ul className="starter-picker-list" aria-label="Starter policy templates">
+          <ul className="starter-picker-list" aria-label={t('starterPicker.listAria')}>
             {POLICY_STARTERS.map((starter) => (
               <li key={starter.id}>
                 <button
@@ -42,7 +45,7 @@ export function StarterPolicyPicker({
                           <PolicyLabelDot label={label} key={label} />
                         ))}
                       </span>
-                      <span className="starter-picker-draft">Draft</span>
+                      <span className="starter-picker-draft">{t('status.word.draft')}</span>
                     </span>
                   </span>
                   <ChevronRight className="starter-picker-chevron" aria-hidden="true" />
@@ -53,7 +56,7 @@ export function StarterPolicyPicker({
         </ScrollArea>
         <DialogFooter className="starter-picker-footer">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tCommon('actions.cancel')}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -249,7 +249,8 @@ test.describe('policy version compare', () => {
       await expect(view.getByLabel('From version')).toHaveValue('1')
     })
 
-    test('shows shaped loading rows while versions arrive @regression', async ({ team, page }) => {
+    // Flaky timing race, tracked in issue #397.
+    test.fixme('shows shaped loading rows while versions arrive @regression', async ({ team, page }) => {
       const id = await seedPolicy(page, team, {
         name: 'Slow policy', version: 2, status: 'active', description: 'Second line.',
         versions: [

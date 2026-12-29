@@ -1,4 +1,6 @@
 import { Fragment, useId, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18n from '@/libs/i18n'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -42,6 +44,8 @@ type VersionEnd = 'from' | 'to'
  * it from the byline with its own trigger, or use `PolicyVersionCompareTrigger` below.
  */
 export function VersionCompare({ policy, open, onOpenChange, initialFromVersion, initialToVersion, returnFocus }: VersionCompareProps) {
+  const { t } = useTranslation('policies')
+  const { t: tCommon } = useTranslation('common')
   const [selection, setSelection] = useState<VersionSelection>(() => ({ from: initialFromVersion, to: initialToVersion }))
   const { versions, isLoading, error, errorStatus, refetch } = usePolicyVersions(policy.id, { enabled: open })
 
@@ -83,18 +87,18 @@ export function VersionCompare({ policy, open, onOpenChange, initialFromVersion,
     <DialogContent className="policy-dialog policy-version-compare-dialog" overlayClassName="policy-dialog-overlay" {...finalFocus}>
       <span className="policy-dialog-handle" aria-hidden="true" />
       <DialogHeader className="policy-dialog-header">
-        <DialogTitle>Compare versions</DialogTitle>
-        <DialogDescription>See what changed in the policy text and severity between two versions.</DialogDescription>
+        <DialogTitle>{t('versionCompare.title')}</DialogTitle>
+        <DialogDescription>{t('versionCompare.description')}</DialogDescription>
       </DialogHeader>
       <div className="version-compare-scroll">
         {isLoading ? <VersionCompareSkeleton />
           : error && ordered.length === 0 ? (errorStatus === 401 || errorStatus === 403
-            ? <StateView className="version-compare-state" size="section" headingLevel={3} kind="no-access" title="You can’t view these versions" description="Only people in this workspace can read a policy’s version history." />
-            : <StateView className="version-compare-state" size="section" headingLevel={3} kind="error" title="Versions didn’t load" description={error || 'The server didn’t respond. Check your connection and try again.'} action={{ label: 'Try again', onClick: () => void refetch() }} />)
+            ? <StateView className="version-compare-state" size="section" headingLevel={3} kind="no-access" title={t('versionCompare.noAccessTitle')} description={t('versionCompare.noAccessBody')} />
+            : <StateView className="version-compare-state" size="section" headingLevel={3} kind="error" title={t('versionCompare.loadErrorTitle')} description={error || t('versionCompare.loadErrorBody')} action={{ label: t('policyDetail.common.tryAgain'), onClick: () => void refetch() }} />)
           : ordered.length === 0
-            ? <StateView className="version-compare-state" size="section" headingLevel={3} kind="empty" title="No versions yet" description="Versions show up here after this policy is saved." />
+            ? <StateView className="version-compare-state" size="section" headingLevel={3} kind="empty" title={t('versionCompare.noVersionsTitle')} description={t('versionCompare.noVersionsBody')} />
             : <>
-              {error && <StateNotice kind="error" message="Couldn’t refresh the versions. You’re seeing the ones loaded earlier." action={{ label: 'Try again', onClick: () => void refetch() }} />}
+              {error && <StateNotice kind="error" message={t('versionCompare.refreshError')} action={{ label: t('policyDetail.common.tryAgain'), onClick: () => void refetch() }} />}
               {ordered.length >= 2 && fromVersion && toVersion && <VersionControls versions={ordered} fromVersion={fromVersion} toVersion={toVersion} onSelect={selectVersion} />}
               {ordered.length >= 2 && fromVersion && toVersion && <VersionSeverity fromVersion={fromVersion} toVersion={toVersion} />}
               {pairState && pairState !== 'ready' && fromVersion && toVersion
@@ -108,7 +112,7 @@ export function VersionCompare({ policy, open, onOpenChange, initialFromVersion,
             </>}
       </div>
       <DialogFooter className="policy-dialog-footer">
-        <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>Close</Button>
+        <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{tCommon('actions.close')}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
@@ -116,6 +120,7 @@ export function VersionCompare({ policy, open, onOpenChange, initialFromVersion,
 
 /** A quiet link-style trigger that owns its dialog, ready to drop into the policy meta line or byline. */
 export function PolicyVersionCompareTrigger({ policy, className }: { policy: Policy; className?: string }) {
+  const { t } = useTranslation('policies')
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   return <>
@@ -128,15 +133,16 @@ export function PolicyVersionCompareTrigger({ policy, className }: { policy: Pol
       aria-haspopup="dialog"
       onClick={() => setOpen(true)}
     >
-      Compare versions
+      {t('versionCompare.title')}
     </Button>
     <VersionCompare policy={policy} open={open} onOpenChange={setOpen} returnFocus={() => triggerRef.current} />
   </>
 }
 
-function versionOptionLabel(version: PolicyVersion) {
-  const when = version.createdAt ? formatDay(version.createdAt) : 'date unknown'
-  return `v${version.version} · ${policyLifecycleLabels[version.status]} · ${when}`
+function versionOptionLabel(version: PolicyVersion, language?: string) {
+  const lng = language ?? i18n.language
+  const when = version.createdAt ? formatDay(version.createdAt, lng) : i18n.t('policies:versionCompare.dateUnknown', { lng })
+  return i18n.t('policies:versionCompare.option', { version: version.version, status: policyLifecycleLabels[version.status], when, lng })
 }
 
 function VersionControls({ versions, fromVersion, toVersion, onSelect }: {
@@ -145,19 +151,20 @@ function VersionControls({ versions, fromVersion, toVersion, onSelect }: {
   toVersion: PolicyVersion
   onSelect: (end: VersionEnd, version: number) => void
 }) {
+  const { t, i18n } = useTranslation('policies')
   const idPrefix = useId()
   return <div className="version-compare-controls">
     <div className="version-compare-field">
-      <label htmlFor={`${idPrefix}-from`}>From version</label>
+      <label htmlFor={`${idPrefix}-from`}>{t('versionCompare.fromVersion')}</label>
       <select id={`${idPrefix}-from`} value={fromVersion.version} onChange={(event) => onSelect('from', Number(event.target.value))}>
-        {versions.map((version) => <option key={version.version} value={version.version} disabled={version.version === toVersion.version}>{versionOptionLabel(version)}</option>)}
+        {versions.map((version) => <option key={version.version} value={version.version} disabled={version.version === toVersion.version}>{versionOptionLabel(version, i18n.language)}</option>)}
       </select>
     </div>
     <span className="version-compare-arrow" aria-hidden="true">→</span>
     <div className="version-compare-field">
-      <label htmlFor={`${idPrefix}-to`}>To version</label>
+      <label htmlFor={`${idPrefix}-to`}>{t('versionCompare.toVersion')}</label>
       <select id={`${idPrefix}-to`} value={toVersion.version} onChange={(event) => onSelect('to', Number(event.target.value))}>
-        {versions.map((version) => <option key={version.version} value={version.version} disabled={version.version === fromVersion.version}>{versionOptionLabel(version)}</option>)}
+        {versions.map((version) => <option key={version.version} value={version.version} disabled={version.version === fromVersion.version}>{versionOptionLabel(version, i18n.language)}</option>)}
       </select>
     </div>
   </div>
@@ -165,33 +172,35 @@ function VersionControls({ versions, fromVersion, toVersion, onSelect }: {
 
 /** Severity sits above the text comparison, so a version that only changed severity still shows it. */
 function VersionSeverity({ fromVersion, toVersion }: { fromVersion: PolicyVersion; toVersion: PolicyVersion }) {
+  const { t } = useTranslation('policies')
   const from = policySeverity(fromVersion)
   const to = policySeverity(toVersion)
-  return <p className="version-compare-summary" role="group" aria-label="Severity">
+  return <p className="version-compare-summary" role="group" aria-label={t('policyDetail.spine.severity')}>
     {from === to
-      ? <>Severity is <SeverityWord severity={to} /> in both versions</>
-      : <>Severity changed from <SeverityWord severity={from} /> to <SeverityWord severity={to} /></>}
+      ? <>{t('versionCompare.severityPrefix')} <SeverityWord severity={to} /> {t('versionCompare.severitySameSuffix')}</>
+      : <>{t('versionCompare.severityChangedPrefix')} <SeverityWord severity={from} /> {t('versionCompare.severityChangedMid')} <SeverityWord severity={to} /></>}
   </p>
 }
 
 function VersionPairState({ state, fromVersion, toVersion }: { state: Exclude<VersionComparisonState, 'ready'>; fromVersion: ComparableVersion; toVersion: ComparableVersion }) {
+  const { t } = useTranslation('policies')
   if (state === 'first-version') {
-    return <StateView className="version-compare-state" size="section" headingLevel={3} kind="empty" title="Only one version so far"
-      description={`This policy hasn’t changed since v${fromVersion.version} was saved. Versions to compare show up here after an edit.`} />
+    return <StateView className="version-compare-state" size="section" headingLevel={3} kind="empty" title={t('versionCompare.firstVersionTitle')}
+      description={t('versionCompare.firstVersionBody', { version: fromVersion.version })} />
   }
   if (state === 'identical-text') {
     return <StateView className="version-compare-state" size="section" headingLevel={3} kind="done"
-      title={`No text changes between v${fromVersion.version} and v${toVersion.version}`}
-      description="Both versions have the same policy text. Labels, dates or other details may still differ." />
+      title={t('versionCompare.identicalTitle', { from: fromVersion.version, to: toVersion.version })}
+      description={t('versionCompare.identicalBody')} />
   }
   if (state === 'no-text') {
-    return <StateView className="version-compare-state" size="section" headingLevel={3} kind="empty" title="No policy text to compare"
-      description={`Neither v${fromVersion.version} nor v${toVersion.version} has policy text yet.`} />
+    return <StateView className="version-compare-state" size="section" headingLevel={3} kind="empty" title={t('versionCompare.noTextTitle')}
+      description={t('versionCompare.noTextBody', { from: fromVersion.version, to: toVersion.version })} />
   }
   const legacy = isLegacyBlank(fromVersion) ? fromVersion : toVersion
   return <StateView className="version-compare-state" size="section" headingLevel={3} kind="empty"
-    title={`v${legacy.version} has no saved text`}
-    description="It was saved before policy text history was kept, so there’s nothing to compare. Try comparing two newer versions." />
+    title={t('versionCompare.legacyTitle', { version: legacy.version })}
+    description={t('versionCompare.legacyBody')} />
 }
 
 function isLegacyBlank(version: ComparableVersion) {
@@ -199,33 +208,35 @@ function isLegacyBlank(version: ComparableVersion) {
 }
 
 function VersionOverview({ fromVersion, toVersion, stats }: { fromVersion: PolicyVersion; toVersion: PolicyVersion; stats: TextDiffStats }) {
+  const { t, i18n } = useTranslation('policies')
   return <div className="version-compare-overview">
-    <p className="version-compare-summary" role="status">From v{fromVersion.version} to v{toVersion.version}: {summarizeChanges(stats)}</p>
-    <ul className="version-compare-legend" aria-label="How changes are marked">
-      <li className="version-compare-legend-item"><span className="version-compare-marker version-compare-marker--added" aria-hidden="true">+</span>Added</li>
-      <li className="version-compare-legend-item"><span className="version-compare-marker version-compare-marker--removed" aria-hidden="true">−</span>Removed</li>
-      <li className="version-compare-legend-item"><span className="version-compare-marker version-compare-marker--changed" aria-hidden="true">±</span>Changed</li>
+    <p className="version-compare-summary" role="status">{t('versionCompare.overview', { from: fromVersion.version, to: toVersion.version, summary: summarizeChanges(stats, i18n.language) })}</p>
+    <ul className="version-compare-legend" aria-label={t('versionCompare.legendAria')}>
+      <li className="version-compare-legend-item"><span className="version-compare-marker version-compare-marker--added" aria-hidden="true">+</span>{t('versionCompare.added')}</li>
+      <li className="version-compare-legend-item"><span className="version-compare-marker version-compare-marker--removed" aria-hidden="true">−</span>{t('versionCompare.removed')}</li>
+      <li className="version-compare-legend-item"><span className="version-compare-marker version-compare-marker--changed" aria-hidden="true">±</span>{t('versionCompare.changed')}</li>
     </ul>
   </div>
 }
 
-function pluralize(count: number, singular: string, plural = `${singular}s`) {
-  return count === 1 ? singular : plural
-}
-
-function summarizeChanges(stats: TextDiffStats) {
+function summarizeChanges(stats: TextDiffStats, language?: string) {
+  const lng = language ?? i18n.language
   const parts: string[] = []
-  if (stats.addedWords > 0) parts.push(`${stats.addedWords} ${pluralize(stats.addedWords, 'word')} added`)
-  if (stats.removedWords > 0) parts.push(`${stats.removedWords} ${pluralize(stats.removedWords, 'word')} removed`)
+  const one = (key: string, n: number) => i18n.t(`policies:versionCompare.${key}One` as 'policies:versionCompare.addedWordsOne', { n, lng })
+  const many = (key: string, n: number) => i18n.t(`policies:versionCompare.${key}Many` as 'policies:versionCompare.addedWordsMany', { n, lng })
+  const countText = (key: string, n: number) => (n === 1 ? one(key, n) : many(key, n))
+  if (stats.addedWords > 0) parts.push(countText('addedWords', stats.addedWords))
+  if (stats.removedWords > 0) parts.push(countText('removedWords', stats.removedWords))
   if (!parts.length) {
-    if (stats.addedLines > 0) parts.push(`${stats.addedLines} ${pluralize(stats.addedLines, 'line')} added`)
-    if (stats.removedLines > 0) parts.push(`${stats.removedLines} ${pluralize(stats.removedLines, 'line')} removed`)
-    if (stats.changedLines > 0) parts.push(`${stats.changedLines} ${pluralize(stats.changedLines, 'line')} changed`)
+    if (stats.addedLines > 0) parts.push(countText('addedLines', stats.addedLines))
+    if (stats.removedLines > 0) parts.push(countText('removedLines', stats.removedLines))
+    if (stats.changedLines > 0) parts.push(countText('changedLines', stats.changedLines))
   }
-  return parts.length ? parts.join(', ') : 'policy text changed'
+  return parts.length ? parts.join(', ') : i18n.t('policies:versionCompare.policyTextChanged', { lng })
 }
 
 function VersionDiff({ diff, fromVersion, toVersion }: { diff: VersionTextDiff; fromVersion: PolicyVersion; toVersion: PolicyVersion }) {
+  const { t } = useTranslation('policies')
   const [expandedFolds, setExpandedFolds] = useState<ReadonlySet<number>>(() => new Set())
   function toggleFold(index: number) {
     setExpandedFolds((previous) => {
@@ -235,17 +246,17 @@ function VersionDiff({ diff, fromVersion, toVersion }: { diff: VersionTextDiff; 
       return next
     })
   }
-  return <div className="version-compare-diff" role="group" aria-label={`Text changes from v${fromVersion.version} to v${toVersion.version}`}>
+  return <div className="version-compare-diff" role="group" aria-label={t('versionCompare.textChangesAria', { from: fromVersion.version, to: toVersion.version })}>
     {diff.rows.map((row, index) => {
       if (row.kind !== 'fold') return <DiffLine key={`line-${index}`} line={row} />
       const expanded = expandedFolds.has(index)
-      const label = `${row.count} unchanged ${pluralize(row.count, 'line')}`
+      const label = row.count === 1 ? t('versionCompare.unchangedOne') : t('versionCompare.unchangedMany', { n: row.count })
       return <Fragment key={`fold-${index}`}>
         {expanded && row.lines.map((line, lineIndex) => <DiffLine key={`fold-${index}-${lineIndex}`} line={line} />)}
         <div className="version-compare-fold-row">
           <button type="button" className="version-compare-fold-button" aria-expanded={expanded} onClick={() => toggleFold(index)}>
             {expanded ? <ChevronUp className="version-compare-fold-icon" aria-hidden="true" /> : <ChevronDown className="version-compare-fold-icon" aria-hidden="true" />}
-            {expanded ? `Hide ${label}` : `Show ${label}`}
+            {expanded ? t('versionCompare.hideFold', { label }) : t('versionCompare.showFold', { label })}
           </button>
         </div>
       </Fragment>
@@ -271,17 +282,19 @@ function DiffLine({ line }: { line: TextDiffLine }) {
 }
 
 function VersionSegment({ segment }: { segment: TextDiffSegment }) {
+  const { t } = useTranslation('policies')
   if (segment.kind === 'added') {
-    return <ins className="version-compare-segment version-compare-segment--added"><span className="sr-only">Added: </span>{segment.text}</ins>
+    return <ins className="version-compare-segment version-compare-segment--added"><span className="sr-only">{t('versionCompare.addedSr')}{' '}</span>{segment.text}</ins>
   }
   if (segment.kind === 'removed') {
-    return <del className="version-compare-segment version-compare-segment--removed"><span className="sr-only">Removed: </span>{segment.text}</del>
+    return <del className="version-compare-segment version-compare-segment--removed"><span className="sr-only">{t('versionCompare.removedSr')}{' '}</span>{segment.text}</del>
   }
   return <span>{segment.text}</span>
 }
 
 function VersionCompareSkeleton() {
-  return <LoadingStatus label="Loading policy versions" className="version-compare-skeleton">
+  const { t } = useTranslation('policies')
+  return <LoadingStatus label={t('versionCompare.loadingVersions')} className="version-compare-skeleton">
     <div className="version-compare-skeleton-controls">
       <Skeleton className="version-compare-skeleton-field" />
       <Skeleton className="version-compare-skeleton-field" />

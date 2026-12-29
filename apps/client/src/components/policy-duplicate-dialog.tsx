@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
@@ -8,6 +9,7 @@ import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 
 /** The editor filled in from one policy. Nothing is saved until "Save as draft", which makes a new policy. */
 export function PolicyDuplicateDialog({ policy, onClose }: { policy: Policy; onClose: () => void }) {
+  const { t } = useTranslation('policies')
   const { create, refetchPolicies } = usePolicies()
   const navigate = useWorkspaceNavigate()
   const [source, setSource] = useState(policy)
@@ -27,11 +29,11 @@ export function PolicyDuplicateDialog({ policy, onClose }: { policy: Policy; onC
     const created = await create(input)
     const description = formatPolicyDisplayName(created.name)
     if (signal?.aborted) {
-      toast.success('Draft saved before you cancelled', { description, action: { label: 'Open policy', onClick: () => navigate(`/policies/${created.id}`) } })
+      toast.success(t('duplicate.savedBeforeCancel'), { description, action: { label: t('policyDetail.page.openPolicy'), onClick: () => navigate(`/policies/${created.id}`) } })
       return created
     }
     onClose()
-    toast.success('Draft saved', { description })
+    toast.success(t('overview.page.outcome.draftSaved'), { description })
     navigate(`/policies/${created.id}`)
     return created
   }
