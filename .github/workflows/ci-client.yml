@@ -27,4 +27,6 @@ jobs:
           TZ: UTC
       - name: Script tests
         run: pnpm test:scripts
+      - name: Locale key parity
+        run: pnpm i18n:check
       - run: pnpm nx run-many -t lint typecheck build -p client
