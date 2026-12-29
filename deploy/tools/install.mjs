@@ -27,6 +27,7 @@ import {
   writeOffsiteConfig,
 } from './backup.mjs'
 import { classifyRestoreTarget, formatBackupList, listBackups, restoreBackup } from './restore.mjs'
+import { importInstallation } from './import.mjs'
 import { COMMAND_HELP, isServerCommand, runServerCommand } from './commands.mjs'
 import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
 import { checkUpdate, installRecoveryUnit, repairUpdate, runUpdate, runUpdateFromRequest, validateUpdateArgs } from './update.mjs'
@@ -216,10 +217,81 @@ async function manageRestore(rest, release, compose, owned) {
   })
 }
 
+async function askSecret(prompt) {
+  if (!process.stdin.isTTY) stop('Pass --passphrase-stdin when running without a terminal.')
+  process.stdout.write(prompt)
+  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true })
+  const orig = rl._writeToOutput
+  rl._writeToOutput = function write(text) {
+    if (text !== '\n' && text !== '\r\n') return
+    orig.call(rl, text)
+  }
+  return new Promise((resolve, reject) => {
+    rl.question('', answer => {
+      rl.close()
+      process.stdout.write('\n')
+      resolve(answer)
+    })
+    rl.on('SIGINT', () => {
+      rl.close()
+      reject(Object.assign(new Error('Input stopped. Run the command again.'), { code: 'install' }))
+    })
+  })
+}
+
+async function readStdinLine() {
+  const chunks = []
+  for await (const chunk of process.stdin) chunks.push(chunk)
+  return Buffer.concat(chunks).toString('utf8').replace(/\r?\n$/, '')
+}
+
+async function manageImport(rest, release, compose) {
+  const archivePath = rest[0]
+  if (!archivePath || archivePath.startsWith('-')) {
+    stop('Use: sudo zentra import <file> [--yes] [--passphrase-stdin] [--keep-open-registration]')
+  }
+  const flags = rest.slice(1)
+  const allowed = new Set(['--yes', '--passphrase-stdin', '--keep-open-registration'])
+  if (flags.some(flag => !allowed.has(flag))) {
+    stop('Use: sudo zentra import <file> [--yes] [--passphrase-stdin] [--keep-open-registration]')
+  }
+  const yes = flags.includes('--yes')
+  const passphraseStdin = flags.includes('--passphrase-stdin')
+  const keepOpenRegistration = flags.includes('--keep-open-registration') ? true : undefined
+  const passphrase = passphraseStdin
+    ? await readStdinLine()
+    : await askSecret('Export file passphrase: ')
+  if (!passphrase) stop('Enter the passphrase for this export file.')
+  const secrets = readSecrets(etc)
+  if (!complete(secrets)) stop('There is Zentra data here, but its keys are missing. Restore them before continuing.')
+  const targetKeys = {
+    join_code_encryption_key: secrets.JOIN_CODE_ENCRYPTION_KEY ?? '',
+    email_encryption_key: secrets.EMAIL_ENCRYPTION_KEY ?? '',
+    notification_encryption_key: secrets.NOTIFICATION_ENCRYPTION_KEY ?? '',
+    supabase_service_role_key: secrets.SERVICE_ROLE_KEY ?? '',
+  }
+  await importInstallation({
+    archivePath,
+    passphrase,
+    etcDir: etc,
+    releaseDir,
+    release,
+    targetVersion: number,
+    targetPostgresMajor: parsePostgresMajor(release.postgres),
+    targetKeys,
+    yes,
+    keepOpenRegistration,
+    ask: passphraseStdin ? undefined : ask,
+    print,
+    compose,
+  })
+}
+
 async function manage(compose, settings, owned) {
   const [action, option] = args
   if (action === 'backup') return manageBackup(args.slice(1), compose.release)
   if (action === 'restore') return manageRestore(args.slice(1), compose.release, compose, owned)
+  if (action === 'import') return manageImport(args.slice(1), compose.release, compose)
   if (action === 'address') {
     const rest = args.slice(1)
     const addresses = Object.values(os.networkInterfaces()).flat().filter(Boolean).map(item => item.address)
@@ -403,6 +475,8 @@ try {
     'restore-test-failed', 'restore-volume-failed', 'restore-switch-failed', 'restore-rollback-failed',
     'restore-cleanup-failed', 'restore-cancelled',
     'bad-offsite', 'no-offsite', 'offsite-failed', 'insecure-password-file', 'insecure-ssh-file',
+    'damaged-archive', 'wrong-version', 'wrong-postgres-version', 'wrong-schema',
+    'target-not-empty', 'count-mismatch', 'reencrypt-failed', 'import-failed',
     'unfinished-update', 'older-version', 'too-old-to-update', 'disk-space', 'rollback-failed',
     'verify-failed', 'update-failed', 'bad-journal']
   console.error(safe.includes(error.code) ? failureText(error, mode) :

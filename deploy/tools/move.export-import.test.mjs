@@ -1,0 +1,457 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { test } from 'node:test'
+import { folder } from './fixtures.mjs'
+import {
+  EXPORT_MAGIC,
+  importInstallation,
+  packEncryptedArchive,
+  unpackEncryptedArchive,
+} from './import.mjs'
+import { exportData } from '../../scripts/export-data.mjs'
+
+const refused = code => error => error.code === code
+
+function makeSampleExportBundle(overrides = {}) {
+  const manifest = {
+    format: 1,
+    kind: 'zentra-export',
+    createdAt: '2026-12-30T02:00:00.000Z',
+    version: '1.4.0',
+    postgres: '17.12.0.006',
+    postgresMajor: 17,
+    migrations: ['20261019000000_workspace_join_codes.sql', '20270130000000_backup_audit_area.sql'],
+    openRegistration: true,
+    sourceKeySource: 'join_code_encryption_key',
+    counts: {
+      'auth.users': 2,
+      'public.workspaces': 1,
+      'public.policies': 3,
+      'public.platform_audit_log': 4,
+      'public.workspace_audit_log': 5,
+      'public.email_services': 1,
+      'public.github_app_credentials': 1,
+      'public.notification_channel_secrets': 1,
+      'storage.objects': 1,
+    },
+    ...overrides.manifest,
+  }
+  const sourceKeys = {
+    join_code_encryption_key: 'source-join-secret-' + 'a'.repeat(32),
+    email_encryption_key: 'source-email-secret-' + 'b'.repeat(32),
+    notification_encryption_key: 'source-notif-secret-' + 'c'.repeat(32),
+    supabase_service_role_key: 'source-service-role-' + 'd'.repeat(32),
+    ...overrides.sourceKeys,
+  }
+  const databaseSql = overrides.databaseSql ?? "COPY public.workspaces (id, name) FROM stdin;\n00000000-0000-0000-0000-000000000001\tAcme\n\\.\n"
+  const storageFiles = overrides.storageFiles ?? [{ path: 'avatars/user-1.png', data: Buffer.from('png-avatar-secret-bytes') }]
+  return { manifest, sourceKeys, databaseSql, storageFiles }
+}
+
+function makeFakeImportEnv({
+  targetVersion = '1.4.0',
+  targetPostgresMajor = 17,
+  targetMigrations = ['20261019000000_workspace_join_codes.sql', '20270130000000_backup_audit_area.sql'],
+  emptyCounts = {},
+  importedCounts,
+  encryptedRecords = { 'public.email_services': [{ id: '00000000-0000-0000-0000-000000000010', username_ciphertext: 'gAAAold', credential_ciphertext: 'gAAAold2' }] },
+  failReencrypt = false,
+  failCommit = false,
+  reencryptSql = "DO $$ BEGIN PERFORM 1; END $$;",
+} = {}) {
+  const calls = []
+  const sqlInputs = []
+  const reencryptInputs = []
+  const compose = (action) => {
+    calls.push(`compose:${action}`)
+    if (action === 'readMigrations') return targetMigrations.join('\n')
+    return ''
+  }
+  const runDb = (sql, { queryOnly = false } = {}) => {
+    sqlInputs.push({ sql, queryOnly })
+    if (sql.includes('__ZENTRA_EMPTY_CHECK__')) {
+      return JSON.stringify({
+        'auth.users': 0,
+        'public.workspaces': 0,
+        'public.profiles': 0,
+        'public.policies': 0,
+        'public.platform_setup_owner': 0,
+        'storage.objects': 0,
+        'public.workspace_audit_log': 0,
+        'public.platform_audit_log': 0,
+        ...emptyCounts,
+      })
+    }
+    if (sql.includes('__ZENTRA_STAGE_EXTRACT__')) {
+      const counts = importedCounts ?? {
+        'auth.users': 2,
+        'public.workspaces': 1,
+        'public.policies': 3,
+        'public.platform_audit_log': 4,
+        'public.workspace_audit_log': 5,
+        'public.email_services': 1,
+        'public.github_app_credentials': 1,
+        'public.notification_channel_secrets': 1,
+        'storage.objects': 1,
+      }
+      return JSON.stringify({ counts, records: encryptedRecords })
+    }
+    if (failCommit && sql.includes('backup.imported')) {
+      throw Object.assign(new Error('Simulated commit failure'), { code: 'import-failed' })
+    }
+    return ''
+  }
+  const runReencrypt = (payload) => {
+    reencryptInputs.push(payload)
+    if (failReencrypt) {
+      throw Object.assign(new Error('Could not decrypt saved secrets.'), { code: 'reencrypt-failed' })
+    }
+    return { sql: reencryptSql, counts: { 'public.email_services': 1 } }
+  }
+  return {
+    targetVersion,
+    targetPostgresMajor,
+    targetKeys: {
+      join_code_encryption_key: 'target-join-secret-' + '1'.repeat(32),
+      email_encryption_key: 'target-email-secret-' + '2'.repeat(32),
+      notification_encryption_key: '',
+      supabase_service_role_key: 'target-service-role-' + '3'.repeat(32),
+    },
+    calls,
+    sqlInputs,
+    reencryptInputs,
+    compose,
+    runDb,
+    runReencrypt,
+  }
+}
+
+test('exportData writes a single 0600 encrypted archive read-only with no plaintext secrets', t => {
+  const root = folder(t)
+  const storageDir = path.join(root, 'storage')
+  const envFile = path.join(root, 'backend.env')
+  const outputPath = path.join(root, 'zentra-move.zexport')
+  fs.mkdirSync(path.join(storageDir, 'avatars'), { recursive: true })
+  fs.writeFileSync(path.join(storageDir, 'avatars', 'owner.png'), Buffer.from('SECRET_PNG_DATA_XYZ'))
+  fs.writeFileSync(envFile, [
+    'POLICYDESK_SUPABASE_URL=http://127.0.0.1:54321',
+    'POLICYDESK_SUPABASE_SERVICE_ROLE_KEY=legacy-service-role-secret-999',
+  ].join('\n'))
+
+  const dockerCalls = []
+  const run = (cmd, args) => {
+    dockerCalls.push({ cmd, args })
+    if (args.includes('pg_dump')) {
+      return { status: 0, stdout: 'COPY public.workspaces FROM stdin;\nSECRET_DB_ROW_ABC\n\\.\n', stderr: '' }
+    }
+    if (args.some(a => typeof a === 'string' && a.includes('server_version'))) {
+      return { status: 0, stdout: '17.12.0.006\n', stderr: '' }
+    }
+    if (args.some(a => typeof a === 'string' && a.includes('schema_migrations'))) {
+      return { status: 0, stdout: '20261019000000_workspace_join_codes.sql\n20270130000000_backup_audit_area.sql\n', stderr: '' }
+    }
+    if (args.some(a => typeof a === 'string' && a.includes('openRegistration'))) {
+      return { status: 0, stdout: 't\n', stderr: '' }
+    }
+    if (args.some(a => typeof a === 'string' && a.includes('__ZENTRA_COUNTS__'))) {
+      return { status: 0, stdout: JSON.stringify({ 'auth.users': 2, 'public.workspaces': 1 }), stderr: '' }
+    }
+    return { status: 0, stdout: '', stderr: '' }
+  }
+
+  const printed = []
+  const result = exportData({
+    outputPath,
+    envFile,
+    storageDir,
+    dbContainer: 'supabase_db_test',
+    version: '1.4.0',
+    passphrase: 'correct horse battery staple',
+    run,
+    print: line => printed.push(line),
+  })
+
+  assert.equal(result.ok, true)
+  const stat = fs.lstatSync(outputPath)
+  assert.equal(stat.mode & 0o777, 0o600)
+  const raw = fs.readFileSync(outputPath)
+  assert.ok(raw.subarray(0, EXPORT_MAGIC.length).equals(EXPORT_MAGIC))
+  assert.equal(raw.includes('SECRET_PNG_DATA_XYZ'), false)
+  assert.equal(raw.includes('SECRET_DB_ROW_ABC'), false)
+  assert.equal(raw.includes('legacy-service-role-secret-999'), false)
+  assert.ok(printed.join('\n').includes('GitHub App keys'))
+  // Never runs mutating SQL or stops containers.
+  assert.equal(
+    dockerCalls.some(c => c.args.some(a => /\b(stop|reset|insert|update|delete|truncate)\b/i.test(String(a).replaceAll('ON_ERROR_STOP=1', '')))),
+    false,
+  )
+
+  const unpacked = unpackEncryptedArchive(raw, 'correct horse battery staple')
+  assert.equal(unpacked.manifest.version, '1.4.0')
+  assert.equal(unpacked.manifest.postgresMajor, 17)
+  assert.equal(unpacked.manifest.openRegistration, true)
+  assert.equal(unpacked.manifest.sourceKeySource, 'supabase_service_role_key')
+  assert.equal(unpacked.storageFiles.length, 1)
+  assert.equal(unpacked.storageFiles[0].path, 'avatars/owner.png')
+  assert.equal(unpacked.storageFiles[0].data.toString(), 'SECRET_PNG_DATA_XYZ')
+})
+
+test('happy-path import decrypts, checks counts, clears stale queues, re-encrypts, writes pictures and handles openRegistration prompt', async t => {
+  const root = folder(t)
+  const archivePath = path.join(root, 'move.zexport')
+  const storageDir = path.join(root, 'server-storage')
+  fs.mkdirSync(storageDir, { recursive: true })
+  const bundle = makeSampleExportBundle()
+  fs.writeFileSync(archivePath, packEncryptedArchive(bundle, 'move-passphrase-123'), { mode: 0o600 })
+
+  const env = makeFakeImportEnv()
+  const prompts = []
+  const printed = []
+  const result = await importInstallation({
+    archivePath,
+    passphrase: 'move-passphrase-123',
+    storageDir,
+    targetVersion: env.targetVersion,
+    targetPostgresMajor: env.targetPostgresMajor,
+    targetKeys: env.targetKeys,
+    compose: env.compose,
+    runDb: env.runDb,
+    runReencrypt: env.runReencrypt,
+    ask: async q => { prompts.push(q); return 'n' },
+    print: line => printed.push(line),
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(prompts.length, 1)
+  assert.match(prompts[0], /Anyone who can reach this server can register\. Keep it that way\? \[y\/N\]/)
+  assert.equal(result.openRegistration, false)
+
+  // Storage picture imported cleanly.
+  assert.equal(fs.readFileSync(path.join(storageDir, 'avatars', 'user-1.png'), 'utf8'), 'png-avatar-secret-bytes')
+
+  // App stopped before import and started after.
+  assert.ok(env.calls.includes('compose:stopApp'))
+  assert.ok(env.calls.includes('compose:up'))
+  assert.ok(env.calls.indexOf('compose:stopApp') < env.calls.indexOf('compose:up'))
+
+  // Re-encryption invoked with source keys in memory and target keys.
+  assert.equal(env.reencryptInputs.length, 1)
+  assert.equal(env.reencryptInputs[0].source_keys.join_code_encryption_key, bundle.sourceKeys.join_code_encryption_key)
+  assert.equal(env.reencryptInputs[0].target_keys.join_code_encryption_key, env.targetKeys.join_code_encryption_key)
+
+  // Commit SQL clears stale email_outbox, channel deliveries, sessions, sets openRegistration=false, uses replica mode, and logs audit entry.
+  const commitSql = env.sqlInputs.find(entry => entry.sql.includes('backup.imported'))?.sql ?? ''
+  assert.match(commitSql, /SET session_replication_role = replica;/i)
+  assert.match(commitSql, /SET session_replication_role = DEFAULT;/i)
+  assert.match(commitSql, /public\.email_outbox/)
+  assert.match(commitSql, /public\.close_email\(v_job, 'cancelled', 'imported'\)/)
+  assert.match(commitSql, /public\.notification_channel_deliveries/)
+  assert.match(commitSql, /auth\.sessions/)
+  assert.match(commitSql, /openRegistration', false/)
+  assert.match(commitSql, /DO \$\$ BEGIN PERFORM 1; END \$\$/)
+
+  // Zero secrets printed.
+  const allPrinted = printed.join('\n')
+  assert.equal(allPrinted.includes(bundle.sourceKeys.join_code_encryption_key), false)
+  assert.equal(allPrinted.includes(env.targetKeys.join_code_encryption_key), false)
+})
+
+test('import refuses wrong Zentra version, wrong Postgres major, and wrong migrations', async t => {
+  const root = folder(t)
+  const archivePath = path.join(root, 'move.zexport')
+  const storageDir = path.join(root, 'storage')
+  fs.mkdirSync(storageDir, { recursive: true })
+  fs.writeFileSync(archivePath, packEncryptedArchive(makeSampleExportBundle(), 'pw'), { mode: 0o600 })
+
+  const wrongVer = makeFakeImportEnv({ targetVersion: '1.5.0' })
+  await assert.rejects(
+    () => importInstallation({
+      archivePath, passphrase: 'pw', storageDir,
+      targetVersion: wrongVer.targetVersion, targetPostgresMajor: wrongVer.targetPostgresMajor,
+      targetKeys: wrongVer.targetKeys, compose: wrongVer.compose, runDb: wrongVer.runDb, runReencrypt: wrongVer.runReencrypt,
+    }),
+    refused('wrong-version'),
+  )
+  assert.equal(wrongVer.sqlInputs.length, 0)
+
+  const wrongPg = makeFakeImportEnv({ targetPostgresMajor: 16 })
+  await assert.rejects(
+    () => importInstallation({
+      archivePath, passphrase: 'pw', storageDir,
+      targetVersion: wrongPg.targetVersion, targetPostgresMajor: wrongPg.targetPostgresMajor,
+      targetKeys: wrongPg.targetKeys, compose: wrongPg.compose, runDb: wrongPg.runDb, runReencrypt: wrongPg.runReencrypt,
+    }),
+    refused('wrong-postgres-version'),
+  )
+
+  const wrongMig = makeFakeImportEnv({ targetMigrations: ['20261019000000_workspace_join_codes.sql'] })
+  await assert.rejects(
+    () => importInstallation({
+      archivePath, passphrase: 'pw', storageDir,
+      targetVersion: wrongMig.targetVersion, targetPostgresMajor: wrongMig.targetPostgresMajor,
+      targetKeys: wrongMig.targetKeys, compose: wrongMig.compose, runDb: wrongMig.runDb, runReencrypt: wrongMig.runReencrypt,
+    }),
+    refused('wrong-schema'),
+  )
+})
+
+test('import refuses non-empty target server without touching data or storage', async t => {
+  const root = folder(t)
+  const archivePath = path.join(root, 'move.zexport')
+  const storageDir = path.join(root, 'storage')
+  fs.mkdirSync(storageDir, { recursive: true })
+  fs.writeFileSync(archivePath, packEncryptedArchive(makeSampleExportBundle(), 'pw'), { mode: 0o600 })
+
+  for (const field of [
+    'auth.users',
+    'public.workspaces',
+    'public.profiles',
+    'public.policies',
+    'public.platform_setup_owner',
+    'storage.objects',
+    'public.workspace_audit_log',
+    'public.platform_audit_log',
+  ]) {
+    const env = makeFakeImportEnv({ emptyCounts: { [field]: 1 } })
+    await assert.rejects(
+      () => importInstallation({
+        archivePath, passphrase: 'pw', storageDir,
+        targetVersion: env.targetVersion, targetPostgresMajor: env.targetPostgresMajor,
+        targetKeys: env.targetKeys, compose: env.compose, runDb: env.runDb, runReencrypt: env.runReencrypt,
+      }),
+      refused('target-not-empty'),
+      field,
+    )
+    assert.equal(env.reencryptInputs.length, 0)
+    assert.equal(fs.readdirSync(storageDir).length, 0)
+  }
+})
+
+test('import refuses wrong passphrase, tampered header/ciphertext/tag, and unsafe paths', async t => {
+  const root = folder(t)
+  const storageDir = path.join(root, 'storage')
+  fs.mkdirSync(storageDir, { recursive: true })
+  const good = packEncryptedArchive(makeSampleExportBundle(), 'good-pass')
+
+  // Wrong passphrase
+  assert.throws(() => unpackEncryptedArchive(good, 'wrong-pass'), refused('damaged-archive'))
+
+  // Wrong magic
+  assert.throws(() => unpackEncryptedArchive(Buffer.from('NOT-ZENTRA-EXPORT'), 'good-pass'), refused('damaged-archive'))
+
+  // Tampered header (AAD mismatch)
+  const headerTampered = Buffer.from(good)
+  const headerPos = headerTampered.indexOf(Buffer.from('"n":16384'))
+  assert.ok(headerPos > 0)
+  headerTampered[headerPos + 6] = headerTampered[headerPos + 6] === 0x36 ? 0x37 : 0x36
+  assert.throws(() => unpackEncryptedArchive(headerTampered, 'good-pass'), refused('damaged-archive'))
+
+  // Tampered ciphertext byte
+  const ctTampered = Buffer.from(good)
+  const nlPos = ctTampered.indexOf(0x0a, EXPORT_MAGIC.length)
+  ctTampered[nlPos + 10] ^= 0xff
+  assert.throws(() => unpackEncryptedArchive(ctTampered, 'good-pass'), refused('damaged-archive'))
+
+  // Tampered GCM tag byte
+  const tagTampered = Buffer.from(good)
+  tagTampered[tagTampered.length - 1] ^= 0xff
+  assert.throws(() => unpackEncryptedArchive(tagTampered, 'good-pass'), refused('damaged-archive'))
+
+  // Path traversal inside archive
+  const badPathArchive = packEncryptedArchive(
+    makeSampleExportBundle({ storageFiles: [{ path: '../escape.png', data: Buffer.from('evil') }] }),
+    'pw',
+    { allowUnsafePathsForTest: true },
+  )
+  assert.throws(() => unpackEncryptedArchive(badPathArchive, 'pw'), refused('damaged-archive'))
+
+  // Truncated file
+  assert.throws(() => unpackEncryptedArchive(good.subarray(0, good.length - 20), 'good-pass'), refused('damaged-archive'))
+})
+
+test('import leaves target DB and storage untouched when reencrypt or commit fails', async t => {
+  const root = folder(t)
+  const archivePath = path.join(root, 'move.zexport')
+  const storageDir = path.join(root, 'storage')
+  fs.mkdirSync(storageDir, { recursive: true })
+  fs.writeFileSync(archivePath, packEncryptedArchive(makeSampleExportBundle(), 'pw'), { mode: 0o600 })
+
+  const reencFail = makeFakeImportEnv({ failReencrypt: true })
+  await assert.rejects(
+    () => importInstallation({
+      archivePath, passphrase: 'pw', storageDir, yes: true,
+      targetVersion: reencFail.targetVersion, targetPostgresMajor: reencFail.targetPostgresMajor,
+      targetKeys: reencFail.targetKeys, compose: reencFail.compose, runDb: reencFail.runDb, runReencrypt: reencFail.runReencrypt,
+    }),
+    refused('reencrypt-failed'),
+  )
+  assert.equal(reencFail.sqlInputs.some(e => e.sql.includes('backup.imported')), false)
+  assert.equal(fs.readdirSync(storageDir).length, 0)
+
+  const commitFail = makeFakeImportEnv({ failCommit: true })
+  await assert.rejects(
+    () => importInstallation({
+      archivePath, passphrase: 'pw', storageDir, yes: true,
+      targetVersion: commitFail.targetVersion, targetPostgresMajor: commitFail.targetPostgresMajor,
+      targetKeys: commitFail.targetKeys, compose: commitFail.compose, runDb: commitFail.runDb, runReencrypt: commitFail.runReencrypt,
+    }),
+    refused('import-failed'),
+  )
+  // Storage files written before commit must be rolled back on commit failure.
+  assert.equal(fs.existsSync(path.join(storageDir, 'avatars', 'user-1.png')), false)
+
+  // Count mismatch fails in staging before re-encrypt or commit.
+  const countMismatch = makeFakeImportEnv({ importedCounts: { 'auth.users': 99 } })
+  await assert.rejects(
+    () => importInstallation({
+      archivePath, passphrase: 'pw', storageDir, yes: true,
+      targetVersion: countMismatch.targetVersion, targetPostgresMajor: countMismatch.targetPostgresMajor,
+      targetKeys: countMismatch.targetKeys, compose: countMismatch.compose, runDb: countMismatch.runDb, runReencrypt: countMismatch.runReencrypt,
+    }),
+    refused('count-mismatch'),
+  )
+  assert.equal(countMismatch.reencryptInputs.length, 0)
+  assert.equal(countMismatch.sqlInputs.some(e => e.sql.includes('backup.imported')), false)
+})
+
+test('import keeps openRegistration true when operator answers y', async t => {
+  const root = folder(t)
+  const archivePath = path.join(root, 'move.zexport')
+  const storageDir = path.join(root, 'storage')
+  fs.mkdirSync(storageDir, { recursive: true })
+  fs.writeFileSync(archivePath, packEncryptedArchive(makeSampleExportBundle(), 'pw'), { mode: 0o600 })
+
+  const env = makeFakeImportEnv()
+  const result = await importInstallation({
+    archivePath, passphrase: 'pw', storageDir,
+    targetVersion: env.targetVersion, targetPostgresMajor: env.targetPostgresMajor,
+    targetKeys: env.targetKeys, compose: env.compose, runDb: env.runDb, runReencrypt: env.runReencrypt,
+    ask: async () => 'y',
+  })
+  assert.equal(result.openRegistration, true)
+  const commitSql = env.sqlInputs.find(entry => entry.sql.includes('backup.imported'))?.sql ?? ''
+  assert.match(commitSql, /openRegistration', true/)
+})
+
+test('import parses JSON stage output even when psql prints command tags like ROLLBACK', async t => {
+  const root = folder(t)
+  const archivePath = path.join(root, 'move.zexport')
+  const storageDir = path.join(root, 'storage')
+  fs.mkdirSync(storageDir, { recursive: true })
+  fs.writeFileSync(archivePath, packEncryptedArchive(makeSampleExportBundle(), 'pw'), { mode: 0o600 })
+
+  const env = makeFakeImportEnv()
+  const baseRunDb = env.runDb
+  const noisyRunDb = (sql, opts) => {
+    const out = baseRunDb(sql, opts)
+    if (sql.includes('__ZENTRA_STAGE_EXTRACT__')) return `BEGIN\nSET\nDO\n${out}\nROLLBACK\n`
+    return out
+  }
+  const result = await importInstallation({
+    archivePath, passphrase: 'pw', storageDir, yes: true,
+    targetVersion: env.targetVersion, targetPostgresMajor: env.targetPostgresMajor,
+    targetKeys: env.targetKeys, compose: env.compose, runDb: noisyRunDb, runReencrypt: env.runReencrypt,
+  })
+  assert.equal(result.ok, true)
+})
