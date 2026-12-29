@@ -2,41 +2,109 @@
 
 Installations update to the latest **published GitHub release**, never to `main`. Merging to `main` changes nothing for people who already run the app until you publish a release.
 
-## How Zentra gets its version
+## The version comes from the tag
 
-The release tag sets the version. Code on `v1.4.0` shows `v1.4.0`. A development copy that contains that release shows its commit and the release it is based on. A copy without Git or release tags shows `dev`.
+The release tag sets the version. Code on `v1.4.0` shows `v1.4.0`; a development copy that contains that release shows its commit and the release it is based on. `package.json` is not read for the version.
 
-For packaged builds, give the client build `POLICYDESK_APP_VERSION` and set the same value for the API or put it in a `VERSION` file at the project root.
+The tag must look like `vX.Y.Z` and must be higher than every finished (not pre-release, not draft) release.
 
-## The first tag-based release
+## Publish a release
 
-Use the current [Release workflow](../.github/workflows/release.yml) for `v0.2.0`. Tag the merged commit on `main` and push the tag. This workflow still checks the root `package.json`, which is set to `0.2.0` for this transition.
+1. On GitHub open **Releases** and choose **Draft a new release**.
+2. Choose a tag: type `v1.4.0`, choose **Create new tag on publish**, and target `main`.
+3. Press **Generate release notes**, then edit them. Start with two or three sentences for users. Groups come from [`.github/release.yml`](../.github/release.yml).
+4. Tick **Set as a pre-release**. If you forget, the workflow marks it a pre-release first.
+5. Choose **Publish release**.
+6. Open the workflow run. When GitHub shows **Review deployments**, choose the `release` environment and **Approve and deploy**.
 
-Older updaters also check that number. A copy that skips this release needs to run `pnpm update-app --version v0.2.0` once or update with `git pull`. Include this note in the first three release descriptions.
+Pushing a tag by itself does nothing. Only publishing a release starts the workflow.
 
-## After the release workflow changes
+Once the workflow finishes, the release loses its pre-release mark and Zentra installations offer it. They check the release list every hour, or at once with **Check now**.
 
-1. Open **Releases** on GitHub and draft a new release.
-2. Choose a new tag such as `v1.4.0`. Choose **Create new tag on publish** and target `main`.
-3. Generate the release notes and edit them. Start with two or three sentences for users.
-4. Mark it as a pre-release and publish.
-5. When GitHub asks, open the workflow run and choose **Review deployments**, then **Approve and deploy**.
+## What the release workflow does
 
-Once the workflow clears the pre-release mark, Zentra offers the update within an hour. **Check now** refreshes the list immediately.
+[`release.yml`](../.github/workflows/release.yml) starts on `release: types: [published]`, runs on the tag commit, and works through four jobs. One release runs at a time; a second waits.
 
-## Edit the description
+| Job | Work | Rights | If it fails |
+| --- | --- | --- | --- |
+| **prepare** | Mark the release as a pre-release first. Check the tag is `vX.Y.Z`, higher than every finished release, on `main`, that CI passed for that commit, and that no released migration was edited or deleted. Check the licence and notice files of the copied images. If migrations were added and the notes have no "Database changes" heading, add it. | Edit releases, read Actions | Stays a pre-release. The run says what to fix |
+| **build** | Build `web`, `api`, `migrate` and `tools` for x86 on an x86 runner and ARM on an ARM runner, with the version tag given to every build | Write packages | Stays a pre-release |
+| **images** | Join both processors under the version tag, copy the pinned Supabase and Caddy images unchanged to `ghcr.io`, and record every image digest | Write packages | Stays a pre-release |
+| **test** | Check the release files and run the tools, packaging and release script tests with exactly the built image digests. Install, update, failed update and restore tests join this job as those changes land | Read | Stays a pre-release |
+| **release** | **Waits for environment approval.** Build `release.json` and `install.sh`, sign `release.json` with cosign and GitHub's workflow identity, attach `install.sh`, `release.json` and `release.json.sigstore.json`, remove the pre-release mark, set **Latest** when this is the highest version, and post the Discord message | Edit releases, sign, read packages | Stays a pre-release. Run the job again |
 
-On GitHub open **Releases**, choose the release, click the pencil, and **Update release**. Admins read it before updating, and everyone can read it later under **What's new**. A running app picks up edits within an hour.
+Notes:
 
-[`scripts/release-notes.mjs`](../scripts/release-notes.mjs) writes the first draft from commit titles, so use conventional titles (`feat:`, `fix:`, `feat!:` for a breaking change). Preview it with `node scripts/release-notes.mjs vX.Y.Z` after tagging locally.
+- Only **release** removes the pre-release mark, after every file is attached. Run **release** again after a failure outside our code.
+- Changes made with the workflow's own token do not start workflows again, so the workflow never loops.
+- Copied images keep their licence and notice files in [`deploy/licenses`](../deploy/licenses). When a pinned image changes, review its licence and update [`deploy/licenses/manifest.json`](../deploy/licenses/manifest.json) and [`deploy/licenses/NOTICE.txt`](../deploy/licenses/NOTICE.txt); `node scripts/release/licenses.mjs` and the packaging check fail until they match.
+- A failed run can be run again for the same tag when the cause was outside our code. If code must change, publish a higher version. Never move or reuse a tag.
+
+### The short moment without a mark
+
+If the pre-release box was not ticked, the release briefly looks finished until **prepare** starts. Two rules keep that harmless:
+
+- A server offers a release only when the GitHub release list shows `release.json` **and** its signature attached, and the update helper checks again.
+- `releases/latest/download/install.sh` answers "not found" in that moment. Ticking the box is still better.
+
+## Signing and protections
+
+`release.json` lists the exact fingerprint of every image, the Compose files, the migrations, the Postgres version and the oldest version that can update directly (`minimumFrom`, default `0.0.0`; set the repository variable `ZENTRA_MINIMUM_FROM` to demand a stop in between). It is signed with [cosign](https://docs.sigstore.dev/cosign/verifying/verify/) and GitHub's own identity for this workflow, so there is no key to lose. A server accepts it only from this repository, from `release.yml`, for that tag. `install.sh` contains the fingerprint of the `tools` image, which checks everything else.
+
+Instead of a locked release, three protections apply:
+
+1. **Tag rule for `v*`**: only the people from question 3 of the plan can create tags, and nobody can move or delete them.
+2. **`release` environment** with required reviewers. Do not turn on "prevent self-review" while one person releases.
+3. **Daily check**: [`release-files-check.yml`](../.github/workflows/release-files-check.yml) runs `scripts/release/check-releases.mjs`. It verifies each published release's signature, its files against the signed fingerprints, its migrations and `install.sh`, and raises a Discord alarm in the `DISCORD_WEBHOOK_URL` channel when something differs.
+
+Renaming the repository makes old servers refuse new releases because its name is part of the signature check. A bridge release is needed first.
+
+## One-time setup by an owner
+
+Do these once, before the first company release:
+
+1. In the organization settings, allow public packages. After the first run, set each new package to **Public** (new packages start private, and making a package public cannot be undone).
+2. Add the tag rule for `v*`: the release team can create tags; nobody can update or delete them.
+3. Create the `release` environment under **Settings → Environments** and add the required reviewers. Leave "prevent self-review" off while one person releases.
+4. Optionally set the repository variable `ZENTRA_MINIMUM_FROM` when a release needs a stop on the way; leave it unset for `0.0.0`.
+5. The Discord messages use the existing `DISCORD_WEBHOOK_URL` repository secret. Without it, no message is sent.
+
+## Dry run and local checks
+
+Exercise the release pipeline end to end without signing or publishing:
+
+```sh
+node scripts/release/dry-run.mjs --tag v1.4.0 --out /tmp/zentra-release-dry-run
+```
+
+It checks the tag format, version order, commit, licences and notices, builds `release.json`, renders `install.sh`, adds the Database changes heading to the notes, and verifies the result with the same parser and file checks the `tools` image uses. Add `--images images.json` to use real image digests, `--releases releases.json` for the published release list, and `--no-branch-check` outside a checkout of `main`.
+
+Other helpers:
+
+| Command | What it does |
+| --- | --- |
+| `node scripts/release/tag.mjs v1.4.0` | Check the tag format and print its version |
+| `node scripts/release/order.mjs v1.4.0 --releases releases.json` | Check it is higher than every finished release |
+| `node scripts/release/migrations.mjs --previous v1.3.0 --current HEAD` | List added migrations and fail if a released migration was edited or deleted |
+| `node scripts/release/licenses.mjs` | Check licence and notice files for copied images |
+| `node scripts/release/manifest.mjs --tag v1.4.0 --commit <sha> --images images.json --out release.json` | Build `release.json` |
+| `node scripts/release/install-script.mjs --version 1.4.0 --tools <image> --out install.sh` | Render `install.sh` for a release |
+| `node scripts/release-notes.mjs v1.4.0` | Print the Database changes section for added migrations |
+| `node scripts/release-notes.mjs v1.4.0 --notes notes.md --write` | Add the Database changes heading to a notes file when missing |
+| `node scripts/release/check-releases.mjs` | Daily check of every published release |
+| `pnpm test:scripts` | The `node --test` tests for the release scripts |
+
+### Editing the description
+
+On GitHub open **Releases**, choose the release, click the pencil and **Update release**. Admins read it before updating, and everyone can read it later under **What's new**. A running app picks up edits within an hour.
 
 | In the description | What the app does with it |
 | --- | --- |
 | The `<!-- Highlights: … -->` comment | Hidden. Replace it with a short summary for users. |
-| A heading containing **Database changes** | Marks the release as changing the database. Keep it when migrations were added. |
-| A heading containing **Breaking changes** | Marks the release as breaking. Add it by hand if the commits did not say so, and explain what to do. |
+| A heading containing **Database changes** | Marks the release as changing the database. Keep it when migrations were added; the workflow adds it when missing. |
+| A heading containing **Breaking changes** | Marks the release as breaking. Add it by hand and explain what to do. |
 
-Markdown headings, lists, bold, italics, code and links are shown. HTML and images are not: they appear as text or as a link.
+Use conventional pull request titles (`feat:`, `fix:`, `feat!:` for a breaking change) so GitHub's generated notes and the break markings are right. Markdown headings, lists, bold, italics, code and links are shown. HTML and images are not: they appear as text or as a link.
 
 ## What the updater relies on
 

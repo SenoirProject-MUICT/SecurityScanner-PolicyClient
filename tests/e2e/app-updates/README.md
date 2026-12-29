@@ -9,7 +9,7 @@
 | `progress.screen.spec.ts` | Progress screen across a restart, success and rollback | stack | @smoke |
 | `updater.command.spec.ts` | `pnpm update-app` on a throwaway clone (not Windows) | mock | @smoke @regression |
 | `releases.listing.spec.ts` | Pagination, drafts, prereleases, offline cache | mock | @regression |
-| `releases.notes.spec.ts` | `scripts/release-notes.mjs` | mock | @regression |
+| `releases.notes.spec.ts` | `scripts/release-notes.mjs` Database changes part | mock | @regression |
 
 The browser specs answer `/updates` themselves, so nothing asks GitHub. A real update across restarts, with
 database rollback, is the verify skill's `harness/journeys/app-update.mjs` (see `features/app-updates.md`).

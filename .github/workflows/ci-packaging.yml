@@ -23,6 +23,8 @@ jobs:
       - uses: ./.github/actions/setup-node
       - uses: ./.github/actions/reserve-test-ports
       - run: node --test deploy/ci/*.test.mjs deploy/tools/*.test.mjs
+      - name: Licence and notice files of the copied images
+        run: node scripts/release/licenses.mjs
       - run: bash deploy/ci/parity.sh
 
   stack:

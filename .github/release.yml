@@ -1,0 +1,26 @@
+# Groups for GitHub's "Generate release notes" button (docs/releasing.md). The release workflow keeps
+# only the "Database changes" part of its own notes, because the app looks for that heading.
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+    authors:
+      - dependabot[bot]
+  categories:
+    - title: Breaking changes
+      labels:
+        - breaking
+    - title: Database changes
+      labels:
+        - Database changes
+    - title: New features
+      labels:
+        - feature
+        - enhancement
+    - title: Fixes
+      labels:
+        - bug
+        - fix
+    - title: Other changes
+      labels:
+        - "*"
