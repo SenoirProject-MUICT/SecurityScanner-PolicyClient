@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { SettingsUnavailableNotice } from '@/components/settings-unavailable-notice'
@@ -9,6 +10,7 @@ import { useReviewSettings } from '@/libs/scan-reviews/hooks'
 
 /** `ready` once what sits above has loaded, so a link to the switch lands where it stays. */
 export function ApprovalSetting({ canManage, ready }: { canManage: boolean; ready: boolean }) {
+  const { t } = useTranslation('reviews')
   const { settings, failed, refetch, save, saving } = useReviewSettings()
   const row = useRef<HTMLDivElement>(null)
   const { hash } = useLocation()
@@ -21,18 +23,18 @@ export function ApprovalSetting({ canManage, ready }: { canManage: boolean; read
   }, [linked])
 
   if (!settings) return failed
-    ? <SettingsUnavailableNotice message="The pull request approval setting couldn’t be loaded right now." onRetry={() => void refetch()} />
-    : <LoadingStatus label="Loading pull request approval setting"><Skeleton className="loading-detail-copy" /></LoadingStatus>
+    ? <SettingsUnavailableNotice message={t('securityReviews.selfApproval.loadFailed')} onRetry={() => void refetch()} />
+    : <LoadingStatus label={t('securityReviews.selfApproval.loading')}><Skeleton className="loading-detail-copy" /></LoadingStatus>
 
   // Only the stored value: the switch moves once the change is saved.
   const checked = settings.allow_self_approval
   return <div ref={row}>
-    <SettingsRow label="Let people approve their own pull requests" help="When off, someone other than the author has to mark a pull request safe." helpId="self-approval-help" htmlFor="self-approval">
+    <SettingsRow label={t('securityReviews.selfApproval.setting')} help={t('securityReviews.selfApproval.help')} helpId="self-approval-help" htmlFor="self-approval">
       <div className="policy-review-control">
         <Switch id="self-approval" checked={checked} readOnly={!canManage || saving} aria-describedby={canManage ? 'self-approval-help' : 'self-approval-help self-approval-permission'} onCheckedChange={(next) => save(next)} />
-        <span role="status">{saving ? 'Saving…' : <span aria-hidden="true">{checked ? 'On' : 'Off'}</span>}</span>
+        <span role="status">{saving ? t('securityReviews.selfApproval.saving') : <span aria-hidden="true">{checked ? t('securityReviews.selfApproval.on') : t('securityReviews.selfApproval.off')}</span>}</span>
       </div>
-      {!canManage && <p className="policy-review-note" id="self-approval-permission">Only the workspace owner can change this.</p>}
+      {!canManage && <p className="policy-review-note" id="self-approval-permission">{t('securityReviews.selfApproval.ownerOnly')}</p>}
     </SettingsRow>
   </div>
 }

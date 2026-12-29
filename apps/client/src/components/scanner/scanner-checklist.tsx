@@ -15,8 +15,11 @@ const plain = (text: string) => text.toLowerCase().replace(/[.\s]+$/, '')
 const sameAsLabel = (step: ScannerConnectionStep) => plain(step.detail) === plain(stepLabels[step.key] ?? '')
 
 /** The result of Test connection, one row per step. The state is written out, never only coloured. */
+import { useTranslation } from 'react-i18next'
+
 export function ScannerChecklist({ steps }: { steps: ScannerConnectionStep[] }) {
-  return <ul aria-label="Connection checks" className="divide-y divide-[var(--border-subtle)]">
+  const { t } = useTranslation('reviews')
+  return <ul aria-label={t('scanner.checklist.aria')} className="divide-y divide-[var(--border-subtle)]">
     {steps.map((step) => {
       const { Icon, tone } = icons[step.state]
       const actions = step.problem ? problemActions(step.problem) : []

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useId, type CSSProperties, type ReactNode } from 'react'
 import { StatusLabel, type StatusKind } from '@/components/status-label'
 import { cn } from '@/libs/utils'
@@ -78,6 +79,7 @@ export type SplitRowsProps = ChartStateProps & TableProps & {
 
 /** A legend, then one segmented bar per row, all on the same scale. */
 export function SplitRows({ label, nameHeading, series, rows, lead, legendCounts = true, loading, error, empty, table, onTableChange, hideToggle, footer }: SplitRowsProps) {
+  const { t } = useTranslation('reviews')
   const id = useId()
   const [showTable, toggleTable] = useTableView(table, onTableChange)
   const sum = (values: Record<string, number> | null) => series.reduce((total, part) => total + (values?.[part.key] ?? 0), 0)
@@ -88,12 +90,12 @@ export function SplitRows({ label, nameHeading, series, rows, lead, legendCounts
     <ChartState label={label} loading={loading} error={error} empty={empty} hasData={rows.length > 0} skeleton="rows">
       <div className="chart-lead">
         {lead && <span>{lead}</span>}
-        <ChartLegend label={`${label} totals`} items={series.map((part, index) => ({ ...part, value: legendCounts ? totals[index] : undefined }))} />
+        <ChartLegend label={t('charts.totals', { label })} items={series.map((part, index) => ({ ...part, value: legendCounts ? totals[index] : undefined }))} />
       </div>
       {showTable ? <ChartTable
         id={`${id}-table`}
         label={label}
-        headings={[nameHeading, ...series.map((part) => part.label), 'Total']}
+        headings={[nameHeading, ...series.map((part) => part.label), t('charts.total')]}
         rows={rows.map((row) => ({
           key: row.key,
           cells: [row.name, ...series.map((part) => formatCount(row.values?.[part.key] ?? 0)), formatCount(sum(row.values))],

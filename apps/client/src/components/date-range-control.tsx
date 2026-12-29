@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
@@ -25,6 +27,16 @@ import { useMediaQuery } from '@/libs/hooks/use-media-query'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { cn } from '@/libs/utils'
 import './date-range-control.css'
+
+const PRESET_KEYS = { today: 'dateRange.preset.today', '7d': 'dateRange.preset.7d', '30d': 'dateRange.preset.30d', '90d': 'dateRange.preset.90d', '1y': 'dateRange.preset.1y' } as const
+const ERROR_KEYS: Record<string, string> = {
+  'Choose real calendar dates.': 'dateRange.error.realDates',
+  'Choose a day on or after From.': 'dateRange.error.dayAfterFrom',
+  'Choose a day up to today.': 'dateRange.error.dayUpToToday',
+  'Choose a day on or after the workspace started.': 'dateRange.error.dayAfterWorkspace',
+  'Choose 1 year (366 days) or less.': 'dateRange.error.oneYearOrLess',
+}
+function errorText(message: string, t: TFunction<'reviews'>) { const key = ERROR_KEYS[message]; return key ? t(key as 'dateRange.error.realDates') : message }
 
 export type DateRangeControlProps = {
   /** Active selection (typically read from the page address). */
@@ -100,6 +112,7 @@ function parseDay(key: string): Date | undefined {
  * Desktop renders a pop-over with quick choices beside the calendar; phone renders a two-step bottom sheet.
  */
 export function DateRangeControl({ value, onChange, minDay, now: nowProp, className, id }: DateRangeControlProps) {
+  const { t } = useTranslation('reviews')
   const now = useLocalNow(nowProp)
   const isMobile = useIsMobile()
   const isWide = useMediaQuery(WIDE_DESKTOP_QUERY)
@@ -167,7 +180,7 @@ export function DateRangeControl({ value, onChange, minDay, now: nowProp, classN
       <PopoverTrigger render={trigger()} />
       <PopoverContent
         role="dialog"
-        aria-label="Choose dates"
+        aria-label={t('dateRange.chooseDates')}
         align="end"
         sideOffset={8}
         className="date-control-popover"
@@ -204,6 +217,7 @@ function DateRangePanel({
   onApply,
   onCancel,
 }: PanelProps) {
+  const { t } = useTranslation('reviews')
   const [draft, setDraft] = useState<DraftState>(() => createInitialDraft(value))
   const [month, setMonth] = useState<Date>(() => {
     const focusKey = resolved.to <= todayKey ? resolved.to : todayKey
@@ -282,17 +296,17 @@ function DateRangePanel({
     if (draft.from) {
       return (
         <>
-          <b>From {formatRangeWords(draft.from, draft.from, now)}</b>{' '}
-          <span>Pick the last day</span>
+          <b>{t('dateRange.fromDate', { date: formatRangeWords(draft.from, draft.from, now) })}</b>{' '}
+          <span>{t('dateRange.pickLastDay')}</span>
         </>
       )
     }
-    return <span>{draft.mode === 'day' ? 'Pick a day' : 'Pick the first day'}</span>
+    return <span>{draft.mode === 'day' ? t('dateRange.pickDay') : t('dateRange.pickFirstDay')}</span>
   })()
 
   const hintText = effectiveMaxKey
-    ? `Your time, ${resolved.zone} · up to 1 year (to ${shortDay(dayStart(effectiveMaxKey)!, now)})`
-    : `Your time, ${resolved.zone} · up to 1 year`
+    ? t('dateRange.hintMax', { zone: resolved.zone, date: shortDay(dayStart(effectiveMaxKey)!, now) })
+    : t('dateRange.hint', { zone: resolved.zone })
 
   const calendar = draft.mode === 'day' ? (
     <Calendar
@@ -342,8 +356,8 @@ function DateRangePanel({
   }
 
   const sheetHeading = draft.phoneStep === 'cal'
-    ? (draft.mode === 'day' ? 'One day' : 'From and to')
-    : 'Choose dates'
+    ? (draft.mode === 'day' ? t('dateRange.oneDay') : t('dateRange.fromAndTo'))
+    : t('dateRange.chooseDates')
 
   return (
     <div className={cn('date-control-panel', isMobile && (draft.phoneStep === 'cal' ? 'is-cal' : 'is-list'))}>
@@ -353,18 +367,18 @@ function DateRangePanel({
             <button
               type="button"
               className="date-control-icon-button"
-              aria-label="Back"
+              aria-label={t('dateRange.back')}
               onClick={() => setDraft((current) => ({ ...current, phoneStep: 'list' }))}
             >
               <ChevronLeft aria-hidden="true" />
             </button>
           )}
           <SheetTitle className="date-control-sheet-title">{sheetHeading}</SheetTitle>
-          <SheetDescription className="sr-only">Pick a quick range or custom dates for charts.</SheetDescription>
+          <SheetDescription className="sr-only">{t('dateRange.description')}</SheetDescription>
           <button
             type="button"
             className="date-control-icon-button date-control-sheet-close"
-            aria-label="Close"
+            aria-label={t('dateRange.close')}
             onClick={onCancel}
           >
             <X aria-hidden="true" />
@@ -372,7 +386,7 @@ function DateRangePanel({
         </div>
       )}
 
-      <div className="date-control-quick" role="group" aria-label="Quick choices">
+      <div className="date-control-quick" role="group" aria-label={t('dateRange.quickChoices')}>
         <ul>
           {CHART_RANGE_PRESETS.map((preset) => {
             const active = activePreset === preset.value
@@ -385,7 +399,7 @@ function DateRangePanel({
                   onClick={() => onPreset(preset.value)}
                 >
                   {active ? <Check aria-hidden="true" /> : <i aria-hidden="true" />}
-                  <span>{preset.label}</span>
+                  <span>{t(PRESET_KEYS[preset.value])}</span>
                   {isMobile && <small>{rangeText}</small>}
                 </button>
               </li>
@@ -401,7 +415,7 @@ function DateRangePanel({
               onClick={() => chooseMode('day')}
             >
               {draft.mode === 'day' ? <Check aria-hidden="true" /> : <i aria-hidden="true" />}
-              <span>One day</span>
+              <span>{t('dateRange.oneDay')}</span>
             </button>
           </li>
           <li>
@@ -411,7 +425,7 @@ function DateRangePanel({
               onClick={() => chooseMode('range')}
             >
               {draft.mode === 'range' ? <Check aria-hidden="true" /> : <i aria-hidden="true" />}
-              <span>From and to</span>
+              <span>{t('dateRange.fromAndTo')}</span>
             </button>
           </li>
         </ul>
@@ -423,7 +437,7 @@ function DateRangePanel({
           <div className="date-control-summary">
             <p>{summary}</p>
             {customError ? (
-              <p role="alert" className="date-control-error">{customError}</p>
+              <p role="alert" className="date-control-error">{errorText(customError, t)}</p>
             ) : (
               <small>
                 <Clock aria-hidden="true" />
@@ -433,7 +447,7 @@ function DateRangePanel({
           </div>
           <div className="date-control-actions">
             <Button type="button" variant="outline" className="date-control-action" onClick={onCancel}>
-              Cancel
+              {t('dateRange.cancel')}
             </Button>
             <Button
               type="button"
@@ -443,7 +457,7 @@ function DateRangePanel({
                 if (canApply) onApply(draft.from, customEndKey)
               }}
             >
-              Show
+              {t('dateRange.show')}
             </Button>
           </div>
         </div>

@@ -1,12 +1,17 @@
+import i18n from '../i18n/index.ts'
+
+const tr = (key: string, opts?: Record<string, unknown>) =>
+  (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(`reviews:scannerSetup.${key}`, { ...(opts ?? {}), lng: i18n.language })
+
 /** The same rules the server applies to a folder glob, so a mistake is caught while typing. */
 const ALLOWED = /^[A-Za-z0-9._@+~/*?\- ]{1,256}$/
 export const MAX_FOLDERS = 16
 export const FOLDER_HINT = 'Use a repository-relative folder such as skills/** (letters, digits and . _ - / * ? only; no leading /, no .. and no empty folder names).'
 
 export function folderProblem(glob: string): string | null {
-  if (!ALLOWED.test(glob) || glob !== glob.trim() || glob.startsWith('/') || glob.split('/').some((part) => part === '' || part === '..')) return FOLDER_HINT
+  if (!ALLOWED.test(glob) || glob !== glob.trim() || glob.startsWith('/') || glob.split('/').some((part) => part === '' || part === '..')) return tr('folders.hint')
   const parts = normalizeGlob(glob).split('/')
-  if (parts.length > 16 || parts.filter((part) => part === '**').length > 3) return 'Use at most 16 folder levels and 3 ** in one folder.'
+  if (parts.length > 16 || parts.filter((part) => part === '**').length > 3) return tr('folders.tooMany')
   return null
 }
 
@@ -18,7 +23,7 @@ export function folderProblems(globs: string[]): Map<number, string> {
     if (glob === '') return
     const problem = folderProblem(glob)
     if (problem) problems.set(index, problem)
-    else if (seen.has(glob)) problems.set(index, 'This folder is already in the list.')
+    else if (seen.has(glob)) problems.set(index, tr('folders.duplicate'))
     seen.add(glob)
   })
   return problems

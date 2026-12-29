@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useNavigate } from 'react-router'
 import { Ellipsis, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,6 +16,7 @@ import '@/components/github/github-connection.css'
 
 /** The owner's menu on a disconnected repository, with the one thing in it. */
 export function DeleteHistory({ repository }: { repository: DisconnectedRepository }) {
+  const { t } = useTranslation('reviews')
   // Counted up on every opening, so the dialog starts empty each time.
   const [opening, setOpening] = useState(0)
   const [open, setOpen] = useState(false)
@@ -21,10 +24,10 @@ export function DeleteHistory({ repository }: { repository: DisconnectedReposito
 
   return <>
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button ref={trigger} type="button" variant="outline" size="icon" className="max-sm:size-11" aria-label={`More actions for ${repository.name}`} title="More actions" />}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button ref={trigger} type="button" variant="outline" size="icon" className="max-sm:size-11" aria-label={t('scanHistory.delete.moreAria', { name: repository.name })} title={t('scanHistory.delete.more')} />}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto">
         <DropdownMenuItem className="text-[var(--danger-text)] data-highlighted:bg-[var(--danger-surface)] data-highlighted:text-[var(--danger-text)] max-sm:min-h-11" onClick={() => { setOpening((count) => count + 1); setOpen(true) }}>
-          <Trash2 aria-hidden="true" />Delete this history…
+          <Trash2 aria-hidden="true" />{t('scanHistory.delete.delete')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -32,12 +35,10 @@ export function DeleteHistory({ repository }: { repository: DisconnectedReposito
   </>
 }
 
-const failures = {
-  kept: 'Couldn’t delete the history. Nothing was removed. Try again.',
-  unknown: 'We couldn’t confirm whether the history was deleted. Check your connection, then try again.',
-}
+const FAILURE_KEYS = { kept: 'scanHistory.delete.failedKept', unknown: 'scanHistory.delete.failedUnknown' } as const
 
 function DeleteHistoryDialog({ repository, open, onClose, finalFocus }: { repository: DisconnectedRepository; open: boolean; onClose: () => void; finalFocus: RefObject<HTMLButtonElement | null> }) {
+  const { t } = useTranslation('reviews')
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const navigate = useNavigate()
   const { remove, refresh, forget } = useDeleteHistory(repository.id)
@@ -67,7 +68,7 @@ function DeleteHistoryDialog({ repository, open, onClose, finalFocus }: { reposi
     setError('')
     const outcome = await remove(name)
     if (outcome === 'deleted') {
-      toast.success(`History of ${name} deleted`)
+      toast.success(t('scanHistory.delete.deletedToast', { name }))
       // They may have gone elsewhere while waiting: don't pull them back.
       if (page.current.left) return forget()
       page.current.forget = forget
@@ -76,7 +77,7 @@ function DeleteHistoryDialog({ repository, open, onClose, finalFocus }: { reposi
     }
     setBusy(false)
     if (outcome === 'reconnected') setReconnected(true)
-    else setError(typeof outcome === 'string' ? failures[outcome] : outcome.refused)
+    else setError(typeof outcome === 'string' ? t(FAILURE_KEYS[outcome]) : outcome.refused)
   }
 
   // Once it turns out to be connected, leaving the dialog reads the page again.
@@ -89,31 +90,31 @@ function DeleteHistoryDialog({ repository, open, onClose, finalFocus }: { reposi
     <AlertDialogContent initialFocus={nameField} finalFocus={finalFocus} className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto data-[size=default]:max-w-[500px] data-[size=default]:sm:max-w-[500px]">
       {reconnected ? <>
         <AlertDialogHeader className="place-items-start text-left">
-          <AlertDialogTitle className="[overflow-wrap:anywhere]">{name} is connected again</AlertDialogTitle>
-          <AlertDialogDescription className="text-left">Its history is in use, so nothing was deleted. Disconnect it first if you still want to delete the history.</AlertDialogDescription>
+          <AlertDialogTitle className="[overflow-wrap:anywhere]">{t('scanHistory.delete.reconnectedTitle', { name })}</AlertDialogTitle>
+          <AlertDialogDescription className="text-left">{t('scanHistory.delete.reconnectedBody')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogAction autoFocus className="h-auto min-h-8 whitespace-normal [overflow-wrap:anywhere] max-sm:min-h-11" onClick={close}>Open {name}</AlertDialogAction>
+          <AlertDialogAction autoFocus className="h-auto min-h-8 whitespace-normal [overflow-wrap:anywhere] max-sm:min-h-11" onClick={close}>{t('scanHistory.delete.openRepo', { name })}</AlertDialogAction>
         </AlertDialogFooter>
       </> : <form className="contents" onSubmit={(event) => void confirm(event)}>
         <AlertDialogHeader className="place-items-start text-left">
-          <AlertDialogTitle className="[overflow-wrap:anywhere]">Delete the history of {name}?</AlertDialogTitle>
-          <AlertDialogDescription className="text-left [overflow-wrap:anywhere]">This is permanent. Nobody can bring it back, and connecting {account ?? 'it'} again won’t either.</AlertDialogDescription>
+          <AlertDialogTitle className="[overflow-wrap:anywhere]">{t('scanHistory.delete.title', { name })}</AlertDialogTitle>
+          <AlertDialogDescription className="text-left [overflow-wrap:anywhere]">{t('scanHistory.delete.body', { account: account ?? t('scanHistory.delete.it') })}</AlertDialogDescription>
         </AlertDialogHeader>
         <dl className="gh-outcome">
-          <dt>Deleted</dt>
-          <dd>{whatGoes(repository)}</dd>
-          <dt>Stays</dt>
-          <dd>Your policies, API keys, notifications and training samples already collected. GitHub isn’t touched.</dd>
+          <dt>{t('scanHistory.delete.deletedLabel')}</dt>
+          <dd>{whatGoes(repository, t)}</dd>
+          <dt>{t('scanHistory.delete.staysLabel')}</dt>
+          <dd>{t('scanHistory.delete.staysBody')}</dd>
         </dl>
         <label className="flex flex-col gap-1.5 text-sm">
-          <span className="[overflow-wrap:anywhere]">Type <code className="font-mono text-[13px]">{name}</code> to confirm</span>
+          <span className="[overflow-wrap:anywhere]">{t('scanHistory.delete.typeBefore')} <code className="font-mono text-[13px]">{name}</code> {t('scanHistory.delete.typeAfter')}</span>
           <Input ref={nameField} className="max-sm:h-11" value={typed} readOnly={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(event) => setTyped(event.target.value)} />
         </label>
         {error && <p role="alert" className="text-sm text-[var(--danger-text)] [overflow-wrap:anywhere]">{error}</p>}
         <AlertDialogFooter>
-          <AlertDialogCancel className="max-sm:h-11" disabled={busy}>Cancel</AlertDialogCancel>
-          <Button type="submit" focusableWhenDisabled disabled={!matches || busy} className="bg-(--danger-strong) text-white hover:bg-(--danger-hover) aria-disabled:opacity-50 max-sm:h-11">{busy ? 'Deleting…' : 'Delete history'}</Button>
+          <AlertDialogCancel className="max-sm:h-11" disabled={busy}>{t('securityReviews.common.cancel')}</AlertDialogCancel>
+          <Button type="submit" focusableWhenDisabled disabled={!matches || busy} className="bg-(--danger-strong) text-white hover:bg-(--danger-hover) aria-disabled:opacity-50 max-sm:h-11">{busy ? t('scanHistory.delete.deleting') : t('scanHistory.delete.delete')}</Button>
         </AlertDialogFooter>
       </form>}
     </AlertDialogContent>
@@ -121,12 +122,11 @@ function DeleteHistoryDialog({ repository, open, onClose, finalFocus }: { reposi
 }
 
 /** The counts the history page shows, in a sentence. The repository's scanner settings go with them. */
-function whatGoes({ scan_count: scans, review_count: reviews, open_review_count: open }: DisconnectedRepository) {
-  const settings = 'Its scanner settings go too.'
-  if (!scans) return 'Its scanner settings. Nothing was scanned here.'
-  const counted = `${scans} ${scans === 1 ? 'scan with its findings' : 'scans with their findings'}`
-  if (!reviews) return `${counted}. ${settings}`
-  const reviewed = reviews === 1 ? '1 review with its decision and reason' : `${reviews} reviews with their decisions and reasons`
-  const never = !open ? '' : reviews === 1 ? ' It was never decided.' : ` ${open} of them ${open === 1 ? 'was' : 'were'} never decided.`
-  return `${counted}, and ${reviewed}.${never} ${settings}`
+function whatGoes({ scan_count: scans, review_count: reviews, open_review_count: open }: DisconnectedRepository, t: TFunction<'reviews'>) {
+  if (!scans) return t('scanHistory.delete.whatGoesNone')
+  const counted = t(scans === 1 ? 'scanHistory.delete.whatGoesScansOne' : 'scanHistory.delete.whatGoesScansOther', { count: scans })
+  if (!reviews) return t('scanHistory.delete.whatGoesNoReviews', { counted })
+  const reviewed = t(reviews === 1 ? 'scanHistory.delete.whatGoesReviewsOne' : 'scanHistory.delete.whatGoesReviewsOther', { count: reviews })
+  const never = !open ? '' : reviews === 1 ? t('scanHistory.delete.neverOne') : t(open === 1 ? 'scanHistory.delete.neverOtherOne' : 'scanHistory.delete.neverOtherMany', { count: open })
+  return t('scanHistory.delete.whatGoes', { counted, reviewed, never })
 }

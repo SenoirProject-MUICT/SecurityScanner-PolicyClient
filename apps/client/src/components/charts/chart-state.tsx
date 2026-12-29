@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
 import { StateNotice } from '@/components/state-view/state-view'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -20,14 +21,15 @@ export function ChartState({ label, loading, error, empty, hasData, skeleton, ch
   skeleton: 'columns' | 'rows'
   children: ReactNode
 }) {
+  const { t } = useTranslation('reviews')
   if (loading) {
     return <div role="status" className={`chart-skeleton is-${skeleton}`}>
-      <span className="sr-only">Loading {label.toLowerCase()}</span>
+      <span className="sr-only">{t('charts.loadingChart', { label: label.toLowerCase() })}</span>
       {Array.from({ length: skeleton === 'rows' ? 4 : 12 }, (_, index) => <Skeleton key={index} className="motion-reduce:animate-none" />)}
     </div>
   }
   return <>
-    {error && <StateNotice kind="error" message={error.message} action={{ label: 'Try again', onClick: error.onRetry }} />}
+    {error && <StateNotice kind="error" message={error.message} action={{ label: t('repositories.tryAgain'), onClick: error.onRetry }} />}
     {hasData ? children : !error && (typeof empty === 'string' ? <p className="chart-note">{empty}</p> : empty)}
   </>
 }

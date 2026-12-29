@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { apiRequest } from '@/libs/api/client'
 import { type ResolvedChartRange } from '@/libs/dates'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
+import i18n from '@/libs/i18n/index.ts'
 import { formatCount } from '@/components/charts/format'
 import type { BucketUnit, ScanBucket, VerdictCounts } from '@/components/charts/scan-buckets'
 import { browserTimeZone } from '@/libs/format'
@@ -73,7 +74,12 @@ export type ScanTrends = {
 }
 
 export type RepositoryOption = { id: string; name: string; disconnected?: boolean }
-export const quantity = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? '' : 's'}`
+const QUANTITY_KEYS: Record<string, string> = { scan: 'scanTrends.quantity.scan', finding: 'scanTrends.quantity.finding', review: 'scanTrends.quantity.review', day: 'scanTrends.quantity.day', hour: 'scanTrends.quantity.hour', minute: 'scanTrends.quantity.minute', second: 'scanTrends.quantity.second' }
+export const quantity = (count: number, word: string) => {
+  const key = QUANTITY_KEYS[word]
+  if (!key) return `${formatCount(count)} ${word}${count === 1 ? '' : 's'}`
+  return (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(`reviews:${key}`, { count: formatCount(count), raw: count, lng: i18n.language })
+}
 export const production = useRuntimeModeStore.getState().isProd
 export const timeZone = browserTimeZone
 

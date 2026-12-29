@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 
 /** Long descriptions fold to 8 lines (6 on a phone) with See more / See less; short ones show no button. */
 export function PullRequestDescription({ text }: { text: string }) {
+  const { t } = useTranslation('reviews')
   const id = useId()
   const isMobile = useIsMobile()
   const limit = isMobile ? 132 : 176
@@ -23,7 +25,7 @@ export function PullRequestDescription({ text }: { text: string }) {
     return () => observer.disconnect()
   }, [text, limit])
 
-  if (!text.trim()) return <p className="text-sm text-muted-foreground">No description provided.</p>
+  if (!text.trim()) return <p className="text-sm text-muted-foreground">{t('pullRequests.description.none')}</p>
   const folded = overflowing && !expanded
   function toggle() {
     const next = !expanded
@@ -35,7 +37,7 @@ export function PullRequestDescription({ text }: { text: string }) {
     <p id={id} ref={content} data-folded={folded || undefined} style={folded ? { maxHeight: limit, WebkitMaskImage: 'linear-gradient(#000 60%, transparent)', maskImage: 'linear-gradient(#000 60%, transparent)' } : undefined}
       className="max-w-[72ch] overflow-hidden text-[15px] leading-[22px] whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>
     {overflowing && <Button ref={button} variant="ghost" size="sm" aria-expanded={expanded} aria-controls={id} className="min-h-11 sm:min-h-8" onClick={toggle}>
-      {expanded ? <>See less<ChevronUp data-icon="inline-end" /></> : <>See more<ChevronDown data-icon="inline-end" /></>}
+      {expanded ? <>{t('pullRequests.description.less')}<ChevronUp data-icon="inline-end" /></> : <>{t('pullRequests.description.more')}<ChevronDown data-icon="inline-end" /></>}
     </Button>}
   </div>
 }

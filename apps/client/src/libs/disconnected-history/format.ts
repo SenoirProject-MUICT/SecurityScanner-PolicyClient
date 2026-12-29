@@ -1,6 +1,10 @@
 import dayjs from 'dayjs'
+import i18n from '../i18n/index.ts'
 import { formatMonthDay, formatMonthDayYear } from '../format/index.ts'
 import type { DisconnectedRepository } from './types'
+
+const tr = (key: string, opts?: Record<string, unknown>) =>
+  (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(`reviews:repositories.disconnected.${key}`, { ...(opts ?? {}), lng: i18n.language })
 
 export const onDate = (timestamp: string) => formatMonthDayYear(timestamp)
 
@@ -18,21 +22,21 @@ export function ownConnection<T extends Connected>({ account_login }: Gone, conn
  * happened then; the account may be connected again since. `connections` is null when unknown.
  */
 export function goneBecause(repository: Gone, connections: Connected[] | null) {
-  if (!connections) return 'This repository is disconnected'
-  if (ownConnection(repository, connections)) return 'The GitHub App has no access to this repository'
+  if (!connections) return tr('goneUnknown')
+  if (ownConnection(repository, connections)) return tr('noAccess')
   const { account_login, disconnected_reason } = repository
-  return disconnected_reason === 'repository_removed' ? 'This repository was removed from the GitHub App' : `${account_login ?? 'GitHub'} is disconnected`
+  return disconnected_reason === 'repository_removed' ? tr('removed') : tr('accountGone', { account: account_login ?? 'GitHub' })
 }
 
 /** "not connected from Nov 4 to Dec 23, 2026". Imported scans from that time can be there, so "may". */
 export function gapSentence({ startedAt, endedAt }: { startedAt: string; endedAt: string }) {
   const from = dayjs(startedAt)
-  const span = from.isSame(endedAt, 'day') ? `for a time on ${onDate(endedAt)}`
-    : `from ${from.isSame(endedAt, 'year') ? formatMonthDay(startedAt) : onDate(startedAt)} to ${onDate(endedAt)}`
-  return `This repository wasn’t connected ${span}. Scans from that time may be missing.`
+  const span = from.isSame(endedAt, 'day') ? tr('gapDay', { date: onDate(endedAt) })
+    : tr('gapRange', { from: from.isSame(endedAt, 'year') ? formatMonthDay(startedAt) : onDate(startedAt), to: onDate(endedAt) })
+  return tr('gapSentence', { span })
 }
 
 /** The kept title, or what can be said without one. The number is shown by the caller, once. */
 export function scanTitle({ pr_title, pr_number }: { pr_title?: string | null; pr_number: number | null }) {
-  return pr_title ?? (pr_number != null ? 'Pull request' : 'Scan')
+  return pr_title ?? (pr_number != null ? tr('pullRequest') : tr('scan'))
 }

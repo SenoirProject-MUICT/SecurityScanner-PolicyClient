@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, Lock, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,32 +16,41 @@ import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   SCAN_AGAIN_BASE_CHANGED, SCAN_AGAIN_FORBIDDEN, SCAN_AGAIN_RUN_LIMIT, SCAN_AGAIN_TOO_OLD,
-  scanAfter, scanAgain, scanAgainFailure, scanRunUrl, useScanAgainCooldown, useScanAgainFollow, useScanFindings, useScanReviewPeople,
+  scanAfter, scanAgain, scanAgainFailure, scanAgainText, scanRunUrl, useScanAgainCooldown, useScanAgainFollow, useScanFindings, useScanReviewPeople,
   useScanReviews, verdictLabels, visibleText, type CheckJob, type ScanAgainMessage, type ScanFinding, type ScanRun, type usePullRequestScans,
 } from '@/libs/repositories/scanner'
-import { SCAN_STALLED_AFTER_MS, SCAN_STALLED_NOTICE, scanCanBeRunAgain, scanIsStalled } from '@/libs/repositories/scan-stalled'
+import { SCAN_STALLED_AFTER_MS, scanCanBeRunAgain, scanIsStalled } from '@/libs/repositories/scan-stalled'
 import type { ReviewRequest } from '@/libs/repositories/types'
 import { useScannerStatus } from '@/libs/scanner/hooks'
 
-function advisoryReason(scan: ScanRun, defaultBranch: string) {
+const SEVERITY_KEYS = {
+  info: 'pullRequests.severity.info', low: 'pullRequests.severity.low', medium: 'pullRequests.severity.medium',
+  high: 'pullRequests.severity.high', critical: 'pullRequests.severity.critical',
+} as const
+
+function severityWord(value: string, t: TFunction<'reviews'>) {
+  return Object.hasOwn(SEVERITY_KEYS, value) ? t(SEVERITY_KEYS[value as keyof typeof SEVERITY_KEYS]) : visibleText(value)
+}
+
+function advisoryReason(scan: ScanRun, defaultBranch: string, t: TFunction<'reviews'>) {
   const branch = visibleText(defaultBranch)
   switch (scan.advisory_reason) {
     case 'workflow_changed':
-      return `This PR changed the scanner workflow (${visibleText(scan.workflow_path)}), so this result might not be genuine. It will be trusted after the change is merged to ${branch}.`
+      return t('pullRequests.scanner.advisory.workflowChanged', { path: visibleText(scan.workflow_path), branch })
     case 'fork':
-      return "This PR comes from a fork. GitHub doesn't give forks the scanner's secret key, so the scan couldn't run fully."
+      return t('pullRequests.scanner.advisory.fork')
     case 'workflow_only_on_branch':
-      return `The scanner workflow only exists in this PR's branch, not on ${branch}.`
+      return t('pullRequests.scanner.advisory.workflowOnlyOnBranch', { branch })
     case 'base_changed':
-      return 'After this scan started, the target branch changed or the pull request was reopened, so this result might not be genuine. Push a commit to scan again.'
+      return t('pullRequests.scanner.advisory.baseChanged')
     case 'opened_after_scan':
-      return 'This scan started before the pull request was opened. Push a new commit to scan again.'
+      return t('pullRequests.scanner.advisory.openedAfterScan')
     case 'trust_off':
-      return 'Trust checks are off for this repository.'
+      return t('pullRequests.scanner.advisory.trustOff')
     case 'workflow_unverified_dependencies':
-      return "The scanner workflow uses dependencies that couldn't be verified."
+      return t('pullRequests.scanner.advisory.unverifiedDependencies')
     default:
-      return 'The scanner could not establish the authority of this run.'
+      return t('pullRequests.scanner.advisory.default')
   }
 }
 
@@ -73,6 +84,7 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   scannerJobs?: ReadonlyMap<string, CheckJob>
   isScanning: boolean
 }) {
+  const { t } = useTranslation('reviews')
   const runs = scans.data ?? []
   const advisory = runs.filter((run) => run.authority === 'advisory' && run.head_sha === request.headSha)
   const client = useQueryClient()
@@ -122,8 +134,8 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   useEffect(() => {
     if (!follow || !observed || tracking) return
     track(null)
-    if (sameAttempt && observed.verdict) toast(`Scan finished: ${verdictLabels[observed.verdict]}`, { id: `scan-finished:${observed.id}` })
-  }, [follow, observed, sameAttempt, track, tracking])
+    if (sameAttempt && observed.verdict) toast(t('pullRequests.scanner.scanFinished', { verdict: verdictLabels[observed.verdict] }), { id: `scan-finished:${observed.id}` })
+  }, [follow, observed, sameAttempt, track, tracking, t])
 
   function refreshScan() {
     void scans.refetch()
@@ -134,10 +146,11 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   function staticNotice(run: ScanRun) {
     if (run !== candidate || request.state !== 'open' || !connected) return
     if (run.status !== 'completed' && !scanIsStalled(run)) return
-    if (run.advisory_reason === 'base_changed') return SCAN_AGAIN_BASE_CHANGED
+    if (run.advisory_reason === 'base_changed') return scanAgainText(SCAN_AGAIN_BASE_CHANGED)
     if (run.authority !== 'trusted') return
-    if (!canReview) return SCAN_AGAIN_FORBIDDEN
-    return scanAgainLimit(run, runs) ?? activeFailure?.inline
+    if (!canReview) return scanAgainText(SCAN_AGAIN_FORBIDDEN)
+    const limit = scanAgainLimit(run, runs)
+    return (limit ? scanAgainText(limit) : undefined) ?? activeFailure?.inline
   }
 
   const canStart = candidate && request.state === 'open' && connected && canReview
@@ -157,7 +170,7 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
       refreshScan()
     } catch (error) {
       const message = scanAgainFailure(error, request, target, (code) =>
-        advisoryReason({ ...target, advisory_reason: code as ScanRun['advisory_reason'] }, defaultBranch))
+        advisoryReason({ ...target, advisory_reason: code as ScanRun['advisory_reason'] }, defaultBranch, t))
       if ('retryAt' in message) record(message)
       else setFailure({ id: target.id, message })
       if (message.follow) {
@@ -177,56 +190,59 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   const action = canStart && <Button ref={trigger} variant="outline" size="sm" className="max-sm:min-h-11" onClick={() => {
     if (tracking?.message) setFailure(undefined)
     setTarget(candidate)
-  }}><RefreshCw aria-hidden="true" />Scan again</Button>
+  }}><RefreshCw aria-hidden="true" />{t('pullRequests.scanAgainButton')}</Button>
   const review = useScanReviews(request, canReview && current?.verdict === 'review')
   const currentReview = review.data?.find((item) => item.scan_run_id === current?.id && !item.superseded_at)
   const reviewerId = currentReview?.decision ? currentReview.decided_by : currentReview?.assignee_id
   const people = useScanReviewPeople(request.workspaceId, Boolean(reviewerId))
   const reviewer = reviewerId ? people.data?.members.find((member) => member.userId === reviewerId)?.name : undefined
-  const retry = { label: 'Try again', onClick: () => void scans.refetch() }
+  const retry = { label: t('pullRequests.tryAgain'), onClick: () => void scans.refetch() }
   const scanner = useScannerStatus({ id: request.repositoryId, name: request.repositoryFullName.split('/').pop() ?? '' })
-  const loading = <LoadingStatus label="Loading security scan" className="mb-6 space-y-4 rounded-lg border p-4">
+  const loading = <LoadingStatus label={t('pullRequests.scanner.loading')} className="mb-6 space-y-4 rounded-lg border p-4">
     <Skeleton className="h-5 w-48 max-w-full" /><Skeleton className="h-4 w-4/5" /><Skeleton className="h-10 w-full" />
   </LoadingStatus>
 
   if (scans.isPending) return loading
   // An empty list left from an earlier read proves nothing once reading fails.
-  if (scans.isError && (!scans.data || (!runs.length && !isScanning && scanner.status?.status !== 'not_set_up'))) return <StateView kind="error" size="section" title="Security scan couldn’t load"
-    description="Scanner results are temporarily unavailable." action={retry} />
+  if (scans.isError && (!scans.data || (!runs.length && !isScanning && scanner.status?.status !== 'not_set_up'))) return <StateView kind="error" size="section" title={t('pullRequests.scanner.loadFailed')}
+    description={t('pullRequests.scanner.unavailable')} action={retry} />
   if (!runs.length && !isScanning) {
     // Without a scanner there is nothing to wait for and nothing to say.
     if (scanner.status?.status === 'not_set_up') return null
     if (scanner.isLoading || scans.importCheck === 'first') return loading
     return <p role="status" className="mb-8 text-sm text-muted-foreground">
-      {scans.importCheck === 'running' ? 'Checking for a security scan…' : 'No security scan for this pull request yet.'}
+      {scans.importCheck === 'running' ? t('pullRequests.scanner.checking') : t('pullRequests.scanner.noneYet')}
     </p>
   }
 
   let reviewStatus: string | undefined
   if (current?.verdict === 'review') {
-    if (currentReview?.decision) reviewStatus = `Reviewed: ${currentReview.decision}${reviewer ? `, by ${visibleText(reviewer)}` : ''}`
-    else if (review.isError || !canReview) reviewStatus = 'Review status unavailable'
-    else if (review.isPending) reviewStatus = 'Loading review status'
-    else reviewStatus = reviewer ? `Waiting for review by ${visibleText(reviewer)}` : 'Waiting for review'
+    if (currentReview?.decision) reviewStatus = t('pullRequests.scanner.reviewed', {
+      decision: currentReview.decision === 'safe' ? t('pullRequests.decision.safe') : t('pullRequests.decision.risky'),
+      by: reviewer ? t('pullRequests.scanner.byReviewer', { name: visibleText(reviewer) }) : '',
+    })
+    else if (review.isError || !canReview) reviewStatus = t('pullRequests.scanner.reviewStatusUnavailable')
+    else if (review.isPending) reviewStatus = t('pullRequests.scanner.loadingReviewStatus')
+    else reviewStatus = reviewer ? t('pullRequests.scanner.waitingReviewer', { name: visibleText(reviewer) }) : t('pullRequests.scanner.waitingReview')
   }
 
-  return <section ref={region} tabIndex={-1} aria-label="Security scan" className="mb-8 min-w-0 space-y-3 [overflow-wrap:anywhere]">
-    {scans.isError && <StateNotice kind="error" message="Scanner results couldn’t refresh." action={retry} />}
+  return <section ref={region} tabIndex={-1} aria-label={t('pullRequests.scanner.securityScan')} className="mb-8 min-w-0 space-y-3 [overflow-wrap:anywhere]">
+    {scans.isError && <StateNotice kind="error" message={t('pullRequests.scanner.refreshFailed')} action={retry} />}
     {activeRerun ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-3 text-sm" role="status">
       <ScannerVerdict verdict="scanning" />
       {activeRerun.startedBy && <span className="text-muted-foreground">
         {visibleText(activeRerun.startedBy)}, {relativeTimeShort(activeRerun.at).replace('Just now', 'just now')}
       </span>}
-      <PipelineGithubLink href={activeRerun.url}>Follow on GitHub</PipelineGithubLink>
-    </div> : isScanning && !stalledRun && <div className="flex flex-wrap items-center gap-3 text-sm" role="status"><ScannerVerdict verdict="scanning" /> <span>Security scan in progress</span></div>}
+      <PipelineGithubLink href={activeRerun.url}>{t('pullRequests.scanner.followGithub')}</PipelineGithubLink>
+    </div> : isScanning && !stalledRun && <div className="flex flex-wrap items-center gap-3 text-sm" role="status"><ScannerVerdict verdict="scanning" /> <span>{t('pullRequests.scanner.inProgress')}</span></div>}
     {stalledRun && stalledRun.authority === 'trusted' && stalledRun !== current && <div className="rounded-lg border p-3 text-sm">
-      <p className="text-muted-foreground">{SCAN_STALLED_NOTICE}</p>
+      <p className="text-muted-foreground">{t('pullRequests.scanner.stalledNotice')}</p>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <PipelineGithubLink href={scanRunUrl(request, stalledRun.provider_run_id)}>View on GitHub</PipelineGithubLink>
+        <PipelineGithubLink href={scanRunUrl(request, stalledRun.provider_run_id)}>{t('pullRequests.scanner.viewOnGithub')}</PipelineGithubLink>
         {action}
       </div>
       {stalledNotice && <p className="mt-2 flex items-start gap-2 text-muted-foreground">
-        {stalledNotice === SCAN_AGAIN_FORBIDDEN ? <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+        {stalledNotice === scanAgainText(SCAN_AGAIN_FORBIDDEN) ? <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
         {stalledNotice}
       </p>}
     </div>}
@@ -240,7 +256,7 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
       failure={activeFailure} waiting={waitingToRetry} onClose={() => setTarget(undefined)} onConfirm={() => void submit()}
       finalFocus={() => trigger.current ?? region.current ?? true} />
     {!!history.length && <details className="rounded-lg border px-4" open={current?.requested_by_name ? true : undefined}>
-      <summary className="cursor-pointer py-3 text-sm font-medium">{history.length} earlier {history.length === 1 ? 'run' : 'runs'}</summary>
+      <summary className="cursor-pointer py-3 text-sm font-medium">{t(history.length === 1 ? 'pullRequests.scanner.earlierRunsOne' : 'pullRequests.scanner.earlierRunsOther', { count: history.length })}</summary>
       <ul className="mb-4 space-y-3">
         {history.map((run) => <li key={run.id}><HistoricalRun request={request} run={run} defaultBranch={defaultBranch} /></li>)}
       </ul>
@@ -249,9 +265,10 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
 }
 
 function HistoricalRun({ request, run, defaultBranch }: { request: ReviewRequest; run: ScanRun; defaultBranch: string }) {
+  const { t } = useTranslation('reviews')
   const [expanded, setExpanded] = useState(false)
   return <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
-    <summary className="cursor-pointer py-2 text-sm">Run #{run.provider_run_id} · Attempt {run.run_attempt}</summary>
+    <summary className="cursor-pointer py-2 text-sm">{t('pullRequests.scanner.runHeading', { id: run.provider_run_id, attempt: run.run_attempt })}</summary>
     {expanded && <ScannerRun request={request} scan={run} defaultBranch={defaultBranch} historical />}
   </details>
 }
@@ -260,6 +277,7 @@ function ScannerRun({ request, scan, defaultBranch, reviewStatus, job, historica
   request: ReviewRequest; scan: ScanRun; defaultBranch: string; reviewStatus?: string; job?: CheckJob
   historical?: boolean; preceding?: boolean; action?: ReactNode; notice?: string
 }) {
+  const { t } = useTranslation('reviews')
   const advisory = scan.authority === 'advisory'
   const count = scan.finding_count_total
   const completed = scan.status === 'completed'
@@ -282,59 +300,59 @@ function ScannerRun({ request, scan, defaultBranch, reviewStatus, job, historica
 
   return <article className={`rounded-lg border bg-card p-4 sm:p-5 ${advisory ? 'border-dashed' : ''}`}>
     <div className="flex flex-wrap items-center justify-between gap-x-3">
-      <h2 className="text-lg font-medium">{preceding ? 'Earlier result' : historical ? 'Earlier security scan' : 'Security scan'}{verdict && <>: <span className="align-middle text-sm"><ScannerVerdict verdict={verdict} /></span></>}</h2>
+      <h2 className="text-lg font-medium">{preceding ? t('pullRequests.scanner.earlierResult') : historical ? t('pullRequests.scanner.earlierScan') : t('pullRequests.scanner.securityScan')}{verdict && <>: <span className="align-middle text-sm"><ScannerVerdict verdict={verdict} /></span></>}</h2>
       <div className="flex flex-wrap items-center gap-3">
         {action}
-        {job && job.status === 'completed' && <PullRequestJobLog request={request} job={job} workflow="Security scan" />}
-        <PipelineGithubLink href={scanUrl}>View on GitHub</PipelineGithubLink>
+        {job && job.status === 'completed' && <PullRequestJobLog request={request} job={job} workflow={t('pullRequests.scanner.securityScan')} />}
+        <PipelineGithubLink href={scanUrl}>{t('pullRequests.scanner.viewOnGithub')}</PipelineGithubLink>
       </div>
     </div>
-    {stalled && <p className="mt-2 text-sm text-muted-foreground">{SCAN_STALLED_NOTICE}</p>}
-    {advisory && notice !== SCAN_AGAIN_BASE_CHANGED && <p className="mt-2 text-sm text-muted-foreground"><strong className="font-medium text-foreground">Advisory</strong> · <span>{advisoryReason(scan, defaultBranch)}</span></p>}
+    {stalled && <p className="mt-2 text-sm text-muted-foreground">{t('pullRequests.scanner.stalledNotice')}</p>}
+    {advisory && notice !== scanAgainText(SCAN_AGAIN_BASE_CHANGED) && <p className="mt-2 text-sm text-muted-foreground"><strong className="font-medium text-foreground">{t('pullRequests.scanner.advisoryLabel')}</strong> · <span>{advisoryReason(scan, defaultBranch, t)}</span></p>}
     {scan.reasons.length > 0 && <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
       {scan.reasons.map((reason, index) => <li key={index}>{visibleText(reason)}</li>)}
     </ul>}
     {notice && <p className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
-      {notice === SCAN_AGAIN_FORBIDDEN ? <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+      {notice === scanAgainText(SCAN_AGAIN_FORBIDDEN) ? <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
       {notice}
     </p>}
     {!historical && !preceding && scan.verdict === 'allow' && scan.blocked_before && <p className="mt-2 flex items-start gap-2 text-sm text-[var(--warning-text)]">
-      <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />Same commit, two results. An earlier scan was blocked.
+      <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{t('pullRequests.scanner.sameCommitBlocked')}
     </p>}
     {showFindings && <div className="mt-4 border-t pt-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-        <h3 className="font-medium">{count == null ? 'Findings' : `${count} ${count === 1 ? 'finding' : 'findings'}`}</h3>
-        {Object.entries(scan.severity_counts).map(([severity, total]) => <span key={severity} className="text-muted-foreground">{total} {visibleText(severity)}</span>)}
+        <h3 className="font-medium">{count == null ? t('pullRequests.scanner.findings') : t(count === 1 ? 'pullRequests.scanner.findingOne' : 'pullRequests.scanner.findingOther', { count })}</h3>
+        {Object.entries(scan.severity_counts).map(([severity, total]) => <span key={severity} className="text-muted-foreground">{total} {severityWord(severity, t)}</span>)}
       </div>
       {!!Object.keys(scan.category_counts).length && <p className="mt-1 text-xs text-muted-foreground">
         {Object.entries(scan.category_counts).map(([category, total]) => `${visibleText(category)} ${total}`).join(' · ')}
       </p>}
       {reviewStatus && <p className="mt-3 text-sm">{reviewStatus}</p>}
-      {count !== 0 && findings.isPending && <LoadingStatus label="Loading findings" className="mt-4"><Skeleton className="h-10 w-full" /></LoadingStatus>}
-      {findings.isError && <StateNotice className="mt-3" kind="error" message="Findings couldn’t load." action={{ label: 'Try again', onClick: () => void findings.refetch() }} />}
+      {count !== 0 && findings.isPending && <LoadingStatus label={t('pullRequests.scanner.loadingFindings')} className="mt-4"><Skeleton className="h-10 w-full" /></LoadingStatus>}
+      {findings.isError && <StateNotice className="mt-3" kind="error" message={t('pullRequests.scanner.findingsLoadFailed')} action={{ label: t('pullRequests.tryAgain'), onClick: () => void findings.refetch() }} />}
       {!!files.size && <div className="mt-3 divide-y border-y">
         {[...files.entries()].map(([path, rows], index) => <details key={path} open={index === 0}>
-          <summary className="cursor-pointer py-2.5 text-sm"><code>{visibleText(path)}</code><span className="ml-2 text-xs text-muted-foreground">{rows.length} {rows.length === 1 ? 'finding' : 'findings'}</span></summary>
+          <summary className="cursor-pointer py-2.5 text-sm"><code>{visibleText(path)}</code><span className="ml-2 text-xs text-muted-foreground">{t(rows.length === 1 ? 'pullRequests.scanner.findingOne' : 'pullRequests.scanner.findingOther', { count: rows.length })}</span></summary>
           <ul className="space-y-3 pb-3 pl-3">
             {rows.map((row, rowIndex) => <li key={rowIndex} className="text-sm">
-              <div className="flex flex-wrap gap-x-2"><code className="text-muted-foreground">L{row.line_start}{row.line_end > row.line_start && `–${row.line_end}`}</code><span className="font-medium capitalize">{visibleText(row.severity)}</span><code className="text-muted-foreground">{visibleText(row.rule_id)}</code></div>
+              <div className="flex flex-wrap gap-x-2"><code className="text-muted-foreground">L{row.line_start}{row.line_end > row.line_start && `–${row.line_end}`}</code><span className="font-medium capitalize">{severityWord(row.severity, t)}</span><code className="text-muted-foreground">{visibleText(row.rule_id)}</code></div>
               <p>{visibleText(row.message)}</p>
               {row.evidence && <pre className="mt-1 border-l pl-2 font-mono text-xs text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">{visibleText(row.evidence)}</pre>}
-              {row.truncated && <PipelineGithubLink href={scanUrl}>See full finding on GitHub</PipelineGithubLink>}
+              {row.truncated && <PipelineGithubLink href={scanUrl}>{t('pullRequests.scanner.seeFullFinding')}</PipelineGithubLink>}
             </li>)}
           </ul>
         </details>)}
       </div>}
       {(scan.findings_truncated || (count != null && findings.data && count > findings.data.length)) && <div className="mt-2 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-        {findings.data && count != null && <span>Showing {findings.data.length} of {count} findings.</span>}
-        <PipelineGithubLink href={scanUrl}>See all findings on GitHub</PipelineGithubLink>
+        {findings.data && count != null && <span>{t('pullRequests.scanner.showingFindings', { shown: findings.data.length, total: count })}</span>}
+        <PipelineGithubLink href={scanUrl}>{t('pullRequests.scanner.seeAllFindings')}</PipelineGithubLink>
       </div>}
     </div>}
     <p className="mt-3 text-xs text-muted-foreground">
-      {!advisory && 'Trusted · '}
-      {scan.scanner_version && `Scanner ${visibleText(scan.scanner_version)} · `}
-      {(scan.policy_version || scan.policy_source) && `Policy ${visibleText(scan.policy_version ?? scan.policy_source!)} · `}
-      Run #{scan.provider_run_id} · Attempt {scan.run_attempt}{scan.requested_by_name && ` · ${visibleText(scan.requested_by_name)}`}
+      {!advisory && t('pullRequests.scanner.metaTrusted')}
+      {scan.scanner_version && t('pullRequests.scanner.metaScanner', { version: visibleText(scan.scanner_version) })}
+      {(scan.policy_version || scan.policy_source) && t('pullRequests.scanner.metaPolicy', { version: visibleText(scan.policy_version ?? scan.policy_source!) })}
+      {t('pullRequests.scanner.runHeading', { id: scan.provider_run_id, attempt: scan.run_attempt })}{scan.requested_by_name && t('pullRequests.scanner.metaRequested', { name: visibleText(scan.requested_by_name) })}
     </p>
   </article>
 }

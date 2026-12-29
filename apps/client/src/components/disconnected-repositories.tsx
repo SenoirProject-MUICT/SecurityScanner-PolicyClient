@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ChevronRight, Search } from 'lucide-react'
 import { StateView } from '@/components/state-view/state-view'
@@ -26,6 +27,7 @@ type DisconnectedRepositoriesProps = {
 
 /** What is left of repositories Zentra can no longer read. */
 export function DisconnectedRepositories({ repositories, isLoading, isError, onRetry, leading, hasConnected }: DisconnectedRepositoriesProps) {
+  const { t } = useTranslation('reviews')
   const [search, setSearch] = useState('')
   const filterRef = useRef<HTMLInputElement>(null)
   useSlashFocus(filterRef)
@@ -42,36 +44,37 @@ export function DisconnectedRepositories({ repositories, isLoading, isError, onR
       {leading}
       {!isError && <div className="relative w-full sm:w-72">
         <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input ref={filterRef} type="search" aria-label="Filter disconnected repositories" placeholder="Filter disconnected repositories" className="rounded-[var(--radius-control)] pl-9 max-sm:h-11 max-sm:text-base" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <Input ref={filterRef} type="search" aria-label={t('repositories.disconnectedList.filterAria')} placeholder={t('repositories.disconnectedList.filterPlaceholder')} className="rounded-[var(--radius-control)] pl-9 max-sm:h-11 max-sm:text-base" value={search} onChange={(event) => setSearch(event.target.value)} />
       </div>}
     </div>
     {isLoading
-      ? <div role="status" aria-label="Loading disconnected repositories" className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+      ? <div role="status" aria-label={t('repositories.disconnectedList.loadingAria')} className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
           {[0, 1, 2].map((row) => <div key={row} aria-hidden="true" className="flex flex-col gap-2 px-3 py-4">
             <Skeleton className="h-4 w-48" /><Skeleton className="h-3.5 w-36" /><Skeleton className="h-3 w-64 max-w-full" />
           </div>)}
         </div>
       : isError
-        ? <StateView kind="error" size="section" title="Couldn’t load disconnected repositories" description={hasConnected ? 'Their history is safe. Your connected repositories still work.' : 'Their history is safe. Try again in a moment.'} action={{ label: 'Try again', onClick: onRetry }} />
+        ? <StateView kind="error" size="section" title={t('repositories.disconnectedList.loadFailed')} description={hasConnected ? t('repositories.disconnectedList.loadFailedWithConnected') : t('repositories.disconnectedList.loadFailedBody')} action={{ label: t('repositories.tryAgain'), onClick: onRetry }} />
         : visible.length
-          ? <ul aria-label="Disconnected repositories" className={listClass}>
+          ? <ul aria-label={t('repositories.disconnectedList.title')} className={listClass}>
               {visible.map((repository) => <li key={repository.id} className="min-w-0"><Row repository={repository} /></li>)}
             </ul>
-          : <StateView kind="no-results" size="section" title={`No repositories match “${search.trim()}”`} description="Only disconnected repositories are searched here." action={{ label: 'Clear filter', onClick: clearSearch }} />}
+          : <StateView kind="no-results" size="section" title={t('repositories.disconnectedList.noMatchTitle', { query: search.trim() })} description={t('repositories.disconnectedList.noMatchBody')} action={{ label: t('repositories.disconnectedList.clearFilter'), onClick: clearSearch }} />}
   </>
 }
 
 function Row({ repository }: { repository: DisconnectedRepository }) {
+  const { t } = useTranslation('reviews')
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { scan_count: scans, review_count: reviews, open_review_count: onHold } = repository
-  const reason = repository.disconnected_reason === 'repository_removed' ? 'Removed from the GitHub App' : 'Disconnected'
+  const reason = repository.disconnected_reason === 'repository_removed' ? t('repositories.disconnectedList.removedReason') : t('repositories.disconnectedList.disconnectedReason')
   const body = <span className="flex min-w-0 flex-1 flex-col gap-1">
     <span className="text-[15px] font-semibold text-foreground [overflow-wrap:anywhere]">{repository.name}</span>
     <span className="text-sm text-muted-foreground">
-      {scans === 0 ? 'No scans were kept' : <>
-        {count(scans, 'scan')}
-        {reviews !== null && ` · ${count(reviews, 'review')}`}
-        {onHold ? <> · <span className="text-[var(--warning-text)]">{onHold} on hold</span></> : null}
+      {scans === 0 ? t('repositories.disconnectedList.noScans') : <>
+        {t(scans === 1 ? 'repositories.disconnectedList.scanOne' : 'repositories.disconnectedList.scanOther', { count: scans })}
+        {reviews !== null && ` · ${t(reviews === 1 ? 'repositories.disconnectedList.reviewOne' : 'repositories.disconnectedList.reviewOther', { count: reviews })}`}
+        {onHold ? <> · <span className="text-[var(--warning-text)]">{t('repositories.disconnectedList.onHold', { count: onHold })}</span></> : null}
       </>}
     </span>
     <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
@@ -87,4 +90,3 @@ function Row({ repository }: { repository: DisconnectedRepository }) {
   </Link>
 }
 
-function count(value: number, noun: string) { return `${value} ${value === 1 ? noun : `${noun}s`}` }

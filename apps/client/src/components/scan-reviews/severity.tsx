@@ -1,5 +1,5 @@
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/libs/utils'
-import { severityLabel } from '@/libs/scan-reviews/format'
 import type { ReviewSeverity } from '@/libs/scan-reviews/types'
 
 const tone: Record<ReviewSeverity, string> = {
@@ -11,6 +11,9 @@ const tone: Record<ReviewSeverity, string> = {
 }
 
 /** Severity as a word in the meta line; the colour is a second cue, never the only one. */
+const LABEL_KEYS = { info: 'securityReviews.severity.info', low: 'securityReviews.severity.low', medium: 'securityReviews.severity.medium', high: 'securityReviews.severity.high', critical: 'securityReviews.severity.critical' } as const
+
 export function SeverityWord({ severity, suffix, className }: { severity: ReviewSeverity; suffix?: string; className?: string }) {
-  return <span className={cn('whitespace-nowrap', tone[severity], className)}>{severityLabel[severity]}{suffix}</span>
+  const { t } = useTranslation('reviews')
+  return <span className={cn('whitespace-nowrap', tone[severity], className)}>{t(LABEL_KEYS[severity])}{suffix}</span>
 }

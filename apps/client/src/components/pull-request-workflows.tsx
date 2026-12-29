@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { CheckStatusIcon, PullRequestChecks } from '@/components/pull-request-checks'
 import { PullRequestJobLog } from '@/components/pull-request-job-log'
@@ -8,28 +9,28 @@ import { formatDuration } from '@/libs/repositories/format'
 import { githubUrl, visibleText, type useWorkflowChecks } from '@/libs/repositories/scanner'
 import type { CheckStatus, PullRequestCheck, PullRequestStatus, ReviewRequest } from '@/libs/repositories/types'
 
-const statuses: Record<string, { icon: CheckStatus; label: string }> = {
-  success: { icon: 'success', label: 'Successful' },
-  failure: { icon: 'failure', label: 'Failed' },
-  cancelled: { icon: 'cancelled', label: 'Cancelled' },
-  skipped: { icon: 'skipped', label: 'Skipped' },
-  neutral: { icon: 'neutral', label: 'Neutral' },
-  queued: { icon: 'queued', label: 'Queued' },
-  pending: { icon: 'queued', label: 'Pending' },
-  requested: { icon: 'queued', label: 'Requested' },
-  waiting: { icon: 'queued', label: 'Waiting' },
-  in_progress: { icon: 'in_progress', label: 'In progress' },
-  timed_out: { icon: 'failure', label: 'Timed out' },
-  action_required: { icon: 'failure', label: 'Action required' },
-  startup_failure: { icon: 'failure', label: 'Startup failed' },
-  stale: { icon: 'failure', label: 'Stale' },
+const STATUS_ICONS: Record<string, CheckStatus> = {
+  success: 'success', failure: 'failure', cancelled: 'cancelled', skipped: 'skipped', neutral: 'neutral',
+  queued: 'queued', pending: 'queued', requested: 'queued', waiting: 'queued', in_progress: 'in_progress',
+  timed_out: 'failure', action_required: 'failure', startup_failure: 'failure', stale: 'failure',
+}
+const STATUS_KEYS: Record<string, string> = {
+  success: 'pullRequests.workflows.status.success', failure: 'pullRequests.workflows.status.failure',
+  cancelled: 'pullRequests.workflows.status.cancelled', skipped: 'pullRequests.workflows.status.skipped',
+  neutral: 'pullRequests.workflows.status.neutral', queued: 'pullRequests.workflows.status.queued',
+  pending: 'pullRequests.workflows.status.pending', requested: 'pullRequests.workflows.status.requested',
+  waiting: 'pullRequests.workflows.status.waiting', in_progress: 'pullRequests.workflows.status.in_progress',
+  timed_out: 'pullRequests.workflows.status.timed_out', action_required: 'pullRequests.workflows.status.action_required',
+  startup_failure: 'pullRequests.workflows.status.startup_failure', stale: 'pullRequests.workflows.status.stale',
 }
 
 function Progress({ item }: { item: { status: string; conclusion?: string | null; duration_seconds?: number | null } }) {
+  const { t } = useTranslation('reviews')
   const key = item.status === 'completed' ? item.conclusion ?? 'completed' : item.status
-  const status = Object.hasOwn(statuses, key) ? statuses[key] : { icon: 'neutral' as const, label: visibleText(key.replaceAll('_', ' ')) }
+  const icon = STATUS_ICONS[key]
+  const label = STATUS_KEYS[key] ? t(STATUS_KEYS[key] as 'pullRequests.workflows.status.success') : visibleText(key.replaceAll('_', ' '))
   return <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-    <CheckStatusIcon status={status.icon} />{status.label}
+    <CheckStatusIcon status={icon ?? 'neutral'} />{label}
     {item.duration_seconds != null && <span>· {formatDuration(item.duration_seconds * 1000)}</span>}
   </span>
 }
@@ -49,6 +50,7 @@ export function PullRequestWorkflows({ request, status, statusLoading, canViewLo
   canViewLogs: boolean
   checks: ReturnType<typeof useWorkflowChecks>
 }) {
+  const { t } = useTranslation('reviews')
   const runs = checks.data?.head_sha === request.headSha ? checks.data.runs : []
   const jobs = new Map(runs.flatMap((run) => run.jobs.map((job) => [job.id, { job, run }] as const)))
   const jobCount = jobs.size
@@ -57,14 +59,14 @@ export function PullRequestWorkflows({ request, status, statusLoading, canViewLo
   // The diagram comes first: until the live status answers, nothing is drawn where it will go.
   const awaitingStatus = statusLoading && !status
   const requestChecksUrl = `${request.url}/checks`
-  const errorAction = { label: 'Try again', onClick: () => void checks.refetch() }
+  const errorAction = { label: t('pullRequests.tryAgain'), onClick: () => void checks.refetch() }
 
   function jobActions(check: PullRequestCheck) {
     const found = check.jobId == null ? undefined : jobs.get(check.jobId)
     if (!found) return null
     return <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {found.job.status === 'completed' && canViewLogs && <PullRequestJobLog request={request} job={found.job} workflow={found.run.name} />}
-      <PipelineGithubLink href={found.run.html_url}>Open run on GitHub</PipelineGithubLink>
+      <PipelineGithubLink href={found.run.html_url}>{t('pullRequests.workflows.openRun')}</PipelineGithubLink>
     </div>
   }
 
@@ -73,21 +75,21 @@ export function PullRequestWorkflows({ request, status, statusLoading, canViewLo
   return <>
     {showDiagram && <PullRequestChecks status={status} requestUrl={request.url} checkActions={jobActions} />}
     {checks.isError && (checks.data || status
-      ? <StateNotice kind="error" message="Workflow jobs couldn’t refresh." action={errorAction} />
-      : <StateView kind="error" size="section" title="Checks couldn’t load" description="GitHub Actions is temporarily unavailable." action={errorAction} />)}
+      ? <StateNotice kind="error" message={t('pullRequests.workflows.jobsRefreshFailed')} action={errorAction} />
+      : <StateView kind="error" size="section" title={t('pullRequests.workflows.checksLoadFailed')} description={t('pullRequests.workflows.actionsUnavailable')} action={errorAction} />)}
     {runs.length > 0 && <section aria-labelledby="workflow-heading" className="mb-8 min-w-0">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 id="workflow-heading" className="text-lg font-medium">Workflow runs on <code className="text-sm">{request.headSha.slice(0, 7)}</code></h2>
-        {!showDiagram && <PipelineGithubLink href={requestChecksUrl}>View all on GitHub</PipelineGithubLink>}
+        <h2 id="workflow-heading" className="text-lg font-medium">{t('pullRequests.workflows.runsOn')} <code className="text-sm">{request.headSha.slice(0, 7)}</code></h2>
+        {!showDiagram && <PipelineGithubLink href={requestChecksUrl}>{t('pullRequests.checks.viewAllGithub')}</PipelineGithubLink>}
       </div>
-      <p role="status" className="mb-2 text-xs text-muted-foreground">{jobCount} {jobCount === 1 ? 'job' : 'jobs'} in {runs.length} workflow {runs.length === 1 ? 'run' : 'runs'}</p>
+      <p role="status" className="mb-2 text-xs text-muted-foreground">{t(runs.length === 1 ? 'pullRequests.workflows.jobsInRunsOne' : 'pullRequests.workflows.jobsInRunsOther', { jobs: t(jobCount === 1 ? 'pullRequests.workflows.jobOne' : 'pullRequests.workflows.jobOther', { count: jobCount }), count: runs.length })}</p>
       <ul className="divide-y border-y">
         {runs.map((run) => <li key={run.id} className="py-4 [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h3 className="font-medium">{visibleText(run.name)}</h3>
             <Progress item={run} />
-            <span className="text-xs text-muted-foreground">Run #{run.id}{run.run_attempt > 1 && ` · Attempt ${run.run_attempt}`}</span>
-            <PipelineGithubLink href={run.html_url}>{run.status !== 'completed' ? 'Watch live on GitHub' : 'Open run on GitHub'}</PipelineGithubLink>
+            <span className="text-xs text-muted-foreground">{t('pullRequests.workflows.runNumber', { id: run.id })}{run.run_attempt > 1 && t('pullRequests.workflows.attempt', { attempt: run.run_attempt })}</span>
+            <PipelineGithubLink href={run.html_url}>{run.status !== 'completed' ? t('pullRequests.workflows.watchLive') : t('pullRequests.workflows.openRun')}</PipelineGithubLink>
           </div>
           <ul className="mt-2 ml-3 space-y-1 border-l pl-3">
             {run.jobs.map((job) => <li key={job.id}>
@@ -95,22 +97,22 @@ export function PullRequestWorkflows({ request, status, statusLoading, canViewLo
                 <span className="text-sm font-medium">{visibleText(job.name)}</span>
                 <Progress item={job} />
                 {job.status === 'completed' && canViewLogs && <PullRequestJobLog request={request} job={job} workflow={run.name} />}
-                {job.status === 'in_progress' && <PipelineGithubLink href={job.html_url}>Watch live on GitHub</PipelineGithubLink>}
+                {job.status === 'in_progress' && <PipelineGithubLink href={job.html_url}>{t('pullRequests.workflows.watchLive')}</PipelineGithubLink>}
               </div>
-              {job.status !== 'completed' && job.steps.length > 0 && <ol aria-label={`Steps for ${visibleText(job.name)}`} className="mb-2 ml-2 space-y-2 border-l pl-3">
+              {job.status !== 'completed' && job.steps.length > 0 && <ol aria-label={t('pullRequests.workflows.stepsFor', { name: visibleText(job.name) })} className="mb-2 ml-2 space-y-2 border-l pl-3">
                 {job.steps.map((step) => <li key={step.number} className="flex flex-wrap items-baseline gap-x-3 text-sm">
                   <span>{visibleText(step.name)}</span><Progress item={step} />
                 </li>)}
               </ol>}
             </li>)}
           </ul>
-          {run.too_many_jobs && <PipelineGithubLink href={run.html_url}>See remaining jobs on GitHub</PipelineGithubLink>}
+          {run.too_many_jobs && <PipelineGithubLink href={run.html_url}>{t('pullRequests.workflows.seeRemainingJobs')}</PipelineGithubLink>}
         </li>)}
       </ul>
-      {checks.data?.too_many_runs && <PipelineGithubLink href={requestChecksUrl}>See remaining runs on GitHub</PipelineGithubLink>}
+      {checks.data?.too_many_runs && <PipelineGithubLink href={requestChecksUrl}>{t('pullRequests.workflows.seeRemainingRuns')}</PipelineGithubLink>}
     </section>}
     {!runs.length && !status?.checks.length && (!checks.isError || status) && (canViewLogs && checks.isPending
       ? <ChecksSkeleton />
-      : canViewLogs && !status?.checksTruncated && !missingPermissions && <StateView kind="empty" size="section" title="No checks reported" description="No checks have reported for the latest commit." />)}
+      : canViewLogs && !status?.checksTruncated && !missingPermissions && <StateView kind="empty" size="section" title={t('pullRequests.checks.noChecksTitle')} description={t('pullRequests.checks.noChecks')} />)}
   </>
 }

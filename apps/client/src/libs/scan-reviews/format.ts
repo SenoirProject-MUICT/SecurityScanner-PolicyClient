@@ -1,7 +1,15 @@
+import i18n from '../i18n/index.ts'
 import type { RiskType, ReviewSeverity, ScanFinding, ScanReview, ScanReviewEvent } from './types'
 
+const tr = (key: string, opts?: Record<string, unknown>) =>
+  (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(`reviews:securityReviews.${key}`, { ...(opts ?? {}), lng: i18n.language })
+
 export const SEVERITIES: ReviewSeverity[] = ['info', 'low', 'medium', 'high', 'critical']
-export const severityLabel: Record<ReviewSeverity, string> = { info: 'Info', low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' }
+export const severityLabel: Record<ReviewSeverity, string> = new Proxy({} as Record<ReviewSeverity, string>, {
+  get: (_target, property) => typeof property === 'string' ? tr(`severity.${property}`) : undefined,
+  ownKeys: () => ['info', 'low', 'medium', 'high', 'critical'],
+  getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+})
 const rank = (severity: string) => SEVERITIES.indexOf(severity as ReviewSeverity)
 
 export function isReviewSeverity(value: string): value is ReviewSeverity { return rank(value) >= 0 }
@@ -12,11 +20,11 @@ export function highestSeverity(findings: ScanFinding[]): ReviewSeverity | null 
 }
 
 export type ReviewTab = 'mine' | 'open' | 'done'
-export const reviewTabs: Array<{ value: ReviewTab; label: string }> = [
-  { value: 'mine', label: 'Assigned to me' },
-  { value: 'open', label: 'All open' },
-  { value: 'done', label: 'Done' },
-]
+export const REVIEW_TAB_VALUES: ReviewTab[] = ['mine', 'open', 'done']
+export function reviewTabLabel(value: ReviewTab) { return tr(`tabs.${value}`) }
+export function reviewTabs() {
+  return REVIEW_TAB_VALUES.map((value) => ({ value, label: reviewTabLabel(value) }))
+}
 
 export function isDone(review: ScanReview) { return Boolean(review.decided_at) }
 export function isEdited(review: ScanReview) { return review.revision > 1 }
@@ -35,22 +43,39 @@ export function summariseNames(names: string[], shown = 2) {
 /** One plain sentence for each history entry. */
 export function eventText(event: ScanReviewEvent, name: (id: string | null) => string) {
   const actor = name(event.actor_id)
-  const own = event.details.self_approval ? ' (they approved their own pull request)' : ''
+  const own = event.details.self_approval ? tr('events.ownApproval') : ''
+  const decision = typeof event.details.decision === 'string' ? decisionWord(event.details.decision) : null
   switch (event.kind) {
-    case 'assigned': return event.details.reason === 'fewest_open' ? 'Assigned automatically to the reviewer with the fewest open reviews' : `Assigned to ${name(typeof event.details.to === 'string' ? event.details.to : null)}`
-    case 'taken': return `${actor} took this review`
-    case 'reassigned': return `${actor} reassigned it to ${name(typeof event.details.to === 'string' ? event.details.to : null)}`
-    case 'carried_over': return 'Decision carried over from an earlier commit because the scanned content did not change'
-    case 'superseded': return 'A newer commit changed the scanned content, so this review was replaced'
-    case 'completed': return `${actor} saved the review${typeof event.details.decision === 'string' ? ` as ${event.details.decision}` : ''}${own}`
-    case 'resent': return `Earlier decision (${String(event.details.decision)}, by ${name(typeof event.details.decided_by === 'string' ? event.details.decided_by : null)}) sent to GitHub automatically`
-    case 'edited': return `${actor} edited the review${typeof event.details.decision === 'string' ? `, now ${event.details.decision}` : ''}${own}`
+    case 'assigned':
+      return event.details.reason === 'fewest_open'
+        ? tr('events.assignedAuto')
+        : tr('events.assigned', { name: name(typeof event.details.to === 'string' ? event.details.to : null) })
+    case 'taken': return tr('events.taken', { actor })
+    case 'reassigned': return tr('events.reassigned', { actor, name: name(typeof event.details.to === 'string' ? event.details.to : null) })
+    case 'carried_over': return tr('events.carriedOver')
+    case 'superseded': return tr('events.superseded')
+    case 'completed':
+      return tr('events.completed', { actor, decision: decision ? tr('events.completedAs', { decision }) : '', own })
+    case 'resent':
+      return tr('events.resent', {
+        decision: String(event.details.decision),
+        name: name(typeof event.details.decided_by === 'string' ? event.details.decided_by : null),
+      })
+    case 'edited':
+      return tr('events.edited', { actor, decision: decision ? tr('events.editedNow', { decision }) : '', own })
   }
+}
+
+/** The decision word as people read it; unknown values stay as they came from the server. */
+export function decisionWord(decision: string) {
+  return decision === 'safe' || decision === 'risky' ? tr(`decision.${decision}`) : decision
 }
 
 /** A path and its trailing lines of text without leaking long evidence into the layout. */
 export function lineRange(finding: Pick<ScanFinding, 'line_start' | 'line_end'>) {
-  return finding.line_end > finding.line_start ? `Lines ${finding.line_start}–${finding.line_end}` : `Line ${finding.line_start}`
+  return finding.line_end > finding.line_start
+    ? tr('evidence.lines', { from: finding.line_start, to: finding.line_end })
+    : tr('evidence.line', { line: finding.line_start })
 }
 
 export function groupByFile(findings: ScanFinding[]) {

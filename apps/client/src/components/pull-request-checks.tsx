@@ -1,5 +1,7 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleMinus, CircleSlash, CircleX, Clock, ExternalLink, LoaderCircle } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { compareNames } from '@/libs/format'
 import { cn } from '@/libs/utils'
@@ -9,14 +11,24 @@ import { useIsMobile } from '@/libs/hooks/use-mobile'
 import type { CheckStatus, ChecksState, PullRequestCheck, PullRequestStatus } from '@/libs/repositories'
 import { checksNoun, usePreferencesStore } from '@/stores/preferences-store'
 
-const statusMeta: Record<CheckStatus, { label: string; icon: typeof CircleCheck; tone: string; bar: string }> = {
-  failure: { label: 'Failed', icon: CircleX, tone: 'text-[var(--danger-text)]', bar: 'bg-[var(--danger-text)]' },
-  in_progress: { label: 'In progress', icon: LoaderCircle, tone: 'text-[var(--info-text)]', bar: 'bg-[var(--info-text)]' },
-  queued: { label: 'Queued', icon: Clock, tone: 'text-[var(--info-text)]', bar: 'bg-[var(--info-text)]' },
-  cancelled: { label: 'Cancelled', icon: CircleSlash, tone: 'text-muted-foreground', bar: 'bg-[var(--border-strong)]' },
-  success: { label: 'Successful', icon: CircleCheck, tone: 'text-[var(--success-text)]', bar: 'bg-[var(--success-text)]' },
-  neutral: { label: 'Neutral', icon: CircleMinus, tone: 'text-muted-foreground', bar: 'bg-[var(--border-strong)]' },
-  skipped: { label: 'Skipped', icon: CircleDashed, tone: 'text-muted-foreground', bar: 'bg-[var(--border-strong)]' },
+const STATUS_KEYS = {
+  failure: 'pullRequests.checks.status.failure',
+  in_progress: 'pullRequests.checks.status.in_progress',
+  queued: 'pullRequests.checks.status.queued',
+  cancelled: 'pullRequests.checks.status.cancelled',
+  success: 'pullRequests.checks.status.success',
+  neutral: 'pullRequests.checks.status.neutral',
+  skipped: 'pullRequests.checks.status.skipped',
+} as const
+
+const statusMeta: Record<CheckStatus, { icon: typeof CircleCheck; tone: string; bar: string }> = {
+  failure: { icon: CircleX, tone: 'text-[var(--danger-text)]', bar: 'bg-[var(--danger-text)]' },
+  in_progress: { icon: LoaderCircle, tone: 'text-[var(--info-text)]', bar: 'bg-[var(--info-text)]' },
+  queued: { icon: Clock, tone: 'text-[var(--info-text)]', bar: 'bg-[var(--info-text)]' },
+  cancelled: { icon: CircleSlash, tone: 'text-muted-foreground', bar: 'bg-[var(--border-strong)]' },
+  success: { icon: CircleCheck, tone: 'text-[var(--success-text)]', bar: 'bg-[var(--success-text)]' },
+  neutral: { icon: CircleMinus, tone: 'text-muted-foreground', bar: 'bg-[var(--border-strong)]' },
+  skipped: { icon: CircleDashed, tone: 'text-muted-foreground', bar: 'bg-[var(--border-strong)]' },
 }
 const statusBadgeTone: Record<CheckStatus, string> = {
   failure: 'border-[var(--danger-border)] bg-[var(--danger-surface)]',
@@ -42,11 +54,12 @@ const RIGHT_RAIL_X = 40
 const severity: CheckStatus[] = ['failure', 'cancelled', 'in_progress', 'queued', 'success', 'neutral', 'skipped']
 const COLLAPSED_NODES = 5
 
-const summaryMeta: Record<ChecksState, { label: string; status: CheckStatus }> = {
-  failure: { label: 'Checks failed', status: 'failure' },
-  pending: { label: 'Checks running', status: 'in_progress' },
-  success: { label: 'Checks passed', status: 'success' },
-}
+const SUMMARY_KEYS = {
+  failure: 'pullRequests.checks.summary.failure',
+  pending: 'pullRequests.checks.summary.pending',
+  success: 'pullRequests.checks.summary.success',
+} as const
+const summaryStatus: Record<ChecksState, CheckStatus> = { failure: 'failure', pending: 'in_progress', success: 'success' }
 
 export function CheckStatusIcon({ status, className }: { status: CheckStatus; className?: string }) {
   const { icon: Icon, tone } = statusMeta[status]
@@ -54,8 +67,8 @@ export function CheckStatusIcon({ status, className }: { status: CheckStatus; cl
 }
 
 export function ChecksBadge({ state }: { state: ChecksState }) {
-  const { label, status } = summaryMeta[state]
-  return <span className="flex items-center gap-1"><CheckStatusIcon status={status} className="size-3.5" />{label}</span>
+  const { t } = useTranslation('reviews')
+  return <span className="flex items-center gap-1"><CheckStatusIcon status={summaryStatus[state]} className="size-3.5" />{t(SUMMARY_KEYS[state])}</span>
 }
 
 /** Extra actions for one check's detail, for callers that know more about it (its job log and run). */
@@ -64,10 +77,10 @@ const CheckActions = createContext<((check: PullRequestCheck) => ReactNode) | un
 type Stage = { name: string; checks: PullRequestCheck[]; status: CheckStatus; done: number }
 
 /** Stages are the checks of one workflow or app, in the order they started. This is start order, not a dependency graph. */
-function groupStages(checks: PullRequestCheck[]): Stage[] {
+function groupStages(checks: PullRequestCheck[], other: string): Stage[] {
   const started = (check: PullRequestCheck) => (check.startedAt ? Date.parse(check.startedAt) : Number.POSITIVE_INFINITY)
   const bySource = new Map<string, PullRequestCheck[]>()
-  for (const check of checks) bySource.set(check.source || 'Other', [...(bySource.get(check.source || 'Other') ?? []), check])
+  for (const check of checks) bySource.set(check.source || other, [...(bySource.get(check.source || other) ?? []), check])
   return [...bySource.entries()]
     .map(([name, members]) => {
       const sorted = [...members].sort((a, b) => started(a) - started(b) || compareNames(a.name, b.name))
@@ -82,40 +95,42 @@ function durationOf(check: PullRequestCheck, now: number) {
   return check.startedAt && end && check.status !== 'skipped' ? formatDuration(end - Date.parse(check.startedAt)) : null
 }
 
-function summaryOf(checks: PullRequestCheck[], running: boolean) {
+function summaryOf(checks: PullRequestCheck[], running: boolean, t: TFunction<'reviews'>) {
   const failed = checks.filter((check) => check.status === 'failure').length
   const done = checks.filter((check) => check.status !== 'queued' && check.status !== 'in_progress').length
-  if (failed) return `Failed · ${failed} of ${checks.length} failed`
-  if (running) return `Running · ${done} of ${checks.length} done · updates automatically`
-  return `Passed · ${checks.length} ${checks.length === 1 ? 'check' : 'checks'}`
+  if (failed) return t('pullRequests.checks.failedSummary', { failed, total: checks.length })
+  if (running) return t('pullRequests.checks.runningSummary', { done, total: checks.length })
+  return t(checks.length === 1 ? 'pullRequests.checks.passedSummaryOne' : 'pullRequests.checks.passedSummaryOther', { count: checks.length })
 }
 
 export function PullRequestChecks({ status, requestUrl, checkActions }: { status: PullRequestStatus; requestUrl: string; checkActions?: (check: PullRequestCheck) => ReactNode }) {
+  const { t } = useTranslation('reviews')
   const checksLabel = usePreferencesStore((state) => state.checksLabel)
   const running = status.checks.some((check) => check.status === 'in_progress' || check.status === 'queued')
   const now = useNow(running)
   const isMobile = useIsMobile()
   const missing = status.permissions.missing.some((name) => name === 'checks' || name === 'statuses')
-  const stages = useMemo(() => groupStages(status.checks), [status.checks])
+  const stages = useMemo(() => groupStages(status.checks, t('pullRequests.checks.otherSource')), [status.checks, t])
 
   return <section aria-labelledby="checks-heading" className={cn('mb-10 flex flex-col gap-4', CHECKS_MIN_HEIGHT)}>
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h2 id="checks-heading" className="text-lg font-medium">{checksNoun(checksLabel)}</h2>
       {status.checks.length > 0 && <p className="text-sm text-muted-foreground" role="status">
-        {status.checksState && <span className="sr-only">{summaryMeta[status.checksState].label}: </span>}
-        {summaryOf(status.checks, running)}
+        {status.checksState && <span className="sr-only">{t(SUMMARY_KEYS[status.checksState])}: </span>}
+        {summaryOf(status.checks, running, t)}
       </p>}
-      <a href={`${requestUrl}/checks`} target="_blank" rel="noreferrer" className="ml-auto inline-flex min-h-11 items-center gap-1 rounded text-sm text-primary underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:min-h-0">View all on GitHub<ExternalLink aria-hidden="true" className="size-3.5" /></a>
+      <a href={`${requestUrl}/checks`} target="_blank" rel="noreferrer" className="ml-auto inline-flex min-h-11 items-center gap-1 rounded text-sm text-primary underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:min-h-0">{t('pullRequests.checks.viewAllGithub')}<ExternalLink aria-hidden="true" className="size-3.5" /></a>
     </div>
     {status.checks.length === 0
-      ? <p className="text-sm text-muted-foreground">{missing ? 'No checks to show. The GitHub App is not yet allowed to read checks, so some may be missing.' : 'No checks have reported for the latest commit.'}</p>
+      ? <p className="text-sm text-muted-foreground">{missing ? t('pullRequests.checks.noChecksMissing') : t('pullRequests.checks.noChecks')}</p>
       : <CheckActions.Provider value={checkActions}>{isMobile ? <ChecksStacked stages={stages} now={now} /> : <ChecksPipeline stages={stages} now={now} />}</CheckActions.Provider>}
-    {status.checksTruncated && <p className="text-sm text-muted-foreground">Not every check is listed. <a href={`${requestUrl}/checks`} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">See all on GitHub</a></p>}
+    {status.checksTruncated && <p className="text-sm text-muted-foreground">{t('pullRequests.checks.truncated')} <a href={`${requestUrl}/checks`} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">{t('pullRequests.checks.seeAllGithub')}</a></p>}
   </section>
 }
 
 /** Left to right, one column per stage. Arrow keys move between nodes; Tab leaves the rail. */
 function ChecksPipeline({ stages, now }: { stages: Stage[]; now: number }) {
+  const { t } = useTranslation('reviews')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [active, setActive] = useState<[number, number]>(() => firstAttention(stages))
   const refs = useRef(new Map<string, HTMLButtonElement>())
@@ -145,15 +160,15 @@ function ChecksPipeline({ stages, now }: { stages: Stage[]; now: number }) {
     move(to[0], Math.min(to[1], shown[to[0]].length - 1))
   }
 
-  return <div role="group" aria-label="Checks in start order" onKeyDown={onKeyDown} className="overflow-x-auto rounded-[var(--radius-surface,0.75rem)] border bg-[var(--surface-subtle)]/60 p-5">
+  return <div role="group" aria-label={t('pullRequests.checks.startOrder')} onKeyDown={onKeyDown} className="overflow-x-auto rounded-[var(--radius-surface,0.75rem)] border bg-[var(--surface-subtle)]/60 p-5">
     <div className="flex w-full snap-x snap-proximity items-start">
       {stages.map((stage, stageIndex) => {
         const hidden = stage.checks.length - shown[stageIndex].length
         return <Fragment key={stage.name}>
-          <div role="group" aria-label={`${stage.name}, ${stage.checks.length} ${stage.checks.length === 1 ? 'check' : 'checks'}`} className="flex min-w-[196px] flex-1 basis-0 snap-start flex-col">
+          <div role="group" aria-label={t(stage.checks.length === 1 ? 'pullRequests.checks.stageLabelOne' : 'pullRequests.checks.stageLabelOther', { name: stage.name, count: stage.checks.length })} className="flex min-w-[196px] flex-1 basis-0 snap-start flex-col">
             <div className="mb-3 flex h-6 items-center gap-2 px-1 text-sm">
               <span className="min-w-0 flex-1 truncate font-semibold tracking-tight text-foreground" title={stage.name}>{stage.name}</span>
-              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">{stage.done === 0 && stage.status === 'queued' ? 'Queued' : `${stage.done}/${stage.checks.length}`}</span>
+              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">{stage.done === 0 && stage.status === 'queued' ? t('pullRequests.checks.status.queued') : `${stage.done}/${stage.checks.length}`}</span>
             </div>
             <ul className="flex flex-col gap-2.5">
               {shown[stageIndex].map((check, nodeIndex) => <li key={`${check.name}-${check.checkRunId ?? nodeIndex}`}>
@@ -164,7 +179,7 @@ function ChecksPipeline({ stages, now }: { stages: Stage[]; now: number }) {
               {(hidden > 0 || expanded[stage.name]) && stage.checks.length > COLLAPSED_NODES && <li>
                 <button type="button" aria-expanded={Boolean(expanded[stage.name])} onClick={() => setExpanded((current) => ({ ...current, [stage.name]: !current[stage.name] }))}
                   className="flex h-11 w-full cursor-pointer items-center justify-center rounded-full border border-dashed bg-card/50 px-4 text-sm text-muted-foreground transition-colors hover:bg-[var(--surface-hover,var(--muted))] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none">
-                  {expanded[stage.name] ? 'Show fewer' : `+${hidden} more`}
+                  {expanded[stage.name] ? t('pullRequests.checks.showFewer') : t('pullRequests.checks.moreHidden', { count: hidden })}
                 </button>
               </li>}
             </ul>
@@ -209,17 +224,24 @@ function firstAttention(stages: Stage[]): [number, number] {
 }
 
 function CheckNode({ check, now, tabIndex, buttonRef, onFocus, tall }: { check: PullRequestCheck; now: number; tabIndex?: number; buttonRef?: (element: HTMLButtonElement | null) => void; onFocus?: () => void; tall?: boolean }) {
+  const { t } = useTranslation('reviews')
   const duration = durationOf(check, now)
-  const label = statusMeta[check.status].label
-  const right = duration ? `${label} · ${duration}` : label
+  const label = t(STATUS_KEYS[check.status])
+  const right = duration ? t('pullRequests.checks.duration', { status: label, duration }) : label
+  const spoken = t('pullRequests.checks.ariaLabel', {
+    name: check.name,
+    status: label,
+    duration: duration ? t('pullRequests.checks.durationPart', { duration }) : '',
+    required: check.required ? t('pullRequests.checks.requiredPart') : '',
+  })
   if (tall) {
     return <Popover>
       <PopoverTrigger render={<button type="button" ref={buttonRef} tabIndex={tabIndex} onFocus={onFocus}
-        aria-label={`${check.name}, ${label}${duration ? `, ${duration}` : ''}${check.required ? ', required' : ''}`}
+        aria-label={spoken}
         className="flex min-h-12 w-full items-center gap-2 rounded-none border-0 bg-transparent px-3 text-left text-sm transition-colors duration-[var(--motion-base,180ms)] hover:bg-[var(--surface-hover,var(--muted))] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none" />}>
         <CheckStatusIcon status={check.status} />
         <span className="min-w-0 flex-1 truncate" title={check.name}>{check.name}</span>
-        {check.required && <span className="shrink-0 rounded border px-1 text-[11px] leading-4 text-muted-foreground">Required</span>}
+        {check.required && <span className="shrink-0 rounded border px-1 text-[11px] leading-4 text-muted-foreground">{t('pullRequests.checks.required')}</span>}
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{right}</span>
       </PopoverTrigger>
       <PopoverContent side="bottom" align="start" className="w-[min(400px,calc(100vw-2rem))] gap-3 p-4">
@@ -229,7 +251,7 @@ function CheckNode({ check, now, tabIndex, buttonRef, onFocus, tall }: { check: 
   }
   return <Popover>
     <PopoverTrigger render={<button type="button" ref={buttonRef} tabIndex={tabIndex} onFocus={onFocus}
-      aria-label={`${check.name}, ${label}${duration ? `, ${duration}` : ''}${check.required ? ', required' : ''}`}
+      aria-label={spoken}
       className={cn('group/node flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-full border bg-card pl-2 pr-2.5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-[background-color,border-color,box-shadow] duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover,var(--muted))] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none',
         check.status === 'failure' && 'border-[var(--danger-border)] bg-[var(--danger-surface)]')} />}>
       <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full border', statusBadgeTone[check.status])}>
@@ -238,7 +260,7 @@ function CheckNode({ check, now, tabIndex, buttonRef, onFocus, tall }: { check: 
       <span className="flex min-w-0 flex-1 flex-col justify-center">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 truncate text-[13px] font-medium leading-tight text-foreground" title={check.name}>{check.name}</span>
-          {check.required && <span className="shrink-0 rounded-full border px-1.5 text-[10px] font-medium leading-4 text-muted-foreground">Required</span>}
+          {check.required && <span className="shrink-0 rounded-full border px-1.5 text-[10px] font-medium leading-4 text-muted-foreground">{t('pullRequests.checks.required')}</span>}
         </span>
         <span className="truncate text-[11px] leading-tight text-muted-foreground tabular-nums">{right}</span>
       </span>
@@ -253,25 +275,27 @@ function CheckNode({ check, now, tabIndex, buttonRef, onFocus, tall }: { check: 
 }
 
 function CheckDetail({ check, duration }: { check: PullRequestCheck; duration: string | null }) {
+  const { t } = useTranslation('reviews')
   const actions = useContext(CheckActions)
-  const label = statusMeta[check.status].label
+  const label = t(STATUS_KEYS[check.status])
   const extra = check.conclusion && check.conclusion.toLowerCase().replace(/_/g, ' ') !== label.toLowerCase() ? check.conclusion.replace(/_/g, ' ') : null
   return <>
     <p className="font-medium [overflow-wrap:anywhere]">{check.name}</p>
-    <p className="flex items-center gap-2 text-sm text-muted-foreground"><CheckStatusIcon status={check.status} />{[label, duration, check.required ? 'Required' : null].filter(Boolean).join(' · ')}</p>
+    <p className="flex items-center gap-2 text-sm text-muted-foreground"><CheckStatusIcon status={check.status} />{[label, duration, check.required ? t('pullRequests.checks.required') : null].filter(Boolean).join(' · ')}</p>
     {(check.source || check.description) && <p className="text-sm text-muted-foreground">{[check.source, check.description].filter(Boolean).join(' · ')}</p>}
-    {extra && <p className="text-sm capitalize text-muted-foreground">Result: {extra}</p>}
+    {extra && <p className="text-sm capitalize text-muted-foreground">{t('pullRequests.checks.result', { result: extra })}</p>}
     {check.output.title && <p className="text-sm font-medium [overflow-wrap:anywhere]">{check.output.title}</p>}
     {check.output.summary && <p className="max-h-60 overflow-y-auto text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{check.output.summary}</p>}
-    {check.url && <a href={check.url} target="_blank" rel="noreferrer" aria-label={`Open ${check.name} on GitHub`} className="inline-flex min-h-11 items-center gap-1 self-start text-sm text-primary underline-offset-4 hover:underline sm:min-h-0">Open on GitHub<ExternalLink aria-hidden="true" className="size-3.5" /></a>}
+    {check.url && <a href={check.url} target="_blank" rel="noreferrer" aria-label={t('pullRequests.checks.openOnGithubFor', { name: check.name })} className="inline-flex min-h-11 items-center gap-1 self-start text-sm text-primary underline-offset-4 hover:underline sm:min-h-0">{t('pullRequests.checks.openOnGithub')}<ExternalLink aria-hidden="true" className="size-3.5" /></a>}
     {actions?.(check)}
   </>
 }
 
 /** Phone: a strip that shows the whole run at a glance, then one group per stage. */
 function ChecksStacked({ stages, now }: { stages: Stage[]; now: number }) {
+  const { t } = useTranslation('reviews')
   const label = stages.map((stage) => {
-    const counts = severity.map((key) => [stage.checks.filter((check) => check.status === key).length, statusMeta[key].label.toLowerCase()] as const).filter(([count]) => count)
+    const counts = severity.map((key) => [stage.checks.filter((check) => check.status === key).length, t(STATUS_KEYS[key]).toLowerCase()] as const).filter(([count]) => count)
     return `${stage.name}: ${counts.map(([count, name]) => `${count} ${name}`).join(', ')}.`
   }).join(' ')
   return <div className="flex flex-col gap-3">
@@ -287,13 +311,14 @@ function ChecksStacked({ stages, now }: { stages: Stage[]; now: number }) {
 }
 
 function StageGroup({ stage, now }: { stage: Stage; now: number }) {
+  const { t } = useTranslation('reviews')
   const [open, setOpen] = useState(() => stage.checks.some((check) => check.status === 'failure' || check.status === 'in_progress'))
   const id = `checks-stage-${stage.name.replace(/\W+/g, '-')}`
   return <div>
     <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex min-h-12 w-full items-center gap-2 text-left text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
       <CheckStatusIcon status={stage.status} />
       <span className="min-w-0 flex-1 truncate font-medium">{stage.name}</span>
-      <span className="text-xs text-muted-foreground tabular-nums">{stage.done} of {stage.checks.length}</span>
+      <span className="text-xs text-muted-foreground tabular-nums">{t('pullRequests.checks.stageDone', { done: stage.done, total: stage.checks.length })}</span>
       <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
     </button>
     {open && <ul id={id}>{stage.checks.map((check, index) => <li key={`${check.name}-${index}`}><CheckNode check={check} now={now} tall /></li>)}</ul>}

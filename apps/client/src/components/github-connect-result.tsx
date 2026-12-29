@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { RepositoryListSkeleton } from '@/components/repository-list'
@@ -12,7 +13,8 @@ type FailedOutcome = Extract<GithubCallbackOutcome, { kind: 'error' }>
 
 /** A failed attempt while the workspace is connected: one line, since the page has its own content. */
 export function GithubConnectError({ outcome, onDismiss }: { outcome: FailedOutcome; onDismiss: () => void }) {
-  return <StateNotice kind="error" message={outcome.message} action={{ label: 'Dismiss', onClick: onDismiss }} className="mb-4" />
+  const { t } = useTranslation('reviews')
+  return <StateNotice kind="error" message={outcome.message} action={{ label: t('github.dismiss'), onClick: onDismiss }} className="mb-4" />
 }
 
 /**
@@ -20,6 +22,7 @@ export function GithubConnectError({ outcome, onDismiss }: { outcome: FailedOutc
  * signed-in user who clicked Connect GitHub, so someone else who followed their link gets an error.
  */
 export function GithubFinishConnect({ token, installationId, onLinked, onFailed }: { token: string; installationId: number; onLinked: () => void; onFailed: (reason: GithubCallbackReason | null) => void }) {
+  const { t } = useTranslation('reviews')
   const { linkInstallation } = useRepositoryConnectionActions()
   const started = useRef(false)
 
@@ -28,14 +31,14 @@ export function GithubFinishConnect({ token, installationId, onLinked, onFailed 
     started.current = true
     void linkInstallation({ token, installationId }).then(onLinked, (cause) => {
       const reason = linkFailureReason(cause)
-      if (!reason) toast.error('Could not connect GitHub', { description: cause instanceof Error ? cause.message : 'Please try again.', duration: 15000 })
+      if (!reason) toast.error(t('github.connectFailed'), { description: cause instanceof Error ? cause.message : t('repositories.tryAgainPlease'), duration: 15000 })
       onFailed(reason)
     })
-  }, [linkInstallation, token, installationId, onLinked, onFailed])
+  }, [linkInstallation, token, installationId, onLinked, onFailed, t])
 
   // The shape of the connected page, so nothing jumps when it arrives.
   return <div>
-    <p role="status" className="mb-4 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:[animation-duration:2.4s]" />Finishing the connection with GitHub…</p>
+    <p role="status" className="mb-4 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:[animation-duration:2.4s]" />{t('github.finishing')}</p>
     <Skeleton aria-hidden="true" className="mb-4 h-6 w-48" />
     <RepositoryListSkeleton />
   </div>

@@ -1,4 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle, ArrowUpRight, Lock, LoaderCircle } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -24,6 +25,7 @@ import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
 export function RepositoryPage() {
+  const { t } = useTranslation('reviews')
   const { repositoryId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -49,11 +51,11 @@ export function RepositoryPage() {
   const tab = asked === 'scanner' ? 'scanner' : asked === 'history' && (hasHistory || scans.isLoading) ? 'history' : 'pull-requests'
   const name = repository?.name ?? gone?.name ?? deleted.deletion?.repository_name
 
-  usePageBreadcrumb(loading ? [{ label: 'Repository', pending: true }] : name ? [{ label: 'Repository', to: '/repositories' }, { label: name }].slice(gone || deleted.deletion ? 0 : 1) : [{ label: 'Repository' }])
+  usePageBreadcrumb(loading ? [{ label: t('repositoryDetail.breadcrumb'), pending: true }] : name ? [{ label: t('repositoryDetail.breadcrumb'), to: '/repositories' }, { label: name }].slice(gone || deleted.deletion ? 0 : 1) : [{ label: t('repositoryDetail.breadcrumb') }])
 
   if (loading) return <div className="w-full">
     <PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-56" />} description={<Skeleton aria-hidden="true" className="h-4 w-90 max-w-full" />} actions={<Skeleton aria-hidden="true" className="h-9 w-35 max-sm:size-11" />} />
-    <LoadingStatus label="Loading repository">
+    <LoadingStatus label={t('repositoryDetail.loading')}>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:justify-between"><Skeleton className="h-9 w-70 max-sm:h-11 max-sm:w-full" /><Skeleton className="h-9 w-80 max-sm:h-11 max-sm:w-full" /></div>
       {[0, 1, 2].map((item) => <Skeleton key={item} className="mb-2 h-16 w-full" />)}
     </LoadingStatus>
@@ -64,30 +66,30 @@ export function RepositoryPage() {
 
   const failure = error || disconnected.error
   if (!repository) return <div className="w-full">
-    <PageHeading title={failure ? 'Couldn’t load repository' : 'Repository not available'} />
-    {failure && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{failure}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => { void refetch(); void disconnected.refetch() }}>Try again</Button></AlertDescription></Alert>}
-    {!failure && <p className="mb-4 max-w-[60ch] text-muted-foreground">This repository is no longer linked to the workspace. An admin may have unlinked it, or removed it from the GitHub installation.</p>}
-    <Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Back to Repository</Button>
+    <PageHeading title={failure ? t('repositoryDetail.loadFailed') : t('repositoryDetail.notAvailable')} />
+    {failure && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{failure}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => { void refetch(); void disconnected.refetch() }}>{t('repositories.tryAgain')}</Button></AlertDescription></Alert>}
+    {!failure && <p className="mb-4 max-w-[60ch] text-muted-foreground">{t('repositoryDetail.notAvailableBody')}</p>}
+    <Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>{t('repositories.backToRepository')}</Button>
   </div>
 
-  const synced = repository.lastSyncedAt ? `Synced ${formatRelative(repository.lastSyncedAt)}` : 'Never synced'
+  const synced = repository.lastSyncedAt ? t('repositoryDetail.synced', { time: formatRelative(repository.lastSyncedAt) }) : t('repositoryDetail.neverSynced')
   return <div className="w-full">
     <PageHeading
       title={repository.name}
       description={<span className="flex flex-wrap items-center gap-x-1.5">
         <span>{repository.owner}</span>
-        {repository.isPrivate && <><span aria-hidden="true">·</span><span className="inline-flex items-center gap-1"><Lock aria-hidden="true" className="size-3.5" />Private</span></>}
-        <span aria-hidden="true">·</span><span>Default branch <code className="font-mono text-xs text-foreground">{repository.defaultBranch}</code></span>
+        {repository.isPrivate && <><span aria-hidden="true">·</span><span className="inline-flex items-center gap-1"><Lock aria-hidden="true" className="size-3.5" />{t('repositoryDetail.private')}</span></>}
+        <span aria-hidden="true">·</span><span>{t('repositoryDetail.defaultBranch')} <code className="font-mono text-xs text-foreground">{repository.defaultBranch}</code></span>
         <span aria-hidden="true">·</span><span>{synced}</span>
       </span>}
-      actions={<Button variant="outline" className="rounded-[var(--radius-control)] max-sm:size-11 max-sm:px-0" nativeButton={false} render={<a role="link" href={repository.url} target="_blank" rel="noreferrer" aria-label={`Open ${repository.fullName} on GitHub`} />}>
-        <GithubIcon className="size-4" /><span className="max-sm:hidden">Open on GitHub</span><ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground max-sm:hidden" />
+      actions={<Button variant="outline" className="rounded-[var(--radius-control)] max-sm:size-11 max-sm:px-0" nativeButton={false} render={<a role="link" href={repository.url} target="_blank" rel="noreferrer" aria-label={t('repositoryDetail.openOnGithubAria', { name: repository.fullName })} />}>
+        <GithubIcon className="size-4" /><span className="max-sm:hidden">{t('repositories.openOnGithub')}</span><ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground max-sm:hidden" />
       </Button>}
     />
-    {setup.pullRequest && <p className="mb-4 -mt-5 text-muted-foreground sm:-mt-6">Scanner setup pull request #{setup.pullRequest.number} is open. <a className="underline" href={setup.pullRequest.url} target="_blank" rel="noreferrer">View on GitHub</a></p>}
+    {setup.pullRequest && <p className="mb-4 -mt-5 text-muted-foreground sm:-mt-6">{t('repositoryDetail.setupOpen', { number: setup.pullRequest.number })} <a className="underline" href={setup.pullRequest.url} target="_blank" rel="noreferrer">{t('repositoryDetail.viewOnGithub')}</a></p>}
     {repository.syncStatus !== 'succeeded' && <p className={repository.syncStatus === 'failed' ? 'mb-4 -mt-5 flex items-start gap-1.5 text-[var(--danger-text)] sm:-mt-6' : 'mb-4 -mt-5 flex items-center gap-1.5 text-muted-foreground sm:-mt-6'}>
-      {repository.syncStatus === 'failed' ? <><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="[overflow-wrap:anywhere]">Sync failed. {repository.syncError}</span></>
-        : repository.syncStatus === 'syncing' ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />Syncing with GitHub…</> : 'Not synced yet.'}
+      {repository.syncStatus === 'failed' ? <><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="[overflow-wrap:anywhere]">{t('repositoryDetail.syncFailed', { error: repository.syncError })}</span></>
+        : repository.syncStatus === 'syncing' ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />{t('repositoryDetail.syncing')}</> : t('repositoryDetail.neverSynced')}
     </p>}
     <Tabs value={tab} onValueChange={(next) => setSearchParams((current) => {
       const nextParams = new URLSearchParams(current)
@@ -97,13 +99,13 @@ export function RepositoryPage() {
       return nextParams
     }, { replace: true })}>
       <TabsList variant="line" className="mb-4 w-full justify-start border-b">
-        <TabsTrigger value="pull-requests">Pull requests</TabsTrigger>
-        <TabsTrigger value="scanner">Scanner</TabsTrigger>
-        {(hasHistory || tab === 'history') && <TabsTrigger value="history">History</TabsTrigger>}
+        <TabsTrigger value="pull-requests">{t('repositoryDetail.tabs.pullRequests')}</TabsTrigger>
+        <TabsTrigger value="scanner">{t('repositoryDetail.tabs.scanner')}</TabsTrigger>
+        {(hasHistory || tab === 'history') && <TabsTrigger value="history">{t('repositoryDetail.tabs.history')}</TabsTrigger>}
       </TabsList>
       <TabsContent value="pull-requests"><ReviewQueue key={repository.id} repositoryId={repository.id} defaultBranch={repository.defaultBranch} openCount={repository.openRequestCount} isImporting={repository.syncStatus === 'syncing'} lastSyncedAt={repository.lastSyncedAt} /></TabsContent>
       <TabsContent value="scanner"><ScannerPanel key={repository.id} repository={{ id: repository.id, name: repository.name }} /></TabsContent>
-      <TabsContent value="history"><ScanHistory key={repository.id} repositoryId={repository.id} onHold={false} gap={repository.lastGap} emptyDescription="Nothing has been scanned in this repository yet." /></TabsContent>
+      <TabsContent value="history"><ScanHistory key={repository.id} repositoryId={repository.id} onHold={false} gap={repository.lastGap} emptyDescription={t('repositoryDetail.emptyHistory')} /></TabsContent>
     </Tabs>
   </div>
 }

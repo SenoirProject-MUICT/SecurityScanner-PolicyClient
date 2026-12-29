@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { CHECKS_MIN_HEIGHT } from '@/libs/repositories/layout'
@@ -15,6 +16,7 @@ export function MergeBarSkeleton() {
 }
 
 export function ChecksSkeleton() {
+  useTranslation('reviews')
   const checksLabel = usePreferencesStore((state) => state.checksLabel)
   return <section aria-busy="true" className={cn('mb-10 flex flex-col gap-4', CHECKS_MIN_HEIGHT)}>
     <div aria-hidden="true" className="text-lg font-medium">{checksNoun(checksLabel)}</div>
@@ -30,16 +32,18 @@ export function ChecksSkeleton() {
 }
 
 export function FilesSkeleton({ count }: { count: number }) {
+  const { t } = useTranslation('reviews')
   return <section aria-busy="true" className="flex flex-col gap-4">
-    <div aria-hidden="true" className="text-lg font-medium">Changed files</div>
+    <div aria-hidden="true" className="text-lg font-medium">{t('changedFiles.title')}</div>
     <div className="flex flex-col gap-3">{Array.from({ length: Math.min(Math.max(count, 1), 5) }, (_, index) => <Skeleton key={index} className={cn('h-12 w-full sm:h-11', bar)} />)}</div>
   </section>
 }
 
 /** The whole page, for a pull request opened by its address, before anything is known. */
 export function PullRequestSkeleton() {
+  const { t } = useTranslation('reviews')
   return <div>
-    <LoadingStatus label="Loading pull request">
+    <LoadingStatus label={t('pullRequests.loading')}>
       <div className="mb-8 flex flex-col gap-3">
         <Skeleton className={cn('h-7 w-3/5', bar)} />
         <Skeleton className={cn('h-5 w-1/2', bar)} />

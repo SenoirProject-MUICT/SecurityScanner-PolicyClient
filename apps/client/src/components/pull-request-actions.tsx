@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle, ExternalLink, GitMerge, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -15,18 +16,19 @@ import { usePullRequestActions } from '@/libs/repositories/hooks'
 import { verdict } from '@/libs/repositories/lifecycle'
 import type { MergeMethod, PullRequestStatus, ReviewRequest } from '@/libs/repositories'
 
-const methodLabels: Record<MergeMethod, { name: string; action: string }> = {
-  merge: { name: 'Create a merge commit', action: 'Merge pull request' },
-  squash: { name: 'Squash and merge', action: 'Squash and merge' },
-  rebase: { name: 'Rebase and merge', action: 'Rebase and merge' },
+const methodKeys: Record<MergeMethod, { name: 'pullRequests.actions.method.merge' | 'pullRequests.actions.method.squash' | 'pullRequests.actions.method.rebase'; action: 'pullRequests.actions.mergeAction' | 'pullRequests.actions.method.squash' | 'pullRequests.actions.method.rebase' }> = {
+  merge: { name: 'pullRequests.actions.method.merge', action: 'pullRequests.actions.mergeAction' },
+  squash: { name: 'pullRequests.actions.method.squash', action: 'pullRequests.actions.method.squash' },
+  rebase: { name: 'pullRequests.actions.method.rebase', action: 'pullRequests.actions.method.rebase' },
 }
 // Busy and unavailable buttons stay focusable, so keyboard users keep their place and can read why.
 const keepFocus = { focusableWhenDisabled: true, className: 'aria-disabled:opacity-50' } as const
 
-function messageOf(cause: unknown) { return cause instanceof Error ? cause.message : 'Please try again.' }
+function messageOf(cause: unknown, fallback: string) { return cause instanceof Error ? cause.message : fallback }
 
 /** The verdict on a pull request and what the viewer can do about it. `page.tsx` still passes `embedded`; the layout no longer differs. */
 export function PullRequestActions({ request, status, canAct }: { request: ReviewRequest; status: PullRequestStatus; canAct: boolean; embedded?: boolean }) {
+  const { t } = useTranslation('reviews')
   const actions = usePullRequestActions(request.id)
   const [dialog, setDialog] = useState<'merge' | 'close' | 'reopen' | null>(null)
   const open = status.state === 'open'
@@ -41,10 +43,10 @@ export function PullRequestActions({ request, status, canAct }: { request: Revie
   const { tone, headline, why } = verdict(status)
 
   async function authorize() {
-    try { await actions.authorize() } catch (cause) { toast.error('Could not authorize GitHub', { description: messageOf(cause) }) }
+    try { await actions.authorize() } catch (cause) { toast.error(t('pullRequests.actions.authorizeFailed'), { description: messageOf(cause, t('pullRequests.actions.pleaseTryAgain')) }) }
   }
 
-  return <section aria-label="Merge status" className="flex flex-col">
+  return <section aria-label={t('pullRequests.actions.mergeStatus')} className="flex flex-col">
     <div className="flex items-start gap-2.5">
       {tone === 'merged'
         ? <GitMerge aria-hidden="true" className="mt-1 size-5 shrink-0 text-[var(--violet-text,currentColor)]" />
@@ -58,21 +60,21 @@ export function PullRequestActions({ request, status, canAct }: { request: Revie
     <div className="flex flex-col items-start gap-3 pl-[1.875rem] empty:hidden">
       {!merged && canAct && <div className="mt-3 flex flex-wrap gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-0">
         {!status.githubLogin
-          ? <Button {...keepFocus} disabled={actions.isAuthorizing || actions.isCompletingLink} onClick={() => void authorize()}>{(actions.isAuthorizing || actions.isCompletingLink) && <LoaderCircle className="animate-spin" data-icon="inline-start" />}Authorize GitHub</Button>
+          ? <Button {...keepFocus} disabled={actions.isAuthorizing || actions.isCompletingLink} onClick={() => void authorize()}>{(actions.isAuthorizing || actions.isCompletingLink) && <LoaderCircle className="animate-spin" data-icon="inline-start" />}{t('pullRequests.actions.authorizeGithub')}</Button>
           : <>
             {open && <>
-              <Button id="merge-pull-request" {...keepFocus} disabled={!status.actions.merge.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('merge')}>Merge…</Button>
-              <Button id="close-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.close.allowed} aria-describedby={ownCloseReason ? 'close-reason' : closeReason ? 'action-reason' : undefined} onClick={() => setDialog('close')}>Close pull request</Button>
+              <Button id="merge-pull-request" {...keepFocus} disabled={!status.actions.merge.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('merge')}>{t('pullRequests.actions.mergeButton')}</Button>
+              <Button id="close-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.close.allowed} aria-describedby={ownCloseReason ? 'close-reason' : closeReason ? 'action-reason' : undefined} onClick={() => setDialog('close')}>{t('pullRequests.actions.closePr')}</Button>
             </>}
-            {status.state === 'closed' && <Button id="reopen-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.reopen.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('reopen')}>Reopen pull request</Button>}
+            {status.state === 'closed' && <Button id="reopen-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.reopen.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('reopen')}>{t('pullRequests.actions.reopenPr')}</Button>}
           </>}
       </div>}
       {ownCloseReason && <p id="close-reason" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{ownCloseReason}</p>}
       {!merged && (!canAct
-        ? <p className="mt-2 text-sm text-muted-foreground">Merging, closing and reopening pull requests is done by a security admin or the workspace owner.</p>
+        ? <p className="mt-2 text-sm text-muted-foreground">{t('pullRequests.actions.noPermission')}</p>
         : !status.githubLogin
-          ? <p className="text-xs text-muted-foreground">{open ? 'Merging and closing use' : 'Reopening uses'} your own GitHub account.</p>
-          : <p className="text-xs text-muted-foreground">Acting on GitHub as <span className="font-medium">@{status.githubLogin}</span> · <Button variant="link" size="sm" className="h-auto min-h-11 p-0 text-xs text-(--danger-text) hover:text-(--danger-hover-text) focus-visible:border-(--danger-border) focus-visible:ring-(--danger-strong)/25 sm:min-h-0 dark:focus-visible:ring-(--danger-strong)/40" disabled={actions.isUnlinking} onClick={() => void actions.unlink()}>Stop using this account</Button></p>)}
+          ? <p className="text-xs text-muted-foreground">{t(open ? 'pullRequests.actions.usesAccountOpen' : 'pullRequests.actions.usesAccountReopen')}</p>
+          : <p className="text-xs text-muted-foreground">{t('pullRequests.actions.actingAs')} <span className="font-medium">@{status.githubLogin}</span> · <Button variant="link" size="sm" className="h-auto min-h-11 p-0 text-xs text-(--danger-text) hover:text-(--danger-hover-text) focus-visible:border-(--danger-border) focus-visible:ring-(--danger-strong)/25 sm:min-h-0 dark:focus-visible:ring-(--danger-strong)/40" disabled={actions.isUnlinking} onClick={() => void actions.unlink()}>{t('pullRequests.actions.stopUsingAccount')}</Button></p>)}
       <PermissionNotice permissions={status.permissions} />
     </div>
     <MergeDialog open={dialog === 'merge'} request={request} status={status} actions={actions} onClose={() => setDialog(null)} />
@@ -98,6 +100,7 @@ function MergeDialog({ open, onClose, ...props }: DialogProps & { open: boolean 
 }
 
 function MergeForm({ request, status, actions, onClose }: DialogProps) {
+  const { t } = useTranslation('reviews')
   const [method, setMethod] = useState<MergeMethod>(status.mergeMethods[0] ?? 'merge')
   // The commit shown when the dialog opened; GitHub refuses the merge if the branch has moved since.
   const [headSha] = useState(status.headSha)
@@ -109,51 +112,52 @@ function MergeForm({ request, status, actions, onClose }: DialogProps) {
     setError('')
     try {
       await actions.merge(method === 'rebase' ? { method, headSha } : { method, headSha, ...text[method] })
-      toast.success('Pull request merged', { description: `#${request.number} was merged into ${status.targetBranch}.` })
+      toast.success(t('pullRequests.actions.mergedToast'), { description: t('pullRequests.actions.mergedToastBody', { number: request.number, branch: status.targetBranch }) })
       onClose()
-    } catch (cause) { setError(messageOf(cause)) }
+    } catch (cause) { setError(messageOf(cause, t('pullRequests.actions.pleaseTryAgain'))) }
   }
 
   return <>
     <DialogHeader>
-      <DialogTitle>Merge #{request.number}?</DialogTitle>
-      <DialogDescription>This merges <span className="font-mono">{status.sourceBranch}</span> into <span className="font-mono">{status.targetBranch}</span> on GitHub as @{status.githubLogin}.</DialogDescription>
+      <DialogTitle>{t('pullRequests.actions.mergeTitle', { number: request.number })}</DialogTitle>
+      <DialogDescription>{t('pullRequests.actions.mergeDescStart')} <span className="font-mono">{status.sourceBranch}</span> {t('pullRequests.actions.mergeDescInto')} <span className="font-mono">{status.targetBranch}</span> {t('pullRequests.actions.mergeDescEnd', { login: status.githubLogin })}</DialogDescription>
     </DialogHeader>
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="merge-method">Merge method</Label>
+        <Label htmlFor="merge-method">{t('pullRequests.actions.mergeMethod')}</Label>
         <Select value={method} onValueChange={(value) => { if (value) setMethod(value as MergeMethod) }}>
-          <SelectTrigger id="merge-method" className="w-full"><span>{methodLabels[method].name}</span></SelectTrigger>
-          <SelectContent>{status.mergeMethods.map((value) => <SelectItem key={value} value={value}>{methodLabels[value].name}</SelectItem>)}</SelectContent>
+          <SelectTrigger id="merge-method" className="w-full"><span>{t(methodKeys[method].name)}</span></SelectTrigger>
+          <SelectContent>{status.mergeMethods.map((value) => <SelectItem key={value} value={value}>{t(methodKeys[value].name)}</SelectItem>)}</SelectContent>
         </Select>
       </div>
       {method === 'rebase'
-        ? <p className="text-sm text-muted-foreground">Rebasing keeps each commit’s own message.</p>
+        ? <p className="text-sm text-muted-foreground">{t('pullRequests.actions.rebaseNote')}</p>
         : <>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="merge-title">Commit title</Label>
+              <Label htmlFor="merge-title">{t('pullRequests.actions.commitTitle')}</Label>
               <Input id="merge-title" maxLength={256} value={text[method].title} onChange={(event) => setText({ ...text, [method]: { ...text[method], title: event.target.value } })} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="merge-message">Commit message</Label>
+              <Label htmlFor="merge-message">{t('pullRequests.actions.commitMessage')}</Label>
               <Textarea id="merge-message" rows={4} className="max-h-48" value={text[method].message} onChange={(event) => setText({ ...text, [method]: { ...text[method], message: event.target.value } })} />
             </div>
           </>}
-      {status.mergeState === 'unstable' && <p className="text-sm text-amber-700 dark:text-amber-400">Some checks that are not required are failing or still running.</p>}
-      {moved && <p role="alert" className="text-sm text-destructive">New commits were pushed while this was open. Close it and review them before merging.</p>}
+      {status.mergeState === 'unstable' && <p className="text-sm text-amber-700 dark:text-amber-400">{t('pullRequests.actions.optionalChecksFailing')}</p>}
+      {moved && <p role="alert" className="text-sm text-destructive">{t('pullRequests.actions.newCommits')}</p>}
       {!status.actions.merge.allowed && status.state === 'open' && <p role="alert" className="text-sm text-destructive">{status.actions.merge.reason}</p>}
       {error && <Alert variant="destructive"><AlertCircle /><AlertDescription className="[overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
     </div>
     <DialogFooter>
-      <Button variant="outline" disabled={actions.isMerging} onClick={onClose}>Cancel</Button>
+      <Button variant="outline" disabled={actions.isMerging} onClick={onClose}>{t('pullRequests.common.cancel')}</Button>
       <Button {...keepFocus} disabled={actions.isMerging || moved || !status.actions.merge.allowed} onClick={() => void confirm()}>
-        {actions.isMerging && <LoaderCircle className="animate-spin" data-icon="inline-start" />}{actions.isMerging ? 'Merging…' : methodLabels[method].action}
+        {actions.isMerging && <LoaderCircle className="animate-spin" data-icon="inline-start" />}{actions.isMerging ? t('pullRequests.actions.merging') : t(methodKeys[method].action)}
       </Button>
     </DialogFooter>
   </>
 }
 
 function StateDialog({ action, request, status, actions, onClose }: DialogProps & { action: 'close' | 'reopen' | null }) {
+  const { t } = useTranslation('reviews')
   const [error, setError] = useState('')
   // Kept while the dialog animates away, so its words do not change.
   const [shown, setShown] = useState<'close' | 'reopen'>('close')
@@ -167,25 +171,25 @@ function StateDialog({ action, request, status, actions, onClose }: DialogProps 
     setError('')
     try {
       await (closing ? actions.close() : actions.reopen())
-      toast.success(closing ? 'Pull request closed' : 'Pull request reopened')
+      toast.success(closing ? t('pullRequests.actions.closedToast') : t('pullRequests.actions.reopenedToast'))
       dismiss()
-    } catch (cause) { setError(messageOf(cause)) }
+    } catch (cause) { setError(messageOf(cause, t('pullRequests.actions.pleaseTryAgain'))) }
   }
 
   return <AlertDialog open={action !== null} onOpenChange={(open) => { if (!open && !busy) dismiss() }}>
     {/* After Cancel the opening button is still there; after acting it is not. */}
     <AlertDialogContent finalFocus={() => document.getElementById(`${shown}-pull-request`) ?? replacement() ?? true}>
       <AlertDialogHeader>
-        <AlertDialogTitle>{closing ? 'Close' : 'Reopen'} #{request.number}?</AlertDialogTitle>
+        <AlertDialogTitle>{t(closing ? 'pullRequests.actions.closeTitle' : 'pullRequests.actions.reopenTitle', { number: request.number })}</AlertDialogTitle>
         <AlertDialogDescription>
-          {closing ? 'This closes the pull request on GitHub without merging it. You can reopen it later.' : 'This reopens the pull request on GitHub.'} It is done as @{status.githubLogin}.
+          {t(closing ? 'pullRequests.actions.closeBody' : 'pullRequests.actions.reopenBody')} {t('pullRequests.actions.doneAs', { login: status.githubLogin })}
         </AlertDialogDescription>
       </AlertDialogHeader>
       {error && <Alert variant="destructive"><AlertCircle /><AlertDescription className="[overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
       <AlertDialogFooter>
-        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+        <AlertDialogCancel disabled={busy}>{t('pullRequests.common.cancel')}</AlertDialogCancel>
         <AlertDialogAction variant={closing ? 'destructive' : 'default'} {...keepFocus} disabled={busy} onClick={() => void confirm()}>
-          {busy ? (closing ? 'Closing…' : 'Reopening…') : closing ? 'Close pull request' : 'Reopen pull request'}
+          {busy ? t(closing ? 'pullRequests.actions.closing' : 'pullRequests.actions.reopening') : closing ? t('pullRequests.actions.closePr') : t('pullRequests.actions.reopenPr')}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
@@ -193,15 +197,14 @@ function StateDialog({ action, request, status, actions, onClose }: DialogProps 
 }
 
 function PermissionNotice({ permissions }: { permissions: PullRequestStatus['permissions'] }) {
+  const { t } = useTranslation('reviews')
   if (!permissions.fixedBy) return null
   return <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-    <span className="font-medium text-foreground">The GitHub App needs more permissions.</span>{' '}
+    <span className="font-medium text-foreground">{t('pullRequests.actions.morePermissions')}</span>{' '}
     <span>
-      {permissions.fixedBy === 'owner'
-        ? `An owner of ${permissions.account} has to approve the App’s new permissions on GitHub.`
-        : `Whoever runs ${BRAND.name} has to add these to the App on GitHub, and then an owner approves them.`}
-      {' '}Missing: {permissions.grant.join(', ')}. Until then some checks or actions are unavailable.
+      {t(permissions.fixedBy === 'owner' ? 'pullRequests.actions.permissionsOwner' : 'pullRequests.actions.permissionsOther', { account: permissions.account, brand: BRAND.name })}
+      {' '}{t('pullRequests.actions.permissionsMissing', { grant: permissions.grant.join(', ') })}
     </span>
-    {permissions.url && <> <a href={permissions.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-foreground underline underline-offset-4">{permissions.fixedBy === 'owner' ? 'Review permissions on GitHub' : 'Open the App’s permissions'}<ExternalLink aria-hidden="true" className="size-3" /></a></>}
+    {permissions.url && <> <a href={permissions.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-foreground underline underline-offset-4">{t(permissions.fixedBy === 'owner' ? 'pullRequests.actions.reviewPermissions' : 'pullRequests.actions.openPermissions')}<ExternalLink aria-hidden="true" className="size-3" /></a></>}
   </p>
 }

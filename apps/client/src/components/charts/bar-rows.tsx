@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useId, type CSSProperties, type ReactNode } from 'react'
 import { cn } from '@/libs/utils'
 import { ChartState, type ChartStateProps, type LittleData } from './chart-state'
@@ -38,6 +39,7 @@ export type BarRowsProps = ChartStateProps & {
 
 /** One row per thing: name, bar, number. */
 export function BarRows({ label, headings, rows, max, beforeLabel, little, loading, error, empty, table, onTableChange, hideToggle, selection, hideBeforeLabel, footer }: BarRowsProps) {
+  const { t } = useTranslation('reviews')
   const id = useId()
   const [showTable, toggleTable] = useTableView(table, onTableChange)
   const top = max ?? rows.reduce((most, row) => Math.max(most, row.value, row.before ?? 0), 1)
@@ -79,7 +81,7 @@ export function BarRows({ label, headings, rows, max, beforeLabel, little, loadi
               {before && <span className="chart-change">
                 {change !== 0 && <>
                   <span aria-hidden="true">{change > 0 ? '↑' : '↓'}{formatCount(Math.abs(change))}</span>
-                  <span className="sr-only"> {formatCount(Math.abs(change))} {change > 0 ? 'more' : 'fewer'} than before</span>
+                  <span className="sr-only"> {t(change > 0 ? 'charts.moreThanBefore' : 'charts.fewerThanBefore', { count: formatCount(Math.abs(change)) })}</span>
                 </>}
               </span>}
             </>
