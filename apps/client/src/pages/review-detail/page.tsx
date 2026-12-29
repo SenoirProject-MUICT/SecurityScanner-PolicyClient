@@ -12,6 +12,7 @@ import { PullRequestScanner } from '@/components/pull-request-scanner'
 import { PullRequestWorkflows } from '@/components/pull-request-workflows'
 import { ScannerVerdict } from '@/components/scanner-verdict'
 import { trustedVerdict, usePullRequestScans, useWorkflowChecks, type ScanRun } from '@/libs/repositories/scanner'
+import { scanIsStalled } from '@/libs/repositories/scan-stalled'
 import { PullRequestDescription } from '@/components/pull-request-description'
 import { FilesSkeleton, MergeBarSkeleton, PullRequestSkeleton } from '@/components/pull-request-skeleton'
 import { ReviewStateBadge } from '@/components/review-request-card'
@@ -181,7 +182,7 @@ function Pipeline({ request, scans, currentScan, defaultBranch, canViewLogs, can
     return job ? [[`${run.id}:${run.run_attempt}`, job] as const, [String(run.id), job] as const] : []
   }))
   const isScanning = [...scannerJobs.values()].some((job) => job.status !== 'completed')
-    || Boolean(scans.data?.some((scan) => scan.head_sha === request.headSha && scan.status === 'scanning'))
+    || Boolean(scans.data?.some((scan) => scan.head_sha === request.headSha && scan.status === 'scanning' && !scanIsStalled(scan)))
 
   return <>
     <PullRequestScanner request={request} scans={scans} current={currentScan} defaultBranch={defaultBranch}

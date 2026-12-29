@@ -17,6 +17,7 @@ import {
   scanAfter, scanAgain, scanAgainFailure, scanRunUrl, useScanAgainCooldown, useScanAgainFollow, useScanFindings, useScanReviewPeople,
   useScanReviews, verdictLabels, visibleText, type CheckJob, type ScanAgainMessage, type ScanFinding, type ScanRun, type usePullRequestScans,
 } from '@/libs/repositories/scanner'
+import { SCAN_STALLED_NOTICE, scanCanBeRunAgain, scanIsStalled } from '@/libs/repositories/scan-stalled'
 import type { ReviewRequest } from '@/libs/repositories/types'
 import { useScannerStatus } from '@/libs/scanner/hooks'
 
@@ -93,16 +94,22 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   const tracking = follow && (!observed || (sameAttempt && observed.status === 'scanning')) ? follow : undefined
   const waitingToCheck = useDeadline(tracking?.message ? tracking.at + 60_000 : undefined)
   const activeFailure = waitingToRetry ? cooldown : failure && (target ?? candidate)?.id === failure.id ? failure.message : undefined
-  const activeRerun = candidate?.status === 'scanning' && (candidate.requested_by_name || tracking)
+  // A press being followed before its new attempt shows up proves the stalled row is no longer current.
+  const trackedAttempt = tracking?.startedBy && (!candidate || tracking.runId > candidate.provider_run_id
+    || (tracking.runId === candidate.provider_run_id && tracking.attempt > candidate.run_attempt)) ? tracking : undefined
+  const stalledRun = candidate && !trackedAttempt && scanIsStalled(candidate) ? candidate : undefined
+  const rerun = trackedAttempt ?? (candidate?.status === 'scanning' && (candidate.requested_by_name || tracking)
     ? {
         runId: candidate.provider_run_id, attempt: candidate.run_attempt,
         url: scanRunUrl(request, candidate.provider_run_id), startedBy: candidate.requested_by_name ?? tracking?.startedBy,
         at: Date.parse(candidate.started_at ?? candidate.created_at),
       }
-    : tracking?.startedBy ? tracking : undefined
-  const earlier = activeRerun ? runs.find((run) => run.provider_run_id === activeRerun.runId
-    && run.run_attempt < activeRerun.attempt && run.status === 'completed') : undefined
-  const history = runs.filter((run) => run !== current && run !== earlier && !advisory.includes(run))
+    : tracking?.startedBy ? tracking : undefined)
+  // A stalled scan is no longer followed as active: it shows the calm notice and can be run again.
+  const activeRerun = stalledRun ? undefined : rerun
+  const earlier = rerun ? runs.find((run) => run.provider_run_id === rerun.runId
+    && run.run_attempt < rerun.attempt && run.status === 'completed') : undefined
+  const history = runs.filter((run) => run !== current && run !== earlier && run !== candidate && !advisory.includes(run))
 
   useEffect(() => {
     if (!follow || !observed || tracking) return
@@ -117,7 +124,8 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   }
 
   function staticNotice(run: ScanRun) {
-    if (run !== candidate || request.state !== 'open' || !connected || run.status !== 'completed') return
+    if (run !== candidate || request.state !== 'open' || !connected) return
+    if (run.status !== 'completed' && !scanIsStalled(run)) return
     if (run.advisory_reason === 'base_changed') return SCAN_AGAIN_BASE_CHANGED
     if (run.authority !== 'trusted') return
     if (!canReview) return SCAN_AGAIN_FORBIDDEN
@@ -125,8 +133,9 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   }
 
   const canStart = candidate && request.state === 'open' && connected && canReview
-    && candidate.status === 'completed' && candidate.authority === 'trusted'
+    && candidate.authority === 'trusted' && scanCanBeRunAgain(candidate)
     && !isScanning && !activeRerun && !waitingToCheck && staticNotice(candidate) === undefined
+  const stalledNotice = stalledRun ? staticNotice(stalledRun) : undefined
 
   async function submit() {
     if (!target || target.id !== candidate?.id || !canStart || submitting.current || isWaiting()) return
@@ -201,12 +210,23 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
         {visibleText(activeRerun.startedBy)}, {relativeTimeShort(activeRerun.at).replace('Just now', 'just now')}
       </span>}
       <PipelineGithubLink href={activeRerun.url}>Follow on GitHub</PipelineGithubLink>
-    </div> : isScanning && <div className="flex flex-wrap items-center gap-3 text-sm" role="status"><ScannerVerdict verdict="scanning" /> <span>Security scan in progress</span></div>}
+    </div> : isScanning && !stalledRun && <div className="flex flex-wrap items-center gap-3 text-sm" role="status"><ScannerVerdict verdict="scanning" /> <span>Security scan in progress</span></div>}
+    {stalledRun && stalledRun !== current && <div className="rounded-lg border p-3 text-sm">
+      <p className="text-muted-foreground">{SCAN_STALLED_NOTICE}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <PipelineGithubLink href={scanRunUrl(request, stalledRun.provider_run_id)}>View on GitHub</PipelineGithubLink>
+        {action}
+      </div>
+      {stalledNotice && <p className="mt-2 flex items-start gap-2 text-muted-foreground">
+        {stalledNotice === SCAN_AGAIN_FORBIDDEN ? <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+        {stalledNotice}
+      </p>}
+    </div>}
     {tracking?.message && !activeRerun && !target && <p className="flex items-start gap-2 text-sm text-muted-foreground" role="status">
       <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{tracking.message}
     </p>}
     {earlier && <ScannerRun key={earlier.id} request={request} scan={earlier} defaultBranch={defaultBranch} preceding />}
-    {current && (!activeRerun || current.status !== 'scanning' && current !== earlier) && <ScannerRun key={current.id} request={request} scan={current} defaultBranch={defaultBranch} reviewStatus={reviewStatus} job={jobForRun(scannerJobs, current) ?? scannerJobs?.get(String(current.provider_run_id))} action={current === candidate ? action : undefined} notice={staticNotice(current)} />}
+    {current && current !== earlier && (!activeRerun || current.status !== 'scanning') && <ScannerRun key={current.id} request={request} scan={current} defaultBranch={defaultBranch} reviewStatus={reviewStatus} job={jobForRun(scannerJobs, current) ?? scannerJobs?.get(String(current.provider_run_id))} action={current === candidate ? action : undefined} notice={staticNotice(current)} />}
     {advisory.map((scan) => <ScannerRun key={scan.id} request={request} scan={scan} defaultBranch={defaultBranch} job={jobForRun(scannerJobs, scan)} notice={staticNotice(scan)} />)}
     <ScanAgainDialog open={dialogOpen && (canReview || pending)} headSha={target?.head_sha ?? ''} pending={pending}
       failure={activeFailure} waiting={waitingToRetry} onClose={() => setTarget(undefined)} onConfirm={() => void submit()}
@@ -235,11 +255,12 @@ function ScannerRun({ request, scan, defaultBranch, reviewStatus, job, historica
   const advisory = scan.authority === 'advisory'
   const count = scan.finding_count_total
   const completed = scan.status === 'completed'
+  const stalled = scanIsStalled(scan)
   const readFindings = completed && count !== 0
   const findings = useScanFindings(request.workspaceId, readFindings ? scan.id : undefined)
   const showFindings = completed && (scan.verdict !== 'error' || (count ?? 0) > 0 || scan.findings_truncated
     || (readFindings && (findings.isPending || findings.isError || Boolean(findings.data?.length))))
-  const verdict = scan.verdict ?? (scan.status === 'scanning' ? 'scanning' : undefined)
+  const verdict = scan.verdict ?? (scan.status === 'scanning' && !stalled ? 'scanning' : undefined)
   const files = new Map<string, ScanFinding[]>()
   for (const finding of findings.data ?? []) {
     const lines = files.get(finding.path)
@@ -260,6 +281,7 @@ function ScannerRun({ request, scan, defaultBranch, reviewStatus, job, historica
         <PipelineGithubLink href={scanUrl}>View on GitHub</PipelineGithubLink>
       </div>
     </div>
+    {stalled && <p className="mt-2 text-sm text-muted-foreground">{SCAN_STALLED_NOTICE}</p>}
     {advisory && notice !== SCAN_AGAIN_BASE_CHANGED && <p className="mt-2 text-sm text-muted-foreground"><strong className="font-medium text-foreground">Advisory</strong> · <span>{advisoryReason(scan, defaultBranch)}</span></p>}
     {scan.reasons.length > 0 && <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
       {scan.reasons.map((reason, index) => <li key={index}>{visibleText(reason)}</li>)}

@@ -81,6 +81,29 @@ export function mockScans(request: ReviewRequest): ScanRun[] {
     policy_version: null, policy_hash: null, content_hash: null, created_at: request.updatedAt,
     started_at: request.updatedAt, completed_at: request.updatedAt, superseded_at: null, is_current_trusted: true,
   }
+  if (mode === 'scanning' || mode === 'scanning-stalled') {
+    const age = mode === 'scanning-stalled' ? 31 * 60_000 : 60_000
+    const started = new Date(Date.now() - age).toISOString()
+    const scanning: ScanRun = {
+      ...trusted, id: 'mock-scanning-scan', status: 'scanning', verdict: null,
+      reasons: [], severity_counts: {}, category_counts: {}, finding_count_total: 0,
+      is_current_trusted: false, created_at: started, started_at: started, completed_at: null,
+    }
+    const saved = window.sessionStorage.getItem(mockRerunKey(request))
+    if (!saved) return [scanning]
+    const rerun: MockRerun = JSON.parse(saved)
+    const done = Date.now() - rerun.at >= 4_000
+    return [rerun, ...(rerun.earlierAttempts ?? [])].map((attempt, index): ScanRun => ({
+      ...scanning, id: `mock-rerun-scan-${attempt.attempt}`, run_attempt: attempt.attempt,
+      status: index === 0 && !done ? 'scanning' : 'completed',
+      verdict: index === 0 && !done ? null : 'allow',
+      is_current_trusted: index === 0,
+      requested_by_name: attempt.startedBy,
+      created_at: new Date(attempt.at).toISOString(),
+      started_at: new Date(attempt.at).toISOString(),
+      completed_at: index === 0 && !done ? null : new Date(attempt.at + 4_000).toISOString(),
+    }))
+  }
   if (mode === 'scan-error' || mode === 'scan-error-with-findings' || mode === 'scan-blocked') {
     const scenario = mockScenario('scan-again')
     const older = scenario === 'run_too_old' ? new Date(Date.now() - 31 * 86_400_000).toISOString() : new Date().toISOString()
