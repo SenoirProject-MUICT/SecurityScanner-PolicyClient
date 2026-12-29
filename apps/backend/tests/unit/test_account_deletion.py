@@ -687,6 +687,7 @@ def test_account_deletion_migration_guards_and_privacy_invariants():
     assert "hasverifiedmfa" in accept_block
     assert "created_by = v_deleted_label" in accept_block
     assert "created_by_name = v_deleted_label" in accept_block
+    assert "create or replace function public.enforce_policy_version_bump" in stripped
     assert "set cancelled_at = v_now" in accept_block
     assert accept_block.index("delete from public.workspace_memberships") < accept_block.index(
         "set creator = null"

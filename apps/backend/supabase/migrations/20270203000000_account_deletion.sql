@@ -365,6 +365,70 @@ begin
 end;
 $$;
 
+-- Allow account deletion to scrub policies.created_by to 'Deleted account' alongside clearing
+-- owner_id without bumping policies.version or reopening approval.
+create or replace function public.enforce_policy_version_bump()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  -- What may change without a new version. Every other column is what an approval covers.
+  v_bookkeeping constant text[] := array[
+    'labels', 'status', 'version', 'updated_at', 'submitted_by', 'submitted_at', 'owner_id',
+    'read_confirmation_required', 'read_confirmation_version'
+  ];
+  v_content_changed boolean;
+  v_review_enabled boolean;
+begin
+  if coalesce(current_setting('policydesk.account_deletion_scrub', true), '') = old.owner_id::text
+    and old.owner_id is not null
+    and new.owner_id is null
+    and new.created_by = 'Deleted account'
+    and (to_jsonb(new) - 'owner_id' - 'created_by') = (to_jsonb(old) - 'owner_id' - 'created_by')
+  then
+    return new;
+  end if;
+
+  if new.version < 1 then
+    raise exception 'Policy version must be at least 1.' using errcode = 'check_violation';
+  end if;
+
+  if new.version < old.version then
+    raise exception 'Policy version cannot decrease.' using errcode = 'check_violation';
+  end if;
+
+  if new.version > old.version + 1 then
+    raise exception 'Policy version must increment by 1.' using errcode = 'check_violation';
+  end if;
+
+  v_content_changed := (to_jsonb(new) - v_bookkeeping) is distinct from (to_jsonb(old) - v_bookkeeping);
+
+  if v_content_changed and new.version = old.version then
+    raise exception 'Material policy changes must increment policies.version.'
+      using errcode = 'check_violation';
+  end if;
+
+  if new.version = old.version and new.status is distinct from old.status
+    and array(select unnest(new.labels) order by 1) is distinct from array(select unnest(old.labels) order by 1)
+  then
+    raise exception 'Labels and status cannot change together without a new policy version.'
+      using errcode = 'check_violation';
+  end if;
+
+  if v_content_changed and old.status in ('active', 'inactive') and new.status in ('active', 'inactive') then
+    -- The share lock waits for a setting change that is still in progress.
+    select workspace.policy_review_enabled into v_review_enabled
+    from public.workspaces workspace where workspace.id = new.workspace_id for share;
+    if coalesce(v_review_enabled, false) then
+      raise exception 'A changed policy has to be approved again.' using errcode = 'check_violation';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
 -- Allow account deletion to clear announcement author references and scrub created_by_name
 -- without changing content or version (audit_announcement ignores metadata-only updates).
 create or replace function public.enforce_announcement_rules()
