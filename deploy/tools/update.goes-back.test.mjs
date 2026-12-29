@@ -297,6 +297,50 @@ test('update.goes-back reopens and restarts jobs when pre-update backup fails', 
   assert.equal(readUpdateJournal(env.etcDir), null)
 })
 
+test('update.goes-back retains pause/backup journal and paused status when resuming previous app fails', async t => {
+  for (const [scenario, failOn] of [
+    ['partial-stopApp', action => action === 'stopApp'],
+    ['backup-and-up-fail', action => action === 'up'],
+  ]) {
+    const env = setupRollbackServer(t)
+    const result = await runUpdate({
+      etcDir: env.etcDir,
+      updateDir: env.updateDir,
+      backupsDir: env.backupsDir,
+      releasesRoot: env.releasesRoot,
+      installed: '1.4.0',
+      fromRelease: env.verifiedFrom,
+      targetTag: 'v1.5.0',
+      owner: me,
+      drainMs: 0,
+      statfs: () => ({ bavail: 1000, bsize: 10 * 1024 * 1024 }),
+      downloadFn: env.downloadFn,
+      createBackupFn: () => {
+        if (scenario === 'backup-and-up-fail') {
+          throw Object.assign(new Error('disk error'), { code: 'backup-failed' })
+        }
+        assert.fail('must not back up when stopApp fails')
+      },
+      composeFor: ({ release: rel }) => (action) => {
+        if (action === 'readOpenRegistration') return 'false\n'
+        if (rel.version === '1.4.0' && (failOn(action) || action === 'up')) {
+          throw Object.assign(new Error(`${action} failed`), { code: 'compose-failed' })
+        }
+        return ''
+      },
+      run: env.dockerRun,
+    })
+
+    assert.equal(result.ok, false, scenario)
+    assert.equal(result.resumeFailed, true, scenario)
+    const expectedPhase = scenario === 'partial-stopApp' ? 'pause' : 'backup'
+    assert.equal(readUpdateJournal(env.etcDir)?.phase, expectedPhase, scenario)
+    const status = JSON.parse(fs.readFileSync(path.join(env.updateDir, 'status.json'), 'utf8'))
+    assert.equal(status.paused, true, scenario)
+    assert.match(status.message, /update repair/i, scenario)
+  }
+})
+
 test('update.goes-back automatically rolls back on migration failure and keeps failed volumes', async t => {
   const env = setupRollbackServer(t)
   const events = []

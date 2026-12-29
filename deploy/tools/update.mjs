@@ -579,9 +579,43 @@ export async function runUpdate({
     }
   }
 
+  // Shared handler when Step 3 (pause) or Step 4 (backup) fails before migration.
+  // Keeps the active journal phase intact and paused:true if resuming the previous app fails.
+  const finishPreMigrationFailure = async ({ phase, error, needsResume }) => {
+    setStep(steps, phase, 'failed', error.message)
+    let resumeFailed = false
+    if (needsResume) {
+      try {
+        getPreviousCompose()('up')
+        getPreviousCompose()('checkReady')
+      } catch {
+        resumeFailed = true
+      }
+    }
+    if (resumeFailed) {
+      statusMessage = `Update failed during ${phase} and restarting Zentra ${installed} did not finish. Run sudo zentra update repair.`
+      currentState = 'failed'
+      heartbeat.refresh()
+      await heartbeat.stop()
+      return { ok: false, phase, rolledBack: false, resumeFailed: true, error }
+    }
+    await heartbeat.stop()
+    currentState = 'failed'
+    statusMessage = error.message
+    writeUnpaused({ finishedAt: now().toISOString() })
+    try { getPreviousCompose()('syncRepositories') } catch { /* best effort */ }
+    if (previousFailedVolumes.length) {
+      writeUpdateJournal(etcDir, { format: 1, phase: 'idle', failedVolumes: previousFailedVolumes })
+    } else {
+      clearUpdateJournal(etcDir)
+    }
+    return { ok: false, phase, rolledBack: false, error }
+  }
+
   // Step 3: Pause Zentra and gracefully stop web, api and jobs so no in-flight write can race the backup.
   let openRegistrationBefore
   let appStopped = false
+  let stopAttempted = false
   setStep(steps, 'pause', 'running')
   try {
     writeUpdateJournal(etcDir, {
@@ -595,26 +629,13 @@ export async function runUpdate({
     })
     heartbeat.start()
     if (drainMs > 0) await delay(drainMs)
+    stopAttempted = true
     getPreviousCompose()('stopApp')
     appStopped = true
     openRegistrationBefore = normalizeRegistration(getPreviousCompose()('readOpenRegistration'))
     setStep(steps, 'pause', 'done')
   } catch (error) {
-    setStep(steps, 'pause', 'failed', error.message)
-    if (appStopped) {
-      try { getPreviousCompose()('up') } catch { /* best effort */ }
-    }
-    await heartbeat.stop()
-    currentState = 'failed'
-    statusMessage = error.message
-    writeUnpaused({ finishedAt: now().toISOString() })
-    try { getPreviousCompose()('syncRepositories') } catch { /* best effort */ }
-    if (previousFailedVolumes.length) {
-      writeUpdateJournal(etcDir, { format: 1, phase: 'idle', failedVolumes: previousFailedVolumes })
-    } else {
-      clearUpdateJournal(etcDir)
-    }
-    return { ok: false, phase: 'pause', rolledBack: false, error }
+    return finishPreMigrationFailure({ phase: 'pause', error, needsResume: stopAttempted })
   }
 
   // Step 4: Automatic pre-update backup (opens again on failure).
@@ -666,19 +687,7 @@ export async function runUpdate({
     heartbeat.refresh()
     setStep(steps, 'backup', 'done')
   } catch (error) {
-    setStep(steps, 'backup', 'failed', error.message)
-    try { getPreviousCompose()('up') } catch { /* best effort */ }
-    await heartbeat.stop()
-    currentState = 'failed'
-    statusMessage = error.message
-    writeUnpaused({ finishedAt: now().toISOString() })
-    try { getPreviousCompose()('syncRepositories') } catch { /* best effort */ }
-    if (previousFailedVolumes.length) {
-      writeUpdateJournal(etcDir, { format: 1, phase: 'idle', failedVolumes: previousFailedVolumes })
-    } else {
-      clearUpdateJournal(etcDir)
-    }
-    return { ok: false, phase: 'backup', rolledBack: false, error }
+    return finishPreMigrationFailure({ phase: 'backup', error, needsResume: true })
   }
 
   // Helper to roll back cleanly on step 5, 6, or 7 failure.
@@ -954,6 +963,40 @@ export async function repairUpdate({
     const fromRelease = verifyFn({ dir: fromDir, tag: 'v' + fromVersion })
     const previousCompose = composeFor({ release: fromRelease, releaseDir: fromDir })
 
+    // Interrupted after rollback restored volumes (phase=restored): retry startup and verification
+    // only — never re-restore the pre-update backup over potentially accepted writes.
+    if (phase === 'restored') {
+      previousCompose('up')
+      previousCompose('checkReady')
+      const runningVersion = String(previousCompose('readVersion') ?? '').trim().replace(/^v/, '')
+      if (runningVersion && runningVersion !== fromVersion) {
+        fail('rollback-failed', `Expected Zentra ${fromVersion} after rollback, but saw ${runningVersion}.`)
+      }
+      if (readState(etcDir)) writeState(etcDir, { installed: fromVersion, installing: null })
+      if (failedVolumes.length) {
+        writeUpdateJournal(etcDir, { format: 1, phase: 'idle', failedVolumes })
+      } else {
+        clearUpdateJournal(etcDir)
+      }
+      await heartbeat.stop()
+      writeStatus(updateDir, {
+        ...(token ? { token } : {}),
+        from: fromVersion,
+        ...(toVersion ? { to: toVersion } : {}),
+        ...(startedAt ? { startedAt } : {}),
+        state: 'failed',
+        paused: false,
+        rolledBack: true,
+        message: `Recovered from an interrupted update. Zentra rolled back to ${fromVersion}.`,
+        steps: [],
+        log: [],
+        finishedAt: now().toISOString(),
+      }, owner)
+      try { previousCompose('syncRepositories') } catch { print('Warning: Could not run repository sync after recovery.') }
+      print(`Recovered interrupted rollback. Zentra ${fromVersion} is running.`)
+      return { ok: true, recovered: true, action: 'rolled-back', failedVolumes }
+    }
+
     // Interrupted during pause/backup (before database migration): resume previous release cleanly.
     if (phase === 'pause' || phase === 'backup') {
       previousCompose('up')
@@ -1006,7 +1049,7 @@ export async function repairUpdate({
     await heartbeat.stop()
     return { ok: true, recovered: true, action: 'rolled-back', failedVolumes: rb.failedVolumes }
   } catch (error) {
-    if (phase === 'migrate' || phase === 'start' || phase === 'verify') {
+    if (phase === 'migrate' || phase === 'start' || phase === 'verify' || phase === 'restored') {
       try { heartbeat.refresh() } catch { /* best effort */ }
     }
     await heartbeat.stop()

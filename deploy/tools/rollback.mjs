@@ -18,6 +18,7 @@ export const UPDATE_JOURNAL_PHASES = Object.freeze([
   'migrate',
   'start',
   'verify',
+  'restored',
   'opening',
   'idle',
 ])
@@ -384,7 +385,21 @@ export async function rollbackUpdate({
     // 7. Restore config files from backup while keeping state.json and update.json intact.
     restoreConfigFromBackup({ backupEtcDir: path.join(backupDir, 'etc'), etcDir, owner })
 
-    // 8. Refresh paused status BEFORE starting the previous release API.
+    // 8. Record restored phase BEFORE starting the previous app so any retry only resumes
+    //    startup and verification instead of re-restoring the backup over newer writes.
+    if (readState(etcDir)) {
+      writeState(etcDir, { installed: fromVersion, installing: null })
+    }
+    writeUpdateJournal(etcDir, {
+      format: 1,
+      phase: 'restored',
+      fromVersion,
+      ...(toVersion ? { toVersion } : {}),
+      backupId,
+      ...(token ? { token } : {}),
+      ...(startedAt ? { startedAt } : {}),
+      failedVolumes: allFailedVolumes,
+    })
     pushStatus({ state: 'running', paused: true, rolledBack: false, message: 'Starting the previous version.' })
     composePrevious('up')
 

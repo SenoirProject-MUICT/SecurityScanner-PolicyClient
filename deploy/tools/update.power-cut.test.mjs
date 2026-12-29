@@ -376,3 +376,72 @@ test('update.power-cut stops writers independently before previous-release verif
   assert.equal(JSON.parse(fs.readFileSync(statusFile, 'utf8')).paused, true)
   assert.equal(readUpdateJournal(env.etcDir).phase, 'verify')
 })
+
+test('update.power-cut records restored phase before compose up so retry never re-restores backup over writes', async t => {
+  const env = setupPowerCutServer(t)
+  writeUpdateJournal(env.etcDir, {
+    format: 1,
+    phase: 'migrate',
+    fromVersion: '1.4.0',
+    toVersion: '1.5.0',
+    backupId: env.backupId,
+    token: 't'.repeat(43),
+    startedAt: '2026-12-29T12:00:00.000Z',
+  })
+
+  // First repair restores volumes, writes phase=restored BEFORE up, then fails checkReady.
+  await assert.rejects(
+    () => repairUpdate({
+      etcDir: env.etcDir,
+      updateDir: env.updateDir,
+      backupsDir: env.backupsDir,
+      releasesRoot: env.releasesRoot,
+      owner: me,
+      verifyFn: ({ dir, tag }) => verifyRelease({ dir, tag, run: () => ({ status: 0 }) }),
+      composeFor: ({ release: rel }) => (action) => {
+        if (action === 'up') {
+          assert.equal(readUpdateJournal(env.etcDir)?.phase, 'restored', 'must record restored phase before starting previous app')
+        }
+        if (action === 'checkReady') {
+          throw Object.assign(new Error('transient ready failure'), { code: 'compose-failed' })
+        }
+        if (action === 'readVersion') return `${rel.version}\n`
+        return ''
+      },
+      run: () => ({ status: 0, stdout: '', stderr: '' }),
+    }),
+    error => error.code === 'compose-failed',
+  )
+
+  const journalAfterFail = readUpdateJournal(env.etcDir)
+  assert.equal(journalAfterFail.phase, 'restored')
+  assert.equal(journalAfterFail.failedVolumes.length, 3)
+
+  // Second repair retries startup & verification ONLY — must NOT invoke Docker volume restore again.
+  const actions = []
+  const result = await repairUpdate({
+    etcDir: env.etcDir,
+    updateDir: env.updateDir,
+    backupsDir: env.backupsDir,
+    releasesRoot: env.releasesRoot,
+    owner: me,
+    verifyFn: ({ dir, tag }) => verifyRelease({ dir, tag, run: () => ({ status: 0 }) }),
+    composeFor: ({ release: rel }) => (action) => {
+      actions.push(`${rel.version}:${action}`)
+      if (action === 'readVersion') return `${rel.version}\n`
+      return ''
+    },
+    run: () => assert.fail('must not re-restore volumes on retry from restored phase'),
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(result.recovered, true)
+  assert.equal(result.action, 'rolled-back')
+  assert.ok(actions.includes('1.4.0:up'))
+  assert.ok(actions.includes('1.4.0:checkReady'))
+  assert.ok(actions.includes('1.4.0:syncRepositories'))
+  assert.equal(readUpdateJournal(env.etcDir).phase, 'idle')
+  assert.equal(readUpdateJournal(env.etcDir).failedVolumes.length, 3)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(env.updateDir, 'status.json'), 'utf8')).paused, false)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(env.updateDir, 'status.json'), 'utf8')).rolledBack, true)
+})
