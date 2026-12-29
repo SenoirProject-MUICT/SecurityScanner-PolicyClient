@@ -1,7 +1,7 @@
 import { Megaphone } from 'lucide-react'
 import { BrandMark } from '@/components/brand-logo'
 import { ChannelLogo } from '@/components/notification-channels/channel-logos'
-import { formatShortDateTime } from '@/libs/format'
+import { formatHourMinute, formatShortDateTime } from '@/libs/format'
 import { announcementLink } from '@/libs/announcements/selection'
 import type { Announcement, AnnouncementLevel } from '@/libs/announcements/types'
 import { CHANNEL_PROVIDER_LABEL, neutralizeMentionPreview } from '@/libs/notification-channels/events'
@@ -98,7 +98,7 @@ export function AnnouncementPreview({
     ? `, until ${formatShortDateTime(endsAt)}`
     : ''
   const clock = startsAt && Number.isFinite(Date.parse(startsAt))
-    ? new Date(startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    ? formatHourMinute(startsAt)
     : '09:00'
 
   return (

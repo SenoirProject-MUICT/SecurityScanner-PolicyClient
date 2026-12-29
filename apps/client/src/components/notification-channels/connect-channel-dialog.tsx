@@ -4,6 +4,7 @@ import { BrandMark } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { ApiError } from '@/libs/api/client'
+import { formatHourMinute } from '@/libs/format'
 import { notificationChannels } from '@/libs/notification-channels/api'
 import { useNotificationChannelActions } from '@/libs/notification-channels/hooks'
 import {
@@ -68,7 +69,7 @@ export function ConnectChannelDialog({
   const handle = formatChannelHandle(label) || '#channel'
   const providerName = CHANNEL_PROVIDER_LABEL[provider]
   const clock = testedAt
-    ? new Date(testedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    ? formatHourMinute(testedAt)
     : 'now'
 
   function switchProvider(next: ChannelProvider) {
