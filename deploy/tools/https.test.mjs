@@ -6,8 +6,10 @@ import { test } from 'node:test'
 import { folder } from './fixtures.mjs'
 import {
   buildCandidateCaddy,
+  buildForgottenHostsCaddy,
   buildOldAddressCaddy,
   ensureInstalledCertificate,
+  generateDualIpCert,
   installCertificateFiles,
   parseTrustedProxy,
   proxyInstructions,
@@ -257,4 +259,40 @@ test('resuming an unfinished files install validates and reuses the saved certif
     () => ensureInstalledCertificate({ certDir, choice: { address: 'other.company.com', connection: 'files' }, owner: me }),
     /This certificate is for zentra\.company\.com, not other\.company\.com\./,
   )
+})
+
+test('yes mode fails immediately when --cert or --key is missing for files unless reusing saved pair', async () => {
+  await assert.rejects(
+    interview(['--yes', '--address', domain, '--https', 'files']),
+    /--cert.*--key/,
+  )
+  await assert.rejects(
+    interview(['--yes', '--address', domain, '--https', 'files', '--cert', '/tmp/cert.pem']),
+    /--key/,
+  )
+  let output = ''
+  const reused = await questions({
+    args: ['--yes', '--address', domain, '--https', 'files'],
+    ip,
+    addresses: [ip],
+    previous: { address: domain, connection: 'files', hasSavedCerts: true },
+    print: value => { output += value + '\n' },
+    ask: async () => { throw new Error('must not ask in --yes mode') },
+  })
+  assert.equal(reused.address, domain)
+  assert.equal(reused.connection, 'files')
+  assert.equal(reused.certPem, undefined)
+})
+
+test('generates a dual-IP self-signed certificate and forgotten-hosts Caddy blocks', () => {
+  const { certPem, keyPem } = generateDualIpCert({ ips: ['192.168.1.20', '192.168.1.30'] })
+  assert.match(certPem, /BEGIN CERTIFICATE/)
+  assert.match(keyPem, /BEGIN PRIVATE KEY/)
+  assert.throws(() => generateDualIpCert({ ips: ['not-an-ip', '192.168.1.30'] }))
+
+  const proxyBlock = buildForgottenHostsCaddy({ hosts: ['old.company.com'], connection: 'proxy' })
+  assert.match(proxyBlock, /^http:\/\/old\.company\.com:8080 \{\n\trespond 404\n\}/)
+  const httpBlock = buildForgottenHostsCaddy({ hosts: ['192.168.1.20'], connection: 'http' })
+  assert.match(httpBlock, /^http:\/\/192\.168\.1\.20 \{\n\trespond 404\n\}/)
+  assert.equal(buildForgottenHostsCaddy({ hosts: ['old.company.com'], connection: 'auto' }), '')
 })

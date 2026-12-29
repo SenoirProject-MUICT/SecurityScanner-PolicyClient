@@ -177,11 +177,14 @@ async function main() {
   // Until an install has finished, its address and connection can still be corrected.
   if (!settings || !state?.installed) {
     const addresses = Object.values(os.networkInterfaces()).flat().filter(Boolean).map(item => item.address)
+    const certDir = path.join(etc, 'certs')
+    const hasSavedCerts = fs.existsSync(path.join(certDir, 'cert.pem')) && fs.existsSync(path.join(certDir, 'key.pem'))
     const previous = settings ? {
       address: new URL(settings.SITE_URL).hostname,
       connection: settings.ZENTRA_CONNECTION,
       ...(settings.ZENTRA_TRUSTED_PROXY ? { trustedProxy: settings.ZENTRA_TRUSTED_PROXY.replace(/\/32$/, '') } : {}),
       webhooks: settings.ZENTRA_GITHUB_WEBHOOKS === 'true',
+      hasSavedCerts,
     } : undefined
     const choice = await questions({ args, ip, addresses, ask, print, previous })
     if (!choice) return

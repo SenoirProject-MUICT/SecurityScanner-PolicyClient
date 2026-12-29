@@ -33,9 +33,17 @@
 	header Strict-Transport-Security "max-age=31536000"
 }
 
+(own_tls_internal) {
+	tls internal
+}
+
+(own_tls_dual) {
+	tls /etc/zentra/certs/own-cert.pem /etc/zentra/certs/own-key.pem
+}
+
 # Browsers don't know this certificate yet, so "always use HTTPS" would lock people out.
 (connection_own) {
-	tls internal
+	import own_tls_{$ZENTRA_OWN_TLS:internal}
 }
 
 # The company's proxy handles HTTPS and its headers.

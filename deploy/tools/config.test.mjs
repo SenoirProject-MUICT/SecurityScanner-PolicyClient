@@ -254,3 +254,13 @@ test('defaultSni preserves an old IP fallback for auto/files and refuses invalid
     assert.throws(() => buildSettings(bad), refused('bad-setting'), JSON.stringify(bad))
   }
 })
+
+test('ownTls dual is allowed only with own connection', t => {
+  const dir = folder(t)
+  writeSettings(dir, { address: '192.168.1.30', connection: 'own', ownTls: 'dual' })
+  assert.equal(readSettings(dir).ZENTRA_OWN_TLS, 'dual')
+  writeSettings(dir, { address: '192.168.1.30', connection: 'own' })
+  assert.equal(readSettings(dir).ZENTRA_OWN_TLS, undefined)
+  assert.throws(() => buildSettings({ address: 'zentra.company.com', connection: 'auto', ownTls: 'dual' }), refused('bad-setting'))
+  assert.throws(() => buildSettings({ address: '192.168.1.30', connection: 'own', ownTls: 'invalid' }), refused('bad-setting'))
+})

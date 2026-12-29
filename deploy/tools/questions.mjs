@@ -72,6 +72,16 @@ export async function askConnection({ values, ip, addresses, ask, print, lookup 
   async function askCompanyCert(host) {
     let certPath = values.cert
     let keyPath = values.key
+    const canReuse = previous?.address === host && previous?.connection === 'files' && Boolean(previous?.hasSavedCerts)
+    if (automatic && certPath === undefined && keyPath === undefined && canReuse) {
+      return null
+    }
+    if (automatic && (certPath === undefined || keyPath === undefined)) {
+      const missing = []
+      if (certPath === undefined) missing.push('--cert')
+      if (keyPath === undefined) missing.push('--key')
+      stop(`Add ${missing.join(' and ')} to use a company certificate with --yes.`)
+    }
     while (true) {
       if (certPath === undefined) certPath = await ask('  Certificate file: ')
       if (keyPath === undefined) keyPath = await ask('  Key file: ')
@@ -87,10 +97,15 @@ export async function askConnection({ values, ip, addresses, ask, print, lookup 
   }
 
   async function askProxy(host) {
+    const defaultProxy = previous?.address === host && previous?.connection === 'proxy' && previous?.trustedProxy
+      ? previous.trustedProxy
+      : '127.0.0.1'
     let raw = values['proxy-ip']
     while (true) {
       if (raw === undefined) {
-        raw = automatic ? '127.0.0.1' : ((await ask('  IP address of your proxy [127.0.0.1]: ')) || '127.0.0.1')
+        raw = automatic
+          ? defaultProxy
+          : ((await ask(`  IP address of your proxy [${defaultProxy}]: `)) || defaultProxy)
       }
       try {
         const trustedProxy = parseTrustedProxy(raw)
@@ -104,9 +119,13 @@ export async function askConnection({ values, ip, addresses, ask, print, lookup 
     }
   }
 
-  async function askWebhooks() {
+  async function askWebhooks(host, mode) {
     if (values.webhooks !== undefined) return Boolean(values.webhooks)
-    if (automatic) return false
+    if (automatic) {
+      return previous?.address === host && previous?.connection === mode && typeof previous?.webhooks === 'boolean'
+        ? previous.webhooks
+        : false
+    }
     return yes(await ask(`  Can the internet reach this address? GitHub can then send changes at once.
   If not, Zentra checks for changes every hour. [y/N] `))
   }
@@ -156,8 +175,13 @@ export async function askConnection({ values, ip, addresses, ask, print, lookup 
       }
       if (choice === '2') {
         const cert = await askCompanyCert(address)
-        const webhooks = await askWebhooks()
-        return { address, connection: 'files', webhooks, certPem: cert.certPem, keyPem: cert.keyPem }
+        const webhooks = await askWebhooks(address, 'files')
+        return {
+          address,
+          connection: 'files',
+          webhooks,
+          ...(cert ? { certPem: cert.certPem, keyPem: cert.keyPem } : {}),
+        }
       }
       if (choice === '3') {
         const records = await lookupHost(address)
@@ -168,7 +192,7 @@ export async function askConnection({ values, ip, addresses, ask, print, lookup 
       }
       if (choice === '4') {
         const trustedProxy = await askProxy(address)
-        const webhooks = await askWebhooks()
+        const webhooks = await askWebhooks(address, 'proxy')
         return { address, connection: 'proxy', trustedProxy, webhooks }
       }
       if (automatic) stop('Choose 1, 2, 3 or 4.')

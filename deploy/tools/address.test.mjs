@@ -458,3 +458,115 @@ test('address.change skips destructive cleanup when settings and certs are uncha
   assert.equal(replaceRes.unchanged, undefined)
   assert.ok(replaceRec.calls.includes('endLinks'))
 })
+
+test('proxy install with custom trusted IP and webhooks stays unchanged on zentra address --yes', async t => {
+  const { etcDir } = setupEtc(t, {
+    address: 'zentra.company.com',
+    connection: 'proxy',
+    trustedProxy: '172.18.0.1',
+    webhooks: true,
+  })
+  const noop = recorder()
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...noop,
+  })
+  assert.deepEqual(res, { ok: true, unchanged: true })
+  assert.deepEqual(noop.calls, [])
+  assert.equal(readSettings(etcDir).ZENTRA_TRUSTED_PROXY, '172.18.0.1/32')
+  assert.equal(readSettings(etcDir).ZENTRA_GITHUB_WEBHOOKS, 'true')
+})
+
+test('moving from one own-certificate IP to another uses a dual-IP cert and updates default_sni to new IP', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: '192.168.1.20', connection: 'own' })
+  const rec = recorder()
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', '192.168.1.30', '--https', 'own'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20', '192.168.1.30'], owner: me,
+    ...rec,
+  })
+  assert.equal(res.ok, true)
+  const settings = readSettings(etcDir)
+  assert.equal(settings.SITE_URL, 'https://192.168.1.30')
+  assert.equal(settings.ZENTRA_DEFAULT_SNI, '192.168.1.30')
+  assert.equal(settings.ZENTRA_OWN_TLS, 'dual')
+  assert.equal(fs.existsSync(path.join(certDir, 'own-cert.pem')), true)
+  const oldCaddy = fs.readFileSync(path.join(certDir, 'old.caddy'), 'utf8')
+  assert.match(oldCaddy, /tls \/etc\/zentra\/certs\/own-cert\.pem \/etc\/zentra\/certs\/own-key\.pem/)
+
+  await forgetOldAddress({ etcDir, ...recorder() })
+  const after = readSettings(etcDir)
+  assert.equal(after.ZENTRA_OWN_TLS, undefined)
+  assert.equal(after.ZENTRA_DEFAULT_SNI, '192.168.1.30')
+  assert.equal(fs.existsSync(path.join(certDir, 'own-cert.pem')), false)
+})
+
+test('retaining old.caddy rebuilds redirect and 410 body when scheme changes on same host', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: 'a.company.com', connection: 'auto' })
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', '10.0.0.2', '--https', 'off', '--accept-no-encryption'],
+    ip: '10.0.0.2', addresses: ['10.0.0.2'], owner: me,
+    ...recorder(),
+  })
+  assert.match(fs.readFileSync(path.join(certDir, 'old.caddy'), 'utf8'), /redir http:\/\/10\.0\.0\.2\{uri\} 301/)
+
+  // Now switch 10.0.0.2 from http to own HTTPS.
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--https', 'own'],
+    ip: '10.0.0.2', addresses: ['10.0.0.2'], owner: me,
+    ...recorder(),
+  })
+  const updated = fs.readFileSync(path.join(certDir, 'old.caddy'), 'utf8')
+  assert.match(updated, /Zentra moved to https:\/\/10\.0\.0\.2/)
+  assert.match(updated, /redir https:\/\/10\.0\.0\.2\{uri\} 301/)
+})
+
+test('forget-old in proxy and http modes writes forgotten.caddy to reject old host', async t => {
+  const { etcDir, certDir } = setupEtc(t, { address: 'a.company.com', connection: 'proxy', trustedProxy: '127.0.0.1' })
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'b.company.com', '--https', 'proxy', '--proxy-ip', '127.0.0.1'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  await forgetOldAddress({ etcDir, owner: me, ...recorder() })
+  assert.equal(fs.existsSync(path.join(certDir, 'old.caddy')), false)
+  const forgotten = fs.readFileSync(path.join(certDir, 'forgotten.caddy'), 'utf8')
+  assert.match(forgotten, /^http:\/\/a\.company\.com:8080 \{\n\trespond 404\n\}/)
+
+  // Moving back to a.company.com unblocks it.
+  await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'a.company.com', '--https', 'proxy', '--proxy-ip', '127.0.0.1'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], owner: me,
+    ...recorder(),
+  })
+  assert.equal(fs.existsSync(path.join(certDir, 'forgotten.caddy')), false)
+})
+
+test('incomplete rollback attempts remaining restarts and does not claim nothing was changed', async t => {
+  const { etcDir } = setupEtc(t, { address: '192.168.1.20', connection: 'own' })
+  let probeCount = 0
+  const rec = recorder({
+    probeFn: async () => (++probeCount <= 2 ? { ok: true } : { ok: false, reason: 'final check failed' }),
+    failAction: (action, calls) => action === 'restartApi' && calls.filter(c => c === 'restartApi').length === 2,
+  })
+  const res = await changeAddress({
+    etcDir,
+    args: ['--yes', '--address', 'zentra.company.com', '--https', 'auto'],
+    ip: '192.168.1.20', addresses: ['192.168.1.20'], lookup: async () => ['192.168.1.20'], owner: me,
+    ...rec,
+  })
+  assert.equal(res.ok, false)
+  assert.equal(res.rollbackFailed, true)
+  // Both remaining services still attempted after rollback restartApi failed.
+  assert.equal(rec.calls.filter(c => c === 'restartJobs').length, 2)
+  assert.equal(rec.calls.filter(c => c === 'restartWeb').length >= 3, true)
+  assert.doesNotMatch(rec.getOutput(), /Nothing was changed\./)
+  assert.match(rec.getOutput(), /could not finish restoring/i)
+})

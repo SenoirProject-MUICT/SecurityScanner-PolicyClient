@@ -59,7 +59,7 @@ function networkSettings(appSubnet, appRange, webIp) {
 }
 
 export function buildSettings({ address, connection, trustedProxy, webhooks = connection === 'auto',
-  bindAddress, appSubnet, appRange, webIp, defaultSni, ...extra }) {
+  bindAddress, appSubnet, appRange, webIp, defaultSni, ownTls, ...extra }) {
   const { host, isIp } = parseAddress(address)
   const proxy = connection === 'proxy'
   const http = connection === 'http'
@@ -77,6 +77,7 @@ export function buildSettings({ address, connection, trustedProxy, webhooks = co
     const parsedSni = parseAddress(defaultSni)
     if (!parsedSni.isIp) fail('bad-setting')
   }
+  if (ownTls !== undefined && (connection !== 'own' || ownTls !== 'dual')) fail('bad-setting')
   const effectiveSni = defaultSni ?? (connection === 'own' ? host : undefined)
   const site = (http ? 'http://' : 'https://') + host
   return {
@@ -87,6 +88,7 @@ export function buildSettings({ address, connection, trustedProxy, webhooks = co
     ZENTRA_SITE_ADDRESS: http || proxy ? ':8080' : site,
     ZENTRA_GITHUB_WEBHOOKS: String(webhooks),
     ...(effectiveSni && { ZENTRA_DEFAULT_SNI: effectiveSni }),
+    ...(ownTls && { ZENTRA_OWN_TLS: ownTls }),
     ...(proxy && { ZENTRA_TRUSTED_PROXY: trustedProxy + '/32' }),
   }
 }
@@ -131,6 +133,7 @@ export function readSettings(dir) {
     trustedProxy: data.ZENTRA_TRUSTED_PROXY?.replace(/\/32$/, ''),
     webhooks: data.ZENTRA_GITHUB_WEBHOOKS === 'true',
     defaultSni,
+    ownTls: data.ZENTRA_OWN_TLS,
   })
   if (Object.keys(expected).length !== Object.keys(data).length
     || Object.entries(expected).some(([key, value]) => data[key] !== value)) fail('bad-setting')

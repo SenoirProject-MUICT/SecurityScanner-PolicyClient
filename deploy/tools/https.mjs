@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process'
 import { createPrivateKey, createPublicKey, X509Certificate } from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import { isIPv4 } from 'node:net'
 import path from 'node:path'
 import { parseAddress } from './config.mjs'
@@ -201,8 +203,45 @@ export function buildCandidateCaddy({ address, connection, staging = false, cert
   fail('bad-setting')
 }
 
-export function buildOldAddressCaddy({ oldSettings, newSiteUrl, newConnection, certPrefix = 'old-' }) {
+export function generateDualIpCert({ ips, days = 3650 }) {
+  if (!Array.isArray(ips) || ips.length < 2) fail('bad-setting')
+  const unique = [...new Set(ips)]
+  for (const ip of unique) {
+    if (!parseAddress(ip).isIp) fail('bad-setting')
+  }
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'zentra-dual-cert-'))
+  try {
+    const certPath = path.join(temp, 'cert.pem')
+    const keyPath = path.join(temp, 'key.pem')
+    const san = unique.map(ip => `IP:${ip}`).join(',')
+    execFileSync('openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+      '-days', String(days),
+      '-subj', `/CN=${unique[0]}`,
+      '-addext', `subjectAltName=${san}`,
+      '-out', certPath, '-keyout', keyPath,
+    ], { stdio: 'ignore' })
+    return {
+      certPem: fs.readFileSync(certPath, 'utf8'),
+      keyPem: fs.readFileSync(keyPath, 'utf8'),
+    }
+  } catch {
+    fail('bad-cert', 'Could not create a certificate covering both IP addresses.')
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true })
+  }
+}
+
+export function buildForgottenHostsCaddy({ hosts, connection }) {
+  if (!['http', 'proxy'].includes(connection) || !Array.isArray(hosts) || !hosts.length) return ''
+  const suffix = connection === 'proxy' ? ':8080' : ''
+  const unique = [...new Set(hosts.map(host => parseAddress(host).host))]
+  return unique.map(host => `http://${host}${suffix} {\n\trespond 404\n}\n`).join('')
+}
+
+export function buildOldAddressCaddy({ oldSettings, newSiteUrl, newConnection, certPrefix = 'old-', dualCertPrefix }) {
   validatePrefix(certPrefix)
+  if (dualCertPrefix !== undefined) validatePrefix(dualCertPrefix)
   const oldParsed = parseAddress(oldSettings.SITE_URL)
   const newUrl = new URL(newSiteUrl)
   if (!['http:', 'https:'].includes(newUrl.protocol) || newUrl.pathname !== '/' || newUrl.search || newUrl.hash) {
@@ -218,8 +257,11 @@ export function buildOldAddressCaddy({ oldSettings, newSiteUrl, newConnection, c
     siteHeader = `http://${oldParsed.host}`
   } else {
     siteHeader = `https://${oldParsed.host}`
-    if (oldConnection === 'own') tlsLine = '\ttls internal\n'
-    else if (oldConnection === 'files') {
+    if (oldConnection === 'own' && dualCertPrefix) {
+      tlsLine = `\ttls /etc/zentra/certs/${dualCertPrefix}cert.pem /etc/zentra/certs/${dualCertPrefix}key.pem\n`
+    } else if (oldConnection === 'own') {
+      tlsLine = '\ttls internal\n'
+    } else if (oldConnection === 'files') {
       tlsLine = `\ttls /etc/zentra/certs/${certPrefix}cert.pem /etc/zentra/certs/${certPrefix}key.pem\n`
     }
   }
