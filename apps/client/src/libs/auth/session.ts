@@ -5,6 +5,7 @@ export type ApiSession = { accessToken: string; refreshToken: string; expiresAt:
 export type { SessionSnapshot }
 
 export const apiSessionStorageKey = 'policy-desk.api-auth.v1'
+export const apiSessionChangedEvent = 'policy-desk:api-session-changed'
 
 export function parseApiSessionAccessToken(raw: string | null): string | null {
   try {
@@ -26,6 +27,13 @@ export function readApiSession(): ApiSession | null {
 }
 
 const sessionGuard = createSessionGuard(() => readApiSession()?.accessToken ?? null)
+let displayedSession: SessionSnapshot | null = null
+
+export function checkDisplayedApiSession(session: ApiSession | null): boolean {
+  if (!displayedSession || sessionGuard.isSame(displayedSession, session?.accessToken ?? null)) return true
+  window.dispatchEvent(new Event(apiSessionChangedEvent))
+  return false
+}
 
 export function captureApiSession(): SessionSnapshot | null {
   return sessionGuard.capture()
@@ -55,4 +63,7 @@ export function clearApiSession() {
   sessionGuard.bumpEpoch()
   clearRecentSearches()
 }
-export function notifyApiAuthChange(user: import('./types').AuthUser | null) { window.dispatchEvent(new CustomEvent('policy-desk:api-auth', { detail: user })) }
+export function notifyApiAuthChange(user: import('./types').AuthUser | null) {
+  displayedSession = user ? captureApiSession() : null
+  window.dispatchEvent(new CustomEvent('policy-desk:api-auth', { detail: user }))
+}

@@ -7,6 +7,7 @@ import pytest
 
 from policydesk_api.core.config import Settings, get_settings
 from policydesk_api.core.rate_limit import (
+    get_announcement_write_limiter,
     get_api_key_limiter,
     get_api_key_usage_limiter,
     get_audit_count_limiter,
@@ -85,6 +86,7 @@ def clear_caches() -> None:
         get_search_limiter,
         get_policy_export_limiter,
         get_scan_again_limiter,
+        get_announcement_write_limiter,
     ):
         cached.cache_clear()
     scan_rerun.reset()

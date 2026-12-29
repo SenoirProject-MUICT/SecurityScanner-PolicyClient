@@ -11,11 +11,16 @@ case " $* " in *' --help '*)
   cat <<'HELP'
 sudo sh install.sh [options]
 
-  --address NAME           domain or IP address people will type
-  --https auto|own|off     auto for a domain, own or off for an IP address
-  --yes                    ask no questions
-  --accept-no-encryption   needed with --yes to turn encryption off
-  --accept-other-address   use a domain that points to another address, for example on a cloud server
+  --address NAME                domain or IP address people will type
+  --https auto|files|own|proxy|off
+                                auto, files, own or proxy for a domain; own or off for an IP address
+  --cert PATH                   certificate file for --https files
+  --key PATH                    key file for --https files
+  --proxy-ip IP                 IPv4 address of your proxy for --https proxy (default 127.0.0.1)
+  --webhooks                    enable GitHub webhooks with --https files or proxy
+  --yes                         ask no questions
+  --accept-no-encryption        needed with --yes to turn encryption off
+  --accept-other-address        use a domain that points to another address, for example on a cloud server
 HELP
   exit 0 ;;
 esac

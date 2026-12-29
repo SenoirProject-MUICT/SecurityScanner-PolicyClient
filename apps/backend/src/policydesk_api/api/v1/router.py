@@ -1,5 +1,14 @@
 from fastapi import APIRouter
 
+from policydesk_api.api.v1.routes.announcements import (
+    me_router as me_announcements_router,
+)
+from policydesk_api.api.v1.routes.announcements import (
+    platform_router as platform_announcements_router,
+)
+from policydesk_api.api.v1.routes.announcements import (
+    workspace_router as workspace_announcements_router,
+)
 from policydesk_api.api.v1.routes.api_keys import router as api_keys_router
 from policydesk_api.api.v1.routes.audit_log import router as audit_log_router
 from policydesk_api.api.v1.routes.auth import router as auth_router
@@ -13,6 +22,9 @@ from policydesk_api.api.v1.routes.history_deletion import router as history_dele
 from policydesk_api.api.v1.routes.labels import router as labels_router
 from policydesk_api.api.v1.routes.maintenance import router as maintenance_router
 from policydesk_api.api.v1.routes.me import router as me_router
+from policydesk_api.api.v1.routes.notification_channels import (
+    router as notification_channels_router,
+)
 from policydesk_api.api.v1.routes.notifications import router as notifications_router
 from policydesk_api.api.v1.routes.notifications import workspace_router as notification_rules_router
 from policydesk_api.api.v1.routes.overview import router as overview_router
@@ -63,8 +75,11 @@ api_router.include_router(email_invites_router)
 api_router.include_router(api_keys_router)
 api_router.include_router(workspace_settings_router)
 api_router.include_router(me_router)
+api_router.include_router(me_announcements_router)
 api_router.include_router(notifications_router)
 api_router.include_router(notification_rules_router)
+api_router.include_router(notification_channels_router)
+api_router.include_router(workspace_announcements_router)
 api_router.include_router(workspaces_router)
 api_router.include_router(github_integration_router)
 api_router.include_router(github_health_router)
@@ -85,6 +100,7 @@ api_router.include_router(scanner_versions_platform_router)
 api_router.include_router(updates_router)
 api_router.include_router(setup_router)
 api_router.include_router(platform_router)
+api_router.include_router(platform_announcements_router)
 api_router.include_router(platform_email_router)
 api_router.include_router(features_router)
 api_router.include_router(maintenance_router)

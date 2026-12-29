@@ -12,6 +12,7 @@ import { PullRequestScanner } from '@/components/pull-request-scanner'
 import { PullRequestWorkflows } from '@/components/pull-request-workflows'
 import { ScannerVerdict } from '@/components/scanner-verdict'
 import { trustedVerdict, usePullRequestScans, useWorkflowChecks, type ScanRun } from '@/libs/repositories/scanner'
+import { scanIsStalled } from '@/libs/repositories/scan-stalled'
 import { PullRequestDescription } from '@/components/pull-request-description'
 import { FilesSkeleton, MergeBarSkeleton, PullRequestSkeleton } from '@/components/pull-request-skeleton'
 import { ReviewStateBadge } from '@/components/review-request-card'
@@ -55,7 +56,7 @@ export function ReviewDetailPage() {
   const live = usePullRequestStatus(requestId)
   const headSha = live.status?.headSha ?? request?.headSha
   const scans = usePullRequestScans(request ?? undefined, workspaceId, headSha)
-  const { connections } = useRepositoryConnections()
+  const { known: connections } = useRepositoryConnections()
   const navigate = useNavigate()
   // A missing pull request may be one whose copy went when its repository was disconnected.
   const disconnected = useDisconnectedRepositories({ enabled: !isLoading && !request })
@@ -63,7 +64,10 @@ export function ReviewDetailPage() {
   const deleted = useHistoryDeletion(!isLoading && !request && !disconnected.isLoading && !gone && repositoryId ? { repositoryId } : null)
   const currentScan = scans.data?.find((scan) => scan.head_sha === headSha && scan.is_current_trusted && scan.authority === 'trusted')
   const verdict = trustedVerdict(currentScan)
-  const defaultBranch = connections.flatMap((connection) => connection.repositories).find((repo) => repo.id === repositoryId)?.defaultBranch ?? request?.targetBranch ?? 'main'
+  const connection = connections?.find((item) => item.repositories.some((repo) => repo.id === repositoryId))
+  const repository = connection?.repositories.find((repo) => repo.id === repositoryId)
+  const defaultBranch = repository?.defaultBranch ?? request?.targetBranch ?? 'main'
+  const connected = Boolean(connection?.status === 'active' && repository?.isLinked)
   const wide = useMediaQuery('(min-width: 1024px)')
   const filesQuery = useReviewRequestFiles(requestId, { enabled: activeTab === 'changes' })
   useGithubLinkReturn(requestId ?? '')
@@ -139,9 +143,9 @@ export function ReviewDetailPage() {
       </TabsContent>
       <TabsContent value="pipeline">
         {activeTab === 'pipeline' && <Pipeline
-          request={headSha === request.headSha ? request : { ...request, headSha: headSha ?? request.headSha }}
+          request={{ ...request, headSha: headSha ?? request.headSha, state: live.status?.state ?? request.state }}
           scans={scans} currentScan={currentScan} defaultBranch={defaultBranch} canViewLogs={canRead(role)}
-          canReview={canActOnPullRequests(role)} status={live.status} statusLoading={live.isLoading}
+          canReview={canActOnPullRequests(role)} connected={connected} connectionId={connection?.id} status={live.status} statusLoading={live.isLoading}
         />}
       </TabsContent>
       <TabsContent value="changes">
@@ -160,13 +164,15 @@ export function ReviewDetailPage() {
   </>
 }
 
-function Pipeline({ request, scans, currentScan, defaultBranch, canViewLogs, canReview, status, statusLoading }: {
+function Pipeline({ request, scans, currentScan, defaultBranch, canViewLogs, canReview, connected, connectionId, status, statusLoading }: {
   request: ReviewRequest
   scans: ReturnType<typeof usePullRequestScans>
   currentScan: ScanRun | undefined
   defaultBranch: string
   canViewLogs: boolean
   canReview: boolean
+  connected: boolean
+  connectionId?: string
   status: PullRequestStatus | null
   statusLoading: boolean
 }) {
@@ -176,11 +182,11 @@ function Pipeline({ request, scans, currentScan, defaultBranch, canViewLogs, can
     return job ? [[`${run.id}:${run.run_attempt}`, job] as const, [String(run.id), job] as const] : []
   }))
   const isScanning = [...scannerJobs.values()].some((job) => job.status !== 'completed')
-    || Boolean(scans.data?.some((scan) => scan.head_sha === request.headSha && scan.status === 'scanning'))
+    || Boolean(scans.data?.some((scan) => scan.head_sha === request.headSha && scan.status === 'scanning' && !scanIsStalled(scan)))
 
   return <>
     <PullRequestScanner request={request} scans={scans} current={currentScan} defaultBranch={defaultBranch}
-      canReview={canReview} scannerJobs={canViewLogs ? scannerJobs : undefined} isScanning={isScanning} />
+      canReview={canReview} connected={connected} connectionId={connectionId} scannerJobs={canViewLogs ? scannerJobs : undefined} isScanning={isScanning} />
     <PullRequestWorkflows request={request} status={status} statusLoading={statusLoading} canViewLogs={canViewLogs} checks={checks} />
   </>
 }

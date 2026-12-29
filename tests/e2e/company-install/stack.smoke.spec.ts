@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { createFirstWorkspace } from '../support/onboarding'
 import { watchPasswordChange } from '../support/password-report'
 import { makePicture, pickInWindow, rowAvatar, saveButton } from '../support/profile-picture'
-import { createOwner, enterSetupCode } from '../support/setup'
+import { createOwner, enterSetupCode, finishRegistrationAndSkipEmail } from '../support/setup'
 
 const origin = 'https://zentra.test'
 test.use({
@@ -23,6 +23,7 @@ test('owner creates a workspace, saves a photo and signs back in with a changed 
   await page.goto('/')
   await enterSetupCode(page, code)
   await createOwner(page, { email, password })
+  await finishRegistrationAndSkipEmail(page)
   await page.getByRole('button', { name: 'Skip for now' }).click()
   await page.getByRole('button', { name: 'Open Zentra' }).click()
   await createFirstWorkspace(page, 'Acme Security')

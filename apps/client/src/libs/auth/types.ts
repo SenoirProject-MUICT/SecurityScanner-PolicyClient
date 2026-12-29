@@ -14,13 +14,16 @@ export type Device = { id: string; deviceLabel: string; createdAt: string; lastA
 /** Last active first; the current device leads the first page. */
 export type DevicePage = { items: Device[]; nextCursor: string | null }
 
+export type RegistrationAdmission = { kind: 'open' } | { kind: 'invite'; token: string } | { kind: 'joinCode'; code: string }
+export type RegistrationOptions = { admission: RegistrationAdmission; emailProofToken?: string }
+
 export type AuthService = {
   /** Whether this device holds a sign-in. Reads storage only; the server may still reject it. */
   hasStoredSession(): boolean
   getCurrentUser(): Promise<AuthUser | null>
   getCapabilities(): Promise<AuthCapabilities>
   signIn(email: string, password: string): Promise<AuthUser>
-  signUp(email: string, password: string, name: string): Promise<AuthUser | null>
+  signUp(email: string, password: string, name: string, registration?: RegistrationOptions): Promise<AuthUser | null>
   updateProfile(name: string): Promise<AuthUser>
   uploadAvatar(file: File, options?: AvatarUploadOptions): Promise<AuthUser>
   deleteAvatar(): Promise<AuthUser>
@@ -33,5 +36,5 @@ export type AuthService = {
   listDevices(after: string | null): Promise<DevicePage>
   signOutDevice(sessionId: string): Promise<void>
   signOutOtherDevices(): Promise<void>
-  subscribe(listener: (user: AuthUser | null) => void): { unsubscribe: () => void }
+  subscribe(listener: (user: AuthUser | null, unavailable?: boolean) => void): { unsubscribe: () => void }
 }

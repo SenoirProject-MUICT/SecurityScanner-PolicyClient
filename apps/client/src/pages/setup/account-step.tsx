@@ -1,3 +1,5 @@
+import { ConnectionNotice } from '@/components/connection-notice'
+import { setupNoAnswer } from '@/libs/setup/install'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -6,7 +8,8 @@ import { ApiError } from '@/libs/api/client'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
 import type { AuthUser } from '@/libs/auth'
-import { useClaimPlatformOwner } from '@/libs/setup/hooks'
+import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
+import { useClaimPlatformOwner, useCreateSetupOwner } from '@/libs/setup/hooks'
 import { useAuth } from '@/stores/auth-store'
 import { setupAuthError } from './auth-messages'
 import { deadlineIn, formatCountdown, useCountdown, type Deadline } from './use-countdown'
@@ -31,6 +34,8 @@ export function AccountStep({ code, hasAccounts, onBack, onClaimed, onCodeChange
   const { user, isLoading } = useAuth()
   const { signIn, signUp, signOut } = useAuthMutations()
   const claim = useClaimPlatformOwner()
+  const createOwner = useCreateSetupOwner()
+  const isProd = useRuntimeModeStore((state) => state.isProd)
   const heading = useRef<HTMLHeadingElement>(null)
   const [tab, setTab] = useState<Tab>(hasAccounts ? 'signin' : 'create')
   const [differentAccount, setDifferentAccount] = useState(false)
@@ -57,7 +62,7 @@ export function AccountStep({ code, hasAccounts, onBack, onClaimed, onCodeChange
       if (status === 404) return onGone()
       if (status === 401) { setDifferentAccount(true); setTab('signin'); setLine({ tone: 'danger', text: 'Your session ended. Sign in again.' }); return }
       if (status === 429) { setPausedUntil(deadlineIn((cause as ApiError).retryAfterSeconds ?? FALLBACK_PAUSE_SECONDS)); return }
-      setLine({ tone: 'danger', text: "Couldn't reach the server. Check that pnpm start is still running, then try again." })
+      setLine({ tone: 'danger', text: setupNoAnswer })
     }
   }
 
@@ -85,6 +90,11 @@ export function AccountStep({ code, hasAccounts, onBack, onClaimed, onCodeChange
     try {
       const email = fields.email.trim()
       if (tab === 'create') {
+        if (isProd) {
+          await createOwner.mutateAsync({ code, email, password: fields.password, name: fields.name.trim() })
+          onClaimed()
+          return
+        }
         const created = await signUp(email, fields.password, fields.name.trim())
         if (!created) {
           // Email confirmation is on: the account exists, but the person must confirm before signing in.
@@ -97,6 +107,10 @@ export function AccountStep({ code, hasAccounts, onBack, onClaimed, onCodeChange
         await claimNow(await signIn(email, fields.password))
       }
     } catch (cause) {
+      if (isProd && tab === 'create' && cause instanceof ApiError) {
+        if (cause.code === 'setup_code_invalid') return onCodeChanged(fields.email.trim())
+        if (cause.status === 404) return onGone()
+      }
       setLine({ tone: 'danger', text: setupAuthError(cause, tab === 'create' ? 'Could not create your account. Please try again.' : 'Could not sign in. Please try again.') })
     } finally { setBusy(false) }
   }
@@ -119,6 +133,7 @@ export function AccountStep({ code, hasAccounts, onBack, onClaimed, onCodeChange
       <h1 ref={heading} tabIndex={-1}>Choose the owner account</h1>
       <p>This account becomes the platform owner of this install.</p>
     </header>
+    <ConnectionNotice before="owner" />
     {isLoading ? <p className="setup-hint" role="status">Checking your session…</p> : signedIn && user ? <div className="setup-stack">
       <div className="setup-acct"><span className="setup-avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span><span><strong>{user.name}</strong><span>{user.email}</span></span></div>
       {line && <Message {...line} />}

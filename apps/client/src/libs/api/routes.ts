@@ -2,6 +2,8 @@ export const ApiRoute = {
   auth: {
     signIn: '/auth/sign-in',
     signUp: '/auth/sign-up',
+    registrationEmail: '/auth/registration-email',
+    inspectRegistrationEmail: '/auth/registration-email/inspect',
     me: '/auth/me',
     capabilities: '/auth/capabilities',
     emailConfirmation: '/auth/me/email-confirmation',
@@ -21,9 +23,11 @@ export const ApiRoute = {
     state: '/setup',
     verifyCode: '/setup/verify-code',
     claim: '/setup/claim',
+    ownerAccount: '/setup/owner-account',
   },
   platform: {
     me: '/platform/me',
+    server: '/platform/server',
     githubAppManifest: '/platform/github/app/manifest',
     github: '/platform/github',
     email: '/platform/email',

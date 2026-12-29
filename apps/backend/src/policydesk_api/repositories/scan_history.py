@@ -169,7 +169,10 @@ def latest_scan(client: Any, repository_id: str, pr_number: int) -> dict | None:
     """The pull request's newest attempt, in GitHub's order rather than the order of import."""
     rows = (
         client.table("scan_runs")
-        .select("head_sha,provider_run_id,run_attempt,workflow_path,status,advisory_reason")
+        .select(
+            "head_sha,provider_run_id,run_attempt,workflow_path,status,advisory_reason,"
+            "created_at,started_at"
+        )
         .eq("repository_id", repository_id)
         .eq("pr_number", pr_number)
         .order("provider_run_id", desc=True)

@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { createOwner, enterSetupCode, expectNoPermission, heading, openSetup } from '../support/setup'
+import { createOwner, enterSetupCode, finishRegistrationAndSkipEmail, expectNoPermission, heading, openSetup } from '../support/setup'
 
 test.skip(({ mode }) => mode !== 'mock', 'Mock client. The stack run is the stack wizard spec.')
 
@@ -8,6 +8,7 @@ test('the first person creates the owner account and finishes @smoke', async ({ 
   await enterSetupCode(page)
   await expect(page.getByText('Continuing makes this account the platform owner.')).toBeVisible()
   await createOwner(page)
+  await finishRegistrationAndSkipEmail(page)
 
   await expect(heading(page, 'Connect GitHub')).toBeVisible()
   await page.getByRole('button', { name: 'Skip for now' }).click()

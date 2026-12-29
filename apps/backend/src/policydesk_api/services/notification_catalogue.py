@@ -54,6 +54,9 @@ SAFE_DATA_KEYS = frozenset(
         "reminder",
         "channel",
         "service",
+        "announcement_id",
+        "announcement_version",
+        "level",
     }
 )
 
@@ -79,6 +82,12 @@ CATALOGUE: dict[str, NotificationType] = {
     ),
     "app.release_published": NotificationType(
         "app", "What's new in Zentra {version}", None, "/?settings=whats-new"
+    ),
+    "app.announcement": NotificationType(
+        "app",
+        "{title}",
+        None,
+        "/?settings=announcements",
     ),
     "workspace.invitation_received": NotificationType(
         "workspace",
@@ -202,6 +211,13 @@ CATALOGUE: dict[str, NotificationType] = {
         "Please read “{policy}” and confirm",
         "Open the policy, read it, then choose “I have read this”.",
         "/{workspace_id}/policies/{policy_id}",
+        personal=True,
+    ),
+    "workspace.announcement": NotificationType(
+        "workspace",
+        "{title}",
+        None,
+        "/{workspace_id}/settings?section=announcements",
         personal=True,
     ),
     "account.password_changed": NotificationType(

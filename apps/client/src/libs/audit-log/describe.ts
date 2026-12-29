@@ -1,4 +1,5 @@
 import { findApiKeyType } from '../api-keys/describe'
+import { formatCount, formatLongDayMonthYear } from '../format/index.ts'
 import type { ApiKeyScope } from '../api-keys/types'
 import { roleLabels } from '../workspaces/permissions'
 import { dayStart } from './dates'
@@ -16,7 +17,8 @@ export type DetailRow = { label: string; value: string } | { label: string; befo
 const CATEGORIES: [string, string][] = [
   ['policies', 'Policies'], ['labels', 'Labels'], ['members', 'Members'], ['join_codes', 'Join codes'],
   ['api_keys', 'API keys'], ['github', 'GitHub'], ['scanner', 'Scanner'], ['pull_requests', 'Pull requests'],
-  ['reviews', 'Security reviews'], ['training', 'Training data'], ['workspace', 'Workspace'], ['audit', 'Audit log'],
+  ['reviews', 'Security reviews'], ['training', 'Training data'], ['workspace', 'Workspace'],
+  ['announcements', 'Announcements'], ['audit', 'Audit log'],
 ]
 const categoryNames = new Map(CATEGORIES)
 
@@ -38,18 +40,18 @@ const list = (value: unknown, one: (item: unknown) => string | null, total?: unk
   const items = Array.isArray(value) ? value.map(one).filter((item) => item !== null) : []
   if (!items.length) return null
   const rest = (number(total) ?? 0) - (value as unknown[]).length
-  return `${items.join(', ')}${rest > 0 ? ` and ${rest.toLocaleString('en-US')} more` : ''}`
+  return `${items.join(', ')}${rest > 0 ? ` and ${formatCount(rest)} more` : ''}`
 }
 const yesNo = (yes: string, no: string) => (value: unknown) => typeof value === 'boolean' ? (value ? yes : no) : null
-const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`
+const plural = (count: number, one: string, many = `${one}s`) => `${formatCount(count)} ${count === 1 ? one : many}`
 const days = (value: unknown) => { if (value === null) return 'forever'; const found = number(value); return found === null ? null : plural(found, 'day') }
-const count = (value: unknown) => number(value)?.toLocaleString('en-US') ?? null
+const count = (value: unknown) => { const found = number(value); return found === null ? null : formatCount(found) }
 const day = (value: unknown) => {
   const found = text(value)
   if (found === null) return null
   // A date with no time is a calendar day; read as a moment it would be the day before, west of UTC.
   const date = /^\d{4}-\d{2}-\d{2}$/.test(found) ? dayStart(found) : new Date(found)
-  return !date || Number.isNaN(date.getTime()) ? null : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  return !date || Number.isNaN(date.getTime()) ? null : formatLongDayMonthYear(date)
 }
 const role = (value: unknown) => {
   const found = text(value)
@@ -97,6 +99,7 @@ const githubRequests = new Map<string, [verb: string, rest: string]>([
   ['pull_request.closed', ['close ', '']],
   ['pull_request.reopened', ['reopen ', '']],
   ['scanner.setup_pr_opened', ['open a scanner setup pull request in ', '']],
+  ['scanner.rerun_requested', ['scan ', ' again']],
 ])
 
 type Sentence = (x: SentencePart, details: Details) => SentencePart[]
@@ -134,7 +137,7 @@ const sentences = new Map<string, Sentence>([
     const label = plural(exported, 'policy', 'policies')
     const total = number(details.total)
     if (details.selection === 'picked' && total !== null && exported < total) {
-      return [plain('exported '), strong(label), plain(` of ${total.toLocaleString('en-US')}`)]
+      return [plain('exported '), strong(label), plain(` of ${formatCount(total)}`)]
     }
     return [plain('exported '), strong(label)]
   }],
@@ -150,7 +153,7 @@ const sentences = new Map<string, Sentence>([
     const removed = number(details.removed)
     if (added === null || removed === null || !(added || removed)) return [plain('changed the policies of the label '), x]
     if (!added) return [plain('removed the label '), x, plain(` from ${plural(removed, 'policy', 'policies')}`)]
-    const also = removed ? ` and removed it from ${removed.toLocaleString('en-US')}` : ''
+    const also = removed ? ` and removed it from ${formatCount(removed)}` : ''
     return [plain('added the label '), x, plain(` to ${plural(added, 'policy', 'policies')}${also}`)]
   }],
   ['member.invited', (_, details) => {
@@ -183,6 +186,7 @@ const sentences = new Map<string, Sentence>([
   ['github.unsuspended', about('restored the connection to ')],
   ['repository.history_deleted', about('deleted the history of ')],
   ['scanner.setup_pr_opened', about('opened a scanner setup pull request in ')],
+  ['scanner.rerun_requested', about('started another scan of ')],
   ['scanner.trust_changed', (x, details) => {
     const on = after(details, 'enabled')
     const verb = on === true ? 'turned on' : on === false ? 'turned off' : 'changed'
@@ -236,6 +240,10 @@ const sentences = new Map<string, Sentence>([
     return [plain(`${on ? 'allowed' : 'stopped'} people deciding on their own pull requests`)]
   }],
   ['workspace.notification_rules_changed', alone('changed the notification rules')],
+  ['announcement.created', alone('posted an announcement')],
+  ['announcement.edited', (_, details) => [plain(details.reconfirm === true ? 'edited an announcement and asked everyone to confirm again' : 'edited an announcement')]],
+  ['announcement.ended', alone('ended an announcement')],
+  ['announcement.deleted', alone('deleted an announcement')],
   ['audit.exported', (_, details) => {
     const rows = number(details.rows)
     return [plain(`downloaded ${rows === null ? 'entries' : plural(rows, 'entry', 'entries')} from the audit log`)]
@@ -247,7 +255,7 @@ export function describeEntry(entry: AuditEntry): SentencePart[] {
   const actor = strong(actorName(entry))
   const x = strong(entry.category === 'members' ? personName(entry.target.label) : entry.target.label || '(no name)')
   const request = entry.outcome === 'succeeded' ? undefined : githubRequests.get(entry.action)
-  if (request) return [actor, plain(entry.outcome === 'failed' ? ' tried to ' : ' asked GitHub to '), plain(request[0]), x]
+  if (request) return [actor, plain(entry.outcome === 'failed' ? ' tried to ' : ' asked GitHub to '), plain(request[0]), x, ...(request[1] ? [plain(request[1])] : [])]
   if (removedByGitHub(entry)) return [actor, plain(' removed access to the repository '), x]
   // A change with no known result must not read as done, so it only says what it was about.
   const sentence = entry.outcome === 'started' ? undefined : sentences.get(entry.action)
@@ -268,7 +276,7 @@ export function outcomeSentence(entry: AuditEntry) {
   if (entry.outcome === 'failed') return github ? 'Failed. GitHub did not make this change.' : 'Failed.'
   if (entry.outcome === 'started') {
     if (!github) return 'Result unknown.'
-    return `Result unknown. Zentra asked GitHub but has no record of the answer. Check the ${entry.action.startsWith('scanner.') ? 'repository' : 'pull request'}.`
+    return `Result unknown. Zentra asked GitHub but has no record of the answer. Check the ${entry.action === 'scanner.setup_pr_opened' ? 'repository' : 'pull request'}.`
   }
   return 'Succeeded'
 }
@@ -326,7 +334,7 @@ const fields = new Map<string, Field[]>([
 
 const exportSelectionLabels = new Map([['all', 'All policies'], ['picked', 'Filtered or selected']])
 const exportSelection = (value: unknown) => { const found = text(value); return found === null ? null : exportSelectionLabels.get(found) ?? words(found) }
-const positiveCount = (value: unknown) => { const found = number(value); return found !== null && found > 0 ? found.toLocaleString('en-US') : null }
+const positiveCount = (value: unknown) => { const found = number(value); return found !== null && found > 0 ? formatCount(found) : null }
 
 /** Fields that belong only to one action, rather than its whole category. */
 const actionFields = new Map<string, Field[]>([

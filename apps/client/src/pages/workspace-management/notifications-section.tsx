@@ -4,10 +4,12 @@ import { Lock } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Switch } from '@/components/ui/switch'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { InfoTip } from '@/components/notification-settings/info-tip'
 import { SaveBar } from '@/components/notification-settings/save-bar'
+import { StatusLabel } from '@/components/status-label'
 import '@/components/notification-settings/notification-settings.css'
-import { eventCopy, eventFallback, roleCopy, roleOrder } from '@/libs/notifications/copy'
+import { eventCopy, eventFallback, roleCopy, roleOrder, ruleOrder } from '@/libs/notifications/copy'
 import { isForbidden, useWorkspaceNotificationRules } from '@/libs/notifications/preferences-hooks'
 import type { RuleRole, WorkspaceRule } from '@/libs/notifications/types'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -17,6 +19,17 @@ import '@/components/settings/settings-button.css'
 
 type Edit = { enabled?: boolean; roles?: RuleRole[] }
 const sameRoles = (a: RuleRole[], b: RuleRole[]) => a.length === b.length && a.every((role) => b.includes(role))
+const ruleIndex = (type: string) => {
+  const index = ruleOrder.indexOf(type)
+  return index === -1 ? ruleOrder.length : index
+}
+const byDesignOrder = (a: { type: string }, b: { type: string }) => ruleIndex(a.type) - ruleIndex(b.type)
+const lockReason = (allowedRoles: RuleRole[]) => {
+  const labels = roleOrder.filter((role) => allowedRoles.includes(role)).map((role) => roleCopy[role].label)
+  if (labels.length === 0) return 'No one can get this notification.'
+  if (labels.length === 1) return `Only the ${labels[0]} can get this notification.`
+  return `Only the ${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]} can get this notification.`
+}
 
 /** Workspace settings > Notifications: which events reach which roles. The Owner edits a draft and saves it in one request. */
 export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
@@ -31,6 +44,7 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
 
   // Without edit rights the screen shows exactly what the server holds; a leftover draft never shows through.
   const merged = (data?.rules ?? []).map((rule) => canManage ? { ...rule, ...edits[rule.type] } : rule)
+  const ordered = [...merged].sort(byDesignOrder)
   const changed = canManage ? merged.filter((rule, index) => {
     const saved = data!.rules[index]
     return rule.enabled !== saved.enabled || !sameRoles(rule.roles, saved.roles)
@@ -50,7 +64,7 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
   function submit() {
     if (!dirty || save.isPending) return
     setAttempted(true)
-    const firstInvalid = merged.find((rule) => invalid.has(rule.type))
+    const firstInvalid = ordered.find((rule) => invalid.has(rule.type))
     if (firstInvalid) {
       formRef.current?.querySelector<HTMLElement>(`[data-rule="${firstInvalid.type}"] input.nfs-role-input:not(:disabled)`)?.focus()
       return
@@ -81,7 +95,7 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
         {roleOrder.map((role) => <span key={role} className="nfs-head-role">{roleCopy[role].label}<InfoTip name={`About the ${roleCopy[role].label} role`}>{roleCopy[role].tip}</InfoTip></span>)}
       </div>
       <div className="nfs-rules">
-        {merged.map((rule) => <RuleRow key={rule.type} rule={rule} canManage={canManage} saving={save.isPending} showError={attempted && invalid.has(rule.type)} onChange={(patch) => edit(rule.type, patch)} />)}
+        {ordered.map((rule) => <RuleRow key={rule.type} rule={rule} canManage={canManage} saving={save.isPending} showError={attempted && invalid.has(rule.type)} onChange={(patch) => edit(rule.type, patch)} />)}
       </div>
       {canManage && <SaveBar
         dirty={dirty}
@@ -119,18 +133,45 @@ function RuleRow({ rule, canManage, saving, showError, onChange }: { rule: Works
     {canManage ? <>
       <label className="nfs-send">
         <Switch aria-label={copy.label} checked={rule.enabled} disabled={saving} onCheckedChange={(enabled) => onChange({ enabled })} />
-        <span className="nfs-role-name">Send</span>
+        <span className="nfs-send-word" aria-hidden="true">
+          <StatusLabel kind={rule.enabled ? 'on' : 'off'}>{rule.enabled ? 'On' : 'Off'}</StatusLabel>
+        </span>
       </label>
       {roleOrder.map((role) => {
         const allowed = rule.allowedRoles.includes(role)
         const label = roleCopy[role].label
-        return <label key={role} className={`nfs-role${allowed ? '' : ' is-locked'}`}>
-          <input type="checkbox" className="nfs-role-input" aria-label={`${copy.label}: ${label}`} aria-invalid={showError && rule.enabled && rule.roles.length === 0 ? true : undefined} aria-describedby={showError ? errorId : undefined} checked={allowed && rule.roles.includes(role)} disabled={!allowed || !rule.enabled || saving} onChange={(event) => toggle(role, event.target.checked)} />
+        const input = <input type="checkbox" className="nfs-role-input" aria-label={`${copy.label}: ${label}`} aria-invalid={showError && rule.enabled && rule.roles.length === 0 ? true : undefined} aria-describedby={showError ? errorId : undefined} checked={allowed && rule.roles.includes(role)} disabled={!allowed || !rule.enabled || saving} onChange={(event) => toggle(role, event.target.checked)} />
+        if (!allowed) return <span key={role} className="nfs-role is-locked">
+          {input}
           <span className="nfs-role-name">{label}</span>
-          {!allowed && <><Lock aria-hidden="true" size={14} strokeWidth={1.75} /><span className="settings-visually-hidden">Not available for {label}</span></>}
+          <RoleLockTip roleLabel={label} eventLabel={copy.label} reason={lockReason(rule.allowedRoles)} />
+          <span className="settings-visually-hidden">Not available for {label}</span>
+        </span>
+        return <label key={role} className="nfs-role">
+          {input}
+          <span className="nfs-role-name">{label}</span>
         </label>
       })}
       {showError && <p id={errorId} role="alert" className="nfs-rule-error">Choose at least one role, or turn this event off.</p>}
     </> : <p className="nfs-readonly">{rule.enabled && rule.roles.length ? `Sent to ${rule.roles.map((role) => roleCopy[role].label).join(', ')}` : 'Off'}</p>}
   </div>
+}
+
+/** A locked role explains in a short tooltip why it cannot receive this event. */
+function RoleLockTip({ roleLabel, eventLabel, reason }: { roleLabel: string; eventLabel: string; reason: string }) {
+  const [open, setOpen] = useState(false)
+  const descriptionId = useId()
+  return <TooltipProvider delay={200}>
+    <Tooltip open={open} onOpenChange={(next, details) => {
+      // A tap presses the trigger; that must open the tooltip, not close it again.
+      if (!next && details?.reason === 'trigger-press') return
+      setOpen(next)
+    }}>
+      <TooltipTrigger render={<button type="button" className="nfs-tip nfs-lock-tip" aria-label={`Why ${roleLabel} cannot get ${eventLabel}`} aria-describedby={descriptionId} onClick={() => setOpen(true)} />}>
+        <Lock aria-hidden="true" strokeWidth={1.75} />
+      </TooltipTrigger>
+      <span id={descriptionId} className="settings-visually-hidden">{reason}</span>
+      <TooltipContent role="tooltip" side="top" className="nfs-tip-content">{reason}</TooltipContent>
+    </Tooltip>
+  </TooltipProvider>
 }

@@ -73,8 +73,7 @@ export default function AdminMaintenanceSection() {
   const noteId = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const messageRef = useRef<HTMLTextAreaElement>(null)
-  const backAtDateRef = useRef<HTMLButtonElement>(null)
-  const backAtTimeRef = useRef<HTMLInputElement>(null)
+  const backAtTriggerRef = useRef<HTMLButtonElement>(null)
 
   const saved = query.data
   const message = draft.message ?? saved?.message ?? ''
@@ -136,7 +135,7 @@ export default function AdminMaintenanceSection() {
   function validateBackAt() {
     if (!backAtError) return true
     setFieldErrors((current) => ({ ...current, backAt: backAtError }))
-    backAtTimeRef.current?.focus()
+    backAtTriggerRef.current?.focus()
     return false
   }
 
@@ -174,7 +173,7 @@ export default function AdminMaintenanceSection() {
             if (cause.status === HttpStatus.UnprocessableEntity && cause.fields) {
               setFieldErrors(cause.fields)
               if (cause.fields.message) messageRef.current?.focus()
-              else if (cause.fields.backAt) backAtTimeRef.current?.focus()
+              else if (cause.fields.backAt) backAtTriggerRef.current?.focus()
               return
             }
           }
@@ -295,8 +294,7 @@ export default function AdminMaintenanceSection() {
               id={backAtId}
               value={backAt}
               error={fieldErrors.backAt}
-              dateRef={backAtDateRef}
-              timeRef={backAtTimeRef}
+              triggerRef={backAtTriggerRef}
               onChange={(value) => {
                 setDraft((current) => ({ ...current, backAt: value }))
                 if (fieldErrors.backAt) setFieldErrors((current) => ({ ...current, backAt: '' }))

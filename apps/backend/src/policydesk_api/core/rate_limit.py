@@ -209,8 +209,28 @@ SCAN_AGAIN_WINDOW_SECONDS = 3600
 @lru_cache
 def get_scan_again_limiter() -> BoundedRateLimiter:
     """Scans asked for again per workspace and hour: each one costs money (`services.scan_rerun`)."""
+    return BoundedRateLimiter(SCAN_AGAIN_WINDOW_SECONDS, get_settings().rate_limit_max_tracked_keys)
+
+
+ANNOUNCEMENT_WRITE_WINDOW_SECONDS = 3600
+
+
+@lru_cache
+def get_announcement_write_limiter() -> BoundedRateLimiter:
+    """Announcement writes per scope (workspace or platform) and hour."""
     return BoundedRateLimiter(
-        SCAN_AGAIN_WINDOW_SECONDS, get_settings().rate_limit_max_tracked_keys
+        ANNOUNCEMENT_WRITE_WINDOW_SECONDS, get_settings().rate_limit_max_tracked_keys
+    )
+
+
+CHANNEL_TEST_WINDOW_SECONDS = 600
+
+
+@lru_cache
+def get_channel_test_limiter() -> BoundedRateLimiter:
+    """Slack/Discord webhook test sends (5 per 10 min per bucket, 15 per workspace)."""
+    return BoundedRateLimiter(
+        CHANNEL_TEST_WINDOW_SECONDS, get_settings().rate_limit_max_tracked_keys
     )
 
 
@@ -258,7 +278,7 @@ def get_search_concurrency_limiter() -> InFlightLimiter:
 
 @lru_cache
 def get_scan_again_in_flight() -> InFlightLimiter:
-    """"Scan again" presses going at once per person (see `services.scan_rerun`)."""
+    """ "Scan again" presses going at once per person (see `services.scan_rerun`)."""
     return InFlightLimiter()
 
 

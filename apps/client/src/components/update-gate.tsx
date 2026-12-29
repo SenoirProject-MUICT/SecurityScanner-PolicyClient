@@ -1,3 +1,5 @@
+import { CopyTextField } from '@/components/ui/copy-text-field'
+import { isCompanyServer } from '@/libs/setup/install'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Circle, LoaderCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -51,12 +53,16 @@ function UpdateScreen({ job }: { job: UpdateJob }) {
 
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }) }, [progress?.log.length])
 
-  const title = progress?.state === 'succeeded' ? `Updated to v${job.to}`
+  const serverSilent = isCompanyServer && silent && !finished
+  const title = serverSilent ? 'Zentra hasn’t answered for a while'
+    : progress?.state === 'succeeded' ? `Updated to v${job.to}`
     : progress?.state === 'failed' ? `Update failed. You are still on v${job.from}`
     : progress?.state === 'rollback-failed' ? 'Update failed and needs your help'
     : `Updating v${job.from} → v${job.to}`
   const note = progress?.state === 'succeeded' ? 'The new version is running.'
     : finished ? progress?.message
+    : serverSilent ? 'The update may still be running. On the server, run:'
+    : isCompanyServer ? 'Zentra is paused. You can close this page; the update goes on.'
     : silent ? 'No answer from the app for a while. Look at the terminal running "pnpm start".'
     : !reachable ? 'Restarting the app. This page reconnects by itself.'
     : 'Keep this tab open, and the terminal running "pnpm start".'
@@ -65,6 +71,7 @@ function UpdateScreen({ job }: { job: UpdateJob }) {
     <section className="update-panel" aria-labelledby="update-title">
       <h1 id="update-title">{title}</h1>
       <p className="update-status" role="status">{note}</p>
+      {serverSilent && <CopyTextField label="command" value="sudo zentra status" />}
       {progress && <ol className="update-steps">
         {progress.steps.map((step) => <li key={step.id} data-state={step.state}>
           {step.state === 'done' ? <Check aria-hidden="true" /> : step.state === 'failed' ? <X aria-hidden="true" /> : step.state === 'running' ? <LoaderCircle aria-hidden="true" className="update-spin" /> : <Circle aria-hidden="true" />}

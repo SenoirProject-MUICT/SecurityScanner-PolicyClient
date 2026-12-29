@@ -49,20 +49,19 @@ REGISTRATION: tuple[FlagSpec, ...] = (
     FlagSpec(
         key="openRegistration",
         name="Open registration",
-        description="Anyone can create an account.",
-        off_effect="While off, new people need an invite link or join code.",
+        description="Anyone who can open this Zentra can create an account.",
+        off_effect="While off, people need an invite link or a join code.",
         default=True,
     ),
     FlagSpec(
         key="allowWorkspaceCreationWhenClosed",
         name="Everyone can create workspaces",
-        description="Signed-in people can create workspaces while registration is closed.",
-        off_effect="While off and registration is closed, only you can create workspaces.",
+        description="People with an account can create their own workspaces.",
+        off_effect="While off, only you can create workspaces.",
         default=False,
     ),
 )
-# Set to True to offer them to the Platform owner, once sign-up and its screens follow them.
-OFFER_REGISTRATION_SWITCHES = False
+OFFER_REGISTRATION_SWITCHES = True
 
 
 def _offered() -> dict[str, FlagSpec]:

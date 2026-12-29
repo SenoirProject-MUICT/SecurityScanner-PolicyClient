@@ -20,11 +20,16 @@ function format(value: DateInput, region: 'US' | 'GB', options: Intl.DateTimeFor
     formatter = new Intl.DateTimeFormat(locale, options)
     formats.set(key, formatter)
   }
-  return formatter.format(date)
+  const formatted = formatter.format(date)
+  // ICU's en-GB short month is "Sept"; the app has always shown "Sep".
+  return region === 'GB' && options.month === 'short' ? formatted.replace(/\bSept\b/, 'Sep') : formatted
 }
 
 const US_MONTH_DAY = { month: 'short', day: 'numeric' } as const
 const US_MONTH_DAY_YEAR = { month: 'short', day: 'numeric', year: 'numeric' } as const
+const US_MONTH_DAY_LONG = { month: 'long', day: 'numeric' } as const
+const US_MONTH_DAY_LONG_YEAR = { month: 'long', day: 'numeric', year: 'numeric' } as const
+const US_MONTH_SHORT = { month: 'short' } as const
 const GB_DAY_MONTH = { day: 'numeric', month: 'short' } as const
 const GB_DAY_MONTH_YEAR = { day: 'numeric', month: 'short', year: 'numeric' } as const
 
@@ -37,6 +42,19 @@ export function formatMonthDayAutoYear(value: DateInput, now = new Date()) {
   const date = toDate(value)
   if (!date) return ''
   return format(date, 'US', date.getFullYear() === now.getFullYear() ? US_MONTH_DAY : US_MONTH_DAY_YEAR)
+}
+/** `Dec 27, 2:05 PM`, with the year when it is not the same year as `now`. */
+export function formatMonthDayAutoYearTime(value: DateInput, now = new Date()) {
+  const date = toDate(value)
+  if (!date) return ''
+  const day = date.getFullYear() === now.getFullYear() ? US_MONTH_DAY : US_MONTH_DAY_YEAR
+  return format(date, 'US', { ...day, hour: 'numeric', minute: '2-digit' })
+}
+/** `December 27`, with the year when it is not the same year as `now`. */
+export function formatMonthDayLongAutoYear(value: DateInput, now = new Date()) {
+  const date = toDate(value)
+  if (!date) return ''
+  return format(date, 'US', date.getFullYear() === now.getFullYear() ? US_MONTH_DAY_LONG : US_MONTH_DAY_LONG_YEAR)
 }
 /** `27 Dec` */
 export const formatDayMonth = (value: DateInput) => format(value, 'GB', GB_DAY_MONTH)
@@ -60,17 +78,18 @@ export const formatLongDayMonthYear = (value: DateInput) =>
 export const formatWeekdayShort = (value: DateInput) => format(value, 'US', { weekday: 'short' })
 export const formatWeekdayLong = (value: DateInput) => format(value, 'US', { weekday: 'long' })
 export const formatMonthLong = (value: DateInput) => format(value, 'US', { month: 'long' })
+export const formatMonthShort = (value: DateInput) => format(value, 'US', US_MONTH_SHORT)
 export const formatMonthYear = (value: DateInput) => format(value, 'US', { month: 'long', year: 'numeric' })
 
 /** `14:05` */
 export const formatTime = (value: DateInput) =>
-  format(value, 'US', { hour: '2-digit', minute: '2-digit', hour12: false })
+  format(value, 'US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 /** `2:05 PM` */
 export const formatHourMinute = (value: DateInput) =>
   format(value, 'US', { hour: 'numeric', minute: '2-digit' })
 /** `Dec 27, 14:05` */
 export const formatShortDateTime = (value: DateInput) =>
-  format(value, 'US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+  format(value, 'US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 /** `Dec 27, 2026, 2:05 PM` */
 export const formatMonthDayYearTime = (value: DateInput) =>
   format(value, 'US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })

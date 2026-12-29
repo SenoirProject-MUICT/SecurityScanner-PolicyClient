@@ -8,7 +8,7 @@ import type {
   EmailServiceItem,
   EmailSettings,
   EmailTestResult,
-  FeatureKey,
+  PlatformFlagKey,
   FeatureMap,
   GithubAppHealth,
   NewEmailServiceInput,
@@ -23,6 +23,7 @@ import type {
   PlatformMeInfo,
   PlatformOwnerInfo,
   PlatformRateLimits,
+  PlatformServer,
   PlatformService,
   PlatformUpdateInfo,
   PublicMaintenance,
@@ -34,6 +35,8 @@ import type {
 } from './types'
 
 export const getPlatformMe = () => apiRequest<PlatformMeInfo>(ApiRoute.platform.me)
+
+export const getPlatformServer = () => apiRequest<PlatformServer>(ApiRoute.platform.server)
 
 export const getPlatformUpdate = () => apiRequest<PlatformUpdateInfo>(ApiRoute.platform.update)
 
@@ -88,7 +91,7 @@ export const resetPlatformRateLimits = () =>
 
 export const getPlatformFlags = () => apiRequest<PlatformFlag[]>(ApiRoute.platform.flags)
 
-export const putPlatformFlag = (key: FeatureKey, enabled: boolean, note?: string | null) =>
+export const putPlatformFlag = (key: PlatformFlagKey, enabled: boolean, note?: string | null) =>
   apiRequest<PlatformFlag>(ApiRoute.platform.flag(key), {
     method: HttpMethod.Put,
     data: note ? { enabled, note } : { enabled },

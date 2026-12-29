@@ -37,6 +37,9 @@ ACTIONS = frozenset(
     workspace.created workspace.renamed workspace.deleted workspace.banner_changed
     workspace.review_setting_changed workspace.self_approval_changed
     workspace.notification_rules_changed workspace.audit_started
+    channel.connected channel.replaced channel.paused channel.resumed
+    channel.updated channel.disconnected
+    announcement.created announcement.edited announcement.ended announcement.deleted
     audit.exported
     """.split()
 )
@@ -99,6 +102,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /me/notifications/mark-all-read": _PERSONAL,
     "PATCH /me/notifications/{notification_id}": _PERSONAL,
     "PUT /me/notifications/preferences": _PERSONAL,
+    "POST /me/announcements/{announcement_id}/acknowledge": _PERSONAL,
     "POST /integrations/github/user": _PERSONAL,
     "DELETE /integrations/github/user": _PERSONAL,
     # Policies and labels
@@ -148,8 +152,30 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /api-keys/{key_id}/revoke": ("api_key.revoked",),
     "PUT /workspace-settings": ("workspace.review_setting_changed",),
     "PUT /workspaces/{workspace_id}/notification-rules": ("workspace.notification_rules_changed",),
+    "POST /workspaces/{workspace_id}/notification-channels/test": NotAudited(
+        "Sends a test message to a candidate webhook URL without saving anything."
+    ),
+    "POST /workspaces/{workspace_id}/notification-channels": ("channel.connected",),
+    "POST /workspaces/{workspace_id}/notification-channels/{channel_id}/test": NotAudited(
+        "Sends a test message and records delivery status; no channel setting changes."
+    ),
+    "PATCH /workspaces/{workspace_id}/notification-channels/{channel_id}": ("channel.updated",),
+    "POST /workspaces/{workspace_id}/notification-channels/{channel_id}/pause": ("channel.paused",),
+    "POST /workspaces/{workspace_id}/notification-channels/{channel_id}/resume": (
+        "channel.resumed",
+    ),
+    "PUT /workspaces/{workspace_id}/notification-channels/{channel_id}/webhook": (
+        "channel.replaced",
+    ),
+    "DELETE /workspaces/{workspace_id}/notification-channels/{channel_id}": (
+        "channel.disconnected",
+    ),
     "POST /workspaces/{workspace_id}/banner": ("workspace.banner_changed",),
     "DELETE /workspaces/{workspace_id}/banner": ("workspace.banner_changed",),
+    "POST /workspaces/{workspace_id}/announcements": ("announcement.created",),
+    "PATCH /workspaces/{workspace_id}/announcements/{announcement_id}": ("announcement.edited",),
+    "POST /workspaces/{workspace_id}/announcements/{announcement_id}/end": ("announcement.ended",),
+    "DELETE /workspaces/{workspace_id}/announcements/{announcement_id}": ("announcement.deleted",),
     # GitHub and the scanner
     "POST /integrations/github/app/manifest": NotAudited(
         "Only starts creating the App; its callback records github.app_created."
@@ -232,6 +258,10 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /platform/email/services/{service_id}/tests": _PLATFORM,
     "PUT /platform/email/active": _PLATFORM,
     "POST /platform/password-reset-links": _PLATFORM,
+    "POST /platform/announcements": _PLATFORM,
+    "PATCH /platform/announcements/{announcement_id}": _PLATFORM,
+    "POST /platform/announcements/{announcement_id}/end": _PLATFORM,
+    "DELETE /platform/announcements/{announcement_id}": _PLATFORM,
 }
 
 GET_ROUTES: dict[str, tuple[str, ...] | NotAudited] = {

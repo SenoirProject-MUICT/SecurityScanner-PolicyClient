@@ -22,14 +22,16 @@ export const useAuthStore = create<AuthState>((set) => ({
   initialize: () => {
     if (!initialization) {
       initialization = (async () => {
-        authService.subscribe((user) => {
+        let receivedAuthUpdate = false
+        authService.subscribe((user, unavailable = false) => {
+          receivedAuthUpdate = true
           const previousUser = useAuthStore.getState().user
           if (!user || (previousUser && previousUser.id !== user.id)) clearRecentSearches()
           if (previousUser && previousUser.id !== user?.id) {
             queryClient.clear()
             if (!consumePreservedPendingInviteToken()) clearPendingInviteToken()
           }
-          set({ user, unavailable: false })
+          set({ user, unavailable })
         })
         try {
           const user = await queryClient.query({
@@ -39,9 +41,11 @@ export const useAuthStore = create<AuthState>((set) => ({
             retry: false,
             networkMode: 'always',
           })
-          set({ user })
+          if (!receivedAuthUpdate) set({ user })
         } catch {
-          set({ user: null, unavailable: authService.hasStoredSession() && !useMaintenanceStore.getState().active })
+          if (!receivedAuthUpdate) {
+            set({ user: null, unavailable: authService.hasStoredSession() && !useMaintenanceStore.getState().active })
+          }
         } finally { set({ isLoading: false }) }
       })()
     }

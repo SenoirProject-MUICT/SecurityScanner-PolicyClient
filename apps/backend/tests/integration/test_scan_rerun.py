@@ -134,7 +134,7 @@ def scanned(db, person, github):
         "admin": admin,
         "reviewer": reviewer,
         "request": request["id"],
-        "press": lambda who: who.post(f"{path}/scan-again", workspace),
+        "press": lambda who: who.post(f"{path}/scan-again", workspace, json={"headSha": HEAD}),
         "scans": lambda who: who.get(f"{path}/scans", workspace).json(),
         "scan": scan,
         "github": actions,
@@ -157,7 +157,9 @@ def test_who_may_scan_again(person, scanned):
     other = person("Other")
     elsewhere = other.new_workspace("Elsewhere")
     # Another workspace's owner, naming their own workspace, finds nothing there.
-    response = other.post(f"/review-requests/{scanned['request']}/scan-again", elsewhere)
+    response = other.post(
+        f"/review-requests/{scanned['request']}/scan-again", elsewhere, json={"headSha": HEAD}
+    )
     assert response.status_code == 404
     assert scanned["github"].reruns == 0
 
@@ -222,7 +224,7 @@ def test_an_upper_case_id_shares_the_same_limits(scanned):
     assert scanned["press"](owner).status_code == 202
 
     path = f"/review-requests/{scanned['request'].upper()}/scan-again"
-    again = owner.post(path, workspace.upper())
+    again = owner.post(path, workspace.upper(), json={"headSha": HEAD})
 
     assert (again.status_code, again.json().get("code")) == (409, "already_started"), again.text
     assert scanned["github"].reruns == 1

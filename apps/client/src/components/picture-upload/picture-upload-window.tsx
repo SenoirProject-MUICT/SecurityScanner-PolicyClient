@@ -426,7 +426,7 @@ export function PictureUploadWindow({ kind, open, initialFiles, onOpenChange, re
         </DialogContent>
       </Dialog>}
     <AlertDialog open={asking} onOpenChange={setAsking}>
-      <AlertDialogContent nestedBackdrop>
+      <AlertDialogContent>
         <AlertDialogHeader><AlertDialogTitle>Discard this picture?</AlertDialogTitle><AlertDialogDescription>Your crop hasn’t been saved and will be lost.</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel className={phone ? 'h-11' : undefined}>Keep editing</AlertDialogCancel>

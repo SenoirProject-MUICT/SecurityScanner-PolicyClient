@@ -1,6 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { setupService, type PlatformGithubInput } from './index'
 import { writeFinishFlag } from './finish-flag'
+import { apiRequest, HttpMethod } from '@/libs/api/client'
+import { ApiRoute } from '@/libs/api/routes'
+import { notifyApiAuthChange, saveApiSession, type ApiSession } from '@/libs/auth/session'
+import type { AuthUser } from '@/libs/auth'
+
+export function useCreateSetupOwner() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { code: string; email: string; password: string; name: string }) => {
+      const result = await apiRequest<{ user: AuthUser; session: ApiSession }>(
+        ApiRoute.setup.ownerAccount, { method: HttpMethod.Post, data: input }, false,
+      )
+      writeFinishFlag({ userId: result.user.id, step: 'registration' })
+      saveApiSession(result.session)
+      notifyApiAuthChange(result.user)
+      queryClient.setQueryData(setupQueryKeys.state(), 'done')
+    },
+  })
+}
 
 export const setupQueryKeys = {
   state: () => ['setup', 'state'] as const,
@@ -23,7 +42,7 @@ export function useClaimPlatformOwner() {
     mutationFn: ({ code }: { code: string; userId: string }) => setupService.claim(code),
     onSuccess: (_result, { userId }) => {
       // The flag first, so the gate that sees "done" already knows this tab is still finishing.
-      writeFinishFlag({ userId, step: 'github' })
+      writeFinishFlag({ userId, step: 'registration' })
       queryClient.setQueryData(setupQueryKeys.state(), 'done')
     },
   })

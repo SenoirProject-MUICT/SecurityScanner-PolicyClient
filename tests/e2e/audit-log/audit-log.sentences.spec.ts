@@ -67,6 +67,7 @@ const sentences: [string, Record<string, unknown>, string][] = [
   ['github.unsuspended', {}, 'Mina restored the connection to X'],
   ['repository.history_deleted', {}, 'Mina deleted the history of X'],
   ['scanner.setup_pr_opened', {}, 'Mina opened a scanner setup pull request in X'],
+  ['scanner.rerun_requested', {}, 'Mina started another scan of X'],
   ['scanner.trust_changed', change({ enabled: false }, { enabled: true }), 'Mina turned on “Trust only the main-branch workflow” for X'],
   ['scanner.trust_changed', change({ enabled: true }, { enabled: false }), 'Mina turned off “Trust only the main-branch workflow” for X'],
   ['scanner.settings_changed', {}, 'Mina changed the scanner settings of X'],
@@ -94,6 +95,11 @@ const sentences: [string, Record<string, unknown>, string][] = [
   ['workspace.self_approval_changed', { enabled: true }, 'Mina allowed people deciding on their own pull requests'],
   ['workspace.self_approval_changed', { enabled: false }, 'Mina stopped people deciding on their own pull requests'],
   ['workspace.notification_rules_changed', {}, 'Mina changed the notification rules'],
+  ['announcement.created', {}, 'Mina posted an announcement'],
+  ['announcement.edited', {}, 'Mina edited an announcement'],
+  ['announcement.edited', { reconfirm: true }, 'Mina edited an announcement and asked everyone to confirm again'],
+  ['announcement.ended', {}, 'Mina ended an announcement'],
+  ['announcement.deleted', {}, 'Mina deleted an announcement'],
   ['audit.exported', { rows: 23, filters: { category: 'labels' } }, 'Mina downloaded 23 entries from the audit log'],
   ['member.renamed', change({ name: 'Mina S' }, { name: 'Mina Sato' }), 'Mina changed their name from Mina S to Mina Sato'],
 ]
@@ -144,6 +150,7 @@ test.describe('Audit log sentences', () => {
     expect(merge('pull_request.merged', 'failed')).toBe('Mina tried to merge X')
     expect(merge('pull_request.closed', 'failed')).toBe('Mina tried to close X')
     expect(merge('pull_request.reopened', 'started')).toBe('Mina asked GitHub to reopen X')
+    expect(merge('scanner.rerun_requested', 'started')).toBe('Mina asked GitHub to scan X again')
     expect(merge('scanner.setup_pr_opened', 'started')).toBe('Mina asked GitHub to open a scanner setup pull request in X')
     expect(outcomeSentence(entry('pull_request.merged', { outcome: 'failed' }))).toBe('Failed. GitHub did not make this change.')
     expect(outcomeSentence(entry('pull_request.merged', { outcome: 'started' }))).toBe('Result unknown. Zentra asked GitHub but has no record of the answer. Check the pull request.')

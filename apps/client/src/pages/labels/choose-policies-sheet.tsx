@@ -4,6 +4,7 @@ import { StateView } from '@/components/state-view/state-view'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { compareNames } from '@/libs/format'
 import { MAX_POLICY_LABELS } from '@/libs/labels/types'
 import { getPolicyLifecycle, type Policy } from '@/libs/policies'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
@@ -48,7 +49,7 @@ function Choices({ entry, policies, isSaving, error, onClose, onSave }: Omit<Pro
   const search = query.trim().toLocaleLowerCase()
   const shown = policies
     .filter((policy) => formatPolicyDisplayName(policy.name).toLocaleLowerCase().includes(search))
-    .toSorted((a, b) => Number(labelledAtOpen.has(b.id)) - Number(labelledAtOpen.has(a.id)) || a.name.localeCompare(b.name))
+    .toSorted((a, b) => Number(labelledAtOpen.has(b.id)) - Number(labelledAtOpen.has(a.id)) || compareNames(a.name, b.name))
   const summary = [add.length && `Add to ${add.length}`, remove.length && `${add.length ? 'remove' : 'Remove'} from ${remove.length}`].filter(Boolean).join(', ')
     || `${policies.filter(checked).length} chosen`
 

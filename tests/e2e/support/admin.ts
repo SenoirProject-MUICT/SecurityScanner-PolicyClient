@@ -304,6 +304,15 @@ export async function fakePlatformAdmin(page: Page, options: FakePlatformAdminOp
       return answerJson(route, { isPlatformOwner: state.isPlatformOwner, setupCompleted: true })
     }
 
+    if (pathname === '/api/v1/platform/server' && method === 'GET') {
+      return answerJson(route, {
+        installKind: 'server',
+        connection: 'http',
+        appUrl: 'http://zentra.example.test',
+        apiUrl: 'http://zentra.example.test/api/v1',
+      })
+    }
+
     if (pathname === '/api/v1/me/ownership-offer' && method === 'GET') {
       return state.offer ? answerJson(route, state.offer) : answerEmpty(route, 204)
     }

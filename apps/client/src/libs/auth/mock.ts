@@ -59,19 +59,25 @@ export const mockAuthService: AuthService = {
       } catch { /* fall through to email settings / default */ }
     }
     const rawEmail = window.localStorage.getItem('zentra.mock.platform.email')
-    let emailLinkState: AuthEmailLinkState = 'available'
+    let emailLinkState: AuthEmailLinkState = 'off'
     if (rawEmail) {
       try {
         const parsed = JSON.parse(rawEmail) as { activeServiceId?: string | null; emailLinkState?: string }
         if (parsed.emailLinkState === 'https_required') emailLinkState = 'https_required'
-        else if (!parsed.activeServiceId || parsed.emailLinkState !== 'available') emailLinkState = 'off'
+        else if (parsed.activeServiceId && parsed.emailLinkState === 'available') emailLinkState = 'available'
       } catch { /* ignore malformed mock email config */ }
     }
+    let registration: AuthCapabilities['registration'] = 'open'
+    try {
+      const flags = JSON.parse(window.localStorage.getItem('zentra.mock.platform.flags') ?? '{}')
+      const flag = flags.openRegistration
+      if (flag === false || flag?.enabled === false) registration = 'inviteOrCode'
+    } catch { registration = 'inviteOrCode' }
     return {
-      registration: 'open',
+      registration,
       registrationPolicyAvailable: true,
       emailLinkState,
-      passwordRecovery: emailLinkState === 'available' ? 'email' : 'contactPlatformOwner',
+      passwordRecovery: !rawEmail || emailLinkState === 'available' ? 'email' : 'contactPlatformOwner',
     }
   },
   async signIn(email, password) {

@@ -1,5 +1,7 @@
 import type { StatusKind } from '../../components/status-label.tsx'
+import { compareNames, formatCount, formatDayMonth, formatMonthShort } from '../../libs/format/index.ts'
 import type { OverviewNeeds } from '../../libs/overview/types.ts'
+import { canActOnPullRequests } from '../../libs/workspaces/permissions.ts'
 
 /**
  * Pure helpers for the Overview page ("A. What needs you first").
@@ -20,8 +22,6 @@ export type PolicySummary = {
   submittedAt?: string | null
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
-
 export function localDateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
@@ -32,8 +32,7 @@ export function parseDateKey(key: string) {
 }
 
 export function dateKeyLabel(key: string) {
-  const date = parseDateKey(key)
-  return `${date.getDate()} ${MONTHS[date.getMonth()]}`
+  return formatDayMonth(parseDateKey(key))
 }
 
 export function addDaysToKey(key: string, days: number) {
@@ -131,7 +130,7 @@ export function buildNeedRows(
     rows.push({
       key: 'reviews',
       tone: 'warn',
-      title: `${count.toLocaleString('en')} security ${count === 1 ? 'review' : 'reviews'}`,
+      title: `${formatCount(count)} security ${count === 1 ? 'review' : 'reviews'}`,
       detailParts: parts,
       severity: normalizeSeverity(sample?.suggested_severity),
       actionLabel: 'Review',
@@ -164,7 +163,7 @@ export function buildNeedRows(
     rows.push({
       key: 'scanner',
       tone: 'warn',
-      title: `${count.toLocaleString('en')} ${count === 1 ? 'scanner needs' : 'scanners need'} attention`,
+      title: `${formatCount(count)} ${count === 1 ? 'scanner needs' : 'scanners need'} attention`,
       detailParts: parts,
       hasTypeSafeKeyMissing,
       typeSafeDetailPrefix,
@@ -187,7 +186,7 @@ export function buildNeedRows(
     rows.push({
       key: 'blocked',
       tone: 'bad',
-      title: `${count.toLocaleString('en')} ${count === 1 ? 'pull request' : 'pull requests'} blocked`,
+      title: `${formatCount(count)} ${count === 1 ? 'pull request' : 'pull requests'} blocked`,
       detailParts: parts,
       actionLabel: 'Open',
       href: single
@@ -205,12 +204,11 @@ export function buildNeedRows(
     rows.push({
       key: 'failed',
       tone: 'bad',
-      title: `${count.toLocaleString('en')} scan ${count === 1 ? 'error' : 'errors'}`,
+      title: `${formatCount(count)} scan ${count === 1 ? 'error' : 'errors'}`,
       detailParts: parts,
-      // "Scan again" button is not built yet; open the pull request instead.
-      actionLabel: 'Open',
+      actionLabel: first && canActOnPullRequests(role) ? 'Scan again' : 'Open',
       href: first
-        ? `${base}/repositories/${encodeURIComponent(first.repository_id)}/${encodeURIComponent(first.merge_request_id)}`
+        ? `${base}/repositories/${encodeURIComponent(first.repository_id)}/${encodeURIComponent(first.merge_request_id)}?tab=pipeline`
         : `${base}/repositories`,
     })
   }
@@ -229,7 +227,7 @@ export function buildNeedRows(
     rows.push({
       key: 'approve',
       tone: 'warn',
-      title: `${count.toLocaleString('en')} ${count === 1 ? 'policy' : 'policies'} to approve`,
+      title: `${formatCount(count)} ${count === 1 ? 'policy' : 'policies'} to approve`,
       detailParts: parts,
       actionLabel: 'Open',
       href: single ? `${base}/policies/${encodeURIComponent(single.id)}` : `${base}/policies?status=pending`,
@@ -245,7 +243,7 @@ export function buildNeedRows(
     rows.push({
       key: 'ending',
       tone: 'warn',
-      title: `${count.toLocaleString('en')} ${count === 1 ? 'policy ends' : 'policies end'} this week`,
+      title: `${formatCount(count)} ${count === 1 ? 'policy ends' : 'policies end'} this week`,
       detailParts: parts,
       actionLabel: 'Open',
       href: single ? `${base}/policies/${encodeURIComponent(single.id)}` : `${base}/policies?view=calendar`,
@@ -261,7 +259,7 @@ export function buildNeedRows(
     rows.push({
       key: 'drafts',
       tone: 'mut',
-      title: `${count.toLocaleString('en')} ${count === 1 ? 'draft' : 'drafts'} not submitted`,
+      title: `${formatCount(count)} ${count === 1 ? 'draft' : 'drafts'} not submitted`,
       detailParts: parts,
       actionLabel: 'Open',
       href: single ? `${base}/policies/${encodeURIComponent(single.id)}` : `${base}/policies?status=draft`,
@@ -279,7 +277,7 @@ export function buildNeedRows(
     rows.push({
       key: 'invites',
       tone: 'mut',
-      title: `${count.toLocaleString('en')} ${count === 1 ? 'person' : 'people'} not joined`,
+      title: `${formatCount(count)} ${count === 1 ? 'person' : 'people'} not joined`,
       detailParts: parts,
       actionLabel: 'Open',
       href: `${base}/workspace-management?section=members`,
@@ -359,7 +357,7 @@ export function buildEndingPolicies(
       soon: daysLeft < 8,
     })
   }
-  return rows.sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name))
+  return rows.sort((a, b) => a.daysLeft - b.daysLeft || compareNames(a.name, b.name))
 }
 
 export type EndingMonthTick = { label: string; percent: number }
@@ -378,7 +376,7 @@ export function buildEndingMonthTicks(todayKey: string, days = 90): EndingMonthT
     if (daysAway <= 0 || daysAway > days) continue
     const percent = (daysAway / days) * 100
     if (percent < 14 || percent > 96) continue
-    ticks.push({ label: MONTHS[firstOfMonth.getMonth()], percent })
+    ticks.push({ label: formatMonthShort(firstOfMonth), percent })
   }
   return ticks
 }

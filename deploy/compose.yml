@@ -257,6 +257,7 @@ services:
       ZENTRA_CONNECTION: ${ZENTRA_CONNECTION:?required}
       ZENTRA_DEFAULT_SNI: ${ZENTRA_DEFAULT_SNI:-localhost}
       ZENTRA_TRUSTED_PROXY: ${ZENTRA_TRUSTED_PROXY:-192.0.2.1/32}
+      ZENTRA_OWN_TLS: ${ZENTRA_OWN_TLS:-internal}
     networks:
       edge: {}
       app:

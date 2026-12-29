@@ -1,10 +1,11 @@
 export type AuditArea = 'update' | 'github' | 'email' | 'limits' | 'owner' | 'flags' | 'maintenance' | 'accounts'
 
 export type FeatureKey = 'draftWithAi' | 'notifications'
+export type PlatformFlagKey = FeatureKey | 'openRegistration' | 'allowWorkspaceCreationWhenClosed'
 export type FeatureMap = Record<FeatureKey, boolean>
 
 export type PlatformFlag = {
-  key: FeatureKey
+  key: PlatformFlagKey
   name: string
   description: string
   offEffect: string
@@ -270,7 +271,7 @@ export type PasswordResetLinkResult = {
 
 export interface PlatformService {
   getFlags(): Promise<PlatformFlag[]>
-  setFlag(key: FeatureKey, enabled: boolean, note?: string | null): Promise<PlatformFlag>
+  setFlag(key: PlatformFlagKey, enabled: boolean, note?: string | null): Promise<PlatformFlag>
   getFeatures(): Promise<FeatureMap>
   getPublicMaintenance(): Promise<PublicMaintenance>
   getMaintenance(): Promise<PlatformMaintenance>
@@ -284,4 +285,11 @@ export interface PlatformService {
   getEmailTest(testId: string): Promise<EmailTestResult>
   setActiveEmail(input: SetActiveEmailInput): Promise<EmailSettings>
   createPasswordResetLink(input: CreatePasswordResetLinkInput, idempotencyKey: string): Promise<PasswordResetLinkResult>
+}
+
+export type PlatformServer = {
+  installKind: 'trial' | 'server'
+  connection: 'auto' | 'files' | 'own' | 'proxy' | 'http' | null
+  appUrl: string
+  apiUrl: string
 }

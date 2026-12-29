@@ -1,5 +1,6 @@
+import { CopyButton } from '@/components/ui/copy-button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, Copy, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -89,8 +90,6 @@ export function ApiKeyCreateDialog({
   const [submitError, setSubmitError] = useState('')
   const [capReached, setCapReached] = useState(false)
   const [revealed, setRevealed] = useState<RevealedSecret | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [copyBlocked, setCopyBlocked] = useState(false)
   const [confirmingClose, setConfirmingClose] = useState(false)
 
   const secretRef = useRef<HTMLDivElement>(null)
@@ -115,8 +114,6 @@ export function ApiKeyCreateDialog({
       prevScopeRef.current = sessionScopeKey
       setRevealed(null)
       setConfirmingClose(false)
-      setCopied(false)
-      setCopyBlocked(false)
     }
   }, [sessionScopeKey])
 
@@ -142,8 +139,6 @@ export function ApiKeyCreateDialog({
   function clearAndClose() {
     setRevealed(null)
     setConfirmingClose(false)
-    setCopied(false)
-    setCopyBlocked(false)
     setBusy(false)
     onClose()
   }
@@ -160,32 +155,6 @@ export function ApiKeyCreateDialog({
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) return
     handleRequestClose()
-  }
-
-  function selectSecretText() {
-    const node = secretRef.current
-    if (!node) return
-    const selection = window.getSelection()
-    if (!selection) return
-    const range = document.createRange()
-    range.selectNodeContents(node)
-    selection.removeAllRanges()
-    selection.addRange(range)
-  }
-
-  async function handleCopySecret() {
-    if (!revealed) return
-    try {
-      await navigator.clipboard.writeText(revealed.secret)
-      if (!mountedRef.current) return
-      setCopied(true)
-      setCopyBlocked(false)
-    } catch {
-      if (!mountedRef.current) return
-      setCopied(false)
-      setCopyBlocked(true)
-      selectSecretText()
-    }
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -231,8 +200,6 @@ export function ApiKeyCreateDialog({
       const { key: secret, ...metadata } = created
       setRevealed({ metadata, secret })
       setConfirmingClose(false)
-      setCopied(false)
-      setCopyBlocked(false)
       onCreatedMetadata(metadata, replacingKey)
     } catch (cause) {
       if (!mountedRef.current || scopeRef.current !== requestScope) return
@@ -412,22 +379,12 @@ export function ApiKeyCreateDialog({
         >
           {revealed.secret}
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          className={`api-key-secret-copy${copied ? ' is-copied' : ''}`}
-          onClick={() => void handleCopySecret()}
-        >
-          {copied ? <Check data-icon="inline-start" aria-hidden="true" /> : <Copy data-icon="inline-start" aria-hidden="true" />}
-          {copied ? 'Copied' : isMobile ? 'Copy key' : 'Copy'}
-        </Button>
+        <CopyButton key={revealed.metadata.id} variant="outline" size="default" className="api-key-secret-copy"
+          content={revealed.secret} selectTarget={secretRef} selectionLabel="key" delay={0} copiedLabel="Copied"
+          hintClassName="col-span-full text-xs leading-relaxed text-muted-foreground">
+          {isMobile ? 'Copy key' : 'Copy'}
+        </CopyButton>
       </div>
-
-      {copyBlocked && (
-        <p className="api-key-error" role="alert">
-          Your browser blocked copying. The key is selected: press ⌘C or Ctrl+C.
-        </p>
-      )}
 
       <p className="api-key-warning-line">
         Save this key in your tool’s secret store now. You won’t see it again. Clipboard history may retain it.

@@ -17,7 +17,6 @@ import { InviteLinkField } from '@/components/workspace/invite-link-field'
 import {
   createIdempotencyKey,
   getApiErrorMeta,
-  isPlainHttpEnvironment,
   rateLimitWaitText,
 } from '@/libs/auth/account-proofs'
 import { emailStatusTips, getProviderSpec } from '@/libs/platform/email'
@@ -43,7 +42,6 @@ export default function AdminPasswordResetsSection() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const emailQuery = usePlatformEmail()
-  const plainHttp = isPlainHttpEnvironment()
 
   const [targetEmail, setTargetEmail] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
@@ -280,7 +278,7 @@ export default function AdminPasswordResetsSection() {
 
         {issued?.resetUrl ? (
           <>
-            <InviteLinkField url={issued.resetUrl} plainHttp={plainHttp} />
+            <InviteLinkField key={issued.resetUrl} url={issued.resetUrl} />
             <p className="pwreset-dialog-note">
               Works once, for 1 hour. You can’t see it again after you close this window.
             </p>

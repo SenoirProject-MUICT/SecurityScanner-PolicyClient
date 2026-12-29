@@ -30,6 +30,7 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
+      forceRender
       className={cn(
         "fixed inset-0 isolate z-(--z-dialog) bg-(--overlay-scrim) duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
@@ -55,11 +56,8 @@ function DialogContent({
   const nested = layer === "nested"
   return (
     <DialogPortal>
-      {/* Base UI omits the visual backdrop for nested dialogs unless explicitly requested. */}
-      <DialogOverlay
-        forceRender={nested}
-        className={cn(nested && "z-(--z-alert) bg-black/30 dark:bg-(--overlay-scrim) backdrop-blur-xs", overlayClassName)}
-      />
+      {/* Base UI omits a nested dialog's backdrop unless forceRender is set on the overlay. */}
+      <DialogOverlay className={cn(nested && "z-(--z-alert)", overlayClassName)} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(

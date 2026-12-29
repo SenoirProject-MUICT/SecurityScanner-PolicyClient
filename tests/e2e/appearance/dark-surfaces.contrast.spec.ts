@@ -210,8 +210,7 @@ test.describe('dark surfaces on a phone', () => {
   })
 })
 
-// A confirmation declared inside a modal is nested in it, so unless it asks for a scrim it draws
-// none. The fill and edge alone have to separate it.
+// A confirmation declared inside a modal draws its own scrim, so it separates from the settings under it.
 for (const device of ['desktop', 'phone'] as const) {
   test(`a confirmation stands apart from the settings under it on ${device} @a11y${device === 'phone' ? ' @mobile' : ''}`, async ({ page }) => {
     await fakePlatformAdmin(page)
@@ -223,8 +222,11 @@ for (const device of ['desktop', 'phone'] as const) {
     await reset.click()
     const ask = page.getByRole('alertdialog')
     await expect(ask).toBeVisible()
-    await expect(page.locator('[data-slot="alert-dialog-overlay"]')).toHaveCount(0)
-    await expectStandsOff(ask, panel, MENU_VS_MODAL, 'reset prompt')
+    const overlay = page.locator('[data-slot="alert-dialog-overlay"]')
+    await expect(overlay).toBeVisible()
+    const scrim = (await paintOf(overlay)).background
+    expect(scrim[3], 'nested scrim opacity').toBeGreaterThanOrEqual(0.68)
+    await expectStandsOff(ask, over(scrim, panel), MENU_VS_MODAL, 'reset prompt')
     await expectNoViolations(page, '[role="alertdialog"]')
   })
 }
@@ -240,8 +242,7 @@ test.describe('light surfaces', () => {
       '--accent': 'oklch(0.92 0.025 130)',
       '--border': 'oklch(0.89 0.015 135)',
       '--input': 'oklch(0.89 0.015 135)',
-      '--overlay-scrim': 'rgb(20 28 22 / 32%)',
-      '--settings-scrim': 'rgb(20 28 24 / 38%)',
+      '--overlay-scrim': 'rgb(15 23 17 / 48%)',
     }
     // Both sides are painted, because the production build rewrites the colour syntax.
     const { actual, expected } = await page.getByRole('menu').evaluate((menu, tokens) => {
@@ -261,7 +262,7 @@ test.describe('light surfaces', () => {
     expect(actual).toEqual(expected)
     await page.getByRole('menuitem', { name: /delete/i }).click()
     await expect(page.getByRole('alertdialog')).toBeVisible()
-    expect((await paintOf(page.locator('[data-slot="alert-dialog-overlay"]'))).background[3]).toBeCloseTo(0.1, 1)
+    expect((await paintOf(page.locator('[data-slot="alert-dialog-overlay"]'))).background[3]).toBeCloseTo(0.48, 2)
     expect((await paintOf(page.getByRole('alertdialog'))).edge[3], 'no new edge in light').toBe(0)
   })
 })

@@ -5,7 +5,7 @@ import { seedConfiguredGithubApp } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { seedPlatform } from '../support/platform'
 import { settingsDialog } from '../support/settings-overlay'
-import { createOwner, enterSetupCode, heading, openSetup } from '../support/setup'
+import { createOwner, enterSetupCode, finishRegistrationAndSkipEmail, heading, openSetup } from '../support/setup'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client can hold a single request back.')
 
@@ -17,6 +17,7 @@ test.describe('Coming back from GitHub', () => {
     await openSetup(page)
     await enterSetupCode(page)
     await createOwner(page)
+    await finishRegistrationAndSkipEmail(page)
     await page.getByRole('button', { name: 'Continue to GitHub' }).click()
     await expect(heading(page, 'GitHub is connected')).toBeVisible()
     await holdBack(page, 'github-status')
@@ -33,6 +34,7 @@ test.describe('Coming back from GitHub', () => {
     await openSetup(page)
     await enterSetupCode(page)
     await createOwner(page)
+    await finishRegistrationAndSkipEmail(page)
     await expect(heading(page, 'Connect GitHub')).toBeVisible()
 
     await page.goto('/setup/github?result=connected')

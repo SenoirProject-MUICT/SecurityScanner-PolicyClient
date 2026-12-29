@@ -1,4 +1,4 @@
-# Client: lint, typecheck and build. Called by ci.yml, so its checks are grouped under this workflow's job there.
+# Client: unit tests, lint, typecheck and build. Called by ci.yml, so its checks are grouped under this workflow's job there.
 name: Client
 
 on:
@@ -17,4 +17,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-node
+      - name: Unit tests (Asia/Bangkok)
+        run: pnpm test:unit
+        env:
+          TZ: Asia/Bangkok
+      - name: Unit tests (UTC)
+        run: pnpm test:unit
+        env:
+          TZ: UTC
+      - name: Script tests
+        run: pnpm test:scripts
+      - name: Locale key parity
+        run: pnpm i18n:check
       - run: pnpm nx run-many -t lint typecheck build -p client

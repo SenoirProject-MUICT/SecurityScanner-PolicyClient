@@ -1,19 +1,56 @@
 import { channel } from 'node:diagnostics_channel'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
-import { complete, readSecrets, readSettings, writeImages } from './config.mjs'
+import { complete, parseAddress, readSecrets, readSettings, writeImages } from './config.mjs'
 import { checkFiles, fail } from './release.mjs'
 import { cleanEnv, isVerified } from './verify.mjs'
+
+const END_LINKS_SQL = `do $$
+declare
+  v_job uuid;
+begin
+  if to_regclass('public.email_outbox') is not null then
+    for v_job in
+      select id from public.email_outbox
+      where state in ('queued', 'sending')
+        and purpose in ('invite', 'password_reset', 'email_confirmation', 'registration')
+      for update
+    loop
+      perform public.close_email(v_job, 'cancelled', 'address_changed');
+    end loop;
+  end if;
+  if to_regclass('public.workspace_email_invites') is not null then
+    update public.workspace_email_invites
+    set cancelled_at = now()
+    where cancelled_at is null and consumed_at is null;
+  end if;
+  if to_regclass('zentra_proofs.accounts') is not null then
+    delete from zentra_proofs.accounts
+    where purpose in ('email_confirmation', 'password_reset')
+      and verified_at is null;
+  end if;
+  if to_regclass('zentra_joins.email_proofs') is not null then
+    delete from zentra_joins.email_proofs
+    where consumed_at is null;
+  end if;
+  if to_regclass('auth.sessions') is not null then
+    delete from auth.sessions;
+  end if;
+end $$;`
 
 const start = ['up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '600', '--no-build']
 const actions = {
   private: [...start, 'api'],
   mark: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c',
     "insert into public.feature_flags (key, enabled) values ('openRegistration', false) on conflict (key) do update set enabled = false"],
+  endLinks: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c', END_LINKS_SQL],
   code: ['exec', '-T', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'setup-code'],
   check: ['config', '--quiet'],
   pull: ['pull', '--quiet'],
   up: ['up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'],
+  restartWeb: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '120', '--no-build', 'web'],
+  restartApi: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '180', '--no-build', 'api'],
+  restartJobs: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--no-build', 'jobs'],
   stop: ['stop'],
   down: ['down'],
   status: ['ps', '--all'],
@@ -51,9 +88,15 @@ function directory(value) {
     && path.resolve(value) === value
 }
 
-export function runCompose({ etcDir, releaseDir, release, action, service, run = spawnSync }) {
+export function runCompose({ etcDir, releaseDir, release, action, service, candidateSni, run = spawnSync }) {
   if (!directory(etcDir) || !directory(releaseDir) || typeof action !== 'string' || !Object.hasOwn(actions, action)
     || (service !== undefined && (action !== 'logs' || !services.includes(service)))) fail('bad-command')
+  if (candidateSni !== undefined) {
+    if (action !== 'restartWeb') fail('bad-command')
+    let parsed
+    try { parsed = parseAddress(candidateSni) } catch { fail('bad-command') }
+    if (!parsed.isIp) fail('bad-command')
+  }
   const settings = readSettings(etcDir)
   const secrets = readSecrets(etcDir)
   if (!settings || !complete(secrets)) fail('not-set-up')
@@ -69,7 +112,11 @@ export function runCompose({ etcDir, releaseDir, release, action, service, run =
   // A pull can generate unbounded progress output even without a terminal.
   const capture = ['logs', 'status', 'code'].includes(action)
   const result = run('docker', args, {
-    env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
+    env: {
+      ...cleanEnv,
+      DOCKER_HOST: 'unix:///var/run/docker.sock',
+      ...(candidateSni ? { ZENTRA_DEFAULT_SNI: candidateSni } : {}),
+    },
     encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', capture || action === 'private' ? 'pipe' : 'ignore', action === 'private' ? 'pipe' : 'ignore'],
   })
   function redact(output) {

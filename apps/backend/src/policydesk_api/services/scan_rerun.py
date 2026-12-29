@@ -62,6 +62,8 @@ PRESSES_AT_ONCE = 2  # per person
 # GitHub's limits: 30 days from the first run, and 50 re-runs after it.
 MAX_RUN_AGE = timedelta(days=30)
 MAX_ATTEMPT = 51
+# A scan still marked scanning after this long is treated as stalled: its webhook may never arrive.
+STALLED_AFTER = timedelta(minutes=30)
 
 _REFUSED = {
     "no_scan": "There is no scan to run again.",
@@ -81,6 +83,20 @@ NO_ANSWER = "GitHub didn\u2019t answer. The scan may have started, so check agai
 
 def _refuse(code: str, detail: str | None = None) -> CodedError:
     return CodedError(409, code, detail or _REFUSED[code])
+
+
+def _stalled(scan: dict) -> bool:
+    """Whether a scan still marked scanning started more than 30 minutes ago."""
+    value = scan.get("started_at") or scan.get("created_at")
+    if not isinstance(value, str):
+        return False
+    try:
+        started = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=UTC)
+    return datetime.now(UTC) - started > STALLED_AFTER
 
 
 @dataclass
@@ -167,7 +183,9 @@ def _count_one(workspace_id: str) -> float | None:
     )
 
 
-def scan_again(user: AuthenticatedUser, workspace_id: str, request_id: str) -> dict:
+def scan_again(
+    user: AuthenticatedUser, workspace_id: str, request_id: str, expected_head_sha: str
+) -> dict:
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, FORBIDDEN)
     request = (
         integrations.get_review_request_row(user.supabase, request_id, workspace_id)
@@ -186,7 +204,7 @@ def scan_again(user: AuthenticatedUser, workspace_id: str, request_id: str) -> d
         try:
             counted = _count_one(workspace_id)
             try:
-                started = _start(user, request)
+                started = _start(user, request, expected_head_sha)
                 asked = "started"
             except CodedError as error:
                 asked = "unknown" if error.code == "no_answer" else None
@@ -200,7 +218,7 @@ def scan_again(user: AuthenticatedUser, workspace_id: str, request_id: str) -> d
     return {"startedBy": name, **started}
 
 
-def _start(user: AuthenticatedUser, request: dict) -> dict:
+def _start(user: AuthenticatedUser, request: dict, expected_head_sha: str) -> dict:
     admin, workspace_id = get_admin_client(), request["workspace_id"]
     repo = integrations.get_repository_row(admin, request["repository_id"], workspace_id)
     connection = (
@@ -216,7 +234,9 @@ def _start(user: AuthenticatedUser, request: dict) -> dict:
         raise _refuse("pr_closed")
     if not scan:
         raise _refuse("no_scan")
-    if scan["status"] == "pending":
+    if scan["head_sha"] != expected_head_sha:
+        raise _refuse("head_changed")
+    if scan["status"] == "pending" and not _stalled(scan):
         raise _refuse("already_running")
     # A fork stays a fork and a changed target stays changed. The workflow reasons of an earlier
     # import may be out of date, so ``_check`` compares the workflows as they are now.

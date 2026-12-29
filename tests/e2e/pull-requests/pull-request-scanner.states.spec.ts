@@ -124,7 +124,7 @@ test.describe('Security scan states', () => {
     test(`says in one line that a set-up scanner has no scan for this pull request ${tag}`, async ({ page, team }) => {
       await page.clock.install()
       await team.as('admin')
-      await openPipeline(page, team.workspaceId, 'payments-api', 'Add per-customer rate limiting')
+      await openPipeline(page, team.workspaceId, 'payments-api', 'Add per-customer rate limiting', { 'mock-scenario:scans': 'none' })
       await expect(page.getByText(checking)).toBeVisible()
       await readAgain(page, 8)
       await expect(page.getByText(quiet)).toBeVisible()

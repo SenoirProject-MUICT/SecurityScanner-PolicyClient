@@ -198,6 +198,10 @@ AUDIT_SUMMARIES = {
     "accounts.reset_link_used": "set a new password with a reset link.",
     "accounts.reset_link_refused": "used a reset link, but the new password was refused.",
     "accounts.reset_outcome_unknown": "used a reset link. The new password may not be saved.",
+    "announcement.created": "Posted an announcement.",
+    "announcement.edited": "Edited an announcement.",
+    "announcement.ended": "Ended an announcement.",
+    "announcement.deleted": "Deleted an announcement.",
 }
 
 

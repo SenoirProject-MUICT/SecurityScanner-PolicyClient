@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { mockGetPlatformGithub, mockStartPlatformGithub } from '@/libs/repositories/mock'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, HttpStatus } from '@/libs/api/client'
+import { apiBaseUrl, ApiError, HttpStatus } from '@/libs/api/client'
 import { mockSetupService } from '@/libs/setup/mock'
 import { setupQueryKeys } from '@/libs/setup/hooks'
 import { useAuth } from '@/stores/auth-store'
@@ -16,6 +16,7 @@ import {
   getPlatformMe,
   getPlatformOwner,
   getPlatformRateLimits,
+  getPlatformServer,
   getPlatformUpdate,
   putPlatformRateLimits,
   resetPlatformRateLimits,
@@ -25,7 +26,7 @@ import {
 import { isLocalMockPlatform, platformService } from './index'
 import type {
   AuditArea,
-  FeatureKey,
+  PlatformFlagKey,
   NewEmailServiceInput,
   PlatformFlag,
   PlatformGithubInfo,
@@ -45,6 +46,7 @@ export const platformQueryKeys = {
   me: () => ['platform', 'me'] as const,
   update: () => ['platform', 'update'] as const,
   github: () => ['platform', 'github'] as const,
+  server: () => ['platform', 'server'] as const,
   email: () => ['platform', 'email'] as const,
   limits: () => ['platform', 'limits'] as const,
   flags: () => ['platform', 'flags'] as const,
@@ -63,6 +65,7 @@ export function isForbiddenError(error: unknown): boolean {
 const OWNER_ONLY_KEYS = [
   platformQueryKeys.update(),
   platformQueryKeys.github(),
+  platformQueryKeys.server(),
   platformQueryKeys.email(),
   platformQueryKeys.limits(),
   platformQueryKeys.flags(),
@@ -133,6 +136,21 @@ export function useIsPlatformOwner() {
     isLoading: role.isLoading,
     isFetched: role.isFetched,
   }
+}
+
+async function getServerDetails() {
+  if (!isLocalMockPlatform()) return getPlatformServer()
+  const appUrl = window.location.origin
+  return { installKind: 'trial' as const, connection: null, appUrl, apiUrl: new URL(apiBaseUrl, appUrl).href }
+}
+
+export function usePlatformServer() {
+  return useQuery({
+    queryKey: platformQueryKeys.server(),
+    queryFn: usePlatformQueryFn(getServerDetails),
+    staleTime: ADMIN_STALE_MS,
+    retry: false,
+  })
 }
 
 export function usePlatformUpdate(enabled = true, refetchInterval?: number) {
@@ -352,7 +370,7 @@ export function useSetPlatformFlag() {
   const queryClient = useQueryClient()
   const onForbidden = useNotifyForbidden()
   return useMutation({
-    mutationFn: ({ key, enabled, note }: { key: FeatureKey; enabled: boolean; note?: string | null }) =>
+    mutationFn: ({ key, enabled, note }: { key: PlatformFlagKey; enabled: boolean; note?: string | null }) =>
       platformService.setFlag(key, enabled, note),
     onMutate: async ({ key, enabled }) => {
       await queryClient.cancelQueries({ queryKey: platformQueryKeys.flags() })
@@ -372,6 +390,7 @@ export function useSetPlatformFlag() {
       onForbidden(error)
     },
     onSuccess: (updated) => {
+      if (updated.key === 'openRegistration') void queryClient.invalidateQueries({ queryKey: ['auth', 'capabilities'] })
       queryClient.setQueryData<PlatformFlag[]>(platformQueryKeys.flags(), (current) =>
         current ? current.map((flag) => (flag.key === updated.key ? updated : flag)) : current,
       )

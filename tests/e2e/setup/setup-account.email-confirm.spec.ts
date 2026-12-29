@@ -15,5 +15,5 @@ test('email confirmation: sign in afterwards in the same tab and finish setup @r
   await page.getByLabel('Password', { exact: true }).fill('long-enough-1')
   await page.getByRole('button', { name: 'Sign in and continue' }).click()
 
-  await expect(heading(page, 'Connect GitHub')).toBeVisible()
+  await expect(heading(page, 'Who can register?')).toBeVisible()
 })
