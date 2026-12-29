@@ -86,3 +86,32 @@ test('manageSchedule rejects unknown actions and reports missing systemctl clean
   assert.equal(res.ok, false)
   assert.match(res.message, /systemd/i)
 })
+
+test('install-units writes systemd unit files without calling systemctl', t => {
+  const targetDir = folder(t)
+  const result = manageSchedule({
+    action: 'install-units',
+    sourceDir: systemdSourceDir,
+    targetDir,
+    run: () => assert.fail('install-units must not invoke systemctl inside the container'),
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.installed, true)
+  for (const unit of SYSTEMD_UNITS) {
+    assert.equal(fs.statSync(path.join(targetDir, unit)).mode & 0o777, 0o644)
+  }
+})
+
+test('host wrapper runs systemctl on the host and mounts storage read-only for backup/restore', () => {
+  const wrapper = fs.readFileSync(path.resolve(import.meta.dirname, '../zentra'), 'utf8')
+  // install-release.mjs replaces "$tools" install.mjs once; keep a single call site.
+  assert.equal((wrapper.match(/"\$tools" install\.mjs/g) ?? []).length, 1)
+  assert.match(wrapper, /run_tools backup schedule install-units/)
+  assert.match(wrapper, /systemctl daemon-reload/)
+  assert.match(wrapper, /systemctl enable --now zentra-backup\.timer zentra-backup-test\.timer/)
+  assert.match(wrapper, /systemctl disable --now zentra-backup\.timer zentra-backup-test\.timer/)
+  assert.match(wrapper, /systemctl is-enabled zentra-backup\.timer zentra-backup-test\.timer/)
+  assert.match(wrapper, /exit "\$rc"/)
+  assert.match(wrapper, /docker volume inspect zentra_storage/)
+  assert.match(wrapper, /zentra_storage:\/mnt\/zentra-storage:ro/)
+})

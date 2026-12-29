@@ -20,18 +20,23 @@ import {
 
 const MAX_MANIFEST_BYTES = 64 * 1024 * 1024
 const DB_IMAGE = 'public.ecr.aws/supabase/postgres:17.12.0.006@sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7'
+const LIVE_VOLUMES = Object.freeze([
+  ['db', 'zentra_db'],
+  ['db_config', 'zentra_db_config'],
+  ['storage', 'zentra_storage'],
+])
 
 // Post-restore cleanup (Section 9.3 & 9.4):
 // - Preserves public.feature_flags (the registration setting stays as it was in the backup).
 // - Preserves public.workspace_audit_log and all existing public.platform_audit_log rows.
 // - Cancels ALL queued/sending emails (all purposes) so no stale mail is sent after restore.
-// - Clears pending channel outbound deliveries if public.channel_delivery_queue exists.
+// - Cancels queued/sending Slack & Discord deliveries in public.notification_channel_deliveries
+//   and clears their leases so restored messages cannot be replayed.
 // - Ends open invite, email confirmation, password reset, and registration links plus sessions.
 // - Records the restore event in public.platform_audit_log under area = 'backup'.
 export const RESTORE_CLEANUP_SQL = `do $$
 declare
   v_job uuid;
-  v_col text;
 begin
   if to_regclass('public.email_outbox') is not null then
     for v_job in
@@ -42,16 +47,15 @@ begin
       perform public.close_email(v_job, 'cancelled', 'restored');
     end loop;
   end if;
-  if to_regclass('public.channel_delivery_queue') is not null then
-    select column_name into v_col
-    from information_schema.columns
-    where table_schema = 'public'
-      and table_name = 'channel_delivery_queue'
-      and column_name = 'state'
-    limit 1;
-    if v_col is not null then
-      execute 'delete from public.channel_delivery_queue where state in (''queued'', ''pending'', ''sending'')';
-    end if;
+  if to_regclass('public.notification_channel_deliveries') is not null then
+    update public.notification_channel_deliveries
+    set state = 'cancelled',
+        lease_token = null,
+        lease_expires_at = null,
+        finished_at = now(),
+        last_error_code = 'restored',
+        last_error_detail = null
+    where state in ('queued', 'sending');
   end if;
   if to_regclass('public.workspace_email_invites') is not null then
     update public.workspace_email_invites
@@ -82,6 +86,20 @@ const ISOLATED_VERIFY_SQL = `
 select count(*) from public.email_outbox where state in ('queued', 'sending');
 `
 
+// Run inside an isolated --network none container with zero nested quoting traps.
+export const ISOLATED_DB_SCRIPT = [
+  'set -eu',
+  'chown -R postgres:postgres /var/lib/postgresql/data',
+  'chmod 0700 /var/lib/postgresql/data',
+  'for d in /usr/lib/postgresql/*/bin; do [ -d "$d" ] && PATH="$d:$PATH"; done',
+  'export PATH',
+  "su -s /bin/sh postgres -c 'pg_ctl -D /var/lib/postgresql/data -w start' >/dev/null",
+  'status=0',
+  "su -s /bin/sh postgres -c 'psql -XAt -v ON_ERROR_STOP=1 -d postgres' || status=$?",
+  "su -s /bin/sh postgres -c 'pg_ctl -D /var/lib/postgresql/data -m fast -w stop' >/dev/null 2>&1 || true",
+  'exit "$status"',
+].join('\n')
+
 function loadSecretsFromDir(dir) {
   try {
     return readSecrets(dir) ?? {}
@@ -107,17 +125,17 @@ export function listBackups({ backupsDir = DEFAULT_BACKUP_DIR } = {}) {
   if (!fs.existsSync(backupsDir)) return []
   const items = []
   for (const name of fs.readdirSync(backupsDir)) {
-    if (name === BACKUP_STATUS_FILE || name.startsWith('.staging-')) continue
+    if (name === BACKUP_STATUS_FILE || name.startsWith('.staging-') || name.startsWith('.restore-rollback-')) continue
     const dir = path.join(backupsDir, name)
     let stat
     try { stat = fs.lstatSync(dir) } catch { continue }
     if (!stat.isDirectory() || stat.isSymbolicLink()) continue
-    const bytes = readFile(path.join(dir, 'manifest.json'), MAX_MANIFEST_BYTES, 'damaged-backup')
-    if (!bytes) {
-      items.push({ id: name, dir, valid: false, error: 'Missing manifest.' })
-      continue
-    }
     try {
+      const bytes = readFile(path.join(dir, 'manifest.json'), MAX_MANIFEST_BYTES, 'damaged-backup')
+      if (!bytes) {
+        items.push({ id: name, dir, valid: false, error: 'Missing manifest.' })
+        continue
+      }
       const manifest = validateManifest(JSON.parse(bytes.toString()))
       items.push({
         id: manifest.id,
@@ -155,17 +173,17 @@ export function formatBackupList(items) {
   }).join('\n')
 }
 
-function restoreEtcFromBackup({ backupEtcDir, targetEtcDir }) {
-  if (!fs.existsSync(backupEtcDir)) return
-  prepareDirectory(targetEtcDir, 0o700)
+function copyEtcTree({ sourceDir, targetDir }) {
+  if (!fs.existsSync(sourceDir)) return
+  prepareDirectory(targetDir, 0o700)
   const stack = ['']
   while (stack.length) {
     const rel = stack.pop()
-    const srcDir = rel ? path.join(backupEtcDir, rel) : backupEtcDir
+    const srcDir = rel ? path.join(sourceDir, rel) : sourceDir
     for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
       const childRel = rel ? `${rel}/${entry.name}` : entry.name
-      const srcPath = path.join(backupEtcDir, childRel)
-      const destPath = path.join(targetEtcDir, childRel)
+      const srcPath = path.join(sourceDir, childRel)
+      const destPath = path.join(targetDir, childRel)
       if (entry.isSymbolicLink()) continue
       if (entry.isDirectory()) {
         prepareDirectory(destPath, childRel === 'certs' ? 0o750 : 0o700)
@@ -178,11 +196,11 @@ function restoreEtcFromBackup({ backupEtcDir, targetEtcDir }) {
   }
 }
 
-function copyTreeToVolume({ sourceDir, volumeName, run, secrets }) {
+function copyTreeToVolume({ sourceDir, volumeName, run, secrets, postgresImage = DB_IMAGE }) {
   if (!fs.existsSync(sourceDir)) return
   const helper = `zentra-copy-${randomBytes(4).toString('hex')}`
   try {
-    runDocker(['create', '--name', helper, '--network', 'none', '-v', `${volumeName}:/target`, DB_IMAGE, 'true'], {
+    runDocker(['create', '--name', helper, '--network', 'none', '-v', `${volumeName}:/target`, postgresImage, 'true'], {
       run, secrets, code: 'restore-volume-failed', message: 'Could not prepare the restore volume.',
     })
     runDocker(['cp', `${sourceDir}/.`, `${helper}:/target`], {
@@ -193,6 +211,26 @@ function copyTreeToVolume({ sourceDir, volumeName, run, secrets }) {
       run('docker', ['rm', '-f', helper], { env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' }, stdio: 'ignore' })
     } catch { /* best effort */ }
   }
+}
+
+function copyVolumeToVolume({ fromVolume, toVolume, run, secrets, postgresImage = DB_IMAGE, code = 'restore-switch-failed', message = 'Could not copy volume data.' }) {
+  const helper = `zentra-swap-${randomBytes(4).toString('hex')}`
+  runDocker([
+    'run', '--rm', '--name', helper, '--network', 'none',
+    '-v', `${fromVolume}:/from:ro`,
+    '-v', `${toVolume}:/to`,
+    postgresImage,
+    'sh', '-eu', '-c', 'find /to -mindepth 1 -maxdepth 1 -exec rm -rf {} + && cp -a /from/. /to/',
+  ], { run, secrets, code, message })
+}
+
+function createLabeledLiveVolume({ key, volumeName, run, secrets }) {
+  runDocker([
+    'volume', 'create',
+    '--label', 'com.docker.compose.project=zentra',
+    '--label', `com.docker.compose.volume=${key}`,
+    volumeName,
+  ], { run, secrets, code: 'restore-switch-failed', message: 'Could not prepare the live volume.' })
 }
 
 function runIsolatedDatabaseCheck({
@@ -212,11 +250,7 @@ function runIsolatedDatabaseCheck({
       '-v', `${dbVolume}:/var/lib/postgresql/data`,
       ...(dbConfigVolume ? ['-v', `${dbConfigVolume}:/etc/postgresql-custom:ro`] : []),
       postgresImage,
-      'sh', '-eu', '-c',
-      'chown -R postgres:postgres /var/lib/postgresql/data && chmod 0700 /var/lib/postgresql/data'
-      + ' && su - postgres -c "/usr/lib/postgresql/*/bin/pg_ctl -D /var/lib/postgresql/data -o \'-c listen_addresses=\\\'\\\'\' -w start" >/dev/null'
-      + ' && su - postgres -c "psql -XAt -v ON_ERROR_STOP=1 -d postgres"'
-      + ' ; status=$?; su - postgres -c "/usr/lib/postgresql/*/bin/pg_ctl -D /var/lib/postgresql/data -m fast -w stop" >/dev/null 2>&1 || true; exit $status',
+      'sh', '-eu', '-c', ISOLATED_DB_SCRIPT,
     ]
     const result = run('docker', args, {
       env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
@@ -272,10 +306,11 @@ export async function restoreBackup({
     ...loadSecretsFromDir(path.join(backupDir, 'etc')),
   }
 
-  // 1. Verify backup integrity BEFORE touching anything live.
+  // 1. Verify backup integrity AND release/Postgres/arch compatibility BEFORE touching anything live.
   const major = expectedPostgresMajor ?? parsePostgresMajor(postgres)
   const { manifest } = verifyBackup({
     backupDir,
+    expectedVersion: version,
     expectedPostgresMajor: major,
     expectedArch,
   })
@@ -301,13 +336,23 @@ export async function restoreBackup({
   }
 
   const suffix = `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`
-  const tempDbVolume = `zentra_db_restore_${suffix}`
-  const tempCfgVolume = `zentra_db_config_restore_${suffix}`
-  const tempStorageVolume = `zentra_storage_restore_${suffix}`
-  const createdVolumes = []
+  const tempVolumes = {
+    db: `zentra_db_restore_${suffix}`,
+    db_config: `zentra_db_config_restore_${suffix}`,
+    storage: `zentra_storage_restore_${suffix}`,
+  }
+  const prevVolumes = {
+    db: `zentra_db_prev_${suffix}`,
+    db_config: `zentra_db_config_prev_${suffix}`,
+    storage: `zentra_storage_prev_${suffix}`,
+  }
+  const previousEtcDir = path.join(backupsDir, `.restore-rollback-${suffix}`)
+  const createdTempVolumes = []
+  const createdPrevVolumes = []
+  let keepRollbackArtifacts = false
 
-  const cleanupTempVolumes = () => {
-    for (const vol of createdVolumes) {
+  const removeVolumes = volumes => {
+    for (const vol of volumes) {
       try {
         run('docker', ['volume', 'rm', vol], {
           env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
@@ -338,18 +383,18 @@ export async function restoreBackup({
     }
 
     // 3. Create new temporary volumes and restore backup files into them.
-    for (const vol of [tempDbVolume, tempCfgVolume, tempStorageVolume]) {
+    for (const vol of Object.values(tempVolumes)) {
       runDocker(['volume', 'create', vol], { run, secrets, code: 'restore-volume-failed', message: 'Could not create restore volume.' })
-      createdVolumes.push(vol)
+      createdTempVolumes.push(vol)
     }
-    copyTreeToVolume({ sourceDir: path.join(backupDir, 'db'), volumeName: tempDbVolume, run, secrets })
-    copyTreeToVolume({ sourceDir: path.join(backupDir, 'db_config'), volumeName: tempCfgVolume, run, secrets })
-    copyTreeToVolume({ sourceDir: path.join(backupDir, 'storage'), volumeName: tempStorageVolume, run, secrets })
+    copyTreeToVolume({ sourceDir: path.join(backupDir, 'db'), volumeName: tempVolumes.db, run, secrets, postgresImage })
+    copyTreeToVolume({ sourceDir: path.join(backupDir, 'db_config'), volumeName: tempVolumes.db_config, run, secrets, postgresImage })
+    copyTreeToVolume({ sourceDir: path.join(backupDir, 'storage'), volumeName: tempVolumes.storage, run, secrets, postgresImage })
 
     // 4. Test the restored DB in an isolated --network none container (never starts mail sender).
     runIsolatedDatabaseCheck({
-      dbVolume: tempDbVolume,
-      dbConfigVolume: tempCfgVolume,
+      dbVolume: tempVolumes.db,
+      dbConfigVolume: tempVolumes.db_config,
       testOnly,
       run,
       secrets,
@@ -368,41 +413,82 @@ export async function restoreBackup({
       return { ok: true, tested: true, id: manifest.id, changedFiles }
     }
 
-    // 5. Switch live volumes safely after isolated verification passed.
     const emptyServer = Boolean(from && !hasLiveData)
-    if (!emptyServer) {
-      compose('stop')
-    }
-    restoreEtcFromBackup({ backupEtcDir: path.join(backupDir, 'etc'), targetEtcDir: etcDir })
 
-    for (const [tempVol, liveVol] of [
-      [tempDbVolume, 'zentra_db'],
-      [tempCfgVolume, 'zentra_db_config'],
-      [tempStorageVolume, 'zentra_storage'],
-    ]) {
-      runDocker(['volume', 'create', liveVol], { run, secrets, code: 'restore-switch-failed', message: 'Could not prepare the live volume.' })
-      const helper = `zentra-swap-${randomBytes(4).toString('hex')}`
-      try {
-        runDocker([
-          'run', '--rm', '--name', helper, '--network', 'none',
-          '-v', `${tempVol}:/from:ro`,
-          '-v', `${liveVol}:/to`,
-          DB_IMAGE,
-          'sh', '-eu', '-c', 'find /to -mindepth 1 -maxdepth 1 -exec rm -rf {} + && cp -a /from/. /to/',
-        ], { run, secrets, code: 'restore-switch-failed', message: 'Could not switch to the restored data.' })
-      } catch (err) {
-        if (!emptyServer) {
-          try { compose('up') } catch { /* best effort restart */ }
-        }
-        throw err
+    // 5. On an existing server, stage a complete rollback copy of ALL live volumes and /etc/zentra
+    //    BEFORE stopping Zentra or modifying any live volume or setting.
+    if (!emptyServer) {
+      prepareDirectory(backupsDir, 0o700)
+      copyEtcTree({ sourceDir: etcDir, targetDir: previousEtcDir })
+      for (const [key, liveVol] of LIVE_VOLUMES) {
+        const prevVol = prevVolumes[key]
+        runDocker(['volume', 'create', prevVol], {
+          run, secrets, code: 'restore-volume-failed', message: 'Could not create rollback volume.',
+        })
+        createdPrevVolumes.push(prevVol)
+        copyVolumeToVolume({
+          fromVolume: liveVol,
+          toVolume: prevVol,
+          run,
+          secrets,
+          postgresImage,
+          code: 'restore-volume-failed',
+          message: 'Could not save the current volume before switching.',
+        })
+      }
+      compose('stop')
+    } else {
+      for (const [key, liveVol] of LIVE_VOLUMES) {
+        createLabeledLiveVolume({ key, volumeName: liveVol, run, secrets })
       }
     }
 
-    // 6. Start Zentra with restored volumes (queued emails and open links already cancelled).
-    compose('up')
+    // 6. Activate the verified restored volumes and settings. On any failure on an existing
+    //    server, roll back the ENTIRE set before attempting to restart.
+    try {
+      for (const [key, liveVol] of LIVE_VOLUMES) {
+        copyVolumeToVolume({
+          fromVolume: tempVolumes[key],
+          toVolume: liveVol,
+          run,
+          secrets,
+          postgresImage,
+          code: 'restore-switch-failed',
+          message: 'Could not switch to the restored data.',
+        })
+      }
+      copyEtcTree({ sourceDir: path.join(backupDir, 'etc'), targetDir: etcDir })
+      compose('up')
+    } catch (switchErr) {
+      if (!emptyServer) {
+        try {
+          for (const [key, liveVol] of LIVE_VOLUMES) {
+            copyVolumeToVolume({
+              fromVolume: prevVolumes[key],
+              toVolume: liveVol,
+              run,
+              secrets,
+              postgresImage,
+              code: 'restore-rollback-failed',
+              message: 'Could not roll back the live volume.',
+            })
+          }
+          copyEtcTree({ sourceDir: previousEtcDir, targetDir: etcDir })
+        } catch {
+          keepRollbackArtifacts = true
+          fail(
+            'restore-rollback-failed',
+            `Restore failed and automatic rollback did not finish. Original data is kept in ${previousEtcDir} and *_prev_${suffix} volumes.`,
+          )
+        }
+        try { compose('up') } catch { /* best effort restart after full rollback */ }
+      }
+      throw switchErr
+    }
+
     print(redactText(`Restore complete: ${manifest.id}`, secrets))
     if (changedFiles.length) {
-      print(`Check these files that changed during the backup copy:`)
+      print('Check these files that changed during the backup copy:')
       for (const file of changedFiles) print(redactText(`  - ${file}`, secrets))
     }
     return {
@@ -419,6 +505,10 @@ export async function restoreBackup({
     }
     fail('restore-failed', redactText('Could not restore the Zentra backup.', secrets))
   } finally {
-    cleanupTempVolumes()
+    removeVolumes(createdTempVolumes)
+    if (!keepRollbackArtifacts) {
+      removeVolumes(createdPrevVolumes)
+      fs.rmSync(previousEtcDir, { recursive: true, force: true })
+    }
   }
 }

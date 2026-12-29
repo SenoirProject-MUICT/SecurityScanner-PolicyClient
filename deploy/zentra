@@ -11,9 +11,58 @@ tty=
 if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
 systemd_mount=
 if [ -d /etc/systemd/system ]; then systemd_mount='-v /etc/systemd/system:/host-systemd'; fi
-exec docker run --rm --init -i $tty --log-driver none --network host \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  -v /etc/zentra:/etc/zentra -v /var/lib/zentra:/var/lib/zentra \
-  -v /opt/zentra/releases:/opt/zentra/releases -v /usr/local/bin:/host-bin \
-  $systemd_mount \
-  "$tools" install.mjs "$version" "$tools" command "$@"
+storage_mount=
+if { [ "${1:-}" = backup ] || [ "${1:-}" = restore ]; } && docker volume inspect zentra_storage >/dev/null 2>&1; then
+  storage_mount='-v zentra_storage:/mnt/zentra-storage:ro'
+fi
+
+run_tools() {
+  docker run --rm --init -i $tty --log-driver none --network host \
+    -v /var/run/docker.sock:/var/run/docker.sock \
+    -v /etc/zentra:/etc/zentra -v /var/lib/zentra:/var/lib/zentra \
+    -v /opt/zentra/releases:/opt/zentra/releases -v /usr/local/bin:/host-bin \
+    $systemd_mount $storage_mount \
+    "$tools" install.mjs "$version" "$tools" command "$@"
+}
+
+if [ "${1:-}" = backup ] && [ "${2:-}" = schedule ]; then
+  if [ "$#" -gt 3 ]; then
+    echo 'Use: sudo zentra backup schedule enable | disable | status' >&2
+    exit 1
+  fi
+  sub="${3:-status}"
+  case "$sub" in
+    enable)
+      command -v systemctl >/dev/null 2>&1 || { echo 'systemd is not available on this server.' >&2; exit 1; }
+      tty=
+      run_tools backup schedule install-units
+      systemctl daemon-reload
+      systemctl enable --now zentra-backup.timer zentra-backup-test.timer
+      echo 'Backup schedule: every night at 01:30. Restore test: once a month on the 1st at 03:30.'
+      exit 0
+      ;;
+    disable)
+      command -v systemctl >/dev/null 2>&1 || { echo 'systemd is not available on this server.' >&2; exit 1; }
+      systemctl disable --now zentra-backup.timer zentra-backup-test.timer
+      echo 'Zentra backup timers disabled.'
+      exit 0
+      ;;
+    status)
+      command -v systemctl >/dev/null 2>&1 || { echo 'systemd is not available on this server.' >&2; exit 1; }
+      if systemctl is-enabled zentra-backup.timer zentra-backup-test.timer >/dev/null 2>&1; then
+        echo 'Backup schedule: every night at 01:30. Restore test: once a month on the 1st at 03:30.'
+        exit 0
+      else
+        rc=$?
+        echo 'Backup timers are not enabled.'
+        exit "$rc"
+      fi
+      ;;
+    *)
+      echo 'Use: sudo zentra backup schedule enable | disable | status' >&2
+      exit 1
+      ;;
+  esac
+fi
+
+run_tools "$@"

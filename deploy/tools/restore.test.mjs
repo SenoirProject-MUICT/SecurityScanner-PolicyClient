@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -6,6 +7,7 @@ import { folder } from './fixtures.mjs'
 import { ensureSecrets, readSecrets, writeSettings } from './config.mjs'
 import { createBackup } from './backup.mjs'
 import {
+  ISOLATED_DB_SCRIPT,
   RESTORE_CLEANUP_SQL,
   listBackups,
   restoreBackup,
@@ -52,18 +54,29 @@ function makeEnv(t) {
   return { root, etcDir, backupsDir, storageDir, dbConfigDir, created, baseRun: run }
 }
 
-test('listBackups returns newest first and marks damaged backups without throwing', t => {
+test('listBackups returns newest first and marks damaged, symlinked, and oversized manifests without throwing', t => {
   const fx = makeEnv(t)
   const damagedDir = path.join(fx.backupsDir, 'damaged-1')
   fs.mkdirSync(damagedDir, { recursive: true, mode: 0o700 })
   fs.writeFileSync(path.join(damagedDir, 'manifest.json'), '{not-json', { mode: 0o600 })
 
+  const symlinkDir = path.join(fx.backupsDir, 'damaged-symlink')
+  fs.mkdirSync(symlinkDir, { recursive: true, mode: 0o700 })
+  fs.symlinkSync('/etc/passwd', path.join(symlinkDir, 'manifest.json'))
+
+  const oversizedDir = path.join(fx.backupsDir, 'damaged-oversized')
+  fs.mkdirSync(oversizedDir, { recursive: true, mode: 0o700 })
+  const hugeFd = fs.openSync(path.join(oversizedDir, 'manifest.json'), 'w', 0o600)
+  fs.ftruncateSync(hugeFd, 65 * 1024 * 1024)
+  fs.closeSync(hugeFd)
+
   const items = listBackups({ backupsDir: fx.backupsDir })
-  assert.equal(items.length, 2)
+  assert.equal(items.length, 4)
   assert.equal(items[0].id, fx.created.manifest.id)
   assert.equal(items[0].valid, true)
-  const bad = items.find(i => i.id === 'damaged-1')
-  assert.equal(bad.valid, false)
+  for (const id of ['damaged-1', 'damaged-symlink', 'damaged-oversized']) {
+    assert.equal(items.find(i => i.id === id)?.valid, false, id)
+  }
 })
 
 test('damaged backup is refused before stopping Zentra or touching live data', async t => {
@@ -93,13 +106,23 @@ test('damaged backup is refused before stopping Zentra or touching live data', a
   assert.deepEqual(dockerCalls, [])
 })
 
+test('ISOLATED_DB_SCRIPT parses cleanly with sh -n and has no broken nested quotes', () => {
+  const check = spawnSync('sh', ['-n'], { input: ISOLATED_DB_SCRIPT, encoding: 'utf8' })
+  assert.equal(check.status, 0, check.stderr)
+  assert.doesNotMatch(ISOLATED_DB_SCRIPT, /\\'/)
+})
+
 test('RESTORE_CLEANUP_SQL cancels all queued mail, pending deliveries, links, and sessions while keeping registration and audit log', () => {
   // No mail sent after restore: cancels ALL email_outbox purposes including test/invite/reset/confirmation/registration
   assert.match(RESTORE_CLEANUP_SQL, /to_regclass\('public\.email_outbox'\)/)
   assert.match(RESTORE_CLEANUP_SQL, /state in \('queued', 'sending'\)/)
   assert.match(RESTORE_CLEANUP_SQL, /close_email\(v_job, 'cancelled', 'restored'\)/)
-  // Also handles channel delivery queue when present (after 20270129000000)
-  assert.match(RESTORE_CLEANUP_SQL, /to_regclass\('public\.channel_delivery_queue'\)/)
+  // Cancels queued/sending Slack & Discord deliveries on the actual table (20270129000000) and clears leases
+  assert.match(RESTORE_CLEANUP_SQL, /to_regclass\('public\.notification_channel_deliveries'\)/)
+  assert.match(RESTORE_CLEANUP_SQL, /update public\.notification_channel_deliveries/)
+  assert.match(RESTORE_CLEANUP_SQL, /lease_token = null/)
+  assert.match(RESTORE_CLEANUP_SQL, /lease_expires_at = null/)
+  assert.doesNotMatch(RESTORE_CLEANUP_SQL, /channel_delivery_queue/)
   // Ends open links and active sessions
   assert.match(RESTORE_CLEANUP_SQL, /public\.workspace_email_invites/)
   assert.match(RESTORE_CLEANUP_SQL, /zentra_proofs\.accounts/)
@@ -114,6 +137,117 @@ test('RESTORE_CLEANUP_SQL cancels all queued mail, pending deliveries, links, an
   // Records restore event in platform_audit_log with area 'backup'
   assert.match(RESTORE_CLEANUP_SQL, /insert into public\.platform_audit_log/)
   assert.match(RESTORE_CLEANUP_SQL, /'backup'/)
+})
+
+test('backup from another Zentra release is refused before touching live data', async t => {
+  const fx = makeEnv(t)
+  const composeCalls = []
+  const dockerCalls = []
+
+  await assert.rejects(
+    () => restoreBackup({
+      backupId: fx.created.manifest.id,
+      backupsDir: fx.backupsDir,
+      etcDir: fx.etcDir,
+      version: '1.5.0',
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      yes: true,
+      compose: action => { composeCalls.push(action); return '' },
+      run: (file, args) => { dockerCalls.push({ file, args }); return { status: 0, stdout: '', stderr: '' } },
+    }),
+    error => error.code === 'incompatible-backup',
+  )
+
+  assert.deepEqual(composeCalls, [])
+  assert.deepEqual(dockerCalls, [])
+})
+
+test('switch failure rolls back ALL live volumes and settings before restarting', async t => {
+  const fx = makeEnv(t)
+  const originalSettings = fs.readFileSync(path.join(fx.etcDir, 'settings.env'), 'utf8')
+  const events = []
+  let forwardSwapCount = 0
+  let rollbackSwapCount = 0
+
+  await assert.rejects(
+    () => restoreBackup({
+      backupId: fx.created.manifest.id,
+      backupsDir: fx.backupsDir,
+      etcDir: fx.etcDir,
+      storageDir: fx.storageDir,
+      dbConfigDir: fx.dbConfigDir,
+      version: '1.4.0',
+      postgres: '17.12.0.006',
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      hasLiveData: true,
+      yes: true,
+      compose: action => { events.push(`compose:${action}`); return '' },
+      run: (file, args) => {
+        if (args[0] === 'cp' && args.length >= 3 && !args[2].includes(':')) {
+          fs.mkdirSync(args[2], { recursive: true })
+          fs.writeFileSync(path.join(args[2], 'PG_VERSION'), '17\n')
+          fs.writeFileSync(path.join(args[2], 'backup_manifest'), '{}')
+        }
+        const fromMount = args.find(arg => typeof arg === 'string' && arg.endsWith(':/from:ro'))
+        if (fromMount?.includes('_restore_')) {
+          forwardSwapCount++
+          events.push(`forward:${forwardSwapCount}`)
+          if (forwardSwapCount === 2) {
+            return { status: 1, stdout: '', stderr: 'no space left on device' }
+          }
+        }
+        if (fromMount?.includes('_prev_')) {
+          rollbackSwapCount++
+          events.push(`rollback:${rollbackSwapCount}`)
+        }
+        return { status: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }),
+    error => error.code === 'restore-switch-failed',
+  )
+
+  assert.equal(rollbackSwapCount, 3)
+  assert.equal(fs.readFileSync(path.join(fx.etcDir, 'settings.env'), 'utf8'), originalSettings)
+  assert.ok(events.lastIndexOf('rollback:3') < events.lastIndexOf('compose:up'))
+})
+
+test('failed rollback does NOT restart Zentra on mixed volumes', async t => {
+  const fx = makeEnv(t)
+  const composeCalls = []
+
+  await assert.rejects(
+    () => restoreBackup({
+      backupId: fx.created.manifest.id,
+      backupsDir: fx.backupsDir,
+      etcDir: fx.etcDir,
+      storageDir: fx.storageDir,
+      dbConfigDir: fx.dbConfigDir,
+      version: '1.4.0',
+      postgres: '17.12.0.006',
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      hasLiveData: true,
+      yes: true,
+      compose: action => { composeCalls.push(action); return '' },
+      run: (file, args) => {
+        if (args[0] === 'cp' && args.length >= 3 && !args[2].includes(':')) {
+          fs.mkdirSync(args[2], { recursive: true })
+          fs.writeFileSync(path.join(args[2], 'PG_VERSION'), '17\n')
+          fs.writeFileSync(path.join(args[2], 'backup_manifest'), '{}')
+        }
+        const fromMount = args.find(arg => typeof arg === 'string' && arg.endsWith(':/from:ro'))
+        if (fromMount?.includes('_restore_') || fromMount?.includes('_prev_')) {
+          return { status: 1, stdout: '', stderr: 'disk error' }
+        }
+        return { status: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }),
+    error => error.code === 'restore-rollback-failed',
+  )
+
+  assert.ok(!composeCalls.includes('up'))
 })
 
 test('restore saves current state, tests in isolated network-none container, cancels mail, keeps audit log equal, and names changed pictures', async t => {
@@ -284,6 +418,14 @@ test('restore --from works on an empty new server and keeps private permissions 
   assert.equal(fs.statSync(path.join(emptyEtc, 'secrets.env')).mode & 0o777, 0o600)
   assert.equal(fs.statSync(path.join(emptyEtc, 'settings.env')).mode & 0o777, 0o600)
   assert.ok(composeCalls.includes('up'))
+
+  // Live volumes created on an empty server must carry Compose ownership labels.
+  for (const [key, vol] of [['db', 'zentra_db'], ['db_config', 'zentra_db_config'], ['storage', 'zentra_storage']]) {
+    const create = dockerCalls.find(c => c.args[0] === 'volume' && c.args[1] === 'create' && c.args.at(-1) === vol)
+    assert.ok(create, `missing volume create for ${vol}`)
+    assert.ok(create.args.includes('com.docker.compose.project=zentra'), `missing project label for ${vol}`)
+    assert.ok(create.args.includes(`com.docker.compose.volume=${key}`), `missing volume label for ${vol}`)
+  }
 })
 
 test('backup audit area migration preserves all existing platform_audit_log areas and adds backup', () => {

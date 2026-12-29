@@ -310,9 +310,10 @@ export function createBackup({
       files.push(...normalizePermissionsAndHash(stagingDir, 'db_config'))
     }
 
-    // 4. Pictures / storage volume.
-    if (storageDir) {
-      copyLocalTreeIntoBackup({ sourceDir: storageDir, stagingDir, prefix: 'storage', files, changedFiles, hooks })
+    // 4. Pictures / storage volume. Prefer a read-only mount of the real volume for per-file change detection.
+    const effectiveStorageDir = storageDir ?? (fs.existsSync('/mnt/zentra-storage') ? '/mnt/zentra-storage' : undefined)
+    if (effectiveStorageDir) {
+      copyLocalTreeIntoBackup({ sourceDir: effectiveStorageDir, stagingDir, prefix: 'storage', files, changedFiles, hooks })
     } else {
       const stagedStorageDir = path.join(stagingDir, 'storage')
       copyContainerFolder({ container: STORAGE_CONTAINER, containerPath: '/var/lib/storage', destDir: stagedStorageDir, run, secrets })
@@ -449,7 +450,7 @@ function collectBackupEntriesOnDisk(backupDir) {
   return onDisk
 }
 
-export function verifyBackup({ backupDir, expectedPostgresMajor, expectedArch } = {}) {
+export function verifyBackup({ backupDir, expectedVersion, expectedPostgresMajor, expectedArch } = {}) {
   if (!backupDir || typeof backupDir !== 'string') {
     fail('damaged-backup', 'Choose a backup folder to check.')
   }
@@ -473,6 +474,12 @@ export function verifyBackup({ backupDir, expectedPostgresMajor, expectedArch } 
   }
   const manifest = validateManifest(parsed)
 
+  if (expectedVersion !== undefined && manifest.version !== expectedVersion) {
+    fail(
+      'incompatible-backup',
+      `This backup is from Zentra ${manifest.version}, but this server runs Zentra ${expectedVersion}.`,
+    )
+  }
   if (expectedPostgresMajor !== undefined && manifest.postgresMajor !== expectedPostgresMajor) {
     fail(
       'incompatible-backup',
@@ -526,17 +533,17 @@ export function pruneBackups({ backupsDir = DEFAULT_BACKUP_DIR, retention = RETE
   if (!fs.existsSync(backupsDir)) return { kept: [], removed: [] }
   const records = []
   for (const name of fs.readdirSync(backupsDir)) {
-    if (name === BACKUP_STATUS_FILE || name.startsWith('.staging-')) continue
+    if (name === BACKUP_STATUS_FILE || name.startsWith('.staging-') || name.startsWith('.restore-rollback-')) continue
     const dir = path.join(backupsDir, name)
     let stat
     try { stat = fs.lstatSync(dir) } catch { continue }
     if (!stat.isDirectory() || stat.isSymbolicLink()) continue
-    const bytes = readFile(path.join(dir, 'manifest.json'), MAX_MANIFEST_BYTES, 'damaged-backup')
-    if (!bytes) continue
     try {
+      const bytes = readFile(path.join(dir, 'manifest.json'), MAX_MANIFEST_BYTES, 'damaged-backup')
+      if (!bytes) continue
       const manifest = validateManifest(JSON.parse(bytes.toString()))
       records.push({ name, dir, manifest, time: new Date(manifest.createdAt).getTime() })
-    } catch { /* never blindly prune unreadable folders */ }
+    } catch { /* never blindly prune unreadable, symlinked, or oversized folders */ }
   }
 
   records.sort((a, b) => b.time - a.time)
@@ -703,11 +710,20 @@ export function manageSchedule({
   targetDir = DEFAULT_SYSTEMD_DIR,
   run = spawnSync,
 } = {}) {
-  if (!['enable', 'disable', 'status'].includes(action)) {
+  if (!['enable', 'disable', 'status', 'install-units'].includes(action)) {
     fail('bad-command', 'Use backup schedule enable, disable, or status.')
   }
   const timers = ['zentra-backup.timer', 'zentra-backup-test.timer']
   const systemctl = args => run('systemctl', args, { env: cleanEnv, encoding: 'utf8' })
+
+  if (action === 'install-units') {
+    prepareDirectory(targetDir, 0o755)
+    for (const unit of SYSTEMD_UNITS) {
+      const content = fs.readFileSync(path.join(sourceDir, unit))
+      writeAtomic(path.join(targetDir, unit), content, { mode: 0o644 })
+    }
+    return { ok: true, installed: true, message: 'Backup schedule files installed.' }
+  }
 
   if (action === 'enable') {
     prepareDirectory(targetDir, 0o755)

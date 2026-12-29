@@ -226,7 +226,11 @@ test('verifyBackup refuses tampered, missing, extra, symlinked, traversal, and i
     run,
   })
 
-  // Incompatible postgres major or arch
+  // Incompatible Zentra release, postgres major, or arch
+  assert.throws(
+    () => verifyBackup({ backupDir, expectedVersion: '1.3.0', expectedPostgresMajor: 17, expectedArch: 'x64' }),
+    refused('incompatible-backup'),
+  )
   assert.throws(
     () => verifyBackup({ backupDir, expectedPostgresMajor: 16, expectedArch: 'x64' }),
     refused('incompatible-backup'),
@@ -402,4 +406,48 @@ test('restic offsite config enforces private password file and never puts passwo
   assert.equal(seen[0].options.env.RESTIC_REPOSITORY, cfg.repository)
   assert.ok(!seen[0].args.join(' ').includes('super-secret-restic-pass'))
   assert.equal(seen[0].options.shell, undefined)
+
+  // Tools Dockerfile must package restic and openssh-client for SFTP offsite backups.
+  const dockerfile = fs.readFileSync(path.resolve(import.meta.dirname, './Dockerfile'), 'utf8')
+  assert.match(dockerfile, /apt-get install[^\n]*\brestic\b/)
+  assert.match(dockerfile, /apt-get install[^\n]*\bopenssh-client\b/)
+  assert.match(dockerfile, /restic version/)
+})
+
+test('pruneBackups skips symlinked and oversized manifests without throwing', t => {
+  const backupsDir = folder(t)
+  const goodDir = path.join(backupsDir, 'daily-good')
+  fs.mkdirSync(goodDir, { recursive: true, mode: 0o700 })
+  fs.writeFileSync(path.join(goodDir, 'manifest.json'), JSON.stringify({
+    format: 1,
+    id: 'daily-good',
+    kind: 'daily',
+    createdAt: '2026-12-28T01:30:00Z',
+    version: '1.4.0',
+    postgres: '17.12.0.006',
+    postgresMajor: 17,
+    arch: 'x64',
+    paused: false,
+    offsite: false,
+    changedFiles: [],
+    warnings: [],
+    verified: { pgVerifyBackup: true, checksums: true },
+    files: [],
+  }), { mode: 0o600 })
+
+  const symlinkDir = path.join(backupsDir, 'daily-symlink')
+  fs.mkdirSync(symlinkDir, { recursive: true, mode: 0o700 })
+  fs.symlinkSync('/etc/passwd', path.join(symlinkDir, 'manifest.json'))
+
+  const hugeDir = path.join(backupsDir, 'daily-huge')
+  fs.mkdirSync(hugeDir, { recursive: true, mode: 0o700 })
+  const hugeFd = fs.openSync(path.join(hugeDir, 'manifest.json'), 'w', 0o600)
+  fs.ftruncateSync(hugeFd, 65 * 1024 * 1024)
+  fs.closeSync(hugeFd)
+
+  const pruned = pruneBackups({ backupsDir, retention: RETENTION })
+  assert.deepEqual(pruned.kept, ['daily-good'])
+  assert.deepEqual(pruned.removed, [])
+  assert.ok(fs.existsSync(symlinkDir))
+  assert.ok(fs.existsSync(hugeDir))
 })

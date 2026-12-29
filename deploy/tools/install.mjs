@@ -156,7 +156,8 @@ async function manageBackup(rest, release) {
   const kindIdx = rest.indexOf('--kind')
   const kind = kindIdx >= 0 ? rest[kindIdx + 1] : 'manual'
   const paused = rest.includes('--paused')
-  const created = createBackup({ etcDir: etc, backupsDir, version: number, postgres: release.postgres, kind, paused, print })
+  const storageDir = fs.existsSync('/mnt/zentra-storage') ? '/mnt/zentra-storage' : undefined
+  const created = createBackup({ etcDir: etc, backupsDir, storageDir, version: number, postgres: release.postgres, kind, paused, print })
   if (readOffsiteConfig(etc)) {
     runResticBackup({ etcDir: etc, backupDir: created.backupDir })
     created.manifest.offsite = true
@@ -202,8 +203,9 @@ async function manageRestore(rest, release, compose, hasLiveData) {
     if (!items.some(item => item.valid)) stop('No valid backup found to restore.')
     backupId = await ask('Backup ID to restore: ')
   }
+  const storageDir = fs.existsSync('/mnt/zentra-storage') ? '/mnt/zentra-storage' : undefined
   await restoreBackup({
-    backupId, from, backupsDir, etcDir: etc, version: number, postgres: release.postgres,
+    backupId, from, backupsDir, etcDir: etc, storageDir, version: number, postgres: release.postgres,
     postgresImage: release.images?.db, expectedPostgresMajor, hasLiveData, yes, ask, print, compose,
   })
 }
@@ -334,8 +336,8 @@ try {
   const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy',
     'bad-command', 'damaged-backup', 'incompatible-backup', 'backup-failed', 'backup-db-failed',
     'backup-verify-failed', 'backup-copy-failed', 'restore-failed', 'restore-test-failed',
-    'restore-volume-failed', 'restore-switch-failed', 'restore-cancelled', 'bad-offsite',
-    'no-offsite', 'offsite-failed', 'insecure-password-file']
+    'restore-volume-failed', 'restore-switch-failed', 'restore-rollback-failed', 'restore-cancelled',
+    'bad-offsite', 'no-offsite', 'offsite-failed', 'insecure-password-file']
   console.error(safe.includes(error.code) ? failureText(error, mode) :
     error.code === 'signature' || error.code === 'changed-file' ? 'Zentra could not verify the release. Download it again.' :
       'Check the Zentra files, network and free disk space, then try again.')
