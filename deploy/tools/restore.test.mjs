@@ -486,6 +486,51 @@ test('failed empty-server cleanup reports remaining volumes and keeps etcDir for
   assert.equal(fs.existsSync(emptyEtc), true, 'keep etcDir when cleanup did not finish')
 })
 
+test('failed empty-server restore restores pre-existing empty etcDir contents in place', async t => {
+  const fx = makeEnv(t)
+  const emptyEtc = path.join(fx.root, 'existing-empty-etc')
+  fs.mkdirSync(emptyEtc, { recursive: true, mode: 0o700 })
+
+  // Add backup.json only inside the backup to verify it is cleaned up on failure.
+  const extraBytes = Buffer.from('{"format":1,"repository":"sftp:u@h:/r","passwordFile":"/etc/zentra/pw"}\n')
+  fs.writeFileSync(path.join(fx.created.backupDir, 'etc', 'backup.json'), extraBytes, { mode: 0o600 })
+  const { createHash } = await import('node:crypto')
+  const manifestPath = path.join(fx.created.backupDir, 'manifest.json')
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  manifest.files.push({
+    path: 'etc/backup.json',
+    size: extraBytes.length,
+    sha256: createHash('sha256').update(extraBytes).digest('hex'),
+  })
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest), { mode: 0o600 })
+
+  await assert.rejects(
+    () => restoreBackup({
+      from: fx.created.backupDir,
+      backupsDir: fx.backupsDir,
+      etcDir: emptyEtc,
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      hasLiveData: false,
+      yes: true,
+      compose: action => {
+        if (action === 'up') throw Object.assign(new Error('port conflict'), { code: 'compose-failed' })
+        return ''
+      },
+      run: (file, args) => {
+        if (args[0] === 'volume' && args[1] === 'ls') {
+          return { status: 0, stdout: 'zentra_db\nzentra_db_config\nzentra_storage\n', stderr: '' }
+        }
+        return { status: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }),
+    error => error.code === 'compose-failed',
+  )
+
+  assert.equal(fs.existsSync(emptyEtc), true, 'mountpoint directory stays in place')
+  assert.deepEqual(fs.readdirSync(emptyEtc), [], 'all restored keys, state, and backup.json must be removed')
+})
+
 test('failed rollback does NOT restart Zentra on mixed volumes', async t => {
   const fx = makeEnv(t)
   const composeCalls = []

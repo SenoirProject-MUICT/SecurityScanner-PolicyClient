@@ -915,14 +915,25 @@ export function manageSchedule({
     return { ok: true, enabled: false, message: 'Zentra backup timers disabled.' }
   }
 
-  const check = systemctl(['is-enabled', ...timers])
-  if (check.error?.code === 'ENOENT') {
+  const backupCheck = systemctl(['is-enabled', 'zentra-backup.timer'])
+  if (backupCheck.error?.code === 'ENOENT') {
     return { ok: false, enabled: false, message: 'systemd is not available on this server.' }
   }
-  const enabled = check.status === 0
+  const testCheck = systemctl(['is-enabled', 'zentra-backup-test.timer'])
+  if (testCheck.error?.code === 'ENOENT') {
+    return { ok: false, enabled: false, message: 'systemd is not available on this server.' }
+  }
+  const backupEnabled = backupCheck.status === 0
+  const testEnabled = testCheck.status === 0
+  if (backupEnabled && testEnabled) {
+    return { ok: true, enabled: true, message: describeSchedule() }
+  }
+  const missing = []
+  if (!backupEnabled) missing.push('Nightly backup timer is disabled or missing.')
+  if (!testEnabled) missing.push('Monthly restore test timer is disabled or missing.')
   return {
     ok: true,
-    enabled,
-    message: enabled ? describeSchedule() : 'Backup timers are not enabled.',
+    enabled: false,
+    message: missing.join(' '),
   }
 }

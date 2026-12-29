@@ -102,7 +102,22 @@ test('install-units writes systemd unit files without calling systemctl', t => {
   }
 })
 
-test('host wrapper runs systemctl on the host and mounts storage read-only for backup/restore', () => {
+test('manageSchedule status checks each timer separately and reports the disabled one', t => {
+  const targetDir = folder(t)
+  const partialRun = (file, args) => {
+    if (args[0] === 'is-enabled' && args[1] === 'zentra-backup.timer') {
+      return { status: 1, stdout: 'disabled\n', stderr: '' }
+    }
+    return { status: 0, stdout: 'enabled\n', stderr: '' }
+  }
+  const status = manageSchedule({ action: 'status', sourceDir: systemdSourceDir, targetDir, run: partialRun })
+  assert.equal(status.ok, true)
+  assert.equal(status.enabled, false)
+  assert.match(status.message, /nightly backup timer/i)
+  assert.doesNotMatch(status.message, /monthly restore test timer/i)
+})
+
+test('host wrapper runs systemctl on the host, checks timers separately, cleans up on uninstall, and mounts storage read-only', () => {
   const wrapper = fs.readFileSync(path.resolve(import.meta.dirname, '../zentra'), 'utf8')
   // install-release.mjs replaces "$tools" install.mjs once; keep a single call site.
   assert.equal((wrapper.match(/"\$tools" install\.mjs/g) ?? []).length, 1)
@@ -110,8 +125,12 @@ test('host wrapper runs systemctl on the host and mounts storage read-only for b
   assert.match(wrapper, /systemctl daemon-reload/)
   assert.match(wrapper, /systemctl enable --now zentra-backup\.timer zentra-backup-test\.timer/)
   assert.match(wrapper, /systemctl disable --now zentra-backup\.timer zentra-backup-test\.timer/)
-  assert.match(wrapper, /systemctl is-enabled zentra-backup\.timer zentra-backup-test\.timer/)
-  assert.match(wrapper, /exit "\$rc"/)
+  assert.match(wrapper, /systemctl is-enabled zentra-backup\.timer >\/dev\/null/)
+  assert.match(wrapper, /systemctl is-enabled zentra-backup-test\.timer >\/dev\/null/)
+  assert.match(wrapper, /Nightly backup timer is disabled or missing\./)
+  assert.match(wrapper, /Monthly restore test timer is disabled or missing\./)
+  // Uninstall disables/stops timers and removes unit files ONLY on exit 0.
+  assert.match(wrapper, /if \[ "\$\{1:-\}" = uninstall \]; then[\s\S]*if run_tools "\$@"; then[\s\S]*cleanup_backup_schedule[\s\S]*else[\s\S]*exit \$\?/)
   assert.match(wrapper, /docker volume inspect zentra_storage/)
   assert.match(wrapper, /zentra_storage:\/mnt\/zentra-storage:ro/)
 })

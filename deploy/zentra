@@ -25,6 +25,35 @@ run_tools() {
     "$tools" install.mjs "$version" "$tools" command "$@"
 }
 
+cleanup_backup_schedule() {
+  removed=0
+  if command -v systemctl >/dev/null 2>&1; then
+    for unit in zentra-backup.timer zentra-backup-test.timer; do
+      if [ -f "/etc/systemd/system/$unit" ]; then
+        systemctl disable --now "$unit" >/dev/null 2>&1 || true
+      fi
+    done
+  fi
+  for unit in zentra-backup.service zentra-backup.timer zentra-backup-test.service zentra-backup-test.timer; do
+    if [ -f "/etc/systemd/system/$unit" ]; then
+      rm -f "/etc/systemd/system/$unit"
+      removed=1
+    fi
+  done
+  if [ "$removed" = 1 ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+  fi
+}
+
+if [ "${1:-}" = uninstall ]; then
+  if run_tools "$@"; then
+    cleanup_backup_schedule
+    exit 0
+  else
+    exit $?
+  fi
+fi
+
 if [ "${1:-}" = backup ] && [ "${2:-}" = schedule ]; then
   if [ "$#" -gt 3 ]; then
     echo 'Use: sudo zentra backup schedule enable | disable | status' >&2
@@ -49,14 +78,17 @@ if [ "${1:-}" = backup ] && [ "${2:-}" = schedule ]; then
       ;;
     status)
       command -v systemctl >/dev/null 2>&1 || { echo 'systemd is not available on this server.' >&2; exit 1; }
-      if systemctl is-enabled zentra-backup.timer zentra-backup-test.timer >/dev/null 2>&1; then
+      backup_ok=0
+      test_ok=0
+      systemctl is-enabled zentra-backup.timer >/dev/null 2>&1 && backup_ok=1
+      systemctl is-enabled zentra-backup-test.timer >/dev/null 2>&1 && test_ok=1
+      if [ "$backup_ok" = 1 ] && [ "$test_ok" = 1 ]; then
         echo 'Backup schedule: every night at 01:30. Restore test: once a month on the 1st at 03:30.'
         exit 0
-      else
-        rc=$?
-        echo 'Backup timers are not enabled.'
-        exit "$rc"
       fi
+      if [ "$backup_ok" != 1 ]; then echo 'Nightly backup timer is disabled or missing.'; fi
+      if [ "$test_ok" != 1 ]; then echo 'Monthly restore test timer is disabled or missing.'; fi
+      exit 1
       ;;
     *)
       echo 'Use: sudo zentra backup schedule enable | disable | status' >&2

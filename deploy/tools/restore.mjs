@@ -475,6 +475,7 @@ export async function restoreBackup({
     const createdLiveVolumes = []
     const etcExisted = fs.existsSync(etcDir)
     let attemptedComposeUp = false
+    let emptyEtcSnapshotted = false
 
     // 5. On an existing server, stop PostgreSQL and all services FIRST so the rollback copy
     //    captures a quiesced, consistent cluster with zero writes lost after copying.
@@ -528,6 +529,12 @@ export async function restoreBackup({
           code: 'restore-switch-failed',
           message: 'Could not switch to the restored data.',
         })
+      }
+      if (emptyServer && etcExisted) {
+        prepareDirectory(backupsDir, 0o700)
+        prepareDirectory(previousEtcDir, 0o700)
+        copyEtcTree({ sourceDir: etcDir, targetDir: previousEtcDir })
+        emptyEtcSnapshotted = true
       }
       copyEtcTree({ sourceDir: path.join(backupDir, 'etc'), targetDir: etcDir })
       attemptedComposeUp = true
@@ -602,6 +609,8 @@ export async function restoreBackup({
         }
         if (!etcExisted) {
           fs.rmSync(etcDir, { recursive: true, force: true })
+        } else if (emptyEtcSnapshotted) {
+          reconcileEtcTree({ snapshotDir: previousEtcDir, targetDir: etcDir })
         }
       }
       throw switchErr
