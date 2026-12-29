@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode, Ref } from 'react'
+import { Link } from 'react-router'
 import { AlertCircle, Info, WifiOff } from 'lucide-react'
 import { newTabProps } from '@/libs/new-tab'
 import { cn } from '@/libs/utils'
@@ -27,6 +28,8 @@ export interface StateViewAction {
   label: string
   icon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
   onClick?: () => void
+  /** An app route: stays inside the client, so the page and its language are kept. */
+  to?: string
   href?: string
   /** With `href`: open it in a new tab, so nothing on this page is lost. */
   newTab?: boolean
@@ -80,6 +83,13 @@ function renderActionLink(action: StateViewAction, className?: string) {
       <span>{action.label}</span>
     </>
   )
+  if (action.to && !action.disabled) {
+    return (
+      <Link to={action.to} className={cn('state-view-link', className)}>
+        {content}
+      </Link>
+    )
+  }
   if (action.href && !action.disabled) {
     return (
       <a href={action.href} {...(action.newTab && newTabProps(action.label))} className={cn('state-view-link', className)}>
@@ -107,6 +117,13 @@ function renderPrimaryAction(action: StateViewAction) {
       <span>{action.label}</span>
     </>
   )
+  if (action.to && !action.disabled) {
+    return (
+      <Button nativeButton={false} render={<Link role="link" to={action.to} />}>
+        {content}
+      </Button>
+    )
+  }
   if (action.href && !action.disabled) {
     return (
       <Button nativeButton={false} render={<a href={action.href} {...(action.newTab && newTabProps(action.label))} />}>

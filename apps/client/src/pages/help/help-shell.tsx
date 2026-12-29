@@ -7,7 +7,7 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import { BrandMark } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
 import { authService } from '@/libs/auth'
-import { topicOf } from './help-menu'
+import { sectionId, topicOf } from './help-menu'
 import { useHelpTopics } from './help-topics'
 import { HelpLoading } from './help-states'
 import { prefetchHelpPage } from './markdown-routes'
@@ -81,15 +81,6 @@ export function HelpShell() {
       <HelpLoading loading={loading}><Outlet /></HelpLoading>
     </main>
   </div>
-}
-
-/** The heading an address names, decoded so that any alphabet works; null when it cannot be decoded. */
-function sectionId(hash: string) {
-  try {
-    return decodeURIComponent(hash.slice(1))
-  } catch {
-    return null
-  }
 }
 
 /** Light or dark, saved in the same setting the app uses. */

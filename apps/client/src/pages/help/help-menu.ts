@@ -22,3 +22,12 @@ export function neighbours(topics: HelpTopic[], route: string) {
 
 /** Where /help goes: to the only topic, or nowhere when the contents page has a choice to offer. */
 export const helpHome = (topics: HelpTopic[]) => topics.length === 1 ? topics[0].pages[0].route : null
+
+/** The heading an address names, decoded so that any alphabet works; null when it cannot be decoded. */
+export function sectionId(hash: string) {
+  try {
+    return decodeURIComponent(hash.slice(1))
+  } catch {
+    return null
+  }
+}

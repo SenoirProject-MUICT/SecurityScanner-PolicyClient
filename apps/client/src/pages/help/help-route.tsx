@@ -1,8 +1,9 @@
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { HelpArticle } from './help-article'
 import { helpLocale } from './help-locale'
-import { neighbours } from './help-menu'
+import { neighbours, sectionId } from './help-menu'
 import { HelpPageError } from './help-states'
 import { cachedHelpPage, loadHelpPage, useHelpTopics, type HelpPageData } from './help-topics'
 
@@ -18,6 +19,9 @@ export function HelpPageRoute({ route }: { route: string }) {
     data: cachedHelpPage(route, locale) ?? null,
     failed: false,
   }))
+  const { hash } = useLocation()
+  // A route that resolved lazily already ran ScrollRestoration and HelpShell before its data arrived.
+  const restoreHash = useRef(shown.data === null)
 
   useEffect(() => {
     if (shown.key === key && (shown.data || shown.failed)) return
@@ -28,6 +32,16 @@ export function HelpPageRoute({ route }: { route: string }) {
     )
     return () => { active = false }
   }, [locale, route, key, shown.key, shown.data, shown.failed])
+
+  useLayoutEffect(() => {
+    if (!shown.data || shown.key !== key || !restoreHash.current) return
+    restoreHash.current = false
+    const id = sectionId(hash)
+    const heading = id ? document.getElementById(id) : null
+    if (!heading) return
+    heading.scrollIntoView()
+    heading.focus({ preventScroll: true })
+  }, [shown, key, hash])
 
   if (shown.failed && shown.key === key) return <HelpPageError />
   if (!shown.data) return null

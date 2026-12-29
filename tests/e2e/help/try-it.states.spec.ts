@@ -346,6 +346,20 @@ test.describe('Try it: what the reply area shows', () => {
     expect(await page.evaluate(() => (window as { __ran?: number }).__ran)).toBeUndefined()
   })
 
+  test('with Thai active, the key guide link stays in the router and opens the Thai heading', async ({ page }) => {
+    await openTryIt(page)
+    await switchLanguage(page, 'th')
+    const link = reply(page).getByRole('link', { name: 'Where do I get a key?' })
+    await expect(link).toHaveAttribute('href', '/help/api#สร้าง-api-key')
+
+    await page.evaluate(() => { (window as { __sameDocument?: boolean }).__sameDocument = true })
+    await link.click()
+    await expect(page).toHaveURL(/\/help\/api#/)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'th')
+    await expect(page.getByRole('heading', { level: 3, name: 'สร้าง API Key' })).toBeInViewport()
+    expect(await page.evaluate(() => (window as { __sameDocument?: boolean }).__sameDocument)).toBe(true)
+  })
+
   test('with Thai active, the guide links open the Thai headings', async ({ page }) => {
     await mockApi(page, { body: scannerBody() })
     await openTryIt(page)

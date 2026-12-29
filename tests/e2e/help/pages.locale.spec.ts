@@ -3,6 +3,7 @@ import { horizontalOverflow } from '../support/app'
 import { expect, test } from '../support/fixtures'
 import { article } from '../support/help-article'
 import { switchLanguage } from '../support/help'
+import { mockApi, reply, scannerBody, send } from '../support/try-it'
 
 // The help pages follow the app language: English by default and Thai once Thai is active.
 // Thai pages load only then, and any page without a Thai file falls back to its English one.
@@ -85,6 +86,37 @@ test.describe('Help site: Thai and English pages', () => {
     await expect(page).toHaveURL(/\/help\/sample$/)
     await expect(article(page).getByRole('heading', { level: 1, name: 'Every element, one system' })).toBeVisible()
     await expect(editLink(page)).toHaveAttribute('href', /\/tests\/e2e\/help\/fixtures\/sample\/README\.md$/)
+  })
+
+  test('a section link into a not-yet-loaded Thai page scrolls to its heading when it arrives', async ({ page }) => {
+    await mockApi(page, { body: scannerBody() })
+    await page.goto('/help/api')
+    await expect(page.getByRole('heading', { level: 1, name: 'Get your policies in one call' })).toBeVisible()
+    await pageMenu(page).getByRole('link', { name: 'Try it' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Try a real call' })).toBeVisible()
+    await switchLanguage(page, 'th')
+    await expect(page.getByRole('heading', { level: 1, name: 'ลองเรียกจริง' })).toBeVisible()
+    await send(page)
+    const link = reply(page).getByRole('link', { name: 'What each field means' })
+    await expect(link).toHaveAttribute('href', '/help/api#สิ่งที่ได้กลับมา')
+
+    // /help/api was loaded in English earlier; its Thai page chunk is still on its way.
+    let release!: () => void
+    const released = new Promise<void>((resolve) => { release = resolve })
+    let started!: () => void
+    const requested = new Promise<void>((resolve) => { started = resolve })
+    await page.route(/\.(js|mjs)(\?|$)/, async (route) => {
+      started()
+      await released
+      await route.continue()
+    })
+    await link.click()
+    await requested
+    release()
+
+    const heading = page.getByRole('heading', { level: 2, name: 'สิ่งที่ได้กลับมา' })
+    await expect(heading).toBeInViewport()
+    await expect(heading).toBeFocused()
   })
 
   test('a Thai page that fails to load shows the error and its retry action', async ({ page }) => {

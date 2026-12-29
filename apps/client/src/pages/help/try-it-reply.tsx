@@ -52,7 +52,7 @@ export function TryReplyArea({ reply, blocked, curl, secondsLeft, onCancel, onRe
     illustration={<LockedIllustration />}
     title="Try it is off on this server"
     description="This server is not on https, so your key could be read on the way. Nothing was sent. Ask your administrator to turn on HTTPS, or call it from the server itself."
-    secondaryAction={{ label: 'Read the guide', href: '/help/api' }}
+    secondaryAction={{ label: 'Read the guide', to: '/help/api' }}
   />
 
   if (reply.state === 'idle') return <StateView
@@ -61,7 +61,7 @@ export function TryReplyArea({ reply, blocked, curl, secondsLeft, onCancel, onRe
     illustration={<KeyIllustration />}
     title="Send your first call"
     description="Paste a key above and press Send. The reply shows up here."
-    secondaryAction={{ label: 'Where do I get a key?', href: helpSectionHref('/help/api', 'get-a-key', i18n.language) }}
+    secondaryAction={{ label: 'Where do I get a key?', to: helpSectionHref('/help/api', 'get-a-key', i18n.language) }}
   />
 
   if (reply.state === 'sending') return <>
