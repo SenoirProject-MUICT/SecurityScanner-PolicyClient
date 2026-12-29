@@ -1,4 +1,4 @@
-import { localDateKey, openNewPolicy, pickCalendarDate } from '../support/app'
+import { chooseDateRange, localDateKey, openNewPolicy, pickCalendarDate } from '../support/app'
 import { expect, test } from '../support/fixtures'
 import { mockKeys } from '../support/mock-team'
 
@@ -8,6 +8,13 @@ const nextMonthDay = (day: number) => {
   const now = new Date()
   return localDateKey(new Date(now.getFullYear(), now.getMonth() + 1, day))
 }
+
+const daysFromToday = (days: number) => {
+  const now = new Date()
+  return localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days))
+}
+
+const shownDate = (key: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(`${key}T00:00:00`))
 
 test.describe('policy editor when it applies', () => {
   test.skip(({ mode }) => mode !== 'mock', 'mock client verification')
@@ -94,5 +101,32 @@ test.describe('policy editor when it applies', () => {
 
     await expect(dialog.getByText(/^Applies until/)).toBeVisible()
     await expect(dialog.getByText(/^Scheduled:/)).toHaveCount(0)
+  })
+
+  test('says a range that has ended is over, and still saves it @regression', async ({ team }) => {
+    const page = await team.as('admin')
+    const dialog = await openNewPolicy(page, team, 'Already over')
+    const yesterday = daysFromToday(-1)
+    await chooseDateRange(page, dialog, daysFromToday(-10), yesterday)
+
+    const ended = `Ended on ${shownDate(yesterday)}.`
+    await expect(dialog.getByText(ended)).toBeVisible()
+    await expect(dialog.getByText(/days? left/)).toHaveCount(0)
+
+    await dialog.getByRole('button', { name: 'Publish policy' }).click()
+    await expect(dialog).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Update policy' }).getByText(ended)).toBeVisible()
+  })
+
+  test('a range that ends today still applies @regression', async ({ team }) => {
+    const page = await team.as('admin')
+    const dialog = await openNewPolicy(page, team, 'Ends today')
+    const today = daysFromToday(0)
+    await chooseDateRange(page, dialog, daysFromToday(-10), today)
+
+    await expect(dialog.getByText(`Applies until ${shownDate(today)} (1 day left).`)).toBeVisible()
+    await expect(dialog.getByText(/^Ended on/)).toHaveCount(0)
   })
 })
