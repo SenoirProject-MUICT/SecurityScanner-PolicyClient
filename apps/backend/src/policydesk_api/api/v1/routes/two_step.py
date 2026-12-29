@@ -140,10 +140,10 @@ def get_mfa_status(user: CurrentUser) -> dict:
 
 
 @me_mfa_router.post("/mfa/confirmation", status_code=201)
-def create_mfa_confirmation(
+async def create_mfa_confirmation(
     payload: ActionConfirmationInput, request: Request, user: CurrentUser
 ) -> dict:
-    return two_step.create_action_confirmation(
+    return await two_step.create_action_confirmation(
         user,
         action=payload.action,
         current_password=payload.current_password.get_secret_value(),

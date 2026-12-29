@@ -79,6 +79,18 @@ def test_totp_enrollment_replay_and_backup_code_single_use(person):
     use2 = _rpc("mfa_consume_backup_code", p_user=alice.id, p_code_id=first_id)
     assert use2["result"] == "already_used"
 
+    # A stale first-time enrollment race (expected_enrolled=False) cannot overwrite an enrolled row.
+    stale_start = _rpc(
+        "mfa_start_enrollment",
+        p_user=alice.id,
+        p_secret_ciphertext=totp.encrypt_secret(totp.generate_secret()),
+        p_enrollment_id=str(uuid4()),
+        p_expires_at=(datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
+        p_expected_revision=1,
+        p_expected_enrolled=False,
+    )
+    assert stale_start["result"] == "revision_conflict"
+
 
 @pytest.mark.platform_row
 def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person):

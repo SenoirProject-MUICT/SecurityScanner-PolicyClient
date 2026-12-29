@@ -223,10 +223,19 @@ class TestEnrollmentAndVerificationRoutes:
         )
         captured = {}
 
-        def fake_start(user_id, secret_ciphertext, enrollment_id, expires_at):
+        def fake_start(
+            user_id,
+            secret_ciphertext,
+            enrollment_id,
+            expires_at,
+            expected_revision=None,
+            expected_enrolled=None,
+        ):
             captured["user_id"] = user_id
             captured["secret_ciphertext"] = secret_ciphertext
             captured["enrollment_id"] = enrollment_id
+            captured["expected_revision"] = expected_revision
+            captured["expected_enrolled"] = expected_enrolled
             return {"result": "ok", "enrollmentId": enrollment_id, "expiresAt": expires_at}
 
         monkeypatch.setattr(two_step.repo, "start_enrollment", fake_start)
@@ -1241,3 +1250,83 @@ class TestSignInGateAndGuards:
         get_start = sql.index("create function public.mfa_get_pending_sign_in")
         get_body = sql[get_start : sql.index("$$;", get_start)]
         assert "from auth.sessions" in get_body
+
+    def test_start_enrollment_maps_revision_conflict_to_409(
+        self, user_client, mfa_settings, monkeypatch
+    ):
+        from policydesk_api.services import two_step
+
+        client, _user = user_client
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        monkeypatch.setattr(two_step.feature_flags, "is_two_step_setup_allowed", lambda: True)
+        monkeypatch.setattr(
+            two_step.repo,
+            "get_status",
+            lambda _uid: {"enrolled": False, "mustReEnroll": False, "revision": 1},
+        )
+        captured = {}
+
+        def fake_start(*args, **kwargs):
+            captured.update(kwargs)
+            return {"result": "revision_conflict"}
+
+        monkeypatch.setattr(two_step.repo, "start_enrollment", fake_start)
+
+        resp = client.post("/api/v1/auth/me/mfa/enroll")
+        assert resp.status_code == 409
+        assert resp.json()["code"] == "revision_conflict"
+        assert captured["expected_revision"] == 1
+        assert captured["expected_enrolled"] is False
+
+    def test_confirm_enrollment_accepts_new_secret_in_same_30s_window(
+        self, user_client, mfa_settings, monkeypatch
+    ):
+        from policydesk_api.services import totp, two_step
+
+        client, _user = user_client
+        new_secret = totp.generate_secret()
+        now = int(time.time())
+        current_step = now // 30
+        code = _rfc6238_totp(new_secret, now)
+        monkeypatch.setattr(two_step, "get_settings", lambda: mfa_settings)
+        monkeypatch.setattr(
+            two_step.repo,
+            "check_rate_limit",
+            lambda *_a, **_kw: {"allowed": True, "retryAfter": 0},
+        )
+        monkeypatch.setattr(
+            two_step.repo,
+            "get_pending_enrollment",
+            lambda _uid, _eid: {
+                "result": "ok",
+                "pendingSecretCiphertext": totp.encrypt_secret(new_secret),
+                "expiresAt": (datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
+                # Old factor already verified in this exact 30-second window.
+                "lastUsedStep": current_step,
+                "alreadyEnrolled": True,
+                "mustReEnroll": False,
+            },
+        )
+        monkeypatch.setattr(
+            two_step.repo,
+            "confirm_enrollment",
+            lambda *_a, **_kw: {"result": "ok", "revision": 3, "backupCodesCount": 10},
+        )
+        monkeypatch.setattr(two_step.repo, "clear_rate_limit", lambda *_a: None)
+        monkeypatch.setattr(two_step.notifications, "notify", lambda *_a, **_kw: True)
+
+        resp = client.post(
+            "/api/v1/auth/me/mfa/confirm",
+            json={"enrollmentId": ENROLLMENT_ID, "code": code},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["enabled"] is True
+
+    def test_confirmation_route_is_async_for_event_loop_rate_limit_serialization(self):
+        import inspect
+
+        from policydesk_api.api.v1.routes import two_step as two_step_routes
+        from policydesk_api.services import two_step
+
+        assert inspect.iscoroutinefunction(two_step_routes.create_mfa_confirmation)
+        assert inspect.iscoroutinefunction(two_step.create_action_confirmation)

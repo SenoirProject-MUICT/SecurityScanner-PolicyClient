@@ -442,13 +442,31 @@ create function public.mfa_start_enrollment(
   p_user uuid,
   p_secret_ciphertext text,
   p_enrollment_id uuid,
-  p_expires_at timestamptz
+  p_expires_at timestamptz,
+  p_expected_revision integer default null,
+  p_expected_enrolled boolean default null
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_existing private.user_totp%rowtype;
+  v_updated uuid;
 begin
   if not exists (
     select 1 from auth.users u where u.id = p_user and to_jsonb(u)->>'deleted_at' is null
   ) then
     return jsonb_build_object('result', 'account_unavailable');
+  end if;
+
+  select * into v_existing from private.user_totp where user_id = p_user for update;
+  if found then
+    if p_expected_enrolled is not null
+      and (v_existing.enabled_at is not null) is distinct from p_expected_enrolled then
+      return jsonb_build_object('result', 'revision_conflict');
+    end if;
+    if p_expected_revision is not null and v_existing.revision is distinct from p_expected_revision then
+      return jsonb_build_object('result', 'revision_conflict');
+    end if;
+  elsif p_expected_enrolled is true then
+    return jsonb_build_object('result', 'revision_conflict');
   end if;
 
   insert into private.user_totp (
@@ -468,7 +486,14 @@ begin
     set pending_secret_ciphertext = excluded.pending_secret_ciphertext,
         pending_enrollment_id = excluded.pending_enrollment_id,
         pending_expires_at = excluded.pending_expires_at,
-        updated_at = now();
+        updated_at = now()
+    where (p_expected_enrolled is null or (private.user_totp.enabled_at is not null) = p_expected_enrolled)
+      and (p_expected_revision is null or private.user_totp.revision = p_expected_revision)
+  returning user_id into v_updated;
+
+  if not found then
+    return jsonb_build_object('result', 'revision_conflict');
+  end if;
 
   return jsonb_build_object(
     'result', 'ok',
@@ -573,9 +598,6 @@ begin
   end if;
   if v_row.pending_expires_at <= v_now then
     return jsonb_build_object('result', 'expired');
-  end if;
-  if v_row.last_used_step is not null and p_used_step <= v_row.last_used_step then
-    return jsonb_build_object('result', 'replayed');
   end if;
 
   -- Re-enrollment path must atomically verify mandatory enrollment state, lock the
@@ -1734,7 +1756,7 @@ $$;
 revoke all on function
   public.mfa_get_status(uuid),
   public.mfa_check_access(uuid, uuid),
-  public.mfa_start_enrollment(uuid, text, uuid, timestamptz),
+  public.mfa_start_enrollment(uuid, text, uuid, timestamptz, integer, boolean),
   public.mfa_get_pending_enrollment(uuid, uuid),
   public.mfa_confirm_enrollment(uuid, uuid, bigint, text[], uuid, text),
   public.mfa_get_verification_state(uuid),
@@ -1767,7 +1789,7 @@ from public, anon, authenticated;
 grant execute on function
   public.mfa_get_status(uuid),
   public.mfa_check_access(uuid, uuid),
-  public.mfa_start_enrollment(uuid, text, uuid, timestamptz),
+  public.mfa_start_enrollment(uuid, text, uuid, timestamptz, integer, boolean),
   public.mfa_get_pending_enrollment(uuid, uuid),
   public.mfa_confirm_enrollment(uuid, uuid, bigint, text[], uuid, text),
   public.mfa_get_verification_state(uuid),

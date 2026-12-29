@@ -263,12 +263,16 @@ def create_pending_sign_in(
     return token, expires_at
 
 
-def _verify_current_password_limited(user_id: str, current_password: str) -> None:
-    """Check current password under the same per-user failure budget as /auth/me/password."""
+async def _verify_current_password_limited(user_id: str, current_password: str) -> None:
+    """Check current password under the same per-user failure budget as /auth/me/password.
+
+    Limiter check and reservation happen on the event loop so concurrent requests cannot
+    both pass retry_after with one attempt left before either calls record.
+    """
     from policydesk_api.services.administration import effective_limits
 
     settings = get_settings()
-    overrides = effective_limits()
+    overrides = await run_in_threadpool(effective_limits)
     limiter = get_sign_in_limiter()
     window = overrides.get("windowMinutes")
     limiter.set_window(window * 60 if window is not None else settings.rate_limit_window_seconds)
@@ -281,7 +285,9 @@ def _verify_current_password_limited(user_id: str, current_password: str) -> Non
         raise too_many_attempts(wait)
     stamp = limiter.record(key)
     try:
-        matches = passwords.current_password_matches(user_id, current_password)
+        matches = await run_in_threadpool(
+            passwords.current_password_matches, user_id, current_password
+        )
         if matches is False:
             raise CodedError(400, "current_password_incorrect", "Current password is incorrect.")
         if matches is None:
@@ -296,17 +302,14 @@ def _verify_current_password_limited(user_id: str, current_password: str) -> Non
     limiter.clear(key)
 
 
-def create_action_confirmation(
+def _issue_action_confirmation_sync(
     user: AuthenticatedUser,
     *,
     action: str,
-    current_password: str,
     code: str | None,
     method: str,
     source: str | None = None,
 ) -> dict[str, Any]:
-    _verify_current_password_limited(user.id, current_password)
-
     status = repo.get_status(user.id)
     enrolled = bool(status.get("enrolled"))
     if action in ("backup_codes", "disable", "replace") and not enrolled:
@@ -329,6 +332,26 @@ def create_action_confirmation(
         target_revision=int(status.get("revision", 1)),
     )
     return {"confirmationToken": token, "expiresAt": expires_at}
+
+
+async def create_action_confirmation(
+    user: AuthenticatedUser,
+    *,
+    action: str,
+    current_password: str,
+    code: str | None,
+    method: str,
+    source: str | None = None,
+) -> dict[str, Any]:
+    await _verify_current_password_limited(user.id, current_password)
+    return await run_in_threadpool(
+        _issue_action_confirmation_sync,
+        user,
+        action=action,
+        code=code,
+        method=method,
+        source=source,
+    )
 
 
 def start_enrollment(
@@ -367,7 +390,20 @@ def start_enrollment(
     ciphertext = totp.encrypt_secret(secret)
     enrollment_id = str(uuid4())
     expires_at = _utc_iso(ENROLLMENT_TTL_SECONDS)
-    result = repo.start_enrollment(user_id, ciphertext, enrollment_id, expires_at)
+    result = repo.start_enrollment(
+        user_id,
+        ciphertext,
+        enrollment_id,
+        expires_at,
+        expected_revision=int(status.get("revision", 1)),
+        expected_enrolled=enrolled,
+    )
+    if result.get("result") == "revision_conflict":
+        raise CodedError(
+            409,
+            "revision_conflict",
+            "Two-step sign-in settings changed. Reload and try again.",
+        )
     if result.get("result") != "ok":
         raise CodedError(409, "account_unavailable", "Two-step sign-in setup is unavailable.")
 
@@ -402,12 +438,10 @@ def confirm_enrollment(
         raise CodedError(404, "enrollment_expired", "This setup session expired. Start again.")
 
     secret = totp.decrypt_secret(pending["pendingSecretCiphertext"])
-    last_used = pending.get("lastUsedStep")
-    matched_step = totp.verify_code(
-        secret,
-        code,
-        last_used_step=int(last_used) if last_used is not None else None,
-    )
+    # Replay protection is scoped to the same secret: a new pending secret initializes
+    # last_used_step from its own verified code, and single-use is guaranteed by clearing
+    # pending_enrollment_id atomically inside mfa_confirm_enrollment.
+    matched_step = totp.verify_code(secret, code)
     if matched_step is None:
         raise CodedError(422, "mfa_code_invalid", "Invalid verification code.")
 

@@ -25,7 +25,12 @@ def check_access(user_id: str, workspace_id: str | None = None) -> dict[str, Any
 
 
 def start_enrollment(
-    user_id: str, secret_ciphertext: str, enrollment_id: str, expires_at: str
+    user_id: str,
+    secret_ciphertext: str,
+    enrollment_id: str,
+    expires_at: str,
+    expected_revision: int | None = None,
+    expected_enrolled: bool | None = None,
 ) -> dict[str, Any]:
     return (
         _rpc(
@@ -34,6 +39,8 @@ def start_enrollment(
             p_secret_ciphertext=secret_ciphertext,
             p_enrollment_id=enrollment_id,
             p_expires_at=expires_at,
+            p_expected_revision=expected_revision,
+            p_expected_enrolled=expected_enrolled,
         )
         or {}
     )
