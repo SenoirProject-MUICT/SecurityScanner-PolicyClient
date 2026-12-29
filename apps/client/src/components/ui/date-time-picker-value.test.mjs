@@ -7,6 +7,7 @@ import {
   applyDaySelection,
   applyHourSelection,
   applyMinuteSelection,
+  applyTimeInput,
   clampDay,
   filterTimeDraft,
   formatClockTime,
@@ -117,4 +118,18 @@ test('applyMinuteSelection keeps hour and defaults day when empty', () => {
     day: existingDay,
     time: '09:15',
   })
+})
+
+test('applyTimeInput assigns clamped default day only once a valid time is entered', () => {
+  const fallback = new Date(2027, 0, 18)
+  const existingDay = new Date(2027, 0, 22)
+  const minDate = new Date(2027, 0, 25)
+
+  assert.deepEqual(applyTimeInput({ time: '' }, '09:', { fallbackDay: fallback }), { time: '09:' })
+  assert.deepEqual(applyTimeInput({ time: '' }, '25:71', { fallbackDay: fallback }), { time: '25:71' })
+  assert.deepEqual(applyTimeInput({ time: '' }, '09:17', { fallbackDay: fallback }), { day: fallback, time: '09:17' })
+  assert.deepEqual(applyTimeInput({ time: '' }, '0917', { fallbackDay: fallback }), { day: fallback, time: '0917' })
+  assert.equal(applyTimeInput({ time: '' }, '09:17', { fallbackDay: fallback, minDate }).day?.toDateString(), minDate.toDateString())
+  assert.deepEqual(applyTimeInput({ day: existingDay, time: '09:17' }, '14:25', { fallbackDay: fallback }), { day: existingDay, time: '14:25' })
+  assert.deepEqual(applyTimeInput({ day: existingDay, time: '09:17' }, '', { fallbackDay: fallback }), { day: existingDay, time: '' })
 })

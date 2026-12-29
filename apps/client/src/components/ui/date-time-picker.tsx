@@ -14,6 +14,7 @@ import {
   applyDaySelection,
   applyHourSelection,
   applyMinuteSelection,
+  applyTimeInput,
   filterTimeDraft,
   formatClockTime,
   formatDateTimeLabel,
@@ -150,7 +151,9 @@ function DateTimePanel({
   const handleDone = () => {
     if (parsed) {
       const normalized = formatClockTime(parsed.hours, parsed.minutes)
-      if (normalized !== value.time) onChange({ ...value, time: normalized })
+      if (normalized !== value.time || !value.day) {
+        onChange(applyTimeInput(value, normalized, { minDate, maxDate }))
+      }
     }
     onClose()
   }
@@ -200,18 +203,20 @@ function DateTimePanel({
             const end = input.selectionEnd ?? start
             const next = input.value.slice(0, start) + pasted + input.value.slice(end)
             if (pasted !== '' && filterTimeDraft(next)) {
-              onChange({ ...value, time: next })
+              onChange(applyTimeInput(value, next, { minDate, maxDate }))
             }
           }}
           onChange={(event) => {
             if (filterTimeDraft(event.target.value)) {
-              onChange({ ...value, time: event.target.value })
+              onChange(applyTimeInput(value, event.target.value, { minDate, maxDate }))
             }
           }}
           onBlur={() => {
             if (!parsed) return
             const formatted = formatClockTime(parsed.hours, parsed.minutes)
-            if (formatted !== value.time) onChange({ ...value, time: formatted })
+            if (formatted !== value.time || !value.day) {
+              onChange(applyTimeInput(value, formatted, { minDate, maxDate }))
+            }
           }}
         />
         {timeError && (

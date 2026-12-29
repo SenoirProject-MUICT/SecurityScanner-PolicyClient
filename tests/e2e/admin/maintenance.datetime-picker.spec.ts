@@ -95,6 +95,39 @@ test.describe('DateTimePicker in Maintenance mode (desktop)', () => {
     await page.keyboard.press('End')
     await expect(picker.getByRole('group', { name: 'Minute' }).getByRole('button', { name: '55', exact: true })).toBeFocused()
   })
+
+  test('typing or pasting a valid time with no date selected assigns today and enables Save @regression', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2027-01-18T03:00:00Z'))
+    await seedPlatform(page, { owner: true, maintenance: { backAt: null } })
+    await openMockWorkspace(page, { path: '?settings=admin-maintenance', shell: false })
+
+    const dialog = settingsDialog(page)
+    await dialog.getByRole('button', { name: /Back around: Choose date & time/ }).click()
+    const picker = page.getByRole('dialog', { name: 'Choose date and time' })
+    const timeInput = picker.getByRole('textbox', { name: /Time/ })
+
+    await timeInput.fill('09:17')
+    await picker.getByRole('button', { name: 'Done' }).click()
+    await expect(dialog.getByRole('button', { name: /Back around: Jan 18, 2027 · 09:17/ })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Save page' })).toBeVisible()
+
+    // Clear and verify pasting a valid time without selecting a date works identically
+    await dialog.getByRole('button', { name: 'Clear return date and time' }).click()
+    await dialog.getByRole('button', { name: /Back around: Choose date & time/ }).click()
+    await timeInput.focus()
+    await timeInput.evaluate((el) => {
+      const dt = new DataTransfer()
+      dt.setData('text/plain', '14:25')
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+    })
+    await picker.getByRole('button', { name: 'Done' }).click()
+    await expect(dialog.getByRole('button', { name: /Back around: Jan 18, 2027 · 14:25/ })).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Save page' }).click()
+    await expect(page.getByText('Maintenance page saved.', { exact: true })).toBeAttached()
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('zentra.mock.platform.maintenance') ?? '{}'))
+    expect(stored.backAt).toBe('2027-01-18T07:25:00.000Z')
+  })
 })
 
 test.describe('DateTimePicker in Maintenance mode (phone sheet)', () => {

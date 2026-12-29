@@ -86,3 +86,18 @@ export function applyMinuteSelection(
   const day = current.day ?? clampDay(options.fallbackDay ?? new Date(), options.minDate, options.maxDate)
   return { day, time: formatClockTime(hours, minute) }
 }
+
+/**
+ * Applies a typed or pasted time string. Assigns the clamped default day once the time is valid
+ * so typing or pasting never leaves a hidden time with an unset date (matching Hour/Minute clicks).
+ */
+export function applyTimeInput(
+  current: DateTimeValue,
+  time: string,
+  options: { fallbackDay?: Date; minDate?: Date; maxDate?: Date } = {},
+): DateTimeValue {
+  if (current.day) return { day: current.day, time }
+  if (!parseClockTime(time)) return { time }
+  const day = clampDay(options.fallbackDay ?? new Date(), options.minDate, options.maxDate)
+  return { day, time }
+}
