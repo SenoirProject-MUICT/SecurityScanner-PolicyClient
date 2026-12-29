@@ -8,7 +8,7 @@ export const cleanEnv = { HOME: '/root', PATH: '/usr/local/bin:/usr/bin:/bin' }
 const verified = new WeakSet()
 export const isVerified = release => verified.has(release)
 
-export function verifyRelease({ dir, tag, installed, allowSame, run = spawnSync }) {
+export function verifyRelease({ dir, tag, installed, allowSame, run = spawnSync, env = cleanEnv }) {
   if (typeof tag !== 'string' || !tag.startsWith('v') || !version(tag.slice(1))) fail('wrong-tag')
   if (!path.isAbsolute(dir) || !fs.lstatSync(dir).isDirectory()) fail('signature')
   const bytes = readFile(path.join(dir, 'release.json'), 4 << 20, 'signature')
@@ -25,7 +25,7 @@ export function verifyRelease({ dir, tag, installed, allowSame, run = spawnSync 
       '--certificate-github-workflow-repository', repository,
       '--certificate-github-workflow-ref', ref,
       '--certificate-github-workflow-trigger', 'release', blob],
-    { env: cleanEnv, stdio: 'ignore', timeout: 120000 })
+    { env, stdio: 'ignore', timeout: 120000 })
     if (result.status !== 0 || result.error) fail('signature')
   } finally {
     fs.rmSync(temp, { recursive: true, force: true })

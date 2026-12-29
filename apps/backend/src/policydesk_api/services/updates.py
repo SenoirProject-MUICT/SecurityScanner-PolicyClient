@@ -39,6 +39,8 @@ HISTORY_LIMIT = 100
 # Release notes headings the release workflow writes (docs/releasing.md).
 MIGRATIONS_HEADING = re.compile(r"^#{1,6}[^\w\n]*database changes\b", re.IGNORECASE | re.MULTILINE)
 BREAKING_HEADING = re.compile(r"^#{1,6}[^\w\n]*breaking changes?\b", re.IGNORECASE | re.MULTILINE)
+# A release is only offered after the workflow attached the signed manifest and its signature.
+RELEASE_ASSETS = frozenset({"release.json", "release.json.sigstore.json"})
 LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # A proxy or tunnel on this computer makes outside requests look local; these headers give it away.
 FORWARDING_HEADERS = (
@@ -319,12 +321,28 @@ def _load_releases(key: str) -> list[dict] | None:
         return None
 
 
+def _has_release_files(data: dict) -> bool:
+    assets = data.get("assets") or []
+    names = {
+        asset.get("name")
+        for asset in assets
+        if isinstance(asset, dict) and isinstance(asset.get("name"), str)
+    }
+    return RELEASE_ASSETS <= names
+
+
 def _map_release(data: dict) -> dict | None:
     tag = data["tag_name"]
-    if not TAG.fullmatch(tag) or data.get("draft") or data.get("prerelease"):
+    if (
+        not TAG.fullmatch(tag)
+        or data.get("draft")
+        or data.get("prerelease")
+        or not _has_release_files(data)
+    ):
         return None
     url = data.get("html_url") or ""
-    notes = (data.get("body") or "")[:20000]
+    full_notes = data.get("body") or ""
+    notes = full_notes[:20000]
     return {
         "tag": tag,
         "version": tag[1:],
@@ -332,8 +350,9 @@ def _map_release(data: dict) -> dict | None:
         "notes": notes,
         "url": url if url.startswith("https://") else "",
         "publishedAt": data.get("published_at"),
-        "hasMigrations": bool(MIGRATIONS_HEADING.search(notes)),
-        "breaking": bool(BREAKING_HEADING.search(notes)),
+        # Scan the full description: the heading can sit past the displayed prefix.
+        "hasMigrations": bool(MIGRATIONS_HEADING.search(full_notes)),
+        "breaking": bool(BREAKING_HEADING.search(full_notes)),
     }
 
 

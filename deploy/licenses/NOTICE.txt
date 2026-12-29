@@ -1,0 +1,17 @@
+Zentra third-party notices
+
+Zentra copies these published images to GitHub Container Registry without changing them.
+Their licence texts are kept in this folder:
+
+- PostgreSQL (Supabase image): PostgreSQL License, see postgres.txt
+- Supabase Auth (GoTrue): MIT, see gotrue.txt
+- PostgREST: MIT, see postgrest.txt
+- Supabase Storage API: Apache-2.0, see storage.txt
+- Caddy: Apache-2.0, see caddy.txt and caddy-docker.txt
+
+These licence texts are also copied into the images we build:
+
+- Caddy (web image): see caddy.txt and caddy-docker.txt
+- Supabase CLI (migrate image): MIT, see supabase-cli.txt
+
+The operating-system packages inside the images are listed by their upstream images.

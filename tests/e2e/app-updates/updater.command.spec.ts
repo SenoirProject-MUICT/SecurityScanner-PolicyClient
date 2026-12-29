@@ -11,7 +11,7 @@ import { serveReleases } from '../support/releases'
 test.skip(({ mode }) => mode !== 'mock', 'Runs the updater itself; no browser or stack is involved.')
 test.skip(process.platform === 'win32', 'The stand-in Python is a shell script.')
 
-type Copy = { dir: string; app: string; github: Awaited<ReturnType<typeof serveReleases>> }
+type Copy = { dir: string; app: string; github: Awaited<ReturnType<typeof serveReleases>>; state: { latest: string } }
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgSign=false', ...args], { cwd, encoding: 'utf8' }).trim()
 
@@ -38,7 +38,7 @@ async function makeCopy(): Promise<Copy> {
   git(seed, 'add', '-A')
   git(seed, 'commit', '-qm', 'release 0.1.0')
   git(seed, 'tag', 'v0.1.0')
-  for (const [version, check] of [['0.2.0', ''], ['0.3.0', 'process.exit(1)\n'], ['0.4.0', '']]) {
+  for (const [version, check] of [['0.2.0', ''], ['0.3.0', 'process.exit(1)\n'], ['0.4.0', ''], ['0.5.0', '']]) {
     write(seed, 'check-install.mjs', check)
     git(seed, 'commit', '--allow-empty', '-qam', `release ${version}`)
     git(seed, 'tag', '-a', `v${version}`, '-m', version)
@@ -47,10 +47,14 @@ async function makeCopy(): Promise<Copy> {
   execFileSync('git', ['clone', '-q', remote, app])
   git(app, 'reset', '-q', '--hard', 'v0.1.0')
 
+  const state = { latest: 'v0.2.0' }
+  const assets = [{ name: 'release.json' }, { name: 'release.json.sigstore.json' }, { name: 'install.sh' }]
   const github = await serveReleases((url) => {
     const match = /\/releases\/(latest|tags\/(v[\d.]+))$/.exec(url.pathname)
-    const tag = match?.[2] ?? (match ? 'v0.2.0' : '')
-    return ['v0.2.0', 'v0.3.0'].includes(tag) ? { body: { tag_name: tag, draft: false, prerelease: false } } : { status: 404, body: { message: 'Not Found' } }
+    const tag = match?.[2] ?? (match ? state.latest : '')
+    if (!match || !['v0.2.0', 'v0.3.0', 'v0.5.0'].includes(tag)) return { status: 404, body: { message: 'Not Found' } }
+    // v0.5.0 is published but its signed release files are not attached yet.
+    return { body: { tag_name: tag, draft: false, prerelease: false, assets: tag === 'v0.5.0' ? [] : assets } }
   })
   write(app, 'apps/backend/.env', [
     'POLICYDESK_APP_BASE_URL=http://localhost:1', 'POLICYDESK_UPDATE_REPOSITORY=example/fork',
@@ -59,7 +63,7 @@ async function makeCopy(): Promise<Copy> {
   write(app, 'apps/client/.env', 'VITE_API_BASE_URL=http://localhost:2/api/v1\n')
   write(app, 'apps/backend/.venv/bin/python', '#!/bin/sh\nexit 0\n')
   chmodSync(path.join(app, 'apps/backend/.venv/bin/python'), 0o755)
-  return { dir, app, github }
+  return { dir, app, github, state }
 }
 
 function update(app: string, ...args: string[]) {
@@ -93,6 +97,18 @@ test.describe('Updating from the terminal', () => {
     expect(result.code).toBe(0)
     expect(head(copy.app)).toBe(taggedCommit(copy.app, 'v0.2.0'))
     expect(readFileSync(path.join(copy.app, 'apps/backend/.env'), 'utf8')).toBe(settings)
+  })
+
+  test('does not offer a latest release until its signed files are attached @regression', async () => {
+    copy.state.latest = 'v0.5.0'
+    const check = await update(copy.app, '--check')
+    expect(check.code).toBe(0)
+    expect(check.output).not.toContain('Update available')
+    expect(check.output).toContain('no release ready to install yet')
+    const result = await update(copy.app)
+    expect(result.code).toBe(0)
+    expect(result.output).not.toContain('Updated to')
+    expect(head(copy.app)).toBe(taggedCommit(copy.app, 'v0.1.0'))
   })
 
   test('does not offer a release already in the current branch @regression', async () => {
@@ -131,6 +147,13 @@ test.describe('Refusing to update', () => {
   test('to a tag that is not a published release @regression', async () => {
     const result = await update(copy.app, '--version', 'v0.4.0')
     expect(result.output).toContain('is not a published release of example/fork')
+    expect(head(copy.app)).toBe(taggedCommit(copy.app, 'v0.1.0'))
+  })
+
+  test('to a release whose signed files are not attached yet @regression', async () => {
+    const result = await update(copy.app, '--version', 'v0.5.0')
+    expect(result.output).toContain('is not ready to install yet')
+    expect(result.code).toBe(1)
     expect(head(copy.app)).toBe(taggedCommit(copy.app, 'v0.1.0'))
   })
 

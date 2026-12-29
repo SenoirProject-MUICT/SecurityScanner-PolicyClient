@@ -1,0 +1,46 @@
+# Daily check: every finished release must still match its signed fingerprints. If a file, a
+# migration or install.sh of a release changed, this fails and raises a Discord alarm.
+name: Release files check
+
+on:
+  schedule:
+    # Every day at 02:23 UTC = 09:23 in Bangkok.
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-files-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check release files
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+          install-dir: /usr/local/bin
+          use-sudo: true
+
+      - name: Check every finished release against its signed fingerprints
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/release/check-releases.mjs
