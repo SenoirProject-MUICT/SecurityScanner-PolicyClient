@@ -32,6 +32,7 @@ test.describe('Administration: keyboard and accessibility', () => {
         ['App update', 'App update'],
         ['GitHub App', 'GitHub App'],
         ['Rate limits', 'Rate limits'],
+        ['Announcements', 'Announcements'],
         ['Platform owner', 'Platform owner'],
       ] as const) {
         await settingsDialog(page).getByRole('tab', { name: new RegExp(`^${tabName}`) }).click()
