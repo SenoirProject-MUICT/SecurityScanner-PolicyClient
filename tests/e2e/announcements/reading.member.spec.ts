@@ -190,6 +190,7 @@ test('closing a note says it can be found again in the bell and offers Show agai
 
 test('an important line names the writer and month-day date, then shows Confirmed and Open @regression', async ({ team }) => {
   const page = await team.as('reviewer')
+  await page.setViewportSize({ width: 1440, height: 900 })
   const now = Date.now()
   const ends = new Date(now + 3 * 86_400_000)
   const endsLabel = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(ends)
@@ -214,6 +215,10 @@ test('an important line names the writer and month-day date, then shows Confirme
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   const line = page.getByRole('region', { name: 'Important announcement' })
+  const levelBox = await line.locator('.announcement-level').boundingBox()
+  const headlineBox = await line.locator('.announcement-line-text > strong').boundingBox()
+  if (!levelBox || !headlineBox) throw new Error('Line boxes were not measured')
+  expect(Math.abs((levelBox.y + levelBox.height / 2) - (headlineBox.y + headlineBox.height / 2))).toBeLessThan(12)
   await expect(line).toContainText(`Alex Morgan, until ${endsLabel}`)
   await expect(line).toContainText('1 of 2')
   await expect(line).toContainText('Confirmed')

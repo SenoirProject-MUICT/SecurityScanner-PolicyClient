@@ -170,8 +170,29 @@ test('the writer previews the line and window with counters and time in the foot
   await expect(preview.getByText(/Alex Admin, until/)).toBeVisible()
   await expect(preview.locator('svg.illo')).toHaveCount(1)
 
+  const strip = preview.locator('.announcement-preview-strip')
+  const level = strip.locator('.announcement-level')
+  const headline = strip.locator('strong')
+  const read = strip.locator('.announcement-preview-read')
+  const boxes = async () => {
+    const [levelBox, headlineBox, readBox] = await Promise.all([level.boundingBox(), headline.boundingBox(), read.boundingBox()])
+    if (!levelBox || !headlineBox || !readBox) throw new Error('Preview line boxes were not measured')
+    return { levelBox, headlineBox, readBox }
+  }
+  const desktop = await boxes()
+  expect(desktop.headlineBox.y).toBeGreaterThanOrEqual(desktop.levelBox.y + desktop.levelBox.height - 1)
+  expect(desktop.headlineBox.height).toBeLessThan(30)
+  expect(desktop.readBox.y).toBeLessThan(desktop.headlineBox.y)
+  expect(desktop.readBox.x).toBeGreaterThan(desktop.levelBox.x + desktop.levelBox.width)
+
   await page.getByRole('button', { name: /^Starts date/ }).click()
   await pickDay(page, 10)
   await expect(page.getByRole('button', { name: 'Schedule' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0)
+
+  await page.setViewportSize({ width: 900, height: 900 })
+  const tablet = await boxes()
+  expect(tablet.headlineBox.y).toBeGreaterThanOrEqual(tablet.levelBox.y + tablet.levelBox.height - 1)
+  expect(tablet.headlineBox.height).toBeLessThan(30)
+  expect(tablet.readBox.y).toBeLessThan(tablet.headlineBox.y)
 })

@@ -38,16 +38,21 @@
 .announcement-line {
   position: relative;
   z-index: 30;
-  display: flex;
   flex: none;
-  align-items: center;
-  gap: 18px;
-  min-height: 52px;
-  padding: 8px 14px 8px 20px;
   background: var(--text-primary);
   color: var(--surface-canvas);
   font-size: 14.5px;
   line-height: 1.4;
+  container-type: inline-size;
+  container-name: announcement-line;
+}
+
+.announcement-line-inner {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 52px;
+  padding: 8px 14px 8px 20px;
 }
 
 .announcement-level {
@@ -102,7 +107,7 @@
   flex: none;
 }
 
-.announcement-line > button {
+.announcement-line-inner > button {
   min-width: 72px;
   height: 34px;
   flex: none;
@@ -115,21 +120,59 @@
   font-weight: 600;
 }
 
-.announcement-line > button:hover {
+.announcement-line-inner > button:hover {
   color: var(--text-primary);
   background: var(--surface-panel);
 }
 
-.announcement-line > button.announcement-open {
+.announcement-line-inner > button.announcement-open {
   color: inherit;
   background: none;
   border-color: color-mix(in srgb, currentColor 45%, transparent);
   font-weight: 500;
 }
 
-.announcement-line > button.announcement-open:hover {
+.announcement-line-inner > button.announcement-open:hover {
   color: inherit;
   background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* Narrow lines stack from the line's own width: previews, tablets and phones alike. */
+@container announcement-line (max-width: 1100px) {
+  .announcement-line-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 12px;
+    padding: 10px 14px 11px 16px;
+  }
+
+  .announcement-line-inner .announcement-level {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .announcement-line-inner .announcement-line-text {
+    grid-column: 1;
+    grid-row: 2;
+    display: block;
+  }
+
+  .announcement-line-inner .announcement-line-text > span {
+    display: block;
+  }
+
+  .announcement-line-inner .announcement-confirmed {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .announcement-line-inner > button {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    height: 44px;
+  }
 }
 
 /* The note */
@@ -863,11 +906,12 @@ textarea.announcement-input,
 }
 
 .announcement-preview-strip {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  gap: 2px 12px;
   min-height: 52px;
-  padding: 8px 12px 8px 14px;
+  padding: 10px 12px 12px 14px;
   background: var(--text-primary);
   color: var(--surface-canvas);
   font-size: 13.5px;
@@ -875,6 +919,8 @@ textarea.announcement-input,
 }
 
 .announcement-preview-strip .announcement-level {
+  grid-column: 1;
+  grid-row: 1;
   flex: none;
 }
 
@@ -885,11 +931,11 @@ textarea.announcement-input,
 
 .announcement-preview-strip-text {
   display: flex;
-  flex: 1;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 10px;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -897,17 +943,22 @@ textarea.announcement-input,
 .announcement-preview-strip-text strong {
   font-size: 14px;
   font-weight: 600;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 .announcement-preview-strip-text span {
   opacity: 0.78;
   font-size: 12.5px;
+  line-height: 1.35;
 }
 
 .announcement-preview-read {
   display: inline-flex;
+  grid-column: 2;
+  grid-row: 1;
   flex: none;
+  justify-self: end;
   align-items: center;
   justify-content: center;
   min-width: 56px;
@@ -1286,42 +1337,6 @@ textarea.announcement-input,
     display: none;
   }
 
-  /* The dark line stacks on a phone */
-  .announcement-line {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 3px 12px;
-    padding: 10px 14px 11px 16px;
-  }
-
-  .announcement-line .announcement-level {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .announcement-line-text {
-    grid-column: 1;
-    grid-row: 2;
-    display: block;
-  }
-
-  .announcement-line-text > span {
-    display: block;
-  }
-
-  .announcement-line .announcement-confirmed {
-    grid-column: 1;
-    grid-row: 1;
-    justify-self: end;
-  }
-
-  .announcement-line > button {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: center;
-    height: 44px;
-  }
-
   /* The note on a phone */
   .announcement-note {
     grid-template-columns: 64px minmax(0, 1fr);
@@ -1348,8 +1363,7 @@ textarea.announcement-input,
     min-height: 44px;
   }
 
-  .announcement-actions button,
-  .announcement-line button {
+  .announcement-actions button {
     min-height: 44px;
   }
 
@@ -1441,21 +1455,6 @@ textarea.announcement-input,
     width: 100%;
     height: 44px;
     font-size: 15px;
-  }
-
-  .announcement-preview-strip {
-    flex-wrap: wrap;
-    gap: 6px 12px;
-    padding: 10px 12px 10px 14px;
-  }
-
-  .announcement-preview-strip .announcement-level {
-    flex: 1;
-  }
-
-  .announcement-preview-strip-text {
-    order: 3;
-    flex: 1 1 60%;
   }
 
   /* The windows on a phone */

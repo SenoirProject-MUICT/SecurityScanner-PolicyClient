@@ -140,15 +140,17 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
 
   return <>
     {line && <section className="announcement-line" aria-label="Important announcement">
-      <span className="announcement-level"><Megaphone aria-hidden="true" />Important</span>
-      <div className="announcement-line-text">
-        <strong>{line.headline}</strong>
-        <span>{lineMeta}</span>
+      <div className="announcement-line-inner">
+        <span className="announcement-level"><Megaphone aria-hidden="true" />Important</span>
+        <div className="announcement-line-text">
+          <strong>{line.headline}</strong>
+          <span>{lineMeta}</span>
+        </div>
+        {!line.needsAcknowledgement && <span className="announcement-confirmed"><Check aria-hidden="true" />Confirmed</span>}
+        {line.needsAcknowledgement
+          ? <Button size="sm" aria-disabled={receipt.isPending} onClick={() => open(line)}>Read</Button>
+          : <Button size="sm" variant="outline" className="announcement-open" aria-disabled={receipt.isPending} onClick={() => open(line)}>Open</Button>}
       </div>
-      {!line.needsAcknowledgement && <span className="announcement-confirmed"><Check aria-hidden="true" />Confirmed</span>}
-      {line.needsAcknowledgement
-        ? <Button size="sm" aria-disabled={receipt.isPending} onClick={() => open(line)}>Read</Button>
-        : <Button size="sm" variant="outline" className="announcement-open" aria-disabled={receipt.isPending} onClick={() => open(line)}>Open</Button>}
     </section>}
     {children(note && <section className="announcement-note" aria-label="Workspace announcement">
       <AnnouncementIllustration className="announcement-note-illustration" />
