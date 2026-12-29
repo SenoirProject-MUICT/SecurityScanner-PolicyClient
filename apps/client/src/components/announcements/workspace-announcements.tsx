@@ -27,6 +27,7 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
   const [now, setNow] = useState(Date.now)
   const inspected = useRef<string | undefined>(undefined)
   const readerTitle = useRef<HTMLHeadingElement>(null)
+  const pathRef = useRef(location.pathname)
   const client = useQueryClient()
   const currentKey = announcementKeys.current(workspaceId)
   const current = useQuery({
@@ -63,6 +64,10 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
     }
   }
 
+  useEffect(() => {
+    pathRef.current = location.pathname
+  }, [location.pathname])
+
   const receipt = useMutation({
     mutationFn: announcements.acknowledge,
     async onSuccess(response, item) {
@@ -85,7 +90,7 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
           actionLabel: 'Show again',
           onAction: () => {
             receipt.reset()
-            setOpened({ id: item.id, path: location.pathname, automatic: false })
+            setOpened({ id: item.id, path: pathRef.current, automatic: false })
           },
         })
       }
@@ -117,7 +122,7 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
   function open(item: Announcement) {
     if (receipt.isPending) return
     receipt.reset()
-    setOpened({ id: item.id, path: location.pathname, automatic: false })
+    setOpened({ id: item.id, path: pathRef.current, automatic: false })
   }
 
   const error = receipt.error instanceof Error ? receipt.error.message : 'Try again in a moment.'

@@ -66,7 +66,7 @@ test('the owner can schedule, edit, view confirmations, end and delete @regressi
     if (path.endsWith('/confirmations')) {
       await route.fulfill({ json: { confirmedCount: 1, totalMembers: 2, confirmed: [
         { userId: 'reader', displayName: 'Sam Member', acknowledgedAt: '2026-12-27T13:30:00Z' },
-      ], unconfirmed: [{ userId: 'waiting', displayName: 'Alex Owner' }] } })
+      ], unconfirmed: [{ userId: 'waiting', displayName: 'Alex Morgan' }] } })
       return
     }
     if (method === 'PATCH') {
@@ -105,6 +105,8 @@ test('the owner can schedule, edit, view confirmations, end and delete @regressi
   const confirmations = page.getByRole('dialog', { name: '1 of 2 confirmed' })
   await expect(confirmations.getByText('Sam Member')).toBeVisible()
   await expect(confirmations.getByText('Not yet')).toBeVisible()
+  await expect(confirmations.getByRole('listitem')).toHaveCount(2)
+  await expect(confirmations.getByText('Alex Morgan', { exact: true })).toHaveCount(1)
   await confirmations.getByRole('button', { name: 'Close' }).last().click()
 
   await scheduled.getByRole('button', { name: /More actions/ }).click()

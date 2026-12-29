@@ -208,12 +208,6 @@ function ConfirmationList({ workspaceId, item, onClose }: { workspaceId: string;
             <span className="announcement-who-status is-on"><CheckCircle2 aria-hidden="true" />{doneWord}</span>
             <time>{formatShortDateTime(member.acknowledgedAt)}</time>
           </li>)}
-          <li>
-            <span className="announcement-avatar announcement-avatar-lg" aria-hidden="true">{getInitials(item.createdByName)}</span>
-            <b>{item.createdByName}</b>
-            <span className="announcement-who-status is-on"><CheckCircle2 aria-hidden="true" />Wrote it</span>
-            <time />
-          </li>
         </ul>}
       </div>
       <div className="announcement-form-foot">
