@@ -394,6 +394,7 @@ def test_notify_never_raises_into_the_producer_and_rejects_unknown_types(person,
 def test_notify_dedupes_per_user_and_key(person, db, api):
     ada, bob = person("Ada"), person("Bob")
     workspace = ada.new_workspace("Acme")
+    assert bob.join(ada.join_code(workspace)["code"]).status_code == 200
     data = {"workspace_id": workspace, "workspace_name": "Acme", "repository": "acme/web"}
 
     assert service.notify(

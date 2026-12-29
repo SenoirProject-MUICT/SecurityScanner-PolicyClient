@@ -1557,7 +1557,7 @@ begin
     values (
       v_ws.id, v_owner, v_ws.name, v_ws.deleted_at, v_ws.purge_after, 'purging', v_now
     )
-    on conflict (workspace_id) do nothing;
+    on conflict on constraint workspace_purge_jobs_pkey do nothing;
 
     perform public.audit_record(
       v_ws.id,

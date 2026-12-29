@@ -35,7 +35,8 @@ def audit_actions(workspace_id: str) -> list[str]:
 
 def create_api_key(owner, workspace_id: str, name: str = "CI key") -> tuple[str, str]:
     response = owner.post(
-        f"/workspaces/{workspace_id}/api-keys",
+        "/api-keys",
+        workspace_id,
         json={"name": name, "scopes": ["policies:read"], "expiresInDays": 30},
     )
     assert response.status_code == 201, response.text
@@ -108,7 +109,7 @@ def test_soft_delete_revokes_access_and_keeps_data_until_purge(team, person, db,
 
     # API key auth rejects the key, and find_api_key hides even an artificially unrevoked key.
     api_resp = owner.client.get(
-        f"{API}/workspaces/{ws}/policies",
+        f"https://testserver{API}/workspaces/{ws}/policies",
         headers={"Authorization": f"Bearer {key_plaintext}"},
     )
     assert api_resp.status_code == 401
@@ -182,7 +183,7 @@ def test_restore_before_deadline_keeps_revoked_credentials_revoked(team, person,
     assert db.select("workspace_join_codes", id=join_code["id"])[0]["revoked_at"] is not None
     assert db.select("workspace_email_invites", workspace_id=ws)[0]["cancelled_at"] is not None
     api_resp = owner.client.get(
-        f"{API}/workspaces/{ws}/policies",
+        f"https://testserver{API}/workspaces/{ws}/policies",
         headers={"Authorization": f"Bearer {key_plaintext}"},
     )
     assert api_resp.status_code == 401
