@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Zentra backup every night at 01:30
+
+[Timer]
+OnCalendar=*-*-* 01:30:00
+Persistent=true
+AccuracySec=1m
+Unit=zentra-backup.service
+
+[Install]
+WantedBy=timers.target

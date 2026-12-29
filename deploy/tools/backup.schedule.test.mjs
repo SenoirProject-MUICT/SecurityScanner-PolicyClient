@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { test } from 'node:test'
+import { folder } from './fixtures.mjs'
+import { SYSTEMD_UNITS, describeSchedule, manageSchedule } from './backup.mjs'
+
+const systemdSourceDir = path.resolve(import.meta.dirname, '../systemd')
+
+test('systemd units define nightly 01:30 backup and monthly isolated restore test', () => {
+  assert.deepEqual(
+    [...SYSTEMD_UNITS].sort(),
+    [
+      'zentra-backup-test.service',
+      'zentra-backup-test.timer',
+      'zentra-backup.service',
+      'zentra-backup.timer',
+    ],
+  )
+
+  const backupService = fs.readFileSync(path.join(systemdSourceDir, 'zentra-backup.service'), 'utf8')
+  const backupTimer = fs.readFileSync(path.join(systemdSourceDir, 'zentra-backup.timer'), 'utf8')
+  const testService = fs.readFileSync(path.join(systemdSourceDir, 'zentra-backup-test.service'), 'utf8')
+  const testTimer = fs.readFileSync(path.join(systemdSourceDir, 'zentra-backup-test.timer'), 'utf8')
+
+  assert.match(backupService, /Type=oneshot/)
+  assert.match(backupService, /ExecStart=\/usr\/local\/bin\/zentra backup --kind daily/)
+  assert.match(backupTimer, /OnCalendar=\*-\*-\* 01:30:00/)
+  assert.match(backupTimer, /Persistent=true/)
+  assert.match(backupTimer, /Unit=zentra-backup\.service/)
+
+  assert.match(testService, /Type=oneshot/)
+  assert.match(testService, /ExecStart=\/usr\/local\/bin\/zentra restore --test-latest/)
+  assert.match(testTimer, /OnCalendar=\*-\*-01 03:30:00/)
+  assert.match(testTimer, /Persistent=true/)
+  assert.match(testTimer, /Unit=zentra-backup-test\.service/)
+
+  const summary = describeSchedule()
+  assert.match(summary, /01:30/)
+  assert.match(summary, /month/i)
+})
+
+test('manageSchedule enables, checks status, and disables timers without a shell', t => {
+  const targetDir = folder(t)
+  const calls = []
+  const run = (file, args, options) => {
+    calls.push({ file, args, options })
+    return { status: 0, stdout: 'active\n', stderr: '' }
+  }
+
+  const enabled = manageSchedule({ action: 'enable', sourceDir: systemdSourceDir, targetDir, run })
+  assert.equal(enabled.ok, true)
+  for (const unit of SYSTEMD_UNITS) {
+    const installed = path.join(targetDir, unit)
+    assert.ok(fs.existsSync(installed), unit)
+    assert.equal(fs.statSync(installed).mode & 0o777, 0o644)
+  }
+  assert.ok(calls.some(c => c.file === 'systemctl' && c.args[0] === 'daemon-reload'))
+  assert.ok(calls.some(c => c.file === 'systemctl' && c.args[0] === 'enable' && c.args.includes('zentra-backup.timer')))
+  assert.ok(calls.some(c => c.file === 'systemctl' && c.args[0] === 'enable' && c.args.includes('zentra-backup-test.timer')))
+  for (const c of calls) assert.equal(c.options?.shell, undefined)
+
+  const status = manageSchedule({ action: 'status', sourceDir: systemdSourceDir, targetDir, run })
+  assert.equal(status.ok, true)
+  assert.equal(status.enabled, true)
+
+  const disabled = manageSchedule({ action: 'disable', sourceDir: systemdSourceDir, targetDir, run })
+  assert.equal(disabled.ok, true)
+  assert.ok(calls.some(c => c.file === 'systemctl' && c.args[0] === 'disable' && c.args.includes('zentra-backup.timer')))
+  assert.ok(calls.some(c => c.file === 'systemctl' && c.args[0] === 'disable' && c.args.includes('zentra-backup-test.timer')))
+})
+
+test('manageSchedule rejects unknown actions and reports missing systemctl cleanly', t => {
+  const targetDir = folder(t)
+  assert.throws(
+    () => manageSchedule({ action: 'destroy', sourceDir: systemdSourceDir, targetDir, run: () => assert.fail('ran') }),
+    error => error.code === 'bad-command',
+  )
+
+  const res = manageSchedule({
+    action: 'enable',
+    sourceDir: systemdSourceDir,
+    targetDir,
+    run: () => ({ status: 127, error: Object.assign(new Error('ENOENT'), { code: 'ENOENT' }), stdout: '', stderr: '' }),
+  })
+  assert.equal(res.ok, false)
+  assert.match(res.message, /systemd/i)
+})

@@ -9,8 +9,11 @@ unset DOCKER_CONTEXT
 [ "$(id -u)" = 0 ] || { echo 'Run sudo zentra help.' >&2; exit 1; }
 tty=
 if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
+systemd_mount=
+if [ -d /etc/systemd/system ]; then systemd_mount='-v /etc/systemd/system:/host-systemd'; fi
 exec docker run --rm --init -i $tty --log-driver none --network host \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /etc/zentra:/etc/zentra -v /var/lib/zentra:/var/lib/zentra \
   -v /opt/zentra/releases:/opt/zentra/releases -v /usr/local/bin:/host-bin \
+  $systemd_mount \
   "$tools" install.mjs "$version" "$tools" command "$@"

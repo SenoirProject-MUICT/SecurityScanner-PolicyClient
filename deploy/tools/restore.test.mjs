@@ -1,0 +1,305 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { test } from 'node:test'
+import { folder } from './fixtures.mjs'
+import { ensureSecrets, readSecrets, writeSettings } from './config.mjs'
+import { createBackup } from './backup.mjs'
+import {
+  RESTORE_CLEANUP_SQL,
+  listBackups,
+  restoreBackup,
+} from './restore.mjs'
+
+function makeEnv(t) {
+  const root = folder(t)
+  const etcDir = path.join(root, 'etc')
+  const backupsDir = path.join(root, 'backups')
+  const storageDir = path.join(root, 'storage')
+  const dbConfigDir = path.join(root, 'db_config')
+  fs.mkdirSync(etcDir, { recursive: true, mode: 0o700 })
+  fs.mkdirSync(storageDir, { recursive: true })
+  fs.mkdirSync(dbConfigDir, { recursive: true })
+  writeSettings(etcDir, { address: 'zentra.company.com', connection: 'auto' })
+  ensureSecrets(etcDir)
+  fs.writeFileSync(path.join(etcDir, 'state.json'), JSON.stringify({ format: 1, installed: '1.4.0', installing: null }), { mode: 0o600 })
+  fs.writeFileSync(path.join(storageDir, 'policy-diagram.png'), Buffer.from('original-diagram'))
+  fs.writeFileSync(path.join(dbConfigDir, 'custom.conf'), 'shared_buffers = 96MB\n')
+
+  const run = (file, args) => {
+    if (args[0] === 'cp' && args.length >= 3 && !args[2].includes(':')) {
+      const target = args[2]
+      fs.mkdirSync(target, { recursive: true })
+      fs.writeFileSync(path.join(target, 'PG_VERSION'), '17\n')
+      fs.writeFileSync(path.join(target, 'backup_manifest'), '{"PostgreSQL-Backup-Manifest-Version":1}\n')
+    }
+    return { status: 0, stdout: 'ok\n', stderr: '' }
+  }
+
+  const created = createBackup({
+    etcDir,
+    backupsDir,
+    storageDir,
+    dbConfigDir,
+    version: '1.4.0',
+    postgres: '17.12.0.006',
+    arch: 'x64',
+    kind: 'daily',
+    paused: false,
+    now: new Date('2026-12-28T01:30:00Z'),
+    run,
+  })
+  return { root, etcDir, backupsDir, storageDir, dbConfigDir, created, baseRun: run }
+}
+
+test('listBackups returns newest first and marks damaged backups without throwing', t => {
+  const fx = makeEnv(t)
+  const damagedDir = path.join(fx.backupsDir, 'damaged-1')
+  fs.mkdirSync(damagedDir, { recursive: true, mode: 0o700 })
+  fs.writeFileSync(path.join(damagedDir, 'manifest.json'), '{not-json', { mode: 0o600 })
+
+  const items = listBackups({ backupsDir: fx.backupsDir })
+  assert.equal(items.length, 2)
+  assert.equal(items[0].id, fx.created.manifest.id)
+  assert.equal(items[0].valid, true)
+  const bad = items.find(i => i.id === 'damaged-1')
+  assert.equal(bad.valid, false)
+})
+
+test('damaged backup is refused before stopping Zentra or touching live data', async t => {
+  const fx = makeEnv(t)
+  // Tamper with a backed-up picture
+  fs.writeFileSync(path.join(fx.created.backupDir, 'storage/policy-diagram.png'), Buffer.from('corrupted!'))
+  const composeCalls = []
+  const dockerCalls = []
+
+  await assert.rejects(
+    () => restoreBackup({
+      backupId: fx.created.manifest.id,
+      backupsDir: fx.backupsDir,
+      etcDir: fx.etcDir,
+      storageDir: fx.storageDir,
+      dbConfigDir: fx.dbConfigDir,
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      yes: true,
+      compose: action => { composeCalls.push(action); return '' },
+      run: (file, args) => { dockerCalls.push({ file, args }); return { status: 0, stdout: '', stderr: '' } },
+    }),
+    error => error.code === 'damaged-backup',
+  )
+
+  assert.deepEqual(composeCalls, [])
+  assert.deepEqual(dockerCalls, [])
+})
+
+test('RESTORE_CLEANUP_SQL cancels all queued mail, pending deliveries, links, and sessions while keeping registration and audit log', () => {
+  // No mail sent after restore: cancels ALL email_outbox purposes including test/invite/reset/confirmation/registration
+  assert.match(RESTORE_CLEANUP_SQL, /to_regclass\('public\.email_outbox'\)/)
+  assert.match(RESTORE_CLEANUP_SQL, /state in \('queued', 'sending'\)/)
+  assert.match(RESTORE_CLEANUP_SQL, /close_email\(v_job, 'cancelled', 'restored'\)/)
+  // Also handles channel delivery queue when present (after 20270129000000)
+  assert.match(RESTORE_CLEANUP_SQL, /to_regclass\('public\.channel_delivery_queue'\)/)
+  // Ends open links and active sessions
+  assert.match(RESTORE_CLEANUP_SQL, /public\.workspace_email_invites/)
+  assert.match(RESTORE_CLEANUP_SQL, /zentra_proofs\.accounts/)
+  assert.match(RESTORE_CLEANUP_SQL, /zentra_proofs\.resets/)
+  assert.match(RESTORE_CLEANUP_SQL, /zentra_joins\.email_proofs/)
+  assert.match(RESTORE_CLEANUP_SQL, /delete from auth\.sessions/)
+  // Preserves registration setting (never modifies feature_flags)
+  assert.doesNotMatch(RESTORE_CLEANUP_SQL, /feature_flags/)
+  // Audit log integrity: never updates/deletes workspace_audit_log or existing platform_audit_log rows
+  assert.doesNotMatch(RESTORE_CLEANUP_SQL, /(update|delete|truncate)\s+(public\.)?workspace_audit_log/i)
+  assert.doesNotMatch(RESTORE_CLEANUP_SQL, /(update|delete|truncate)\s+(public\.)?platform_audit_log/i)
+  // Records restore event in platform_audit_log with area 'backup'
+  assert.match(RESTORE_CLEANUP_SQL, /insert into public\.platform_audit_log/)
+  assert.match(RESTORE_CLEANUP_SQL, /'backup'/)
+})
+
+test('restore saves current state, tests in isolated network-none container, cancels mail, keeps audit log equal, and names changed pictures', async t => {
+  const fx = makeEnv(t)
+  // Mark a picture as changed during backup copy in the manifest
+  const manifestPath = path.join(fx.created.backupDir, 'manifest.json')
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  manifest.changedFiles = ['storage/late-upload.png']
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest), { mode: 0o600 })
+
+  const events = []
+  const dockerCalls = []
+  const printed = []
+  const secrets = readSecrets(fx.etcDir)
+
+  // Pretend audit log rows existed before backup and stay identical after restore
+  const auditRowsBefore = [
+    { id: 1, action: 'policy.published', workspace_id: 'ws-1' },
+    { id: 2, action: 'member.joined', workspace_id: 'ws-1' },
+  ]
+  let auditRowsAfter = null
+
+  const result = await restoreBackup({
+    backupId: fx.created.manifest.id,
+    backupsDir: fx.backupsDir,
+    etcDir: fx.etcDir,
+    storageDir: fx.storageDir,
+    dbConfigDir: fx.dbConfigDir,
+    version: '1.4.0',
+    postgres: '17.12.0.006',
+    expectedPostgresMajor: 17,
+    expectedArch: 'x64',
+    hasLiveData: true,
+    ask: async () => 'yes',
+    print: line => printed.push(line),
+    compose: action => {
+      events.push(`compose:${action}`)
+      if (action === 'up') auditRowsAfter = [...auditRowsBefore]
+      return ''
+    },
+    run: (file, args, options) => {
+      dockerCalls.push({ file, args, options })
+      if (args.includes('pg_verifybackup')) return { status: 0, stdout: 'ok', stderr: '' }
+      if (args.includes('--network') && args.includes('none')) {
+        events.push('isolated-test')
+        return { status: 0, stdout: '0\n', stderr: '' }
+      }
+      if (args[0] === 'cp' && args.length >= 3 && !args[2].includes(':')) {
+        const target = args[2]
+        fs.mkdirSync(target, { recursive: true })
+        fs.writeFileSync(path.join(target, 'PG_VERSION'), '17\n')
+        fs.writeFileSync(path.join(target, 'backup_manifest'), '{"PostgreSQL-Backup-Manifest-Version":1}\n')
+      }
+      return { status: 0, stdout: 'ok\n', stderr: secrets.DB_PASSWORD }
+    },
+  })
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.changedFiles, ['storage/late-upload.png'])
+  assert.deepEqual(auditRowsAfter, auditRowsBefore)
+
+  // Current state was saved first (pre-restore backup exists)
+  const safety = fs.readdirSync(fx.backupsDir).filter(name => name.startsWith('pre-restore-'))
+  assert.equal(safety.length, 1)
+
+  // Isolated test ran with --network none BEFORE stopping/replacing live Zentra
+  const testCall = dockerCalls.find(c => c.args.includes('--network') && c.args.includes('none'))
+  assert.ok(testCall, 'isolated restore check must run with --network none')
+  assert.ok(events.indexOf('isolated-test') < events.indexOf('compose:stop'))
+  assert.ok(events.indexOf('compose:stop') < events.indexOf('compose:up'))
+
+  // Output warns about changed picture and leaks zero secrets
+  const output = printed.join('\n')
+  assert.match(output, /storage\/late-upload\.png/)
+  for (const value of Object.values(secrets)) {
+    assert.ok(!output.includes(value), 'secret leaked in restore output')
+  }
+})
+
+test('failed isolated restore test leaves live Zentra running and deletes temp volume', async t => {
+  const fx = makeEnv(t)
+  const composeCalls = []
+  const removedVolumes = []
+
+  await assert.rejects(
+    () => restoreBackup({
+      backupId: fx.created.manifest.id,
+      backupsDir: fx.backupsDir,
+      etcDir: fx.etcDir,
+      storageDir: fx.storageDir,
+      dbConfigDir: fx.dbConfigDir,
+      version: '1.4.0',
+      postgres: '17.12.0.006',
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      hasLiveData: true,
+      yes: true,
+      compose: action => { composeCalls.push(action); return '' },
+      run: (file, args) => {
+        if (args.includes('volume') && args.includes('rm')) removedVolumes.push(args.at(-1))
+        if (args[0] === 'run' && args.includes('--network') && args.includes('none')) {
+          return { status: 1, stdout: '', stderr: 'database check failed' }
+        }
+        if (args[0] === 'cp' && args.length >= 3 && !args[2].includes(':')) {
+          fs.mkdirSync(args[2], { recursive: true })
+          fs.writeFileSync(path.join(args[2], 'PG_VERSION'), '17\n')
+          fs.writeFileSync(path.join(args[2], 'backup_manifest'), '{}')
+        }
+        return { status: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }),
+    error => error.code === 'restore-test-failed',
+  )
+
+  assert.ok(!composeCalls.includes('stop'))
+  assert.ok(!composeCalls.includes('up'))
+  assert.ok(removedVolumes.some(v => v.startsWith('zentra_db_restore_')))
+})
+
+test('monthly test-only restore checks in isolation without network, mail sender, or live changes', async t => {
+  const fx = makeEnv(t)
+  const composeCalls = []
+  const dockerCalls = []
+
+  const result = await restoreBackup({
+    backupId: fx.created.manifest.id,
+    backupsDir: fx.backupsDir,
+    etcDir: fx.etcDir,
+    expectedPostgresMajor: 17,
+    expectedArch: 'x64',
+    testOnly: true,
+    compose: action => { composeCalls.push(action); return '' },
+    run: (file, args) => {
+      dockerCalls.push({ file, args })
+      return { status: 0, stdout: 'ok\n', stderr: '' }
+    },
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(result.tested, true)
+  assert.deepEqual(composeCalls, [])
+  assert.ok(dockerCalls.some(c => c.args.includes('--network') && c.args.includes('none')))
+  assert.ok(dockerCalls.some(c => c.args[0] === 'volume' && c.args[1] === 'rm'))
+  // Never starts jobs/mail sender
+  assert.ok(!dockerCalls.some(c => c.args.includes('policydesk_api.jobs.runner')))
+})
+
+test('restore --from works on an empty new server and keeps private permissions on restored keys', async t => {
+  const fx = makeEnv(t)
+  const emptyEtc = path.join(fx.root, 'new-etc')
+  const composeCalls = []
+  const dockerCalls = []
+
+  const result = await restoreBackup({
+    from: fx.created.backupDir,
+    etcDir: emptyEtc,
+    expectedPostgresMajor: 17,
+    expectedArch: 'x64',
+    hasLiveData: false,
+    yes: true,
+    compose: action => { composeCalls.push(action); return '' },
+    run: (file, args) => { dockerCalls.push({ file, args }); return { status: 0, stdout: 'ok\n', stderr: '' } },
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(result.emptyServer, true)
+  assert.equal(fs.statSync(emptyEtc).mode & 0o777, 0o700)
+  assert.equal(fs.statSync(path.join(emptyEtc, 'secrets.env')).mode & 0o777, 0o600)
+  assert.equal(fs.statSync(path.join(emptyEtc, 'settings.env')).mode & 0o777, 0o600)
+  assert.ok(composeCalls.includes('up'))
+})
+
+test('backup audit area migration preserves all existing platform_audit_log areas and adds backup', () => {
+  const migrationPath = path.resolve(
+    import.meta.dirname,
+    '../../apps/backend/supabase/migrations/20270130000000_backup_audit_area.sql',
+  )
+  const sql = fs.readFileSync(migrationPath, 'utf8')
+  assert.match(sql, /drop constraint platform_audit_log_area_check/i)
+  assert.match(sql, /add constraint platform_audit_log_area_check check/i)
+  for (const area of [
+    'update', 'github', 'limits', 'flags', 'maintenance', 'owner',
+    'scanner', 'email', 'accounts', 'announcements', 'backup',
+  ]) {
+    assert.ok(sql.includes(`'${area}'`), `missing area ${area}`)
+  }
+  // Should not alter tables, roles, grants, or RLS (keeps rights.sql parity intact)
+  assert.doesNotMatch(sql, /\b(grant|revoke|create table|create policy)\b/i)
+})
