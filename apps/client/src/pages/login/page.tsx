@@ -15,6 +15,7 @@ import { useAuth } from '@/stores/auth-store'
 import { useAuthCapabilities, useAuthMutations } from '@/libs/auth/hooks'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { BRAND } from '@/constants/brand'
+import { clearProofHashFromUrl, installNoReferrerMeta, readProofTokenFromHash } from '@/libs/auth/account-proofs'
 import { isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
 import { signInRateLimitMessage } from '@/libs/auth/rate-limit'
 import { clearPendingInviteToken, formatMaskedEmail, isSafeRelativeRedirect, readPendingInviteToken } from '@/libs/workspaces/email-invites'
@@ -38,6 +39,12 @@ const signUpSchema = z.object({
 })
 type Values = z.infer<typeof signInSchema>
 
+function captureRegistrationToken(isRegisterRoute: boolean): string | null {
+  const fromHash = readProofTokenFromHash(window.location.hash)
+  if (window.location.hash && (isRegisterRoute || fromHash)) clearProofHashFromUrl()
+  return fromHash
+}
+
 export function LoginPage() {
   const { user } = useAuth()
   const { signIn, signUp } = useAuthMutations()
@@ -45,21 +52,65 @@ export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const [isCreating, setIsCreating] = useState(() => searchParams.get('mode') === 'create' || location.pathname === '/register')
-  const [emailProofToken] = useState(() => /^#token=([0-9a-f]{64})$/.exec(location.hash)?.[1])
+  const isRegisterRoute = location.pathname === '/register'
+  const [isCreating, setIsCreating] = useState(() => searchParams.get('mode') === 'create' || isRegisterRoute)
+  const [capturedProof, setCapturedProof] = useState<{ token: string | null; version: number; hash: string }>(() => ({
+    token: captureRegistrationToken(isRegisterRoute),
+    version: 0,
+    hash: location.hash,
+  }))
   const [invite, setInvite] = useState<InspectedEmailInvite | 'unavailable'>()
   const shouldFocus = useRef(false)
-  const [proofKind, setProofKind] = useState<'open' | 'joinCode' | 'unavailable'>()
+  const [proofResult, setProofResult] = useState<{ version: number; kind: 'open' | 'joinCode' | 'unavailable' }>()
   const [joinCode, setJoinCode] = useState('')
   const [showAccessHelp, setShowAccessHelp] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  // Adjust state during render when React Router receives a new fragment on the same route.
+  if (location.hash && location.hash !== capturedProof.hash && (isRegisterRoute || readProofTokenFromHash(location.hash))) {
+    const nextToken = readProofTokenFromHash(location.hash)
+    setCapturedProof({ token: nextToken, version: capturedProof.version + 1, hash: location.hash })
+    if (isRegisterRoute) setIsCreating(true)
+    setJoinCode('')
+    setError('')
+    setMessage('')
+  }
+  const emailProofToken = capturedProof.token ?? undefined
+  const proofKind = proofResult?.version === capturedProof.version ? proofResult.kind : undefined
   const capabilities = useAuthCapabilities(isCreating && !emailProofToken)
   const inviteToken = isCreating && location.state?.from === '/invite' ? readPendingInviteToken() : null
   const openRegistration = !capabilities.isError && capabilities.data?.registrationPolicyAvailable === true && capabilities.data.registration === 'open'
   const needsCode = isCreating && !inviteToken && (emailProofToken ? proofKind === 'joinCode' : !openRegistration)
-  const sendLink = isCreating && !inviteToken && !emailProofToken && capabilities.data?.emailLinkState === 'available'
+  const sendLink = isProd && isCreating && !inviteToken && !emailProofToken && capabilities.data?.emailLinkState === 'available'
   const waiting = isCreating && (inviteToken ? !invite : emailProofToken ? !proofKind : capabilities.isPending)
-  const invalidLink = isCreating && (inviteToken ? invite === 'unavailable' : location.pathname === '/register' && (!emailProofToken || proofKind === 'unavailable'))
+  const invalidLink = isCreating && (inviteToken ? invite === 'unavailable' : isRegisterRoute && (!emailProofToken || proofKind === 'unavailable'))
   const inviteDetails = inviteToken && invite && invite !== 'unavailable' ? invite : null
+  useEffect(() => {
+    if (!isRegisterRoute && !emailProofToken) return
+    return installNoReferrerMeta()
+  }, [isRegisterRoute, emailProofToken])
+  useEffect(() => {
+    if (!location.hash || (!isRegisterRoute && !readProofTokenFromHash(location.hash))) return
+    clearProofHashFromUrl()
+    navigate(`${location.pathname}${location.search}`, { replace: true })
+  }, [isRegisterRoute, location.hash, location.pathname, location.search, navigate])
+  useEffect(() => {
+    const onHashChange = () => {
+      const rawHash = window.location.hash
+      if (!rawHash) return
+      const nextToken = readProofTokenFromHash(rawHash)
+      if (!isRegisterRoute && !nextToken) return
+      clearProofHashFromUrl()
+      setCapturedProof((current) => ({ token: nextToken, version: current.version + 1, hash: rawHash }))
+      if (isRegisterRoute) setIsCreating(true)
+      setJoinCode('')
+      setError('')
+      setMessage('')
+      navigate(`${location.pathname}${location.search}`, { replace: true })
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [isRegisterRoute, location.pathname, location.search, navigate])
   useEffect(() => {
     if (!inviteToken) return
     let active = true
@@ -71,20 +122,19 @@ export function LoginPage() {
   }, [inviteToken])
   useEffect(() => {
     if (!emailProofToken) return
-    if (window.location.hash === `#token=${emailProofToken}`) {
-      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
-    }
     let active = true
     const controller = new AbortController()
+    const version = capturedProof.version
     void apiRequest<{ admission: 'open' | 'joinCode' }>(
       ApiRoute.auth.inspectRegistrationEmail,
       { method: HttpMethod.Post, data: { token: emailProofToken }, signal: controller.signal },
       false,
-    ).then((result) => { if (active) setProofKind(result.admission) }, () => { if (active) setProofKind('unavailable') })
+    ).then(
+      (result) => { if (active) setProofResult({ version, kind: result.admission }) },
+      () => { if (active) setProofResult({ version, kind: 'unavailable' }) },
+    )
     return () => { active = false; controller.abort() }
-  }, [emailProofToken])
-  const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
+  }, [emailProofToken, capturedProof.version])
   const form = useForm<Values>({ resolver: zodResolver(isCreating ? (sendLink ? signInSchema.extend({ password: z.string() }) : signUpSchema) : signInSchema), defaultValues: { name: '', email: '', password: '' } })
   // useFormState rather than form.formState, which the React Compiler can leave showing a stale render.
   const { errors, isSubmitting } = useFormState({ control: form.control })
