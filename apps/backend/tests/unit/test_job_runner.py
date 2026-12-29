@@ -80,8 +80,13 @@ def test_starts_staggered_then_observes_minute_hour_and_local_daily_times(tmp_pa
     assert names(workers) == []
     clock.advance(1)
     scheduler.tick()
-    assert names(workers) == ["capture_training", "deliver_notifications", "reconcile_scans"]
-    assert workers[-1].slot == "2026-12-28T02:20:00"
+    assert names(workers) == [
+        "capture_training",
+        "deliver_notifications",
+        "reconcile_scans",
+        "process_mfa_recoveries",
+    ]
+    assert workers[-2].slot == "2026-12-28T02:20:00"
 
     clock.advance(40 * 60)
     scheduler.tick()
@@ -202,7 +207,7 @@ def test_shutdown_waits_for_finishing_jobs_then_kills_only_overdue_workers(tmp_p
     scheduler.tick()
     clock.advance(60)
     scheduler.tick()
-    assert len(workers) == 6  # Four daily catch-ups and the two minute jobs.
+    assert len(workers) == 7  # Four daily catch-ups and the three minute jobs.
 
     def wait(seconds):
         clock.advance(seconds)
@@ -214,7 +219,7 @@ def test_shutdown_waits_for_finishing_jobs_then_kills_only_overdue_workers(tmp_p
     assert not workers[0].killed
     assert all(worker.killed for worker in workers[1:])
     scheduler.tick()
-    assert len(workers) == 6
+    assert len(workers) == 7
 
 
 def test_update_lock_waits_for_running_job_and_excludes_all_entry_points(tmp_path, monkeypatch):

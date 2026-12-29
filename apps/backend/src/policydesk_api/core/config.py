@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     email_encryption_key: str = ""
     # Protects saved Slack/Discord webhook URLs. Unset, falls back to join-code or service role key.
     notification_encryption_key: str = ""
+    # Protects TOTP secrets and pending MFA sign-in credentials. Unset, falls back to email/join-code/service key.
+    two_step_encryption_key: str = ""
+    # Optional deployment-wide support contact shown on the public MFA recovery help screen.
+    support_contact: str = ""
     app_base_url: str = "http://localhost:5173"
     # Sending email, counted in the database: waiting at once, queued in a day, tests by one owner.
     email_queue_limit: int = 1000

@@ -60,6 +60,8 @@ def _link(purpose: str, payload: dict) -> str | None:
         return registration.registration_link(payload)
     if purpose == "password_reset":
         return account_proofs.reset_link(payload)
+    if purpose == "mfa_recovery" and payload.get("origin") and payload.get("cancelToken"):
+        return f"{payload['origin']}/cancel-mfa-recovery#token={payload['cancelToken']}"
     return None
 
 

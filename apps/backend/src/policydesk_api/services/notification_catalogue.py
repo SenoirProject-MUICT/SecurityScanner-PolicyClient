@@ -249,6 +249,36 @@ CATALOGUE: dict[str, NotificationType] = {
     "account.platform_owner_granted": NotificationType(
         "account", "You are now the Platform owner", None, "/?settings=admin-owner"
     ),
+    "account.mfa_enabled": NotificationType(
+        "account",
+        "Two-step sign-in was turned on",
+        "Save your backup codes somewhere safe.",
+        "/settings",
+    ),
+    "account.mfa_disabled": NotificationType(
+        "account",
+        "Two-step sign-in was turned off",
+        "If this wasn't you, contact your Platform owner now.",
+        "/settings",
+    ),
+    "account.mfa_recovery_scheduled": NotificationType(
+        "account",
+        "Two-step sign-in reset scheduled for {when}",
+        "If this wasn't you, cancel it before the 24-hour wait ends.",
+        "/settings",
+    ),
+    "account.mfa_recovery_cancelled": NotificationType(
+        "account",
+        "Two-step sign-in reset was cancelled",
+        "Your current authenticator and backup codes stay active.",
+        "/settings",
+    ),
+    "account.mfa_recovery_completed": NotificationType(
+        "account",
+        "Two-step sign-in was reset",
+        "Sign in with your password to set up a new authenticator.",
+        "/settings",
+    ),
 }
 
 

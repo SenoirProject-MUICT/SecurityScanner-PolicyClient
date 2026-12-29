@@ -56,6 +56,12 @@ from policydesk_api.api.v1.routes.scans import router as scans_router
 from policydesk_api.api.v1.routes.search import router as search_router
 from policydesk_api.api.v1.routes.setup import router as setup_router
 from policydesk_api.api.v1.routes.training import router as training_router
+from policydesk_api.api.v1.routes.two_step import (
+    auth_mfa_router,
+    me_mfa_router,
+    platform_recovery_router,
+    workspace_mfa_router,
+)
 from policydesk_api.api.v1.routes.updates import router as updates_router
 from policydesk_api.api.v1.routes.workspace_members import router as workspace_members_router
 from policydesk_api.api.v1.routes.workspace_settings import router as workspace_settings_router
@@ -64,6 +70,10 @@ from policydesk_api.api.v1.routes.workspaces import router as workspaces_router
 api_router = APIRouter()
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
+api_router.include_router(auth_mfa_router)
+api_router.include_router(me_mfa_router)
+api_router.include_router(workspace_mfa_router)
+api_router.include_router(platform_recovery_router)
 api_router.include_router(account_deletion_router)
 api_router.include_router(registration_router)
 api_router.include_router(password_resets_router)
