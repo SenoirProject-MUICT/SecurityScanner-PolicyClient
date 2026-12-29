@@ -1,5 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
-import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, LockKeyhole, Mail, Server, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, LockKeyhole, Mail, Megaphone, Server, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
 import { GithubIcon } from '@/components/github-icon'
 
 export type SectionId =
@@ -16,6 +16,7 @@ export type SectionId =
   | 'admin-limits'
   | 'admin-flags'
   | 'admin-password-resets'
+  | 'admin-announcements'
   | 'admin-maintenance'
   | 'admin-owner'
 
@@ -173,6 +174,14 @@ export const SECTIONS: SectionDef[] = [
       { rowId: 'password-reset-link', label: 'Make a reset link', keywords: ['reset link', 'one-time', 'recovery'] },
     ],
     Component: lazy(() => import('./sections/admin/admin-password-resets-section')),
+  },
+  {
+    id: 'admin-announcements', label: 'Announcements', group: 'Administration', Icon: Megaphone,
+    visibility: 'platform-owner',
+    description: 'Tell everyone in every workspace something.',
+    keywords: ['announcement', 'message', 'notice', 'server-wide', 'banner', 'downtime'],
+    rows: [],
+    Component: lazy(() => import('./sections/admin/admin-announcements-section')),
   },
   {
     id: 'admin-maintenance', label: 'Maintenance', group: 'Administration', Icon: Wrench,

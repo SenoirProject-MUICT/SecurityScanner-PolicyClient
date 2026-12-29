@@ -1,0 +1,85 @@
+/* Platform-owner server-wide announcements: additions on top of announcements.css. */
+.announcement-platform-write {
+  margin: 16px 0 28px;
+}
+
+.announcement-platform-note {
+  margin: 28px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.announcement-platform-link {
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-control);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.announcement-platform-link:hover {
+  color: var(--text-primary);
+}
+
+.announcement-dialog.announcement-platform-ask {
+  width: min(540px, calc(100% - 48px));
+}
+
+.announcement-platform-ask-text {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.announcement-platform-ask-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.announcement-platform-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.announcement-platform-counts {
+  margin-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.announcement-platform-counts li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.announcement-platform-counts li b {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.announcement-platform-counts li span {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  .announcement-platform-actions {
+    flex-direction: column-reverse;
+  }
+
+  .announcement-platform-actions button {
+    width: 100%;
+    min-height: 44px;
+    font-size: 15px;
+  }
+}

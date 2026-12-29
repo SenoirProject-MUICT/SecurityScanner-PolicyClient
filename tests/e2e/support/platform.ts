@@ -1,6 +1,13 @@
 import type { Page } from '@playwright/test'
+import type { Announcement } from '../../../apps/client/src/libs/announcements/types'
 
 export const MOCK_OWNER_ID = 'mock-e2e-admin'
+
+export type PlatformAnnouncementSeed = {
+  items?: Announcement[]
+  totalUsers?: number
+  confirmed?: Record<string, number>
+}
 
 export type PlatformSeed = {
   owner?: boolean
@@ -17,6 +24,7 @@ export type PlatformSeed = {
   maintenanceError?: '403' | '409' | '500' | 'load'
   audit?: Record<string, Array<{ id: number; at: string; actorName: string; summary: string; note: string | null }>>
   auditError?: 'load'
+  announcements?: PlatformAnnouncementSeed
 }
 
 /** Seeds platform administration mock state once per tab before page.goto. */
@@ -48,5 +56,7 @@ export async function seedPlatform(page: Page, seed: PlatformSeed = {}) {
     if (values.audit) localStorage.setItem('zentra.mock.platform.audit', JSON.stringify(values.audit))
     if (values.auditError) localStorage.setItem('zentra.mock.platform.audit.error', values.auditError)
     else localStorage.removeItem('zentra.mock.platform.audit.error')
+
+    if (values.announcements) localStorage.setItem('zentra.mock.platform.announcements', JSON.stringify(values.announcements))
   }, { values: seed, ownerId: MOCK_OWNER_ID })
 }

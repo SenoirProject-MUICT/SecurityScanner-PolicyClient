@@ -670,6 +670,10 @@ export async function fakePlatformAdmin(page: Page, options: FakePlatformAdminOp
       })
     }
 
+    if (pathname === '/api/v1/platform/announcements' && method === 'GET') {
+      return answerJson(route, { items: [], canManage: true })
+    }
+
     if (pathname === '/api/v1/platform/flags' && method === 'GET') {
       return answerJson(route, [
         {
