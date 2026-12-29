@@ -26,7 +26,7 @@ import {
   readOffsiteConfig,
   writeOffsiteConfig,
 } from './backup.mjs'
-import { formatBackupList, listBackups, restoreBackup } from './restore.mjs'
+import { classifyRestoreTarget, formatBackupList, listBackups, restoreBackup } from './restore.mjs'
 import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
 
 const [number, tools, mode, ...args] = process.argv.slice(2)
@@ -168,13 +168,18 @@ async function manageBackup(rest, release) {
   finalizeBackupRun({ etcDir: etc, backupsDir, backupDir: created.backupDir, manifest: created.manifest, kind, print })
 }
 
-async function manageRestore(rest, release, compose, hasLiveData) {
+async function manageRestore(rest, release, compose, owned) {
   const backupsDir = DEFAULT_BACKUP_DIR
   if (rest.includes('--list')) return print(formatBackupList(listBackups({ backupsDir })))
   const expectedPostgresMajor = parsePostgresMajor(release.postgres)
   const yes = rest.includes('--yes')
   const fromIdx = rest.indexOf('--from')
   const from = fromIdx >= 0 ? rest[fromIdx + 1] : undefined
+  const target = classifyRestoreTarget(owned)
+  if (target === 'partial' && from) {
+    stop('Zentra still has data volumes without zentra_db. Back up or remove them before restoring with --from.')
+  }
+  const hasLiveData = target === 'live'
   if (rest.includes('--test-latest')) {
     const latest = listBackups({ backupsDir }).find(item => item.valid)
     if (!latest) stop('No valid backup found to test.')
@@ -212,7 +217,7 @@ async function manageRestore(rest, release, compose, hasLiveData) {
 async function manage(compose, settings, owned) {
   const [action, option] = args
   if (action === 'backup') return manageBackup(args.slice(1), compose.release)
-  if (action === 'restore') return manageRestore(args.slice(1), compose.release, compose, owned.includes('zentra_db'))
+  if (action === 'restore') return manageRestore(args.slice(1), compose.release, compose, owned)
   if (action === 'address') {
     const rest = args.slice(1)
     const addresses = Object.values(os.networkInterfaces()).flat().filter(Boolean).map(item => item.address)

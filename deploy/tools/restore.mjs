@@ -313,6 +313,16 @@ function runIsolatedDatabaseCheck({
   }
 }
 
+// Classifies existing Docker volumes before restoring so a partial server state
+// (e.g. missing zentra_db while zentra_storage or zentra_db_config still exists)
+// is never mistaken for an empty server.
+export function classifyRestoreTarget(owned = []) {
+  const names = new Set(owned)
+  if (names.has('zentra_db')) return 'live'
+  if (names.size === 0) return 'empty'
+  return 'partial'
+}
+
 export async function restoreBackup({
   backupId,
   from,
@@ -454,6 +464,8 @@ export async function restoreBackup({
     }
 
     const emptyServer = Boolean(from && !hasLiveData)
+    const createdLiveVolumes = []
+    const etcExisted = fs.existsSync(etcDir)
 
     // 5. On an existing server, stop PostgreSQL and all services FIRST so the rollback copy
     //    captures a quiesced, consistent cluster with zero writes lost after copying.
@@ -483,16 +495,20 @@ export async function restoreBackup({
         try { compose('up') } catch { /* best effort restart */ }
         throw stageErr
       }
-    } else {
-      for (const [key, liveVol] of LIVE_VOLUMES) {
-        createLabeledLiveVolume({ key, volumeName: liveVol, run, secrets })
-      }
     }
 
-    // 6. Activate the verified restored volumes and settings. On any failure on an existing
-    //    server, stop any partially started services FIRST, then roll back the ENTIRE set
-    //    (including removing settings introduced only by the failed restore) before restarting.
+    // 6. Activate the verified restored volumes and settings. On any failure:
+    //    - On an existing server: stop any partially started services FIRST, then roll back
+    //      the ENTIRE set (including removing settings introduced only by the failed restore).
+    //    - On an empty server: remove newly created live volumes and any settings directory
+    //      created by this attempt so a retry starts cleanly instead of hitting partial state.
     try {
+      if (emptyServer) {
+        for (const [key, liveVol] of LIVE_VOLUMES) {
+          createLabeledLiveVolume({ key, volumeName: liveVol, run, secrets })
+          createdLiveVolumes.push(liveVol)
+        }
+      }
       for (const [key, liveVol] of LIVE_VOLUMES) {
         copyVolumeToVolume({
           fromVolume: tempVolumes[key],
@@ -538,6 +554,12 @@ export async function restoreBackup({
           )
         }
         try { compose('up') } catch { /* best effort restart after full rollback */ }
+      } else {
+        try { compose('stop') } catch { /* best effort before removing new live volumes */ }
+        removeVolumes(createdLiveVolumes)
+        if (!etcExisted) {
+          fs.rmSync(etcDir, { recursive: true, force: true })
+        }
       }
       throw switchErr
     }

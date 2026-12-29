@@ -9,6 +9,7 @@ import { createBackup } from './backup.mjs'
 import {
   ISOLATED_DB_SCRIPT,
   RESTORE_CLEANUP_SQL,
+  classifyRestoreTarget,
   listBackups,
   restoreBackup,
 } from './restore.mjs'
@@ -360,6 +361,48 @@ test('live stack is stopped before snapshotting rollback volumes and restarted i
 
   assert.ok(events.indexOf('compose:stop') < events.indexOf('stage:prev'))
   assert.ok(events.indexOf('stage:prev') < events.indexOf('compose:up'))
+})
+
+test('classifyRestoreTarget distinguishes empty, live, and partial volume states', () => {
+  assert.equal(classifyRestoreTarget([]), 'empty')
+  assert.equal(classifyRestoreTarget(['zentra_db']), 'live')
+  assert.equal(classifyRestoreTarget(['zentra_db', 'zentra_storage']), 'live')
+  assert.equal(classifyRestoreTarget(['zentra_storage']), 'partial')
+  assert.equal(classifyRestoreTarget(['zentra_db_config', 'zentra_storage']), 'partial')
+})
+
+test('failed empty-server restore removes newly created live volumes and settings so retry can proceed', async t => {
+  const fx = makeEnv(t)
+  const emptyEtc = path.join(fx.root, 'fresh-etc')
+  const removedVolumes = []
+  let forwardSwapCount = 0
+
+  await assert.rejects(
+    () => restoreBackup({
+      from: fx.created.backupDir,
+      etcDir: emptyEtc,
+      expectedPostgresMajor: 17,
+      expectedArch: 'x64',
+      hasLiveData: false,
+      yes: true,
+      compose: () => '',
+      run: (file, args) => {
+        if (args[0] === 'volume' && args[1] === 'rm') removedVolumes.push(args.at(-1))
+        const fromMount = args.find(arg => typeof arg === 'string' && arg.endsWith(':/from:ro'))
+        if (fromMount?.includes('_restore_')) {
+          forwardSwapCount++
+          if (forwardSwapCount === 2) return { status: 1, stdout: '', stderr: 'disk full' }
+        }
+        return { status: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }),
+    error => error.code === 'restore-switch-failed',
+  )
+
+  for (const vol of ['zentra_db', 'zentra_db_config', 'zentra_storage']) {
+    assert.ok(removedVolumes.includes(vol), `expected newly created ${vol} to be cleaned up`)
+  }
+  assert.equal(fs.existsSync(emptyEtc), false)
 })
 
 test('failed rollback does NOT restart Zentra on mixed volumes', async t => {

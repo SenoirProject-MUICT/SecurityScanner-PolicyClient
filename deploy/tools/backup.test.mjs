@@ -390,10 +390,31 @@ test('restic offsite config enforces accessible repo, private password and SSH f
     () => writeOffsiteConfig(fx.etcDir, {
       repository: '/mnt/offsite',
       passwordFile: pwFile,
-      allowedLocalRoots: ['/var/lib/zentra', '/etc/zentra'],
+      allowedLocalRoots: ['/var/lib/zentra'],
     }),
     refused('bad-offsite'),
   )
+  // Repositories inside etcDir or backupsDir are rejected so backups never copy themselves
+  assert.throws(
+    () => writeOffsiteConfig(fx.etcDir, {
+      repository: path.join(fx.etcDir, 'repo'),
+      passwordFile: pwFile,
+      backupsDir: fx.backupsDir,
+    }),
+    refused('bad-offsite'),
+  )
+  assert.throws(
+    () => writeOffsiteConfig(fx.etcDir, {
+      repository: path.join(fx.backupsDir, 'repo'),
+      passwordFile: pwFile,
+      backupsDir: fx.backupsDir,
+    }),
+    refused('bad-offsite'),
+  )
+  // Separate local folder outside etcDir and backupsDir is accepted
+  const localRepo = path.join(fx.root, 'restic-repo')
+  writeOffsiteConfig(fx.etcDir, { repository: localRepo, passwordFile: pwFile, backupsDir: fx.backupsDir })
+  assert.equal(readOffsiteConfig(fx.etcDir, { backupsDir: fx.backupsDir }).repository, localRepo)
 
   // Password file permissions checked
   fs.chmodSync(pwFile, 0o644)
@@ -498,6 +519,54 @@ test('finalizeBackupRun prunes local backups even when offsite upload fails', ()
     error => error.code === 'offsite-failed',
   )
   assert.equal(pruned, true)
+})
+
+test('finalizeBackupRun keeps local-only warning for local restic paths and sets offsite only for remotes', t => {
+  const backupsDir = folder(t)
+  const localDir = path.join(backupsDir, 'b-local')
+  const remoteDir = path.join(backupsDir, 'b-remote')
+  fs.mkdirSync(localDir, { recursive: true })
+  fs.mkdirSync(remoteDir, { recursive: true })
+
+  const localMessages = []
+  const localManifest = { id: 'b-local', offsite: false }
+  finalizeBackupRun({
+    etcDir: '/etc/zentra',
+    backupsDir,
+    backupDir: localDir,
+    manifest: localManifest,
+    kind: 'daily',
+    readOffsite: () => ({ repository: '/var/lib/zentra/restic-repo', passwordFile: '/etc/zentra/pw' }),
+    uploadOffsite: () => ({ ok: true }),
+    prune: () => {},
+    print: line => localMessages.push(line),
+  })
+  assert.equal(localManifest.offsite, false)
+  assert.equal(localManifest.localRestic, true)
+  assert.match(localMessages.join('\n'), /only on this server/i)
+  const localHealth = evaluateBackupHealth({
+    backups: [{ id: 'b-local', createdAt: '2026-12-29T01:30:00Z', offsite: localManifest.offsite, valid: true }],
+    offsiteConfig: { repository: '/var/lib/zentra/restic-repo', passwordFile: '/etc/zentra/pw' },
+    now: new Date('2026-12-29T02:00:00Z'),
+  })
+  assert.equal(localHealth.ok, false)
+  assert.ok(localHealth.warnings.some(w => /only on this server/i.test(w)))
+
+  const remoteMessages = []
+  const remoteManifest = { id: 'b-remote', offsite: false }
+  finalizeBackupRun({
+    etcDir: '/etc/zentra',
+    backupsDir,
+    backupDir: remoteDir,
+    manifest: remoteManifest,
+    kind: 'daily',
+    readOffsite: () => ({ repository: 'sftp:u@h:/r', passwordFile: '/etc/zentra/pw' }),
+    uploadOffsite: () => ({ ok: true }),
+    prune: () => {},
+    print: line => remoteMessages.push(line),
+  })
+  assert.equal(remoteManifest.offsite, true)
+  assert.match(remoteMessages.join('\n'), /Off-server copy saved/i)
 })
 
 test('pruneBackups skips symlinked and oversized manifests without throwing', t => {

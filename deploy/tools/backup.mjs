@@ -618,7 +618,7 @@ export function evaluateBackupHealth({ backups = [], offsiteConfig = null, now =
     }
   }
 
-  const hasOffsite = Boolean(offsiteConfig?.repository) && valid.some(item => item.offsite === true)
+  const hasOffsite = isRemoteRepository(offsiteConfig?.repository) && valid.some(item => item.offsite === true)
   if (!hasOffsite) {
     warnings.push('Backups exist only on this server. Add an off-server backup location.')
   }
@@ -637,26 +637,42 @@ export function formatBackupWarnings(health) {
   return health.warnings.map(warning => `Warning: ${warning}`).join('\n')
 }
 
-const ACCESSIBLE_CONTAINER_ROOTS = Object.freeze(['/var/lib/zentra', '/etc/zentra'])
+const ACCESSIBLE_CONTAINER_ROOTS = Object.freeze(['/var/lib/zentra'])
+const EXCLUDED_REPO_ROOTS = Object.freeze(['/etc/zentra', '/var/lib/zentra/backups', '/var/lib/zentra/update'])
+
+export function isRemoteRepository(repository) {
+  return typeof repository === 'string' && repository.startsWith('sftp:')
+}
+
+function isSameOrInsideRoot(targetPath, root) {
+  const rel = path.relative(path.resolve(root), path.resolve(targetPath))
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
 
 function isInsideRoot(targetPath, root) {
   const rel = path.relative(path.resolve(root), path.resolve(targetPath))
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
 }
 
-function validateRepository(repository, { allowedLocalRoots = ACCESSIBLE_CONTAINER_ROOTS } = {}) {
+function validateRepository(repository, {
+  allowedLocalRoots = ACCESSIBLE_CONTAINER_ROOTS,
+  excludedLocalRoots = EXCLUDED_REPO_ROOTS,
+} = {}) {
   if (typeof repository !== 'string' || !repository.length || repository.startsWith('-') || /[\s\0]/.test(repository)) {
-    fail('bad-offsite', 'Use a local folder under /var/lib/zentra or an SFTP address for off-server backups.')
+    fail('bad-offsite', 'Use a local folder under /var/lib/zentra (outside backups) or an SFTP address for off-server backups.')
   }
   if (repository.startsWith('/')) {
     const resolved = path.resolve(repository)
+    if (excludedLocalRoots.some(root => isSameOrInsideRoot(resolved, root))) {
+      fail('bad-offsite', 'Local restic repositories must be outside /etc/zentra and /var/lib/zentra/backups so backups never copy themselves.')
+    }
     if (!allowedLocalRoots.some(root => isInsideRoot(resolved, root))) {
-      fail('bad-offsite', 'Local off-server repositories must be inside /var/lib/zentra or /etc/zentra so Zentra can reach them.')
+      fail('bad-offsite', 'Local restic repositories must be inside /var/lib/zentra so Zentra can reach them.')
     }
     return resolved
   }
-  if (!repository.startsWith('sftp:')) {
-    fail('bad-offsite', 'Use a local folder under /var/lib/zentra or an SFTP address for off-server backups.')
+  if (!isRemoteRepository(repository)) {
+    fail('bad-offsite', 'Use a local folder under /var/lib/zentra (outside backups) or an SFTP address for off-server backups.')
   }
   return repository
 }
@@ -719,14 +735,24 @@ function sanitizeSshPath(filePath) {
   return filePath
 }
 
-export function writeOffsiteConfig(etcDir, { repository, passwordFile, sshKeyFile, knownHostsFile, allowedLocalRoots, allowedCredRoots }) {
+export function writeOffsiteConfig(etcDir, {
+  repository,
+  passwordFile,
+  sshKeyFile,
+  knownHostsFile,
+  backupsDir = DEFAULT_BACKUP_DIR,
+  allowedLocalRoots,
+  excludedLocalRoots,
+  allowedCredRoots,
+}) {
   const defaultCredRoots = etcDir === '/etc/zentra' ? ['/etc/zentra'] : [etcDir]
-  const repoRoots = allowedLocalRoots ?? (etcDir === '/etc/zentra' ? ACCESSIBLE_CONTAINER_ROOTS : [etcDir, path.dirname(etcDir)])
+  const repoRoots = allowedLocalRoots ?? (etcDir === '/etc/zentra' ? ACCESSIBLE_CONTAINER_ROOTS : [path.dirname(etcDir)])
+  const excludedRoots = excludedLocalRoots ?? [etcDir, backupsDir, '/var/lib/zentra/update']
   const credRoots = allowedCredRoots ?? defaultCredRoots
-  const validRepo = validateRepository(repository, { allowedLocalRoots: repoRoots })
+  const validRepo = validateRepository(repository, { allowedLocalRoots: repoRoots, excludedLocalRoots: excludedRoots })
   const validPasswordFile = checkPasswordFile(passwordFile, credRoots)
   const data = { format: 1, repository: validRepo, passwordFile: validPasswordFile }
-  if (validRepo.startsWith('sftp:')) {
+  if (isRemoteRepository(validRepo)) {
     const ssh = checkSshFiles({ sshKeyFile, knownHostsFile }, credRoots)
     data.sshKeyFile = sanitizeSshPath(ssh.sshKeyFile)
     data.knownHostsFile = sanitizeSshPath(ssh.knownHostsFile)
@@ -736,15 +762,16 @@ export function writeOffsiteConfig(etcDir, { repository, passwordFile, sshKeyFil
   return data
 }
 
-export function readOffsiteConfig(etcDir, { allowedLocalRoots } = {}) {
+export function readOffsiteConfig(etcDir, { backupsDir = DEFAULT_BACKUP_DIR, allowedLocalRoots, excludedLocalRoots } = {}) {
   const bytes = readFile(path.join(etcDir, OFFSITE_CONFIG_FILE), 16384, 'bad-offsite', { privateFile: true })
   if (!bytes) return null
-  const repoRoots = allowedLocalRoots ?? (etcDir === '/etc/zentra' ? ACCESSIBLE_CONTAINER_ROOTS : [etcDir, path.dirname(etcDir)])
+  const repoRoots = allowedLocalRoots ?? (etcDir === '/etc/zentra' ? ACCESSIBLE_CONTAINER_ROOTS : [path.dirname(etcDir)])
+  const excludedRoots = excludedLocalRoots ?? [etcDir, backupsDir, '/var/lib/zentra/update']
   try {
     const data = JSON.parse(bytes.toString())
     if (data && data.format === 1 && typeof data.repository === 'string' && typeof data.passwordFile === 'string') {
       const cfg = {
-        repository: validateRepository(data.repository, { allowedLocalRoots: repoRoots }),
+        repository: validateRepository(data.repository, { allowedLocalRoots: repoRoots, excludedLocalRoots: excludedRoots }),
         passwordFile: data.passwordFile,
       }
       if (typeof data.sshKeyFile === 'string') cfg.sshKeyFile = data.sshKeyFile
@@ -801,11 +828,18 @@ export function finalizeBackupRun({
   print = () => {},
 }) {
   try {
-    if (readOffsite(etcDir)) {
+    const cfg = readOffsite(etcDir)
+    if (cfg) {
       uploadOffsite({ etcDir, backupDir })
-      manifest.offsite = true
+      if (isRemoteRepository(cfg.repository)) {
+        manifest.offsite = true
+        print('Off-server copy saved.')
+      } else {
+        manifest.offsite = false
+        manifest.localRestic = true
+        print('Local restic snapshot saved. Backups are still only on this server.')
+      }
       writeAtomic(path.join(backupDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600 })
-      print('Off-server copy saved.')
     }
   } finally {
     if (['daily', 'weekly', 'pre-update'].includes(kind)) {
