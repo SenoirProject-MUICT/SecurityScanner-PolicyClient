@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { ApiError } from '@/libs/api/client'
 import { formatHourMinute } from '@/libs/format'
+import { apiErrorMessage } from '@/libs/i18n/api-errors'
 import { notificationChannels } from '@/libs/notification-channels/api'
 import { useNotificationChannelActions } from '@/libs/notification-channels/hooks'
 import {
@@ -35,8 +36,7 @@ type Props = {
 }
 
 function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) return error.message || fallback
-  if (error instanceof Error && error.message) return error.message
+  if (error instanceof Error || (typeof error === 'object' && error !== null)) return apiErrorMessage(error, { fallback })
   return fallback
 }
 

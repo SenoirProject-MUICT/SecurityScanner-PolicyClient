@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { formatShortDateTime } from '@/libs/format'
+import { apiErrorMessage } from '@/libs/i18n/api-errors'
 import { useNotificationChannelActions } from '@/libs/notification-channels/hooks'
 import { CHANNEL_PROVIDER_LABEL, formatChannelHandle } from '@/libs/notification-channels/events'
 import type { NotificationChannel } from '@/libs/notification-channels/types'
@@ -84,11 +85,7 @@ export function ChannelDetail({
       setDraft(null)
       setActionNotice('Channel saved.')
     } catch (error) {
-      setSaveError(
-        error instanceof Error && error.message
-          ? error.message
-          : 'Couldn’t save your changes. They are still here. Check your connection and try again.',
-      )
+      setSaveError(apiErrorMessage(error, { fallback: 'Couldn’t save your changes. They are still here. Check your connection and try again.' }))
     }
   }
 
@@ -105,7 +102,7 @@ export function ChannelDetail({
         setSaveError(result.errorDetail || `Test message failed in ${providerName}.`)
       }
     } catch (error) {
-      setSaveError(error instanceof Error && error.message ? error.message : 'Couldn’t send a test message.')
+      setSaveError(apiErrorMessage(error, { fallback: 'Couldn’t send a test message.' }))
     }
   }
 
@@ -124,7 +121,7 @@ export function ChannelDetail({
         setActionNotice(`${handle} is paused.`)
       }
     } catch (error) {
-      setSaveError(error instanceof Error && error.message ? error.message : 'Couldn’t update the channel.')
+      setSaveError(apiErrorMessage(error, { fallback: 'Couldn’t update the channel.' }))
     }
   }
 
@@ -136,7 +133,7 @@ export function ChannelDetail({
       toast.success(`${handle} disconnected`)
       onDeleted()
     } catch (error) {
-      setDisconnectError(error instanceof Error && error.message ? error.message : 'Couldn’t disconnect this channel. Try again.')
+      setDisconnectError(apiErrorMessage(error, { fallback: 'Couldn’t disconnect this channel. Try again.' }))
     }
   }
 

@@ -1,5 +1,9 @@
+import i18n from '../i18n/index.ts'
 import { formatMonthDayAutoYear, formatMonthDayYear, formatShortDateTime, formatTime, formatWeekdayShort, toDate, type DateInput } from './dates.ts'
 import { getLanguage } from './language.ts'
+
+const tr = (key: string, language: string, params?: Record<string, unknown>): string =>
+  (i18n.t as unknown as (key: string, options?: Record<string, unknown>) => string)(`errors:notifications.time.${key}`, { ...(params ?? {}), lng: language })
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -18,24 +22,28 @@ function relativeFormat() {
   return formatter
 }
 
-/** `Today`, `Yesterday`, `Earlier` for notification groups. */
-export function dayGroup(value: DateInput, now: Date = new Date()): 'Today' | 'Yesterday' | 'Earlier' {
+function dayGroupKey(value: DateInput, now: Date): 'today' | 'yesterday' | 'earlier' {
   const date = toDate(value)
-  if (!date) return 'Earlier'
+  if (!date) return 'earlier'
   const days = Math.round((startOfDay(now) - startOfDay(date)) / DAY)
-  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : 'Earlier'
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : 'earlier'
+}
+
+/** `Today`, `Yesterday`, `Earlier` for notification groups (localized). */
+export function dayGroup(value: DateInput, now: Date = new Date(), language: string = i18n.language): string {
+  return tr(dayGroupKey(value, now), language)
 }
 
 /** Notifications: `Just now`, `4 min ago`, `1 h ago`, `Yesterday`, `Mon`, then `Dec 9` (`Dec 9, 2026`). */
-export function relativeTimeShort(value: DateInput, now: Date = new Date()): string {
+export function relativeTimeShort(value: DateInput, now: Date = new Date(), language: string = i18n.language): string {
   const date = toDate(value)
   if (!date) return ''
   const age = now.getTime() - date.getTime()
-  if (age < MINUTE) return 'Just now'
-  if (age < HOUR) return `${Math.floor(age / MINUTE)} min ago`
-  if (dayGroup(date, now) === 'Today') return `${Math.floor(age / HOUR)} h ago`
+  if (age < MINUTE) return tr('justNow', language)
+  if (age < HOUR) return tr('minutesAgo', language, { count: Math.floor(age / MINUTE) })
+  if (dayGroupKey(date, now) === 'today') return tr('hoursAgo', language, { count: Math.floor(age / HOUR) })
   const days = Math.round((startOfDay(now) - startOfDay(date)) / DAY)
-  if (days === 1) return 'Yesterday'
+  if (days === 1) return tr('yesterday', language)
   if (days < 7) return formatWeekdayShort(date)
   return formatMonthDayAutoYear(date, now)
 }
