@@ -43,8 +43,8 @@ export const apiAuthService: AuthService = {
     notifyApiAuthChange(result.user)
     return tryRefreshCurrentUser(result.user, snapshot)
   },
-  async signUp(email, password, name) {
-    const result = await apiRequest<AuthResult>(ApiRoute.auth.signUp, { method: HttpMethod.Post, data: { email, password, name } }, false)
+  async signUp(email, password, name, registration) {
+    const result = await apiRequest<AuthResult>(ApiRoute.auth.signUp, { method: HttpMethod.Post, data: { email, password, name, ...registration } }, false)
     if (!result.session) {
       notifyApiAuthChange(null)
       return null

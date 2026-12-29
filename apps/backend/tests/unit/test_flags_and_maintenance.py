@@ -104,7 +104,7 @@ def test_list_flags_returns_launch_flags_with_overrides(owner_client, monkeypatc
     response = client.get("/api/v1/platform/flags")
     assert response.status_code == 200
     flags = response.json()
-    assert [f["key"] for f in flags] == ["draftWithAi", "notifications"]
+    assert [f["key"] for f in flags] == ["draftWithAi", "notifications", *REGISTRATION_KEYS]
     assert flags[0]["enabled"] is False
     assert flags[0]["isDefault"] is False
     assert flags[0]["updatedAt"] == "2026-12-18T10:00:00Z"
@@ -132,7 +132,8 @@ def test_get_features_returns_booleans_only(owner_client, monkeypatch):
 REGISTRATION_KEYS = ["openRegistration", "allowWorkspaceCreationWhenClosed"]
 
 
-def test_registration_switches_are_hidden_and_cannot_be_written_yet(owner_client, monkeypatch):
+def test_registration_switches_are_hidden_when_disabled(owner_client, monkeypatch):
+    monkeypatch.setattr(feature_flags, "OFFER_REGISTRATION_SWITCHES", False)
     client, _ = owner_client
     writes = []
     stored = [{"key": "openRegistration", "enabled": True, "updated_at": None}]
@@ -149,10 +150,9 @@ def test_registration_switches_are_hidden_and_cannot_be_written_yet(owner_client
     assert not set(REGISTRATION_KEYS) & set(client.get("/api/v1/features").json())
 
 
-def test_one_setting_offers_the_registration_switches(owner_client, monkeypatch):
+def test_platform_owner_can_manage_registration_switches(owner_client, monkeypatch):
     client, _ = owner_client
     writes = []
-    monkeypatch.setattr(feature_flags, "OFFER_REGISTRATION_SWITCHES", True)
     monkeypatch.setattr(feature_flags.repository, "list_overrides", lambda: [])
     monkeypatch.setattr(
         feature_flags.repository,

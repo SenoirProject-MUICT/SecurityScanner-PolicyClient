@@ -9,7 +9,7 @@ import type {
   EmailServiceItem,
   EmailSettings,
   EmailTestResult,
-  FeatureKey,
+  PlatformFlagKey,
   FeatureMap,
   NewEmailServiceInput,
   PasswordResetLinkResult,
@@ -74,7 +74,7 @@ function readEmailSettings(): EmailSettings {
 const mockEmailTests = new Map<string, EmailTestResult>()
 
 type FlagSpec = {
-  key: FeatureKey
+  key: PlatformFlagKey
   name: string
   description: string
   offEffect: string
@@ -95,6 +95,20 @@ const REGISTRY: FlagSpec[] = [
     description: 'The bell in the sidebar, with review and policy updates.',
     offEffect: 'While off, the bell is hidden.',
     default: true,
+  },
+  {
+    key: 'openRegistration',
+    name: 'Open registration',
+    description: 'Anyone who can open this Zentra can create an account.',
+    offEffect: 'While off, people need an invite link or a join code.',
+    default: true,
+  },
+  {
+    key: 'allowWorkspaceCreationWhenClosed',
+    name: 'Everyone can create workspaces',
+    description: 'Signed-in people can create workspaces.',
+    offEffect: 'While off and registration is closed, only you can create workspaces.',
+    default: false,
   },
 ]
 
@@ -212,7 +226,7 @@ export const mockPlatformService: PlatformService = {
     })
   },
 
-  async setFlag(key: FeatureKey, enabled: boolean, note?: string | null): Promise<PlatformFlag> {
+  async setFlag(key: PlatformFlagKey, enabled: boolean, note?: string | null): Promise<PlatformFlag> {
     await simulateMockLoading()
     const err = read(FLAGS_ERR_KEY)
     if (err === '403') {

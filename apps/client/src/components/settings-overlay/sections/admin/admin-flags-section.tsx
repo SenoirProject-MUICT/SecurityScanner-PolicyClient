@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { usePlatformFlags, useSetPlatformFlag } from '@/libs/platform/hooks'
-import type { FeatureKey, PlatformFlag } from '@/libs/platform/types'
+import type { PlatformFlagKey, PlatformFlag } from '@/libs/platform/types'
 import { SectionHeader } from '../../section-header'
 import { sectionById } from '../../sections'
 import { AdminLostAccess } from './admin-lost-access'
@@ -15,8 +15,8 @@ const GENERIC_SAVE_ERROR = 'Couldn’t save. Check your connection and try again
 export default function AdminFlagsSection() {
   const query = usePlatformFlags()
   const toggle = useSetPlatformFlag()
-  const [savingKey, setSavingKey] = useState<FeatureKey | null>(null)
-  const [errors, setErrors] = useState<Partial<Record<FeatureKey, string>>>({})
+  const [savingKey, setSavingKey] = useState<PlatformFlagKey | null>(null)
+  const [errors, setErrors] = useState<Partial<Record<PlatformFlagKey, string>>>({})
   const [statusMessage, setStatusMessage] = useState('')
   const [lostAccess, setLostAccess] = useState(false)
 
@@ -87,11 +87,15 @@ export default function AdminFlagsSection() {
     )
   }
 
+  const openRegistration = query.data.some((flag) => flag.key === 'openRegistration' && flag.enabled)
+
   return (
     <>
       {header}
       <div className="adm-flag-list">
         {query.data.map((flag) => {
+          const alwaysOn = flag.key === 'allowWorkspaceCreationWhenClosed' && openRegistration
+          const enabled = alwaysOn || flag.enabled
           const isSaving = savingKey === flag.key
           const error = errors[flag.key]
           const switchId = `adm-flag-${flag.key}`
@@ -101,16 +105,16 @@ export default function AdminFlagsSection() {
               <div>
                 <label htmlFor={switchId} className="adm-flag-name">{flag.name}</label>
                 <p className="adm-flag-desc">{flag.description}</p>
-                <p className="adm-flag-effect">{flag.offEffect}</p>
+                <p className="adm-flag-effect">{alwaysOn ? 'Always on while open registration is on.' : flag.offEffect}</p>
               </div>
-              <div className={`adm-flag-control${flag.enabled ? ' is-on' : ''}${isSaving ? ' is-busy' : ''}`}>
-                <span aria-hidden="true">{isSaving ? 'Saving…' : flag.enabled ? 'On' : 'Off'}</span>
+              <div className={`adm-flag-control${enabled ? ' is-on' : ''}${isSaving ? ' is-busy' : ''}`}>
+                <span aria-hidden="true">{isSaving ? 'Saving…' : enabled ? 'On' : 'Off'}</span>
                 <Switch
                   id={switchId}
                   aria-label={flag.name}
                   aria-describedby={error ? errorId : undefined}
-                  checked={flag.enabled}
-                  disabled={isSaving}
+                  checked={enabled}
+                  disabled={isSaving || alwaysOn || savingKey !== null}
                   onCheckedChange={(checked) => handleToggle(flag, checked)}
                 />
               </div>

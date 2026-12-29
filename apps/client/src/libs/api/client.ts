@@ -111,6 +111,9 @@ function expireSession() {
 const CREDENTIAL_PATHS = new Set<string>([
   ApiRoute.auth.signIn,
   ApiRoute.auth.signUp,
+  ApiRoute.auth.registrationEmail,
+  ApiRoute.auth.inspectRegistrationEmail,
+  ApiRoute.setup.ownerAccount,
   ApiRoute.auth.changePassword,
   ApiRoute.auth.emailConfirmationComplete,
   ApiRoute.auth.passwordResets,

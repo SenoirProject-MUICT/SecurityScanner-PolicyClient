@@ -55,3 +55,10 @@ export async function createOwner(page: Page, { name = 'Alex Morgan', email = 'a
 export async function expectNoPermission(page: Page) {
   await expect(heading(page, "You don't have permission to view this page")).toBeVisible()
 }
+
+export async function finishRegistrationAndSkipEmail(page: Page) {
+  await expect(heading(page, 'Who can register?')).toBeVisible()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(heading(page, 'Connect email')).toBeVisible()
+  await page.getByRole('button', { name: 'Skip for now' }).click()
+}

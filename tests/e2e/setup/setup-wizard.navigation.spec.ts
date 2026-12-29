@@ -15,13 +15,13 @@ test('after the claim there is no way back and a reload resumes @regression', as
   await openSetup(page)
   await enterSetupCode(page)
   await createOwner(page)
-  await expect(heading(page, 'Connect GitHub')).toBeVisible()
+  await expect(heading(page, 'Who can register?')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Setup code' })).toHaveCount(0)
   await expect(page.getByText('Steps 1 and 2 are final.')).toBeVisible()
 
   await page.reload()
 
-  await expect(heading(page, 'Connect GitHub')).toBeVisible()
+  await expect(heading(page, 'Who can register?')).toBeVisible()
   await expect(page.getByText('Steps 1 and 2 are final.')).toBeVisible()
 
   await page.goBack().catch(() => undefined)
