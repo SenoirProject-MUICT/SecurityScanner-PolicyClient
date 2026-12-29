@@ -254,7 +254,7 @@ def test_assisted_recovery_enforces_24h_wait_cancel_completion_and_audit(person)
             p_enrollment_id=enroll1,
             p_expires_at=(datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
         )
-        step_now = int(datetime.now(UTC).timestamp()) // 30
+        step_now = (int(datetime.now(UTC).timestamp()) // 30) + 10
         c1 = _rpc(
             "mfa_confirm_enrollment",
             p_user=alice.id,
