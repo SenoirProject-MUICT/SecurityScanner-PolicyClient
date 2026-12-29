@@ -75,6 +75,7 @@ def cli_env(monkeypatch):
         reset_pending=False,
         auth_status=200,
         auth_body={},
+        auth_error=None,
         auth_calls=auth_calls,
         rpc_calls=rpc_calls,
         rpc_answers={},
@@ -89,6 +90,8 @@ def cli_env(monkeypatch):
 
     def handle_auth(request: httpx.Request) -> httpx.Response:
         auth_calls.append(request)
+        if state.auth_error is not None:
+            raise state.auth_error
         return httpx.Response(state.auth_status, json=state.auth_body)
 
     real_client = httpx.Client
@@ -99,6 +102,11 @@ def cli_env(monkeypatch):
             Client=lambda **kw: real_client(transport=httpx.MockTransport(handle_auth), **kw),
             RequestError=httpx.RequestError,
             HTTPError=httpx.HTTPError,
+            ConnectError=httpx.ConnectError,
+            ConnectTimeout=httpx.ConnectTimeout,
+            PoolTimeout=httpx.PoolTimeout,
+            UnsupportedProtocol=httpx.UnsupportedProtocol,
+            InvalidURL=httpx.InvalidURL,
         ),
     )
     monkeypatch.setattr(platform_cli, "get_admin_client", lambda: state.admin)
@@ -221,6 +229,97 @@ def test_reset_owner_password_handles_auth_rejection_without_leaking_password(
     err = capsys.readouterr().err
     assert "SuperSecretPass9!" not in err
     assert cli_env.admin.tables.get("platform_audit_log", []) == []
+
+
+def test_reset_owner_password_distinguishes_audit_failure_after_commit(
+    cli_env, monkeypatch, capsys
+):
+    answers = iter(["CorrectHorse9!", "CorrectHorse9!"])
+    monkeypatch.setattr(getpass, "getpass", lambda _p="": next(answers))
+
+    def boom(_name):
+        raise RuntimeError("audit insert failed")
+
+    monkeypatch.setattr(cli_env.admin, "table", boom)
+
+    code = platform_cli.main(["reset-owner-password"])
+    assert code == platform_cli.EXIT_AUDIT_FAILED
+    assert len(cli_env.auth_calls) == 1
+    err = capsys.readouterr().err
+    assert "audit log" in err.lower()
+    assert "CorrectHorse9!" not in err
+
+
+def test_reset_owner_password_distinguishes_pre_send_and_unknown_auth_outcomes(
+    cli_env, monkeypatch, capsys
+):
+    # Pre-send failure: definitely nothing changed.
+    answers = iter(["CorrectHorse9!", "CorrectHorse9!"])
+    monkeypatch.setattr(getpass, "getpass", lambda _p="": next(answers))
+    cli_env.auth_error = httpx.ConnectError("refused")
+    assert platform_cli.main(["reset-owner-password"]) == platform_cli.EXIT_FAILED
+    assert "nothing was changed" in capsys.readouterr().err.lower()
+
+    # Read timeout: request may have committed on Auth.
+    answers = iter(["CorrectHorse9!", "CorrectHorse9!"])
+    monkeypatch.setattr(getpass, "getpass", lambda _p="": next(answers))
+    cli_env.auth_error = httpx.ReadTimeout("timed out")
+    assert platform_cli.main(["reset-owner-password"]) == platform_cli.EXIT_OUTCOME_UNKNOWN
+    err = capsys.readouterr().err.lower()
+    assert "may have been saved" in err
+    assert "nothing was changed" not in err
+
+    # 5xx response: outcome is unknown.
+    answers = iter(["CorrectHorse9!", "CorrectHorse9!"])
+    monkeypatch.setattr(getpass, "getpass", lambda _p="": next(answers))
+    cli_env.auth_error = None
+    cli_env.auth_status = 502
+    assert platform_cli.main(["reset-owner-password"]) == platform_cli.EXIT_OUTCOME_UNKNOWN
+    err = capsys.readouterr().err.lower()
+    assert "may have been saved" in err
+    assert "nothing was changed" not in err
+
+
+def test_reset_owner_password_rechecks_ownership_and_detects_mid_update_transfer(
+    cli_env, monkeypatch, capsys
+):
+    other_owner = "99999999-9999-9999-9999-999999999999"
+
+    # Mismatch against --expected-owner before prompting.
+    assert platform_cli.main(["reset-owner-password", "--expected-owner", other_owner]) == 1
+    assert cli_env.auth_calls == []
+    assert "changed" in capsys.readouterr().err.lower()
+
+    # Ownership transferred while the prompt was open: refuse before calling Auth.
+    answers = iter(["CorrectHorse9!", "CorrectHorse9!"])
+
+    def transfer_during_prompt(_p=""):
+        cli_env.owner_id = other_owner
+        return next(answers)
+
+    monkeypatch.setattr(getpass, "getpass", transfer_during_prompt)
+    cli_env.owner_id = OWNER_ID
+    assert platform_cli.main(["reset-owner-password", "--expected-owner", OWNER_ID]) == 1
+    assert cli_env.auth_calls == []
+    assert "nothing was changed" in capsys.readouterr().err.lower()
+
+    # Ownership transferred between prompt recheck and post-PUT check.
+    cli_env.owner_id = OWNER_ID
+    answers = iter(["CorrectHorse9!", "CorrectHorse9!"])
+    monkeypatch.setattr(getpass, "getpass", lambda _p="": next(answers))
+    reads = iter([OWNER_ID, OWNER_ID, other_owner])
+    monkeypatch.setattr(
+        setup_repo,
+        "read",
+        lambda: setup_repo.SetupRow(next(reads), None, None),
+    )
+    code = platform_cli.main(["reset-owner-password", "--expected-owner", OWNER_ID])
+    assert code == platform_cli.EXIT_OWNER_CHANGED
+    assert len(cli_env.auth_calls) == 1
+    assert cli_env.auth_calls[0].url.path == f"/auth/v1/admin/users/{OWNER_ID}"
+    audits = cli_env.admin.tables.get("platform_audit_log", [])
+    assert audits[-1]["after"]["ownerChangedDuringReset"] is True
+    assert "transferred" in capsys.readouterr().err.lower()
 
 
 # --- reset-password <email> ---

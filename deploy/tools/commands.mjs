@@ -7,6 +7,10 @@ export const COMMAND_HELP =
 
 const SERVER_COMMANDS = new Set(['reset-owner', 'reset-password', 'convert-pictures', 'mail-relay'])
 const EMAIL_PATTERN = /^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/
+const OWNER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const EXIT_AUDIT_FAILED = 10
+const EXIT_OUTCOME_UNKNOWN = 11
+const EXIT_OWNER_CHANGED = 12
 const CONTROL_CHAR = /[\x00-\x1f\x7f]/
 const MAIL_RELAY_VALUE_FLAGS = new Set([
   '--provider', '--label', '--from-email', '--from-name', '--region',
@@ -106,11 +110,58 @@ export async function runServerCommand({ action, args = [], compose, print = con
   const cliArgs = validateCommandArgs(action, args)
 
   if (action === 'reset-owner') {
+    const rawOwner = (compose('readOwner') ?? '').trim()
+    if (!rawOwner) {
+      fail('command', 'No Platform owner is set up yet. Open Zentra with the setup code first.')
+    }
+    if (!OWNER_UUID.test(rawOwner)) {
+      fail('command', 'Could not read a valid Platform owner ID.')
+    }
+    const ownerId = rawOwner.toLowerCase()
     const interactive = !cliArgs.includes('--password-stdin')
-    compose('resetOwnerPassword', undefined, { cliArgs, interactive })
+    let outcome = 'ok'
     try {
-      compose('endOwnerLinks')
+      compose('resetOwnerPassword', undefined, {
+        cliArgs: [...cliArgs, '--expected-owner', ownerId],
+        interactive,
+      })
+    } catch (error) {
+      if (error?.exitStatus === EXIT_AUDIT_FAILED) outcome = 'audit-failed'
+      else if (error?.exitStatus === EXIT_OUTCOME_UNKNOWN) outcome = 'unknown'
+      else if (error?.exitStatus === EXIT_OWNER_CHANGED) outcome = 'owner-changed'
+      else throw error
+    }
+    let cleanupFailed = false
+    try {
+      compose('endOwnerLinks', undefined, { ownerId })
     } catch {
+      cleanupFailed = true
+    }
+    if (outcome === 'owner-changed') {
+      fail(
+        'command',
+        cleanupFailed
+          ? 'The Platform owner role transferred during the update. The previous owner password was updated, but ending their sessions and open links failed. The current Platform owner still has their old password.'
+          : 'The Platform owner role transferred during the update. The previous owner password was updated and their sessions and open links were ended. The current Platform owner still has their old password.',
+      )
+    }
+    if (outcome === 'unknown') {
+      fail(
+        'command',
+        cleanupFailed
+          ? 'Could not confirm whether the Platform owner password was updated, and ending sessions and open links failed. Check which password works and finish cleaning up the database.'
+          : 'Could not confirm whether the Platform owner password was updated. Sessions and open links for that account were ended. Check which password works.',
+      )
+    }
+    if (outcome === 'audit-failed') {
+      fail(
+        'command',
+        cleanupFailed
+          ? 'The Platform owner password was updated, but writing the platform audit log entry and ending sessions and open links both failed. Check the database and try again.'
+          : 'The Platform owner password was updated and their sessions and open links were ended, but the platform audit log entry could not be written.',
+      )
+    }
+    if (cleanupFailed) {
       fail('command', 'The Platform owner password was updated, but ending sessions and open links failed. Check the database and try again.')
     }
     print('The Platform owner password was updated. All sessions and open links were ended.')

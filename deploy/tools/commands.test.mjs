@@ -60,27 +60,70 @@ test('mail-relay allowlists status and safe set flags and refuses secrets in arg
   assert.throws(() => validateCommandArgs('mail-relay', ['unknown']), /help/i)
 })
 
-test('runServerCommand for reset-owner updates the password then ends all owner sessions and links', async () => {
+const OWNER_ID = '11111111-1111-1111-1111-111111111111'
+
+test('runServerCommand for reset-owner reads owner, checks expected owner, and ends links for that exact owner', async () => {
   const calls = []
   const output = []
   const compose = (action, service, options) => {
     calls.push({ action, service, options })
-    return ''
+    return action === 'readOwner' ? `${OWNER_ID}\n` : ''
   }
   await runServerCommand({ action: 'reset-owner', args: [], compose, print: msg => output.push(msg) })
-  assert.deepEqual(calls.map(c => c.action), ['resetOwnerPassword', 'endOwnerLinks'])
-  assert.equal(calls[0].options.interactive, true)
+  assert.deepEqual(calls.map(c => c.action), ['readOwner', 'resetOwnerPassword', 'endOwnerLinks'])
+  assert.equal(calls[1].options.interactive, true)
+  assert.deepEqual(calls[1].options.cliArgs, ['--expected-owner', OWNER_ID])
+  assert.deepEqual(calls[2].options, { ownerId: OWNER_ID })
   assert.match(output.join('\n'), /sessions and open links were ended/i)
 })
 
-test('runServerCommand for reset-owner does not end links if password update fails', async () => {
+test('runServerCommand for reset-owner refuses when no owner exists or ID is invalid', async () => {
+  const calls = []
+  await assert.rejects(
+    () => runServerCommand({
+      action: 'reset-owner', args: [], print: () => {},
+      compose: action => { calls.push(action); return '\n' },
+    }),
+    /no platform owner/i,
+  )
+  assert.deepEqual(calls, ['readOwner'])
+})
+
+test('runServerCommand for reset-owner does not end links if password update is rejected before write', async () => {
   const calls = []
   const compose = action => {
     calls.push(action)
-    if (action === 'resetOwnerPassword') throw new Error('failed')
+    if (action === 'readOwner') return OWNER_ID
+    if (action === 'resetOwnerPassword') {
+      throw Object.assign(new Error('rejected'), { code: 'compose-failed', exitStatus: 1 })
+    }
   }
   await assert.rejects(() => runServerCommand({ action: 'reset-owner', args: [], compose, print: () => {} }))
-  assert.deepEqual(calls, ['resetOwnerPassword'])
+  assert.deepEqual(calls, ['readOwner', 'resetOwnerPassword'])
+})
+
+test('runServerCommand for reset-owner still ends links for the exact owner on audit failure, unknown outcome, and mid-update transfer', async () => {
+  for (const [exitStatus, pattern] of [
+    [10, /audit log entry could not be written/i],
+    [11, /could not confirm.*check which password works/i],
+    [12, /transferred during the update.*still has their old password/i],
+  ]) {
+    const calls = []
+    const compose = (action, _service, options) => {
+      calls.push({ action, options })
+      if (action === 'readOwner') return OWNER_ID
+      if (action === 'resetOwnerPassword') {
+        throw Object.assign(new Error('partial'), { code: 'compose-failed', exitStatus })
+      }
+      return ''
+    }
+    await assert.rejects(
+      () => runServerCommand({ action: 'reset-owner', args: [], compose, print: () => {} }),
+      pattern,
+    )
+    assert.deepEqual(calls.map(c => c.action), ['readOwner', 'resetOwnerPassword', 'endOwnerLinks'])
+    assert.deepEqual(calls[2].options, { ownerId: OWNER_ID })
+  }
 })
 
 test('runServerCommand routes reset-password, convert-pictures, and mail-relay to compose', async () => {
@@ -141,23 +184,52 @@ test('runCompose passes interactive stdio for prompts, adds -T otherwise, and re
   )
 })
 
-test('runCompose endOwnerLinks ends sessions, open links, and queued emails without deleting verified email', t => {
+test('runCompose endOwnerLinks targets the exact passed ownerId via psql variable and stdin', t => {
   const etcDir = folder(t)
   writeSettings(etcDir, { address: 'a.company.com', connection: 'auto' })
   ensureSecrets(etcDir)
   const releaseDir = releaseFolder(t)
   const release = verifyRelease({ dir: releaseDir, tag: 'v1.4.0', run: () => ({ status: 0 }) })
-  let sql = ''
-  const run = (_file, args) => {
-    sql = args.at(-1)
+  let seenArgs = []
+  let seenOptions = {}
+  const run = (_file, args, options) => {
+    seenArgs = args
+    seenOptions = options
     return { status: 0, stdout: '', stderr: '' }
   }
-  runCompose({ etcDir, releaseDir, release, action: 'endOwnerLinks', run })
-  assert.match(sql, /select owner_id into v_owner from public\.platform_setup where singleton/)
+  assert.throws(
+    () => runCompose({ etcDir, releaseDir, release, action: 'endOwnerLinks', run }),
+    error => error.code === 'bad-command',
+  )
+  assert.throws(
+    () => runCompose({ etcDir, releaseDir, release, action: 'endOwnerLinks', ownerId: 'not-a-uuid', run }),
+    error => error.code === 'bad-command',
+  )
+  runCompose({ etcDir, releaseDir, release, action: 'endOwnerLinks', ownerId: OWNER_ID, run })
+  assert.deepEqual(seenArgs.slice(-2), ['-v', 'owner_id=' + OWNER_ID])
+  assert.ok(!seenArgs.includes('-c'))
+  const sql = seenOptions.input
+  assert.match(sql, /set_config\('zentra\.reset_owner_id', :'owner_id', true\)/)
+  assert.doesNotMatch(sql, /platform_setup/)
   assert.match(sql, /delete from auth\.sessions where user_id = v_owner/)
   assert.match(sql, /purpose = 'email_confirmation' and verified_at is null/)
   assert.match(sql, /purpose = 'password_reset' and issuer = v_owner/)
   assert.match(sql, /delete from zentra_joins\.email_proofs/)
   assert.match(sql, /update public\.workspace_email_invites/)
   assert.match(sql, /perform public\.close_email/)
+})
+
+test('runCompose preserves non-zero exitStatus on compose-failed errors', t => {
+  const etcDir = folder(t)
+  writeSettings(etcDir, { address: 'a.company.com', connection: 'auto' })
+  ensureSecrets(etcDir)
+  const releaseDir = releaseFolder(t)
+  const release = verifyRelease({ dir: releaseDir, tag: 'v1.4.0', run: () => ({ status: 0 }) })
+  assert.throws(
+    () => runCompose({
+      etcDir, releaseDir, release, action: 'resetOwnerPassword', interactive: false,
+      run: () => ({ status: 10, stdout: '', stderr: '' }),
+    }),
+    error => error.code === 'compose-failed' && error.exitStatus === 10,
+  )
 })

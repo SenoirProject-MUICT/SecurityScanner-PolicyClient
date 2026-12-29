@@ -38,15 +38,18 @@ begin
   end if;
 end $$;`
 
-const END_OWNER_LINKS_SQL = `do $$
+const OWNER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const END_OWNER_LINKS_SQL = `begin;
+select set_config('zentra.reset_owner_id', :'owner_id', true);
+do $$
 declare
-  v_owner uuid;
+  v_owner uuid := current_setting('zentra.reset_owner_id')::uuid;
   v_email text;
   v_job uuid;
 begin
-  select owner_id into v_owner from public.platform_setup where singleton;
-  if v_owner is null then
-    raise exception 'no_platform_owner';
+  if not exists (select 1 from auth.users where id = v_owner) then
+    raise exception 'unknown_owner';
   end if;
   select lower(btrim(email)) into v_email from auth.users where id = v_owner;
   if to_regclass('auth.sessions') is not null then
@@ -103,7 +106,9 @@ begin
       perform public.close_email(v_job, 'cancelled', 'configuration_changed');
     end loop;
   end if;
-end $$;`
+end $$;
+commit;
+`
 
 const cliActions = new Set(['resetOwnerPassword', 'resetPassword', 'convertPictures', 'mailRelay'])
 
@@ -113,7 +118,9 @@ const actions = {
   mark: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c',
     "insert into public.feature_flags (key, enabled) values ('openRegistration', false) on conflict (key) do update set enabled = false"],
   endLinks: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c', END_LINKS_SQL],
-  endOwnerLinks: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c', END_OWNER_LINKS_SQL],
+  readOwner: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c',
+    'select owner_id from public.platform_setup where singleton'],
+  endOwnerLinks: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres'],
   code: ['exec', '-T', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'setup-code'],
   resetOwnerPassword: ['exec', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'reset-owner-password'],
   resetPassword: ['exec', '-T', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'reset-password'],
@@ -154,7 +161,10 @@ function composeFailure(action, { error, status, signal, stderr }) {
   if (error?.code === 'ENOBUFS') fail('compose-failed', 'Compose output exceeded the 8 MiB limit. Select one service.')
   const reason = Number.isInteger(status) ? 'exit code ' + status : signal ? 'interrupted' : 'could not start'
   const hint = hints[action] ?? 'Check that Docker is running and its socket is accessible.'
-  fail('compose-failed', `Compose ${action} failed (${reason}). ${hint}`)
+  throw Object.assign(new Error(`Compose ${action} failed (${reason}). ${hint}`), {
+    code: 'compose-failed',
+    ...(Number.isInteger(status) ? { exitStatus: status } : {}),
+  })
 }
 
 function directory(value) {
@@ -163,13 +173,18 @@ function directory(value) {
 }
 
 export function runCompose({
-  etcDir, releaseDir, release, action, service, candidateSni, cliArgs = [], interactive = false,
+  etcDir, releaseDir, release, action, service, candidateSni, ownerId, cliArgs = [], interactive = false,
   run = spawnSync,
 }) {
   if (!directory(etcDir) || !directory(releaseDir) || typeof action !== 'string' || !Object.hasOwn(actions, action)
     || (service !== undefined && (action !== 'logs' || !services.includes(service)))) fail('bad-command')
   const isCli = cliActions.has(action)
   if (!isCli && (cliArgs.length > 0 || interactive)) fail('bad-command')
+  if (ownerId !== undefined) {
+    if (action !== 'endOwnerLinks' || typeof ownerId !== 'string' || !OWNER_UUID.test(ownerId)) fail('bad-command')
+  } else if (action === 'endOwnerLinks') {
+    fail('bad-command')
+  }
   if (!Array.isArray(cliArgs) || cliArgs.some(arg => typeof arg !== 'string' || arg.includes('\0'))) fail('bad-command')
   if (candidateSni !== undefined) {
     if (action !== 'restartWeb') fail('bad-command')
@@ -185,6 +200,7 @@ export function runCompose({
   writeImages(releaseDir, release)
   const overlay = settings.ZENTRA_CONNECTION === 'proxy' ? 'compose.proxy.yml' : 'compose.ports.yml'
   const actionArgs = [...actions[action]]
+  if (action === 'endOwnerLinks') actionArgs.push('-v', 'owner_id=' + ownerId.toLowerCase())
   if (isCli && !interactive && actionArgs[1] !== '-T') actionArgs.splice(1, 0, '-T')
   const args = ['compose', '--project-name', 'zentra', '--project-directory', releaseDir,
     '--env-file', path.join(etcDir, 'settings.env'), '--env-file', path.join(etcDir, 'secrets.env'),
@@ -192,18 +208,19 @@ export function runCompose({
     '--file', path.join(releaseDir, overlay), ...actionArgs, ...cliArgs]
   if (service) args.push(service)
   // A pull can generate unbounded progress output even without a terminal.
-  const capture = ['logs', 'status', 'code'].includes(action)
+  const capture = ['logs', 'status', 'code', 'readOwner'].includes(action)
   const stdio = isCli && interactive
     ? 'inherit'
     : isCli
       ? ['inherit', 'pipe', 'pipe']
-      : ['ignore', capture || action === 'private' ? 'pipe' : 'ignore', action === 'private' ? 'pipe' : 'ignore']
+      : [action === 'endOwnerLinks' ? 'pipe' : 'ignore', capture || action === 'private' ? 'pipe' : 'ignore', action === 'private' ? 'pipe' : 'ignore']
   const result = run('docker', args, {
     env: {
       ...cleanEnv,
       DOCKER_HOST: 'unix:///var/run/docker.sock',
       ...(candidateSni ? { ZENTRA_DEFAULT_SNI: candidateSni } : {}),
     },
+    ...(action === 'endOwnerLinks' ? { input: END_OWNER_LINKS_SQL } : {}),
     encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio,
   })
   function redact(output) {

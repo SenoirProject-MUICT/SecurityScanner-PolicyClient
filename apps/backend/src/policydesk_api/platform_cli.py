@@ -36,6 +36,19 @@ from policydesk_api.services import (
 _SERVER_ACTOR = "Server command"
 _MIN_PASSWORD_LENGTH = 8
 _MAX_PASSWORD_UTF8_BYTES = 72
+EXIT_OK = 0
+EXIT_FAILED = 1
+# Outside argparse's exit code 2 so the wrapper never confuses syntax errors with partial commits.
+EXIT_AUDIT_FAILED = 10
+EXIT_OUTCOME_UNKNOWN = 11
+EXIT_OWNER_CHANGED = 12
+_PRE_SEND_ERRORS = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+    httpx.UnsupportedProtocol,
+    httpx.InvalidURL,
+)
 
 
 def _safe(text: object) -> str:
@@ -127,23 +140,47 @@ def _valid_owner_uuid(owner_id: str | None) -> str | None:
         return None
 
 
-def reset_owner_password(password_stdin: bool) -> int:
+def reset_owner_password(password_stdin: bool, expected_owner: str | None = None) -> int:
     owner_id = _valid_owner_uuid(setup_repo.read().owner_id)
     if owner_id is None:
-        return 1
+        return EXIT_FAILED
+    if expected_owner is not None:
+        expected_id = _valid_owner_uuid(expected_owner)
+        if expected_id is None or owner_id != expected_id:
+            print(
+                "The Platform owner changed before the password was updated. "
+                "Nothing was changed. Run sudo zentra reset-owner again.",
+                file=sys.stderr,
+            )
+            return EXIT_FAILED
     if account_passwords.reset_pending(owner_id):
         print(
             "This password is already being changed. Try again in a few minutes.",
             file=sys.stderr,
         )
-        return 1
+        return EXIT_FAILED
     password = _read_new_password(password_stdin)
     if password is None:
-        return 1
+        return EXIT_FAILED
+    # Ownership or pending resets may change while the prompt is open.
+    current_owner_id = _valid_owner_uuid(setup_repo.read().owner_id)
+    if current_owner_id != owner_id:
+        print(
+            "The Platform owner changed while you were entering the password. "
+            "Nothing was changed. Run sudo zentra reset-owner again.",
+            file=sys.stderr,
+        )
+        return EXIT_FAILED
+    if account_passwords.reset_pending(owner_id):
+        print(
+            "This password is already being changed. Try again in a few minutes.",
+            file=sys.stderr,
+        )
+        return EXIT_FAILED
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
         print("Authentication is not configured on this server.", file=sys.stderr)
-        return 1
+        return EXIT_FAILED
     headers = {
         "apikey": settings.supabase_service_role_key,
         "Authorization": f"Bearer {settings.supabase_service_role_key}",
@@ -155,12 +192,23 @@ def reset_owner_password(password_stdin: bool) -> int:
                 json={"password": password},
                 headers=headers,
             )
-    except httpx.RequestError:
+    except _PRE_SEND_ERRORS:
         print("Could not reach the sign-in service. Nothing was changed.", file=sys.stderr)
-        return 1
+        return EXIT_FAILED
+    except httpx.RequestError:
+        print(
+            "The sign-in service did not return a clear answer, so the password change may have "
+            "been saved. Verify which password works after session and link cleanup completes.",
+            file=sys.stderr,
+        )
+        return EXIT_OUTCOME_UNKNOWN
     if response.status_code >= 500:
-        print("The sign-in service is unavailable. Try again later.", file=sys.stderr)
-        return 1
+        print(
+            "The sign-in service returned a server error, so the password change may have "
+            "been saved. Verify which password works after session and link cleanup completes.",
+            file=sys.stderr,
+        )
+        return EXIT_OUTCOME_UNKNOWN
     if response.status_code >= 400:
         if response.status_code == 422:
             print(
@@ -172,7 +220,17 @@ def reset_owner_password(password_stdin: bool) -> int:
                 f"Could not update the Platform owner password (status {response.status_code}).",
                 file=sys.stderr,
             )
-        return 1
+        return EXIT_FAILED
+    owner_changed = False
+    try:
+        post_owner_id = setup_repo.read().owner_id
+        owner_changed = post_owner_id != owner_id
+    except Exception:  # noqa: BLE001 - Auth already committed; do not skip audit or cleanup
+        owner_changed = False
+    after_details: dict[str, object] = {"targetId": owner_id, "source": "cli"}
+    if owner_changed:
+        after_details["ownerChangedDuringReset"] = True
+    audit_failed = False
     try:
         get_admin_client().table("platform_audit_log").insert(
             {
@@ -180,17 +238,26 @@ def reset_owner_password(password_stdin: bool) -> int:
                 "actor_name": _SERVER_ACTOR,
                 "area": "owner",
                 "action": "owner.password_reset",
-                "after": {"targetId": owner_id, "source": "cli"},
+                "after": after_details,
             }
         ).execute()
     except Exception as error:  # noqa: BLE001 - report clearly without leaking secrets
+        audit_failed = True
         print(
             f"Password updated, but could not write the platform audit log entry ({type(error).__name__}).",
             file=sys.stderr,
         )
-        return 1
+    if owner_changed:
+        print(
+            "The Platform owner role transferred during the update. "
+            "The previous owner's password was updated; the current Platform owner still has their old password.",
+            file=sys.stderr,
+        )
+        return EXIT_OWNER_CHANGED
+    if audit_failed:
+        return EXIT_AUDIT_FAILED
     print("The Platform owner password was updated.")
-    return 0
+    return EXIT_OK
 
 
 def reset_password(raw_email: str, note: str | None) -> int:
@@ -480,6 +547,9 @@ def _build_parser() -> argparse.ArgumentParser:
     reset_pw.add_argument(
         "--password-stdin", action="store_true", help="read the new password from standard input"
     )
+    reset_pw.add_argument(
+        "--expected-owner", default=None, help="fail if the Platform owner UUID changed"
+    )
 
     user_reset = commands.add_parser(
         "reset-password", help="create a one-time reset link for a regular user"
@@ -516,7 +586,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "reset-owner":
             return reset_owner(args.yes)
         if args.command == "reset-owner-password":
-            return reset_owner_password(args.password_stdin)
+            return reset_owner_password(args.password_stdin, args.expected_owner)
         if args.command == "reset-password":
             return reset_password(args.email, args.note)
         if args.relay_command == "set":
