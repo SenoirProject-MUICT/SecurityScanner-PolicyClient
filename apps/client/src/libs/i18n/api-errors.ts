@@ -1,4 +1,5 @@
 import i18n from './index.ts'
+import { DEFAULT_LANGUAGE, normalizeLanguage } from './config.ts'
 import enErrors from './locales/en/errors.json' with { type: 'json' }
 
 /** Every backend error code that has a translation in `errors:api`. Keys are the server codes. */
@@ -44,4 +45,21 @@ export function apiErrorMessage(error: unknown, options: ApiErrorMessageOptions 
   }
   if (message) return message
   return options.fallback ?? tr('generic', language)
+}
+
+/**
+ * Loads the namespaces needed to translate in `language` (defaults to the active language).
+ * Only English is bundled, so a non-active override language must be awaited before
+ * `apiErrorMessage` can use its translations.
+ */
+export async function ensureApiErrorMessageLanguage(language?: string): Promise<void> {
+  const target = normalizeLanguage(language ?? i18n.language)
+  if (target === DEFAULT_LANGUAGE || i18n.hasResourceBundle(target, 'errors')) return
+  await i18n.loadLanguages(target)
+}
+
+/** `apiErrorMessage` for a language override: awaits that language's translations first. */
+export async function apiErrorMessageFor(error: unknown, options: ApiErrorMessageOptions = {}): Promise<string> {
+  await ensureApiErrorMessageLanguage(options.language)
+  return apiErrorMessage(error, options)
 }

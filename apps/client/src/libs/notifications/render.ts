@@ -106,7 +106,6 @@ export function renderNotification(item: Item, language: string = i18n.language)
   const type = item.type
   if (type === 'app.announcement' || type === 'workspace.announcement') return null
 
-  const defaultMember = tr('defaults.member', lang)
   let values: Data | null = null
   switch (type) {
     case 'app.update_available':
@@ -135,20 +134,22 @@ export function renderNotification(item: Item, language: string = i18n.language)
       break
     }
     case 'workspace.member_joined':
-    case 'workspace.member_left':
-      values = { name: value(data, 'name')?.trim() || defaultMember }
+    case 'workspace.member_left': {
+      const base = required(data, ['name'])
+      if (base) values = { name: base.name }
       break
+    }
     case 'workspace.invitation_answered': {
-      const base = required(data, ['answer'])
-      if (base) values = { name: value(data, 'name')?.trim() || defaultMember, answer: localizeAnswer((base.answer as string).trim(), lang) }
+      const base = required(data, ['name', 'answer'])
+      if (base) values = { name: base.name, answer: localizeAnswer((base.answer as string).trim(), lang) }
       break
     }
     case 'workspace.member_role_changed': {
-      const base = required(data, ['role'])
+      const base = required(data, ['actor', 'name', 'role'])
       if (base) {
         values = {
-          actor: value(data, 'actor')?.trim() || defaultMember,
-          name: value(data, 'name')?.trim() || defaultMember,
+          actor: base.actor,
+          name: base.name,
           role: localizeRole((base.role as string).trim(), lang),
         }
       }
@@ -178,8 +179,8 @@ export function renderNotification(item: Item, language: string = i18n.language)
       break
     }
     case 'workspace.policy_changed': {
-      const base = required(data, ['policy'])
-      if (base) values = { name: value(data, 'name')?.trim() || defaultMember, policy: base.policy }
+      const base = required(data, ['name', 'policy'])
+      if (base) values = { name: base.name, policy: base.policy }
       break
     }
     case 'workspace.policy_waiting_approval': {
@@ -189,8 +190,8 @@ export function renderNotification(item: Item, language: string = i18n.language)
     }
     case 'workspace.policy_approved':
     case 'workspace.policy_rejected': {
-      const base = required(data, ['policy'])
-      if (base) values = { name: value(data, 'name')?.trim() || defaultMember, policy: base.policy }
+      const base = required(data, ['name', 'policy'])
+      if (base) values = { name: base.name, policy: base.policy }
       break
     }
     case 'workspace.policy_ending_soon': {

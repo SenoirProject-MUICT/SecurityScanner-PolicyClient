@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
-import { apiErrorKey, apiErrorMessage } from './api-errors.ts'
-import { setLanguage } from './index.ts'
+import { apiErrorKey, apiErrorMessage, apiErrorMessageFor } from './api-errors.ts'
+import { i18n, setLanguage } from './index.ts'
 
 after(async () => { await setLanguage('en') })
 
@@ -19,6 +19,16 @@ test('English keeps the server wording, and falls back to the key text when miss
   assert.equal(apiErrorMessage({ code: 'rate_limited', message: 'Try again in 5 minutes.' }), 'Try again in 5 minutes.')
   assert.equal(apiErrorMessage({ code: 'rate_limited', message: '' }), 'Try again later.')
   assert.equal(apiErrorMessage({ code: 'email_unavailable', message: 'Email confirmation is off.' }), 'Email confirmation is off.')
+})
+
+test('a language override loads that language in a fresh English session without switching the UI', async () => {
+  await setLanguage('en')
+  assert.equal(i18n.hasResourceBundle('th', 'errors'), false, 'Thai is not loaded yet in this fresh English session')
+  assert.equal(apiErrorMessage({ code: 'no_answer', message: 'No answer.' }, { language: 'th' }), 'No answer. Try again in a minute.')
+
+  assert.equal(await apiErrorMessageFor({ code: 'no_answer', message: 'No answer.' }, { language: 'th' }), 'ไม่ได้รับการตอบกลับ ลองใหม่อีกครั้งในอีกหนึ่งนาที')
+  assert.equal(i18n.language, 'en', 'loading the override language does not change the active UI language')
+  assert.equal(i18n.hasResourceBundle('th', 'errors'), true)
 })
 
 test('Thai translates known codes instead of showing the server English', async () => {
@@ -50,5 +60,5 @@ test('missing messages fall back to the localized generic error', async () => {
 test('a language option overrides the active language for known codes', async () => {
   await setLanguage('en')
   assert.equal(apiErrorMessage({ code: 'rate_limited', message: 'Try again later.' }, { language: 'en' }), 'Try again later.')
-  assert.equal(apiErrorMessage({ code: 'no_answer', message: 'No answer.' }, { language: 'th' }), 'ไม่ได้รับการตอบกลับ ลองใหม่อีกครั้งในอีกหนึ่งนาที')
+  assert.equal(await apiErrorMessageFor({ code: 'no_answer', message: 'No answer.' }, { language: 'th' }), 'ไม่ได้รับการตอบกลับ ลองใหม่อีกครั้งในอีกหนึ่งนาที')
 })

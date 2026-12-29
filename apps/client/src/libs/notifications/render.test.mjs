@@ -141,6 +141,21 @@ test('unknown types, missing data and announcements fall back to the stored titl
   assert.deepEqual(notificationCopy(item('app.announcement', {}, { title: 'Zentra news' })), { title: 'Zentra news', body: null })
 })
 
+test('member and person notifications keep the stored title when the name data is missing', async () => {
+  await setLanguage('th')
+  const joined = { title: 'Nok joined the workspace', body: null }
+  const left = { title: 'Nok left the workspace', body: null }
+  const answered = { title: 'Nok accepted your invitation', body: null }
+  const changed = { title: 'Priya Shah changed the policy “Secrets”', body: null }
+  assert.deepEqual(notificationCopy(item('workspace.member_joined', {}, joined)), joined)
+  assert.deepEqual(notificationCopy(item('workspace.member_left', { name: '   ' }, left)), left)
+  assert.deepEqual(notificationCopy(item('workspace.invitation_answered', { answer: 'accepted' }, answered)), answered)
+  assert.deepEqual(notificationCopy(item('workspace.member_role_changed', { name: 'Arun', role: 'Reviewer' }, { title: 'Mali made Arun a Reviewer', body: null })), { title: 'Mali made Arun a Reviewer', body: null })
+  assert.deepEqual(notificationCopy(item('workspace.policy_changed', { policy: 'Secrets' }, changed)), changed)
+  // With the name present the Thai sentence renders normally.
+  assert.equal(notificationCopy(item('workspace.member_joined', { name: 'Nok' }, joined)).title, 'Nok เข้าร่วมพื้นที่ทำงาน')
+})
+
 test('English always shows the stored title, even when it differs from the type data', async () => {
   await setLanguage('en')
   assert.deepEqual(notificationCopy(item('workspace.member_joined', { name: 'Nok' }, { title: 'Custom English title' })), { title: 'Custom English title', body: null })

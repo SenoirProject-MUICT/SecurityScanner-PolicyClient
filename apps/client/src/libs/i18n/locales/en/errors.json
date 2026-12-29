@@ -168,9 +168,6 @@
       "accepted": "accepted",
       "declined": "declined"
     },
-    "defaults": {
-      "member": "A member"
-    },
     "endingSoonBodies": {
       "default": "Edit it to choose a new end date, or let it end.",
       "authorEditor": "You wrote this policy. Edit it to choose a new end date, or let it end.",
