@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '../support/fixtures'
 import { seedOverview, WORKSPACE_ID } from '../support/overview'
+import { switchLanguage } from '../support/help'
 
 const path = '/scan-trends'
 
@@ -74,4 +75,22 @@ test('keeps the date control and repository filter usable at 390 px @mobile', as
   await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeFocused()
   await page.getByRole('button', { name: /Last 30 days/ }).click()
   await expect(page.getByRole('dialog', { name: 'Choose dates' })).toBeVisible()
+})
+
+test('the Thai Results chart localizes its scan nouns, empty bucket detail and unit instructions @regression', async ({ page, mode }) => {
+  test.skip(mode !== 'mock', 'Uses the seeded scan history')
+  await seedOverview(page, { path })
+  await expect(page.getByRole('heading', { name: 'Scan trends', level: 1 })).toBeVisible({ timeout: 5_000 })
+  await switchLanguage(page, 'th')
+  await expect(page.getByRole('heading', { name: 'แนวโน้มการสแกน', level: 1 })).toBeVisible()
+  const results = page.getByRole('region', { name: 'ผลลัพธ์', exact: true })
+  const group = results.getByRole('group', { name: /การสแกนที่เสร็จแล้ว ตามวัน/ })
+  await expect(group).toBeVisible()
+  const labels = await group.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''))
+  expect(labels.some((label) => label.includes('ไม่มีการสแกน'))).toBe(true)
+  expect(labels.every((label) => !/\bscans?\b/i.test(label))).toBe(true)
+  const empty = group.getByRole('button', { name: /ไม่มีการสแกน/ }).first()
+  await empty.focus()
+  await expect(results.getByTestId('chart-day-detail')).toContainText('ไม่มีการสแกน')
+  await expect(results.getByTestId('chart-day-detail')).not.toContainText('scans')
 })

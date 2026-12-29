@@ -2,8 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { apiRequest } from '@/libs/api/client'
 import { type ResolvedChartRange } from '@/libs/dates'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
-import i18n from '@/libs/i18n/index.ts'
-import { formatCount } from '@/components/charts/format'
 import type { BucketUnit, ScanBucket, VerdictCounts } from '@/components/charts/scan-buckets'
 import { browserTimeZone } from '@/libs/format'
 
@@ -74,22 +72,7 @@ export type ScanTrends = {
 }
 
 export type RepositoryOption = { id: string; name: string; disconnected?: boolean }
-const QUANTITY_KEYS: Record<string, { one: string; other: string }> = {
-  scan: { one: 'scanTrends.quantity.scanOne', other: 'scanTrends.quantity.scanOther' },
-  finding: { one: 'scanTrends.quantity.findingOne', other: 'scanTrends.quantity.findingOther' },
-  review: { one: 'scanTrends.quantity.reviewOne', other: 'scanTrends.quantity.reviewOther' },
-  day: { one: 'scanTrends.quantity.dayOne', other: 'scanTrends.quantity.dayOther' },
-  hour: { one: 'scanTrends.quantity.hourOne', other: 'scanTrends.quantity.hourOther' },
-  minute: { one: 'scanTrends.quantity.minuteOne', other: 'scanTrends.quantity.minuteOther' },
-  second: { one: 'scanTrends.quantity.secondOne', other: 'scanTrends.quantity.secondOther' },
-}
-export const quantity = (count: number, word: string) => {
-  const keys = QUANTITY_KEYS[word]
-  if (!keys) return `${formatCount(count)} ${word}${count === 1 ? '' : 's'}`
-  // Select the singular or plural wording from the numeric count, then interpolate the formatted number.
-  const key = count === 1 ? keys.one : keys.other
-  return (i18n.t as unknown as (key: string, opts?: Record<string, unknown>) => string)(`reviews:${key}`, { count: formatCount(count), lng: i18n.language })
-}
+export { quantity } from './quantity'
 export const production = useRuntimeModeStore.getState().isProd
 export const timeZone = browserTimeZone
 
