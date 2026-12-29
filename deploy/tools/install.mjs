@@ -29,6 +29,7 @@ import {
 import { classifyRestoreTarget, formatBackupList, listBackups, restoreBackup } from './restore.mjs'
 import { COMMAND_HELP, isServerCommand, runServerCommand } from './commands.mjs'
 import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
+import { checkUpdate, installRecoveryUnit, repairUpdate, runUpdate, validateUpdateArgs } from './update.mjs'
 
 const [number, tools, mode, ...args] = process.argv.slice(2)
 const etc = '/etc/zentra'
@@ -273,6 +274,45 @@ async function main() {
   if (existing && (!existing.isFile() || !ownsCommand(fs.readFileSync(command, 'utf8')))) {
     stop('Move the other command at /usr/local/bin/zentra and try again.')
   }
+  if (mode === 'command' && args[0] === 'update') {
+    const parsed = validateUpdateArgs(args.slice(1))
+    if (parsed.mode === 'install-units') {
+      const unitResult = installRecoveryUnit()
+      print(`Installed ${unitResult.units.join(', ')}.`)
+      return
+    }
+    const secrets = readSecrets(etc)
+    if (!complete(secrets)) stop('There is Zentra data here, but its keys are missing. Restore them before continuing.')
+    const settings = readSettings(etc)
+    if (!settings) stop('Restore the Zentra settings and try again.')
+    const state = readState(etc)
+    const installed = state?.installed ?? number
+    const releasesRoot = '/opt/zentra/releases'
+    if (parsed.mode === 'repair') {
+      await repairUpdate({
+        etcDir: etc, updateDir: update, backupsDir: DEFAULT_BACKUP_DIR, releasesRoot, commandPath: command,
+        onBoot: parsed.onBoot, print,
+      })
+      return
+    }
+    if (parsed.mode === 'check') {
+      const checked = await checkUpdate({ etcDir: etc, releasesRoot, installed, print })
+      print(checked.message)
+      return
+    }
+    const currentReleaseDir = path.join(releasesRoot, installed)
+    const fromRelease = verifyRelease({ dir: currentReleaseDir, tag: 'v' + installed })
+    if (fs.existsSync('/host-systemd')) installRecoveryUnit({ targetDir: '/host-systemd' })
+    const result = await runUpdate({
+      etcDir: etc, updateDir: update, backupsDir: DEFAULT_BACKUP_DIR, releasesRoot, commandPath: command,
+      installed, fromRelease, targetTag: parsed.version, print,
+    })
+    if (!result.ok) {
+      if (result.error?.message) console.error(result.error.message)
+      process.exitCode = 1
+    }
+    return
+  }
   const state = readState(etc)
   if (mode === 'install' && state?.installed && changesAddress(args.slice(1))) {
     stop('Zentra is already installed. Its address is changed with a later command. Nothing was changed.')
@@ -347,7 +387,9 @@ try {
     'backup-verify-failed', 'backup-copy-failed', 'backup-manifest-too-large', 'restore-failed',
     'restore-test-failed', 'restore-volume-failed', 'restore-switch-failed', 'restore-rollback-failed',
     'restore-cleanup-failed', 'restore-cancelled',
-    'bad-offsite', 'no-offsite', 'offsite-failed', 'insecure-password-file', 'insecure-ssh-file']
+    'bad-offsite', 'no-offsite', 'offsite-failed', 'insecure-password-file', 'insecure-ssh-file',
+    'unfinished-update', 'older-version', 'too-old-to-update', 'disk-space', 'rollback-failed',
+    'verify-failed', 'update-failed', 'bad-journal']
   console.error(safe.includes(error.code) ? failureText(error, mode) :
     error.code === 'signature' || error.code === 'changed-file' ? 'Zentra could not verify the release. Download it again.' :
       'Check the Zentra files, network and free disk space, then try again.')

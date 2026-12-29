@@ -132,6 +132,19 @@ const actions = {
   restartWeb: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '120', '--no-build', 'web'],
   restartApi: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '180', '--no-build', 'api'],
   restartJobs: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--no-build', 'jobs'],
+  stopJobs: ['stop', '-t', '60', 'jobs'],
+  startJobs: ['up', '--quiet-pull', '--detach', '--no-deps', '--no-build', 'jobs'],
+  stopApp: ['stop', '-t', '60', 'web', 'api', 'jobs'],
+  startCore: ['up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '300', '--no-build', 'db', 'auth', 'storage', 'rest', 'router'],
+  migrate: ['up', '--quiet-pull', '--no-build', '--force-recreate', '--exit-code-from', 'migrate', 'migrate'],
+  checkReady: ['exec', '-T', 'api', 'python', '-c', "import urllib.request as r, json; d=json.loads(r.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=5).read()); assert d.get('status')=='ok'"],
+  readVersion: ['exec', '-T', 'api', 'python', '-c', 'from policydesk_api.core.version import APP_VERSION; print(APP_VERSION)'],
+  readMigrations: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c',
+    'select version from supabase_migrations.schema_migrations order by version'],
+  checkAuth: ['exec', '-T', 'auth', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9999/health'],
+  readOpenRegistration: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c',
+    "select enabled from public.feature_flags where key = 'openRegistration'"],
+  syncRepositories: ['exec', '-T', 'api', 'python', '-m', 'policydesk_api.jobs.reconcile_repositories'],
   stop: ['stop'],
   down: ['down'],
   status: ['ps', '--all'],
@@ -208,7 +221,7 @@ export function runCompose({
     '--file', path.join(releaseDir, overlay), ...actionArgs, ...cliArgs]
   if (service) args.push(service)
   // A pull can generate unbounded progress output even without a terminal.
-  const capture = ['logs', 'status', 'code', 'readOwner'].includes(action)
+  const capture = ['logs', 'status', 'code', 'readOwner', 'readVersion', 'readMigrations', 'readOpenRegistration'].includes(action)
   const stdio = isCli && interactive
     ? 'inherit'
     : isCli
