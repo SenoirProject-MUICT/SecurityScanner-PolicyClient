@@ -53,9 +53,8 @@ export function createSessionGuard(readAccessToken: () => string | null) {
       const accessToken = readAccessToken()
       return accessToken ? { epoch, accessToken } : null
     },
-    isSame(snapshot: SessionSnapshot | null): boolean {
+    isSame(snapshot: SessionSnapshot | null, currentToken = readAccessToken()): boolean {
       if (!snapshot) return false
-      const currentToken = readAccessToken()
       if (!currentToken || epoch !== snapshot.epoch) return false
       return isMatchingSessionToken(snapshot.accessToken, currentToken, sameTabToken)
     },
