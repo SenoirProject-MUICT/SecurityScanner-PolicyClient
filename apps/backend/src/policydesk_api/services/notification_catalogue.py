@@ -160,6 +160,20 @@ CATALOGUE: dict[str, NotificationType] = {
         "/{workspace_id}/security-reviews/{review_id}",
         personal=True,
     ),
+    "workspace.scan_review_overdue": NotificationType(
+        "workspace",
+        "Still waiting for your review: #{number} in {repository}",
+        None,
+        "/{workspace_id}/security-reviews/{review_id}",
+        personal=True,
+    ),
+    "workspace.channel_broken": NotificationType(
+        "workspace",
+        "Zentra can't send messages to #{channel} in {service}",
+        "Open Integrations to check or replace this webhook address.",
+        "/{workspace_id}/workspace-management?section=integrations",
+        personal=True,
+    ),
     "workspace.scan_blocked": NotificationType(
         "workspace",
         "A scan blocked pull request #{number} in {repository}",

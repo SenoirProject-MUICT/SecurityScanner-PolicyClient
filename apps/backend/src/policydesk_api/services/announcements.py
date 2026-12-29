@@ -318,6 +318,20 @@ def _notify_announcement(row: dict, *, actor_id: str, now: datetime | None = Non
             )
 
         sent = 0
+        event_id = notifications.record_event(
+            "app.announcement",
+            workspace_id=None,
+            subject_type="announcement",
+            subject_id=row["id"],
+            actor_id=actor_id or None,
+            link="/?settings=announcements",
+            data={
+                "announcement_id": row["id"],
+                "announcement_version": int(row["version"]),
+                "level": row["level"],
+            },
+            dedupe_key=dedupe_key,
+        )
         after: str | None = None
         while True:
             batch = repo.list_platform_recipient_ids(admin, after=after, limit=1000)
@@ -332,6 +346,7 @@ def _notify_announcement(row: dict, *, actor_id: str, now: datetime | None = Non
                 dedupe_key=dedupe_key,
                 title=title,
                 body=body,
+                event_id=event_id,
             )
             after = batch[-1]
             if len(batch) < 1000:

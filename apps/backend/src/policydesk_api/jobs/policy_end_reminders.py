@@ -89,6 +89,15 @@ def send_reminders(today: date | None = None) -> int:
             "days_before": milestone,
         }
         dedupe_key = reminder_key(policy_id, effective_until, milestone)
+        event_id = notifications.record_event(
+            EVENT_TYPE,
+            workspace_id=workspace_id,
+            subject_type="policy",
+            subject_id=policy_id,
+            link=f"/{workspace_id}/policies/{policy_id}",
+            data=data,
+            dedupe_key=dedupe_key,
+        )
 
         excluded: set[str] = set()
         raw_author = row.get("owner_id")
@@ -112,6 +121,7 @@ def send_reminders(today: date | None = None) -> int:
                     workspace_id=workspace_id,
                     dedupe_key=dedupe_key,
                     body=body,
+                    event_id=event_id,
                 ):
                     sent += 1
 
@@ -121,6 +131,7 @@ def send_reminders(today: date | None = None) -> int:
             data=data,
             dedupe_key=dedupe_key,
             exclude_user_ids=excluded,
+            event_id=event_id,
         )
 
     return sent

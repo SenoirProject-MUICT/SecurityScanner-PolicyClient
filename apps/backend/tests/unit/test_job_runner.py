@@ -80,13 +80,15 @@ def test_starts_staggered_then_observes_minute_hour_and_local_daily_times(tmp_pa
     assert names(workers) == []
     clock.advance(1)
     scheduler.tick()
-    assert names(workers) == ["capture_training", "reconcile_scans"]
+    assert names(workers) == ["capture_training", "deliver_notifications", "reconcile_scans"]
     assert workers[-1].slot == "2026-12-28T02:20:00"
 
     clock.advance(40 * 60)
     scheduler.tick()
     assert names(workers).count("reconcile_repositories") == 1
-    assert workers[-1].slot == datetime(2026, 12, 28, 3).astimezone(UTC).isoformat()
+    assert names(workers).count("scan_review_reminders") == 1
+    repo_worker = next(worker for worker in workers if worker.name == "reconcile_repositories")
+    assert repo_worker.slot == datetime(2026, 12, 28, 3).astimezone(UTC).isoformat()
     clock.advance(10 * 60)
     scheduler.tick()
     assert workers[-1].name == "purge_notifications"
@@ -200,7 +202,7 @@ def test_shutdown_waits_for_finishing_jobs_then_kills_only_overdue_workers(tmp_p
     scheduler.tick()
     clock.advance(60)
     scheduler.tick()
-    assert len(workers) == 4  # Three daily catch-ups and the first scheduled minute.
+    assert len(workers) == 5  # Three daily catch-ups and the two minute jobs.
 
     def wait(seconds):
         clock.advance(seconds)
@@ -212,7 +214,7 @@ def test_shutdown_waits_for_finishing_jobs_then_kills_only_overdue_workers(tmp_p
     assert not workers[0].killed
     assert all(worker.killed for worker in workers[1:])
     scheduler.tick()
-    assert len(workers) == 4
+    assert len(workers) == 5
 
 
 def test_update_lock_waits_for_running_job_and_excludes_all_entry_points(tmp_path, monkeypatch):
