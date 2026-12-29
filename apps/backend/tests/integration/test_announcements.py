@@ -873,11 +873,39 @@ def test_workspace_announcement_enqueues_selected_channels_only(team, db):
     assert deliveries[0]["is_announcement"] is True
     assert deliveries[0]["payload_data"]["announcement_id"] == ann_id
 
-    # Claiming keeps the delivery active (does not cancel for enabled_events)
-    claimed = db.rpc("claim_channel_delivery_batch", {"p_lease_seconds": 60})
-    assert claimed.is_success, claimed.text
-    assert claimed.json() is not None
-    assert claimed.json()["channel"]["id"] == selected_id
+    # Claiming keeps the delivery active (does not cancel for enabled_events).
+    # The shared test database may hold other active channels and queued app announcements.
+    # claim_channel_delivery_batch returns channels ordered by id, and announcement batches
+    # select the oldest due announcement first, so drain batches until ours is claimed.
+    workspace_batch = None
+    for _ in range(50):
+        claimed = db.rpc("claim_channel_delivery_batch", {"p_lease_seconds": 60})
+        assert claimed.is_success, claimed.text
+        batch = claimed.json()
+        if batch is None:
+            break
+        if batch["channel"]["id"] != selected_id:
+            continue
+        if any(
+            item["event_type"] == "workspace.announcement"
+            and item["payload_data"]["announcement_id"] == ann_id
+            for item in batch["items"]
+        ):
+            workspace_batch = batch
+            break
+
+    assert workspace_batch is not None, (
+        "expected the selected channel batch containing the workspace announcement delivery"
+    )
+    assert workspace_batch["channel"]["id"] == selected_id
+    workspace_items = [
+        item
+        for item in workspace_batch["items"]
+        if item["event_type"] == "workspace.announcement"
+        and item["payload_data"]["announcement_id"] == ann_id
+    ]
+    assert len(workspace_items) == 1
+    assert workspace_items[0]["is_announcement"] is True
 
 
 def test_rewrite_after_ownership_transfer_updates_author(team, person, db):
