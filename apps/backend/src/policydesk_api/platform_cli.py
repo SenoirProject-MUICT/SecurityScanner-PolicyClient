@@ -140,6 +140,27 @@ def _valid_owner_uuid(owner_id: str | None) -> str | None:
         return None
 
 
+def _record_owner_audit(owner_id: str, action: str, **extra: object) -> bool:
+    after_details: dict[str, object] = {"targetId": owner_id, "source": "cli", **extra}
+    try:
+        get_admin_client().table("platform_audit_log").insert(
+            {
+                "actor_id": None,
+                "actor_name": _SERVER_ACTOR,
+                "area": "owner",
+                "action": action,
+                "after": after_details,
+            }
+        ).execute()
+        return True
+    except Exception as error:  # noqa: BLE001 - report clearly without leaking secrets
+        print(
+            f"Could not write the platform audit log entry ({type(error).__name__}).",
+            file=sys.stderr,
+        )
+        return False
+
+
 def reset_owner_password(password_stdin: bool, expected_owner: str | None = None) -> int:
     owner_id = _valid_owner_uuid(setup_repo.read().owner_id)
     if owner_id is None:
@@ -196,6 +217,7 @@ def reset_owner_password(password_stdin: bool, expected_owner: str | None = None
         print("Could not reach the sign-in service. Nothing was changed.", file=sys.stderr)
         return EXIT_FAILED
     except httpx.RequestError:
+        _record_owner_audit(owner_id, "owner.password_reset_unknown", outcome="unknown")
         print(
             "The sign-in service did not return a clear answer, so the password change may have "
             "been saved. Verify which password works after session and link cleanup completes.",
@@ -203,6 +225,7 @@ def reset_owner_password(password_stdin: bool, expected_owner: str | None = None
         )
         return EXIT_OUTCOME_UNKNOWN
     if response.status_code >= 500:
+        _record_owner_audit(owner_id, "owner.password_reset_unknown", outcome="unknown")
         print(
             "The sign-in service returned a server error, so the password change may have "
             "been saved. Verify which password works after session and link cleanup completes.",
@@ -227,26 +250,8 @@ def reset_owner_password(password_stdin: bool, expected_owner: str | None = None
         owner_changed = post_owner_id != owner_id
     except Exception:  # noqa: BLE001 - Auth already committed; do not skip audit or cleanup
         owner_changed = False
-    after_details: dict[str, object] = {"targetId": owner_id, "source": "cli"}
-    if owner_changed:
-        after_details["ownerChangedDuringReset"] = True
-    audit_failed = False
-    try:
-        get_admin_client().table("platform_audit_log").insert(
-            {
-                "actor_id": None,
-                "actor_name": _SERVER_ACTOR,
-                "area": "owner",
-                "action": "owner.password_reset",
-                "after": after_details,
-            }
-        ).execute()
-    except Exception as error:  # noqa: BLE001 - report clearly without leaking secrets
-        audit_failed = True
-        print(
-            f"Password updated, but could not write the platform audit log entry ({type(error).__name__}).",
-            file=sys.stderr,
-        )
+    extra: dict[str, object] = {"ownerChangedDuringReset": True} if owner_changed else {}
+    audit_failed = not _record_owner_audit(owner_id, "owner.password_reset", **extra)
     if owner_changed:
         print(
             "The Platform owner role transferred during the update. "

@@ -253,14 +253,15 @@ def test_reset_owner_password_distinguishes_audit_failure_after_commit(
 def test_reset_owner_password_distinguishes_pre_send_and_unknown_auth_outcomes(
     cli_env, monkeypatch, capsys
 ):
-    # Pre-send failure: definitely nothing changed.
+    # Pre-send failure: definitely nothing changed and no audit entry is written.
     answers = iter(["CorrectHorse9!", "CorrectHorse9!"])
     monkeypatch.setattr(getpass, "getpass", lambda _p="": next(answers))
     cli_env.auth_error = httpx.ConnectError("refused")
     assert platform_cli.main(["reset-owner-password"]) == platform_cli.EXIT_FAILED
     assert "nothing was changed" in capsys.readouterr().err.lower()
+    assert cli_env.admin.tables.get("platform_audit_log", []) == []
 
-    # Read timeout: request may have committed on Auth.
+    # Read timeout: request may have committed on Auth; record unknown outcome and return 11.
     answers = iter(["CorrectHorse9!", "CorrectHorse9!"])
     monkeypatch.setattr(getpass, "getpass", lambda _p="": next(answers))
     cli_env.auth_error = httpx.ReadTimeout("timed out")
@@ -268,8 +269,17 @@ def test_reset_owner_password_distinguishes_pre_send_and_unknown_auth_outcomes(
     err = capsys.readouterr().err.lower()
     assert "may have been saved" in err
     assert "nothing was changed" not in err
+    audits = cli_env.admin.tables.get("platform_audit_log", [])
+    assert len(audits) == 1
+    assert audits[0] == {
+        "actor_id": None,
+        "actor_name": "Server command",
+        "area": "owner",
+        "action": "owner.password_reset_unknown",
+        "after": {"targetId": OWNER_ID, "source": "cli", "outcome": "unknown"},
+    }
 
-    # 5xx response: outcome is unknown.
+    # 5xx response: outcome is unknown; record unknown outcome and return 11.
     answers = iter(["CorrectHorse9!", "CorrectHorse9!"])
     monkeypatch.setattr(getpass, "getpass", lambda _p="": next(answers))
     cli_env.auth_error = None
@@ -278,6 +288,24 @@ def test_reset_owner_password_distinguishes_pre_send_and_unknown_auth_outcomes(
     err = capsys.readouterr().err.lower()
     assert "may have been saved" in err
     assert "nothing was changed" not in err
+    audits = cli_env.admin.tables.get("platform_audit_log", [])
+    assert len(audits) == 2
+    assert audits[1]["action"] == "owner.password_reset_unknown"
+    assert audits[1]["after"] == {"targetId": OWNER_ID, "source": "cli", "outcome": "unknown"}
+
+    # Even if auditing fails during an unknown outcome, still return 11 so cleanup runs.
+    answers = iter(["CorrectHorse9!", "CorrectHorse9!"])
+    monkeypatch.setattr(getpass, "getpass", lambda _p="": next(answers))
+    cli_env.auth_error = httpx.ReadTimeout("timed out")
+
+    def boom(_name):
+        raise RuntimeError("audit insert failed")
+
+    monkeypatch.setattr(cli_env.admin, "table", boom)
+    assert platform_cli.main(["reset-owner-password"]) == platform_cli.EXIT_OUTCOME_UNKNOWN
+    err = capsys.readouterr().err.lower()
+    assert "audit log" in err
+    assert "may have been saved" in err
 
 
 def test_reset_owner_password_rechecks_ownership_and_detects_mid_update_transfer(

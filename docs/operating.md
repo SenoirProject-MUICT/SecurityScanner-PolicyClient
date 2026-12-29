@@ -71,7 +71,7 @@ On a company server installed with `install.sh`, run maintenance commands with `
 
 ### Reset the Platform owner password
 
-In-app password reset links are never created for the Platform owner. If the Platform owner cannot sign in, reset the password on the server:
+Manually issued password reset links are never created for the Platform owner. A Platform owner with a verified email address can still use **Forgot password?** when email recovery is available. When email recovery is unavailable, reset the password on the server:
 
 ```sh
 sudo zentra reset-owner
