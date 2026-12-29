@@ -156,12 +156,29 @@ def _verify_proof_with_revision(
         if matched_step is None:
             raise CodedError(422, "mfa_code_invalid", "Invalid verification code.")
         if consume_totp_step:
-            recorded = repo.record_totp_step(user_id, matched_step)
-            if recorded.get("result") != "ok":
+            recorded = repo.record_totp_step(
+                user_id, matched_step, expected_revision=state_revision
+            )
+            record_result = recorded.get("result")
+            if record_result == "revision_conflict":
+                raise CodedError(
+                    409,
+                    "revision_conflict",
+                    "Two-step sign-in settings changed. Verify again and retry.",
+                )
+            if record_result != "ok":
                 raise CodedError(422, "mfa_code_invalid", "Invalid verification code.")
             rec_rev = recorded.get("revision")
-            if rec_rev is not None:
-                state_revision = int(rec_rev)
+            if (
+                state_revision is not None
+                and rec_rev is not None
+                and int(rec_rev) != state_revision
+            ):
+                raise CodedError(
+                    409,
+                    "revision_conflict",
+                    "Two-step sign-in settings changed. Verify again and retry.",
+                )
         _clear_rate_limit(account_bucket)
         return {"verified": True, "method": "totp"}, state_revision
 

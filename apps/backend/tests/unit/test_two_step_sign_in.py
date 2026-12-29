@@ -437,7 +437,9 @@ class TestEnrollmentAndVerificationRoutes:
                 "lastUsedStep": None,
             },
         )
-        monkeypatch.setattr(two_step.repo, "record_totp_step", lambda *_args: {"result": "ok"})
+        monkeypatch.setattr(
+            two_step.repo, "record_totp_step", lambda *_args, **_kwargs: {"result": "ok"}
+        )
         monkeypatch.setattr(two_step.repo, "clear_rate_limit", lambda *_args: None)
         monkeypatch.setattr(
             two_step.repo,
@@ -1356,11 +1358,47 @@ class TestSignInGateAndGuards:
                 "revision": 4,
             },
         )
-        monkeypatch.setattr(
-            two_step.repo, "record_totp_step", lambda *_a: {"result": "ok", "revision": 5}
-        )
+        seen_step = {}
+
+        def fake_record_conflict(_uid, _step, expected_revision=None):
+            seen_step["expected_revision"] = expected_revision
+            return {"result": "revision_conflict"}
+
+        monkeypatch.setattr(two_step.repo, "record_totp_step", fake_record_conflict)
         monkeypatch.setattr(two_step.repo, "clear_rate_limit", lambda *_a: None)
 
+        replace_called = False
+
+        def fail_if_replace(*_a, **_kw):
+            nonlocal replace_called
+            replace_called = True
+            return {"result": "ok"}
+
+        monkeypatch.setattr(two_step.repo, "replace_backup_codes", fail_if_replace)
+        r_conflict = client.post("/api/v1/auth/me/mfa/backup-codes", json={"code": code})
+        assert r_conflict.status_code == 409
+        assert r_conflict.json()["code"] == "revision_conflict"
+        assert seen_step["expected_revision"] == 4
+        assert replace_called is False
+
+        # Even if a stubbed/stale step RPC returns a newer revision (5 vs read 4),
+        # reject before mutating backup codes or disabling MFA.
+        monkeypatch.setattr(
+            two_step.repo,
+            "record_totp_step",
+            lambda _uid, _step, expected_revision=None: {"result": "ok", "revision": 5},
+        )
+        r_mismatched = client.post("/api/v1/auth/me/mfa/backup-codes", json={"code": code})
+        assert r_mismatched.status_code == 409
+        assert r_mismatched.json()["code"] == "revision_conflict"
+        assert replace_called is False
+
+        # Matching revision (4) is forwarded unchanged into replace_backup_codes.
+        monkeypatch.setattr(
+            two_step.repo,
+            "record_totp_step",
+            lambda _uid, _step, expected_revision=None: {"result": "ok", "revision": 4},
+        )
         seen_replace = {}
 
         def fake_replace(_uid, _hashes, _batch_id, expected_revision=None):
@@ -1371,7 +1409,7 @@ class TestSignInGateAndGuards:
         r_codes = client.post("/api/v1/auth/me/mfa/backup-codes", json={"code": code})
         assert r_codes.status_code == 409
         assert r_codes.json()["code"] == "revision_conflict"
-        assert seen_replace["expected_revision"] == 5
+        assert seen_replace["expected_revision"] == 4
 
         seen_disable = {}
 

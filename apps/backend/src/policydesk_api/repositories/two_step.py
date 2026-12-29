@@ -83,8 +83,18 @@ def get_verification_state(user_id: str) -> dict[str, Any]:
     return _rpc("mfa_get_verification_state", p_user=user_id) or {}
 
 
-def record_totp_step(user_id: str, step: int) -> dict[str, Any]:
-    return _rpc("mfa_record_totp_step", p_user=user_id, p_step=step) or {}
+def record_totp_step(
+    user_id: str, step: int, expected_revision: int | None = None
+) -> dict[str, Any]:
+    return (
+        _rpc(
+            "mfa_record_totp_step",
+            p_user=user_id,
+            p_step=step,
+            p_expected_revision=expected_revision,
+        )
+        or {}
+    )
 
 
 def list_unused_backup_codes(user_id: str) -> list[dict[str, Any]]:

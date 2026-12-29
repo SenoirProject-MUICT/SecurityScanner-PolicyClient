@@ -66,7 +66,21 @@ def test_totp_enrollment_replay_and_backup_code_single_use(person):
     # Replaying the same TOTP step (or older) must be rejected.
     replay = _rpc("mfa_record_totp_step", p_user=alice.id, p_step=step)
     assert replay["result"] == "replayed"
-    advance = _rpc("mfa_record_totp_step", p_user=alice.id, p_step=step + 1)
+    # Recording a step against a stale factor revision must be rejected before updating last_used_step.
+    stale_step = _rpc(
+        "mfa_record_totp_step",
+        p_user=alice.id,
+        p_step=step + 5,
+        p_expected_revision=int(state["revision"]) - 1,
+    )
+    assert stale_step["result"] == "revision_conflict"
+    assert int(_rpc("mfa_get_verification_state", p_user=alice.id)["lastUsedStep"]) == step
+    advance = _rpc(
+        "mfa_record_totp_step",
+        p_user=alice.id,
+        p_step=step + 1,
+        p_expected_revision=int(state["revision"]),
+    )
     assert advance["result"] == "ok"
 
     # Backup code can be consumed exactly once.
