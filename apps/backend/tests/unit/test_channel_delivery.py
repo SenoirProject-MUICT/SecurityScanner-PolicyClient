@@ -906,3 +906,168 @@ def test_policy_end_reminders_records_neutral_event(monkeypatch):
     assert recorded[0]["type"] == "workspace.policy_ending_soon"
     assert recorded[0]["workspace_id"] == WS_ID
     assert recorded[0]["dedupe_key"] == f"policy-end:{POLICY_ID}:2027-01-10:14"
+
+
+def test_workspace_announcement_notify_records_event_only_when_channels_selected(monkeypatch):
+    from policydesk_api.services import announcements
+
+    now = datetime(2026, 12, 29, 10, 0, tzinfo=UTC)
+    recorded: list[dict] = []
+    bell_event_ids: list[str | None] = []
+
+    monkeypatch.setattr(announcements, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        announcements.repo,
+        "list_active_member_rows",
+        lambda admin, ws_id: [{"user_id": OWNER_ID}],
+    )
+    monkeypatch.setattr(
+        announcements.notifications,
+        "record_event",
+        lambda event_type, **kwargs: recorded.append({"type": event_type, **kwargs}) or "ev-ws-ann",
+    )
+    monkeypatch.setattr(
+        announcements.notifications,
+        "notify_many",
+        lambda users, event_type, data, **kwargs: (
+            bell_event_ids.append(kwargs.get("event_id")) or len(users)
+        ),
+    )
+
+    base = {
+        "id": ANN_ID,
+        "workspace_id": WS_ID,
+        "level": "normal",
+        "headline": "Team sync",
+        "details": "Short note.",
+        "starts_at": (now - timedelta(minutes=5)).isoformat(),
+        "ends_at": (now + timedelta(hours=2)).isoformat(),
+        "ended_at": None,
+        "version": 1,
+        "created_by_name": "Alex Morgan",
+        "channel_ids": [],
+    }
+
+    assert announcements._notify_announcement(base, actor_id=OWNER_ID, now=now) == 1
+    assert recorded == []
+    assert bell_event_ids == [None]
+
+    with_channels = {**base, "channel_ids": [CH_ID]}
+    assert announcements._notify_announcement(with_channels, actor_id=OWNER_ID, now=now) == 1
+    assert len(recorded) == 1
+    assert recorded[0]["type"] == "workspace.announcement"
+    assert recorded[0]["workspace_id"] == WS_ID
+    assert recorded[0]["dedupe_key"] == f"announcement:{ANN_ID}:1"
+    assert bell_event_ids == [None, "ev-ws-ann"]
+
+
+def test_workspace_announcement_delivery_uses_workspace_scope_and_checks_selected_channels(
+    monkeypatch,
+):
+    now = datetime.now(UTC)
+    item = {
+        "id": "d-ws-ann-1",
+        "event_id": "e-ws-ann-1",
+        "event_type": "workspace.announcement",
+        "payload_data": {
+            "announcement_id": ANN_ID,
+            "announcement_version": 1,
+            "level": "important",
+        },
+        "occurred_at": now.isoformat(),
+        "attempts": 1,
+        "max_attempts": 6,
+        "is_announcement": True,
+    }
+    row = {
+        "id": ANN_ID,
+        "workspace_id": WS_ID,
+        "channel_ids": [CH_ID],
+        "level": "important",
+        "headline": "Office closed Friday",
+        "details": "See you Monday.",
+        "starts_at": (now - timedelta(minutes=5)).isoformat(),
+        "ends_at": (now + timedelta(hours=2)).isoformat(),
+        "ended_at": None,
+        "version": 1,
+        "created_by_name": "Alex Morgan",
+    }
+    store = FakeDeliveryStore(batches=[_batch(items=[item])])
+    monkeypatch.setattr(channel_delivery, "get_admin_client", lambda: object())
+    monkeypatch.setattr(repo, "claim_batch", store.claim)
+    monkeypatch.setattr(repo, "finish_batch", store.finish)
+    monkeypatch.setattr(repo, "cancel_items", store.cancel_items)
+    monkeypatch.setattr(repo, "get_delivery_target", store.get_delivery_target)
+    monkeypatch.setattr(repo, "get_active_announcement", lambda admin, aid: row)
+
+    transport, seen = _mock_transport(200, "ok")
+    assert channel_delivery.deliver_next(transport=transport) is True
+    assert len(seen) == 1
+    body = seen[0].content.decode("utf-8")
+    assert "Important announcement from Alex Morgan" in body
+    assert "platform owner" not in body.lower()
+    assert store.finished[0]["outcome"] == "sent"
+
+    # If the channel is removed from channel_ids before send, cancel without HTTP.
+    row["channel_ids"] = []
+    store.batches.append(_batch(items=[item]))
+    transport2, seen2 = _mock_transport(200, "ok")
+    assert channel_delivery.deliver_next(transport=transport2) is True
+    assert seen2 == []
+    assert store.finished[-1]["outcome"] == "cancelled"
+
+    # If the announcement belongs to a different workspace, cancel without HTTP.
+    row["channel_ids"] = [CH_ID]
+    row["workspace_id"] = str(uuid4())
+    store.batches.append(_batch(items=[item]))
+    transport3, seen3 = _mock_transport(200, "ok")
+    assert channel_delivery.deliver_next(transport=transport3) is True
+    assert seen3 == []
+    assert store.finished[-1]["outcome"] == "cancelled"
+
+
+def test_webhook_announcement_payload_falls_back_on_mixed_script_and_odd_commas():
+    for bad_author in (
+        "Аlex",
+        "Μaya",
+        "Maya, security, team",
+        "Maya,, ops",
+        ", Maya",
+        "Maya，ops",
+        "Alex\u200dMorgan",
+    ):
+        plat = webhook_payloads.format_announcement_payload(
+            "slack",
+            level="normal",
+            author_name=bad_author,
+            headline="Heads up",
+            scope="platform",
+        )
+        assert plat["text"].splitlines()[0] == "Announcement from the platform owner"
+
+        ws = webhook_payloads.format_announcement_payload(
+            "slack",
+            level="important",
+            author_name=bad_author,
+            headline="Heads up",
+            scope="workspace",
+        )
+        assert ws["text"].splitlines()[0] == "Important announcement from your workspace owner"
+
+    # Platform scope rejects even a single comma; workspace scope trims the suffix safely.
+    plat_comma = webhook_payloads.format_announcement_payload(
+        "slack",
+        level="normal",
+        author_name="Maya, security",
+        headline="Heads up",
+        scope="platform",
+    )
+    assert plat_comma["text"].splitlines()[0] == "Announcement from the platform owner"
+    ws_comma = webhook_payloads.format_announcement_payload(
+        "slack",
+        level="important",
+        author_name="Maya, security",
+        headline="Heads up",
+        scope="workspace",
+    )
+    assert ws_comma["text"].splitlines()[0] == "Important announcement from Maya"

@@ -945,6 +945,34 @@ def test_thai_and_emoji_allowed_while_bidi_and_zero_width_rejected():
     assert "🔧✅" in valid.headline
     assert "🎉" in valid.details
 
+    # Joined emoji using U+200D between two emoji are allowed in headline, details, and author name
+    for joined in ("👩‍💻", "👩🏽‍💻", "🏳️‍🌈", "👨‍👩‍👧‍👦", "❤️‍🔥"):
+        item = AnnouncementCreateInput(
+            level="normal",
+            headline=f"Team update {joined}",
+            details=f"Thanks {joined}",
+            startsAt=NOW,
+            endsAt=NOW + timedelta(days=2),
+        )
+        assert joined in item.headline
+        assert joined in item.details
+        assert service.sanitize_workspace_author_name(f"Alex {joined}") == f"Alex {joined}"
+
+    # Stray U+200D not joining two emoji stays rejected
+    for stray in ("a\u200db", "👩\u200da", "a\u200d💻", "\u200d💻", "👩\u200d", "👩\u200d\u200d💻"):
+        with pytest.raises(ValidationError):
+            AnnouncementCreateInput(level="normal", headline=stray, endsAt=NOW + timedelta(days=1))
+        assert service.sanitize_workspace_author_name(stray) == "Workspace owner"
+
+    # Link URLs still reject all U+200D, even between two emoji
+    with pytest.raises(ValidationError):
+        AnnouncementCreateInput(
+            level="normal",
+            headline="Valid headline",
+            linkUrl="https://example.com/👩‍💻",
+            endsAt=NOW + timedelta(days=1),
+        )
+
     bad_chars = [
         "\u061c",
         "\u200b",
@@ -993,6 +1021,17 @@ def test_thai_and_emoji_allowed_while_bidi_and_zero_width_rejected():
         ("System Administrator", "Workspace owner"),
         ("Alex\u202eMorgan", "Workspace owner"),
         ("Alex\u200bMorgan", "Workspace owner"),
+        ("Аlex Morgan", "Workspace owner"),  # Cyrillic А + Latin
+        ("Plаtform", "Workspace owner"),  # Cyrillic а + Latin
+        ("Αlex Morgan", "Workspace owner"),  # Greek Α + Latin
+        ("Alex，owner", "Workspace owner"),  # fullwidth comma
+        ("Alex،owner", "Workspace owner"),  # Arabic comma
+        ("Alex,, Jr", "Workspace owner"),
+        (", Alex", "Workspace owner"),
+        ("Alex, team, lead", "Workspace owner"),
+        ("Иван Петров", "Иван Петров"),  # pure Cyrillic allowed
+        ("Νίκος", "Νίκος"),  # pure Greek allowed
+        ("สมชาย Alex", "สมชาย Alex"),  # Thai + Latin allowed
     ],
 )
 def test_workspace_author_name_guard_and_bell_wording(raw_name: str, expected: str):
@@ -1001,6 +1040,144 @@ def test_workspace_author_name_guard_and_bell_wording(raw_name: str, expected: s
         scope="workspace", level="important", actor_name=raw_name, headline="Heads up"
     )
     assert ws_title == f"Important announcement from {expected}: Heads up"
+
+
+@pytest.mark.parametrize(
+    ("raw_name", "expected_title"),
+    [
+        ("Maya Chen", "Important announcement from Maya Chen, platform owner: Maintenance"),
+        ("Μaya Chen", "Important announcement from the platform owner: Maintenance"),
+        ("Mаya Chen", "Important announcement from the platform owner: Maintenance"),
+        ("Maya, security", "Important announcement from the platform owner: Maintenance"),
+        ("Maya，security", "Important announcement from the platform owner: Maintenance"),
+        ("Platform owner", "Important announcement from the platform owner: Maintenance"),
+        ("Maya 👩‍💻", "Important announcement from Maya 👩‍💻, platform owner: Maintenance"),
+    ],
+)
+def test_platform_author_name_guard_and_bell_wording(raw_name: str, expected_title: str):
+    title = service.format_bell_title(
+        scope="platform", level="important", actor_name=raw_name, headline="Maintenance"
+    )
+    assert title == expected_title
+
+
+def test_present_announcement_sanitizes_stored_mixed_script_author():
+    ws_presented = service.present_announcement(
+        _row(workspace_id=WS_A, created_by_name="Аlex Morgan"), None, NOW
+    )
+    assert ws_presented["createdByName"] == "Workspace owner"
+
+    plat_presented = service.present_announcement(
+        _row(workspace_id=None, created_by_name="Maya, ops"), None, NOW
+    )
+    assert plat_presented["createdByName"] == "Platform owner"
+
+
+def test_workspace_announcement_channel_ids_validation_and_persistence(
+    fake_memberships, monkeypatch
+):
+    ch_1 = str(uuid4())
+    ch_2 = str(uuid4())
+    ch_other = str(uuid4())
+    captured_insert: dict = {}
+    captured_update: dict = {}
+
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(service.repo, "get_profile_display_name", lambda *_a: "Alex Morgan")
+    monkeypatch.setattr(
+        service.repo,
+        "list_active_workspace_channel_ids",
+        lambda _admin, ws_id, ids: {cid for cid in ids if cid in {ch_1, ch_2} and ws_id == WS_A},
+    )
+    monkeypatch.setattr(
+        service.repo,
+        "insert_announcement",
+        lambda _admin, values: captured_insert.update(values) or {**_row(), **values, "id": ANN_ID},
+    )
+    monkeypatch.setattr(
+        service.repo,
+        "get_workspace_announcement",
+        lambda _admin, _ws, _id: _row(channel_ids=[ch_1]),
+    )
+    monkeypatch.setattr(
+        service.repo,
+        "update_announcement",
+        lambda _admin, _id, values, **_kw: (
+            captured_update.update(values) or {**_row(channel_ids=[ch_1]), **values}
+        ),
+    )
+    monkeypatch.setattr(service.repo, "list_my_receipts", lambda *_a: [])
+    monkeypatch.setattr(service, "_notify_announcement", lambda *_a, **_kw: 0)
+
+    # Deduplicates channelIds and stores them on create
+    created = service.create_workspace_announcement(
+        _user(OWNER_ID),
+        WS_A,
+        AnnouncementCreateInput(
+            level="normal",
+            headline="With channels",
+            endsAt=datetime.now(UTC) + timedelta(days=2),
+            channelIds=[ch_1, ch_1, ch_2],
+        ),
+    )
+    assert captured_insert["channel_ids"] == [ch_1, ch_2]
+    assert created["channelIds"] == [ch_1, ch_2]
+
+    # Rejects inactive/paused/broken/foreign channel ID
+    with pytest.raises(HTTPException) as bad_ch:
+        service.create_workspace_announcement(
+            _user(OWNER_ID),
+            WS_A,
+            AnnouncementCreateInput(
+                level="normal",
+                headline="Bad channel",
+                endsAt=datetime.now(UTC) + timedelta(days=2),
+                channelIds=[ch_1, ch_other],
+            ),
+        )
+    assert bad_ch.value.status_code == 422
+
+    # Rejects non-empty channelIds on platform announcements
+    monkeypatch.setattr(service.platform_setup, "is_platform_owner", lambda uid: True)
+    with pytest.raises(HTTPException) as plat_ch:
+        service.create_platform_announcement(
+            _user(PLATFORM_OWNER_ID),
+            AnnouncementCreateInput(
+                level="normal",
+                headline="Platform with channel",
+                endsAt=datetime.now(UTC) + timedelta(days=2),
+                channelIds=[ch_1],
+            ),
+        )
+    assert plat_ch.value.status_code == 422
+
+    # Update omitting channelIds does not touch or re-validate existing channel_ids
+    service.update_workspace_announcement(
+        _user(OWNER_ID),
+        WS_A,
+        ANN_ID,
+        AnnouncementUpdateInput(headline="Only headline changed"),
+    )
+    assert "channel_ids" not in captured_update
+
+    # Update explicitly passing channelIds validates and updates it
+    updated = service.update_workspace_announcement(
+        _user(OWNER_ID),
+        WS_A,
+        ANN_ID,
+        AnnouncementUpdateInput(channelIds=[ch_2]),
+    )
+    assert captured_update["channel_ids"] == [ch_2]
+    assert updated["channelIds"] == [ch_2]
+
+    # Rejects > 10 channelIds at schema validation time
+    with pytest.raises(ValidationError):
+        AnnouncementCreateInput(
+            level="normal",
+            headline="Too many",
+            endsAt=datetime.now(UTC) + timedelta(days=2),
+            channelIds=[str(uuid4()) for _ in range(11)],
+        )
 
 
 def test_platform_bell_title_keeps_approved_wording():

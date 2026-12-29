@@ -160,6 +160,11 @@ def purge_expired_batch(admin: Any, batch_size: int) -> int:
     return int(response.data or 0)
 
 
+def purge_expired_events_batch(admin: Any, batch_size: int) -> int:
+    response = admin.rpc("purge_expired_notification_events", {"batch_size": batch_size}).execute()
+    return int(response.data or 0)
+
+
 def list_preferences(client: Any, user_ids: list[str]) -> list[dict]:
     rows = []
     batch_size = 100  # Bound the URL length of PostgREST's IN filter.

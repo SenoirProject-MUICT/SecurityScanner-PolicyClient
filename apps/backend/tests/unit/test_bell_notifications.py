@@ -513,3 +513,29 @@ def test_notify_current_blocked_scan_never_raises_and_calls_scan_blocked(monkeyp
         lambda: (_ for _ in ()).throw(RuntimeError("boom")),
     )
     assert notifications.notify_current_blocked_scan(repo_id, 9) is False
+
+
+def test_purge_expired_deletes_old_notifications_and_notification_events(monkeypatch):
+    calls: list[tuple[str, int]] = []
+    notif_counts = [2, 1]
+    event_counts = [2, 0]
+
+    monkeypatch.setattr(notifications, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        notifications.repo,
+        "purge_expired_batch",
+        lambda admin, size: calls.append(("notifications", size)) or notif_counts.pop(0),
+    )
+    monkeypatch.setattr(
+        notifications.repo,
+        "purge_expired_events_batch",
+        lambda admin, size: calls.append(("notification_events", size)) or event_counts.pop(0),
+    )
+
+    assert notifications.purge_expired(batch_size=2) == 5
+    assert calls == [
+        ("notifications", 2),
+        ("notifications", 2),
+        ("notification_events", 2),
+        ("notification_events", 2),
+    ]

@@ -520,15 +520,27 @@ def workspace_name(workspace_id: str) -> str:
         return "the workspace"
 
 
+def purge_expired_events(batch_size: int = RETENTION_BATCH) -> int:
+    """Retention: delete notification events older than 90 days, one batch at a time."""
+    admin = get_admin_client()
+    total = 0
+    while True:
+        removed = repo.purge_expired_events_batch(admin, batch_size)
+        total += removed
+        if removed < batch_size:
+            return total
+
+
 def purge_expired(batch_size: int = RETENTION_BATCH) -> int:
-    """Retention: delete notifications older than 90 days, one batch at a time."""
+    """Retention: delete notifications and notification events older than 90 days."""
     admin = get_admin_client()
     total = 0
     while True:
         removed = repo.purge_expired_batch(admin, batch_size)
         total += removed
         if removed < batch_size:
-            return total
+            break
+    return total + purge_expired_events(batch_size)
 
 
 # --- helpers ---
