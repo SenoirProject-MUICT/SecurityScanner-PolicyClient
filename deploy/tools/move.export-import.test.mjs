@@ -5,8 +5,11 @@ import { test } from 'node:test'
 import { folder } from './fixtures.mjs'
 import {
   EXPORT_MAGIC,
+  copyStorageToContainer,
+  defaultRunReencrypt,
   importInstallation,
   packEncryptedArchive,
+  splitDatabaseSql,
   unpackEncryptedArchive,
 } from './import.mjs'
 import { exportData } from '../../scripts/export-data.mjs'
@@ -388,6 +391,9 @@ test('import leaves target DB and storage untouched when reencrypt or commit fai
   )
   assert.equal(reencFail.sqlInputs.some(e => e.sql.includes('backup.imported')), false)
   assert.equal(fs.readdirSync(storageDir).length, 0)
+  // Previously stopped services must be brought back up after a rejected import.
+  assert.ok(reencFail.calls.includes('compose:stopApp'))
+  assert.ok(reencFail.calls.includes('compose:up'))
 
   const commitFail = makeFakeImportEnv({ failCommit: true })
   await assert.rejects(
@@ -400,8 +406,9 @@ test('import leaves target DB and storage untouched when reencrypt or commit fai
   )
   // Storage files written before commit must be rolled back on commit failure.
   assert.equal(fs.existsSync(path.join(storageDir, 'avatars', 'user-1.png')), false)
+  assert.ok(commitFail.calls.includes('compose:up'))
 
-  // Count mismatch fails in staging before re-encrypt or commit.
+  // Count mismatch fails in staging before re-encrypt or commit and restores services.
   const countMismatch = makeFakeImportEnv({ importedCounts: { 'auth.users': 99 } })
   await assert.rejects(
     () => importInstallation({
@@ -413,6 +420,163 @@ test('import leaves target DB and storage untouched when reencrypt or commit fai
   )
   assert.equal(countMismatch.reencryptInputs.length, 0)
   assert.equal(countMismatch.sqlInputs.some(e => e.sql.includes('backup.imported')), false)
+  assert.ok(countMismatch.calls.includes('compose:up'))
+})
+
+test('defaultRunReencrypt uses docker run --network none with verified API image (never docker compose run --network)', () => {
+  const calls = []
+  const apiImage = 'ghcr.io/senoirproject-muict/securityscanner-policyclient-api@sha256:' + 'a'.repeat(64)
+  const fakeRun = (cmd, args, opts) => {
+    calls.push({ cmd, args, opts })
+    return { status: 0, stdout: 'DO $$ BEGIN END $$;', stderr: 'Re-encrypted 1 row(s) across 1 table(s).\n' }
+  }
+  const out = defaultRunReencrypt(
+    { source_keys: {}, target_keys: {}, records: {} },
+    { release: { images: { api: apiImage } }, run: fakeRun },
+  )
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].cmd, 'docker')
+  assert.equal(calls[0].args[0], 'run')
+  assert.ok(calls[0].args.includes('--network'))
+  assert.ok(calls[0].args.includes('none'))
+  assert.ok(calls[0].args.includes('-i'))
+  assert.ok(calls[0].args.includes(apiImage))
+  assert.equal(calls[0].args.includes('compose'), false)
+  assert.match(out.summary, /Re-encrypted 1 row/)
+
+  assert.throws(
+    () => defaultRunReencrypt({ source_keys: {}, target_keys: {}, records: {} }, { release: {}, run: fakeRun }),
+    refused('reencrypt-failed'),
+  )
+})
+
+test('exportData fails before writing archive when docker cp fails or explicit storageDir is missing', t => {
+  const root = folder(t)
+  const envFile = path.join(root, 'backend.env')
+  const outputPath = path.join(root, 'zentra-move.zexport')
+  fs.writeFileSync(envFile, 'POLICYDESK_SUPABASE_SERVICE_ROLE_KEY=test-key\n')
+
+  const baseRun = (cmd, args) => {
+    if (args.includes('cp')) return { status: 1, stdout: '', stderr: 'No such container' }
+    if (args.includes('pg_dump')) return { status: 0, stdout: 'COPY x FROM stdin;\n\\.\n', stderr: '' }
+    if (args.some(a => typeof a === 'string' && a.includes('server_version'))) return { status: 0, stdout: '17.12.0.006\n', stderr: '' }
+    if (args.some(a => typeof a === 'string' && a.includes('schema_migrations'))) return { status: 0, stdout: '20261019000000\n', stderr: '' }
+    if (args.some(a => typeof a === 'string' && a.includes('openRegistration'))) return { status: 0, stdout: 't\n', stderr: '' }
+    if (args.some(a => typeof a === 'string' && a.includes('__ZENTRA_COUNTS__'))) return { status: 0, stdout: '{}', stderr: '' }
+    return { status: 0, stdout: '', stderr: '' }
+  }
+
+  assert.throws(
+    () => exportData({ outputPath, envFile, dbContainer: 'db', storageContainer: 'missing', version: '1.4.0', passphrase: 'pw', run: baseRun }),
+    /copy pictures/i,
+  )
+  assert.equal(fs.existsSync(outputPath), false)
+
+  assert.throws(
+    () => exportData({ outputPath, envFile, storageDir: path.join(root, 'does-not-exist'), dbContainer: 'db', version: '1.4.0', passphrase: 'pw', run: baseRun }),
+    /storage folder could not be found/i,
+  )
+  assert.equal(fs.existsSync(outputPath), false)
+})
+
+test('storage import refuses overwrites and rolls back only newly created container paths on partial failure', async t => {
+  const root = folder(t)
+  const storageDir = path.join(root, 'storage')
+  fs.mkdirSync(path.join(storageDir, 'avatars'), { recursive: true })
+  const existingPath = path.join(storageDir, 'avatars', 'user-1.png')
+  fs.writeFileSync(existingPath, 'EXISTING_BYTES')
+
+  const archivePath = path.join(root, 'move.zexport')
+  fs.writeFileSync(archivePath, packEncryptedArchive(makeSampleExportBundle(), 'pw'), { mode: 0o600 })
+
+  const env = makeFakeImportEnv()
+  await assert.rejects(
+    () => importInstallation({
+      archivePath, passphrase: 'pw', storageDir, yes: true,
+      targetVersion: env.targetVersion, targetPostgresMajor: env.targetPostgresMajor,
+      targetKeys: env.targetKeys, compose: env.compose, runDb: env.runDb, runReencrypt: env.runReencrypt,
+    }),
+    refused('import-failed'),
+  )
+  // Pre-existing file must be untouched and server restarted.
+  assert.equal(fs.readFileSync(existingPath, 'utf8'), 'EXISTING_BYTES')
+  assert.ok(env.calls.includes('compose:up'))
+
+  // Also test unrelated pre-existing file survives commit failure.
+  fs.unlinkSync(existingPath)
+  const unrelatedPath = path.join(storageDir, 'keep-me.bin')
+  fs.writeFileSync(unrelatedPath, 'UNRELATED')
+  const commitFail = makeFakeImportEnv({ failCommit: true })
+  await assert.rejects(
+    () => importInstallation({
+      archivePath, passphrase: 'pw', storageDir, yes: true,
+      targetVersion: commitFail.targetVersion, targetPostgresMajor: commitFail.targetPostgresMajor,
+      targetKeys: commitFail.targetKeys, compose: commitFail.compose, runDb: commitFail.runDb, runReencrypt: commitFail.runReencrypt,
+    }),
+    refused('import-failed'),
+  )
+  assert.equal(fs.readFileSync(unrelatedPath, 'utf8'), 'UNRELATED')
+  assert.equal(fs.existsSync(existingPath), false)
+
+  // Partial container write failure removes only newly created paths (never find /var/lib/storage -exec rm -rf).
+  const dockerCalls = []
+  let writeCount = 0
+  const fakeContainerRun = (cmd, args) => {
+    dockerCalls.push({ cmd, args })
+    if (args.includes('exec') && !args.includes('-i')) return { status: 0, stdout: '', stderr: '' }
+    if (args.includes('exec') && args.includes('-i')) {
+      writeCount += 1
+      if (writeCount === 1) return { status: 0, stdout: 'DIR:/var/lib/storage/avatars\nFILE:/var/lib/storage/avatars/a.png\n', stderr: '' }
+      return { status: 1, stdout: 'FILE:/var/lib/storage/avatars/b.png\n', stderr: 'disk full' }
+    }
+    return { status: 0, stdout: '', stderr: '' }
+  }
+  assert.throws(
+    () => copyStorageToContainer(
+      [{ path: 'avatars/a.png', data: Buffer.from('a') }, { path: 'avatars/b.png', data: Buffer.from('b') }],
+      { run: fakeContainerRun },
+    ),
+    refused('import-failed'),
+  )
+  const rmCall = dockerCalls.find(c => c.args.includes('rm'))
+  assert.ok(rmCall, 'expected selective rm cleanup on partial copy failure')
+  assert.ok(rmCall.args.includes('/var/lib/storage/avatars/b.png'))
+  assert.ok(rmCall.args.includes('/var/lib/storage/avatars/a.png'))
+  assert.equal(dockerCalls.some(c => c.args.some(a => String(a).includes('find /var/lib/storage'))), false)
+})
+
+test('splitDatabaseSql defers setval out of Phase 1 staging and emits transactional ALTER SEQUENCE for Phase 3', async t => {
+  const dump = [
+    'COPY public.platform_audit_log (id, action) FROM stdin;',
+    "1\tSELECT pg_catalog.setval('public.fake_in_copy', 99, true);",
+    '\\.',
+    "SELECT pg_catalog.setval('public.platform_audit_log_id_seq', 42, true);",
+    "SELECT pg_catalog.setval('public.other_seq', 1, false);",
+  ].join('\n')
+
+  const { dataSql, sequenceSql } = splitDatabaseSql(dump)
+  assert.ok(dataSql.includes('public.fake_in_copy'))
+  assert.equal(dataSql.includes('platform_audit_log_id_seq'), false)
+  assert.equal(dataSql.includes('other_seq'), false)
+  assert.match(sequenceSql, /ALTER SEQUENCE public\.platform_audit_log_id_seq RESTART WITH 43;/)
+  assert.match(sequenceSql, /ALTER SEQUENCE public\.other_seq RESTART WITH 1;/)
+
+  const root = folder(t)
+  const archivePath = path.join(root, 'move.zexport')
+  const storageDir = path.join(root, 'storage')
+  fs.mkdirSync(storageDir, { recursive: true })
+  fs.writeFileSync(archivePath, packEncryptedArchive(makeSampleExportBundle({ databaseSql: dump }), 'pw'), { mode: 0o600 })
+
+  const env = makeFakeImportEnv()
+  await importInstallation({
+    archivePath, passphrase: 'pw', storageDir, yes: true,
+    targetVersion: env.targetVersion, targetPostgresMajor: env.targetPostgresMajor,
+    targetKeys: env.targetKeys, compose: env.compose, runDb: env.runDb, runReencrypt: env.runReencrypt,
+  })
+  const stageSql = env.sqlInputs.find(e => e.sql.includes('__ZENTRA_STAGE_EXTRACT__'))?.sql ?? ''
+  const commitSql = env.sqlInputs.find(e => e.sql.includes('backup.imported'))?.sql ?? ''
+  assert.equal(stageSql.includes('platform_audit_log_id_seq'), false)
+  assert.match(commitSql, /ALTER SEQUENCE public\.platform_audit_log_id_seq RESTART WITH 43;/)
 })
 
 test('import keeps openRegistration true when operator answers y', async t => {

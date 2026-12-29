@@ -10,7 +10,7 @@ import path from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { isSafeRelativePath, redactText, sha256Hex } from './backup.mjs'
 import { checkFormat, fail } from './release.mjs'
-import { prepareDirectory, writeAtomic } from './state.mjs'
+import { prepareDirectory } from './state.mjs'
 import { cleanEnv } from './verify.mjs'
 
 export const EXPORT_MAGIC = Buffer.from('ZENTRA-EXPORT-1\n', 'utf8')
@@ -424,17 +424,62 @@ function defaultRunDb(sql, { secrets = {}, run = spawnSync } = {}) {
   return result.stdout ?? ''
 }
 
-function defaultRunReencrypt(payload, { etcDir, releaseDir, release, secrets = {}, run = spawnSync } = {}) {
-  const composeArgs = [
-    'compose', '--project-name', 'zentra', '--project-directory', releaseDir,
-    '--env-file', path.join(etcDir, 'settings.env'),
-    '--env-file', path.join(etcDir, 'secrets.env'),
-    '--env-file', path.join(releaseDir, 'images.env'),
-    '--file', path.join(releaseDir, 'compose.yml'),
-    'run', '--rm', '-T', '--no-deps', '--network', 'none',
-    'api', 'python', '-m', 'policydesk_api.services.reencrypt', '--format', 'sql', '--no-transaction',
+export function splitDatabaseSql(databaseSql) {
+  const dataLines = []
+  const sequenceStatements = []
+  let inCopy = false
+  const setvalPattern = /^\s*SELECT\s+pg_catalog\.setval\(\s*'([a-zA-Z0-9_."]+)'\s*,\s*(-?\d+)\s*,\s*(true|false)\s*\)\s*;\s*$/i
+  const anySetvalPattern = /^\s*SELECT\s+pg_catalog\.setval\(/i
+
+  for (const line of String(databaseSql ?? '').split('\n')) {
+    if (inCopy) {
+      dataLines.push(line)
+      if (line === '\\.') inCopy = false
+      continue
+    }
+    if (/^\s*COPY\s+.+\s+FROM\s+stdin\s*;\s*$/i.test(line)) {
+      inCopy = true
+      dataLines.push(line)
+      continue
+    }
+    const match = setvalPattern.exec(line)
+    if (match) {
+      const seqName = match[1]
+      const value = BigInt(match[2])
+      const isCalled = match[3].toLowerCase() === 'true'
+      const nextVal = isCalled ? value + 1n : value
+      sequenceStatements.push(
+        `DO $$ BEGIN IF to_regclass('${seqName}') IS NOT NULL THEN ALTER SEQUENCE ${seqName} RESTART WITH ${nextVal.toString()}; END IF; END $$;`,
+      )
+      continue
+    }
+    if (anySetvalPattern.test(line)) {
+      sequenceStatements.push(line)
+      continue
+    }
+    dataLines.push(line)
+  }
+
+  return {
+    dataSql: dataLines.join('\n'),
+    sequenceSql: sequenceStatements.join('\n'),
+  }
+}
+
+const API_IMAGE_PATTERN = /^ghcr\.io\/[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)+@sha256:[a-f0-9]{64}$/
+
+export function defaultRunReencrypt(payload, { release, secrets = {}, run = spawnSync } = {}) {
+  const apiImage = release?.images?.api
+  if (typeof apiImage !== 'string' || !API_IMAGE_PATTERN.test(apiImage)) {
+    fail('reencrypt-failed', 'Verified API image is missing.')
+  }
+  const dockerArgs = [
+    'run', '--rm', '-i', '--network', 'none', '--read-only',
+    '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+    apiImage,
+    'python', '-m', 'policydesk_api.services.reencrypt', '--format', 'sql', '--no-transaction',
   ]
-  const result = run('docker', composeArgs, {
+  const result = run('docker', dockerArgs, {
     env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
     input: JSON.stringify(payload),
     encoding: 'utf8',
@@ -447,10 +492,25 @@ function defaultRunReencrypt(payload, { etcDir, releaseDir, release, secrets = {
       detail ? `Could not re-encrypt saved secrets (${detail.slice(0, 200)}).` : 'Could not re-encrypt saved secrets.',
     )
   }
-  if (release && typeof result.stderr === 'string' && result.stderr.trim()) {
-    // Summary line contains only counts, never secrets.
-  }
   return { sql: result.stdout ?? '', summary: redactText(result.stderr ?? '', secrets).trim() }
+}
+
+function validateStorageFilePath(relPath) {
+  if (!isSafeRelativePath(relPath) || /[\r\n]/.test(relPath)) {
+    fail('damaged-archive', 'The export file contains an unsafe picture path.')
+  }
+}
+
+function writeFileExclusive(destPath, data, mode = 0o640) {
+  const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW } = fs.constants
+  const fd = fs.openSync(destPath, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode)
+  try {
+    fs.writeFileSync(fd, data)
+    fs.fchmodSync(fd, mode)
+    fs.fsyncSync(fd)
+  } finally {
+    fs.closeSync(fd)
+  }
 }
 
 function writeStorageFiles(storageDir, storageFiles) {
@@ -458,10 +518,36 @@ function writeStorageFiles(storageDir, storageFiles) {
   const createdDirs = []
   try {
     prepareDirectory(storageDir, 0o750)
+    // Preflight: refuse to overwrite any existing file or traverse symlinks.
     for (const item of storageFiles) {
-      if (!isSafeRelativePath(item.path)) {
-        fail('damaged-archive', 'The export file contains an unsafe picture path.')
+      validateStorageFilePath(item.path)
+      const relParts = item.path.split('/')
+      let cursor = storageDir
+      for (const part of relParts.slice(0, -1)) {
+        cursor = path.join(cursor, part)
+        let stat
+        try { stat = fs.lstatSync(cursor) } catch (err) {
+          if (err.code === 'ENOENT') break
+          throw err
+        }
+        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+          fail('import-failed', 'Target picture folder contains an unexpected link or file.')
+        }
       }
+      const destPath = path.join(storageDir, item.path)
+      let destExists = false
+      try {
+        fs.lstatSync(destPath)
+        destExists = true
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err
+      }
+      if (destExists) {
+        fail('import-failed', 'Target picture folder already contains a file with the same name.')
+      }
+    }
+
+    for (const item of storageFiles) {
       const destPath = path.join(storageDir, item.path)
       const relParts = item.path.split('/')
       let cursor = storageDir
@@ -474,7 +560,7 @@ function writeStorageFiles(storageDir, storageFiles) {
           fail('import-failed', 'Target picture folder contains an unexpected link.')
         }
       }
-      writeAtomic(destPath, item.data, { mode: 0o640 })
+      writeFileExclusive(destPath, item.data, 0o640)
       writtenFiles.push(destPath)
     }
     return { writtenFiles, createdDirs }
@@ -493,32 +579,136 @@ function rollbackStorageFiles({ writtenFiles, createdDirs }) {
   }
 }
 
-function copyStorageToContainer(storageFiles, { secrets = {}, run = spawnSync } = {}) {
-  const tmpRoot = fs.mkdtempSync('/tmp/zentra-import-storage-')
-  try {
-    fs.chmodSync(tmpRoot, 0o700)
-    writeStorageFiles(tmpRoot, storageFiles)
-    const result = run('docker', ['cp', `${tmpRoot}/.`, `${STORAGE_CONTAINER}:/var/lib/storage`], {
-      env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
-      encoding: 'utf8',
-      maxBuffer: 8 * 1024 * 1024,
-    })
-    if (result.status !== 0 || result.error) {
-      const detail = redactText(result.stderr || '', secrets).trim()
-      fail('import-failed', detail ? `Could not import pictures (${detail.slice(0, 200)}).` : 'Could not import pictures.')
-    }
-    return { writtenFiles: [], createdDirs: [], containerUsed: true }
-  } finally {
-    fs.rmSync(tmpRoot, { recursive: true, force: true })
+const CONTAINER_CHECK_SCRIPT = `
+set -eu
+for rel in "$@"; do
+  p="/var/lib/storage/$rel"
+  if [ -e "$p" ] || [ -L "$p" ]; then
+    exit 42
+  fi
+done
+`
+
+const CONTAINER_WRITE_SCRIPT = `
+set -eu
+rel="$1"
+dest="/var/lib/storage/$rel"
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+  exit 42
+fi
+cur="/var/lib/storage"
+dir_part=$(dirname "$rel")
+if [ "$dir_part" != "." ]; then
+  oldifs=$IFS
+  IFS=/
+  for part in $dir_part; do
+    cur="$cur/$part"
+    if [ -L "$cur" ]; then
+      exit 43
+    fi
+    if [ ! -e "$cur" ]; then
+      mkdir "$cur"
+      chmod 0750 "$cur"
+      printf 'DIR:%s\n' "$cur"
+    elif [ ! -d "$cur" ]; then
+      exit 43
+    fi
+  done
+  IFS=$oldifs
+fi
+set -C
+if ! : > "$dest" 2>/dev/null; then
+  exit 42
+fi
+set +C
+printf 'FILE:%s\n' "$dest"
+cat > "$dest"
+chmod 0640 "$dest"
+`
+
+function rollbackContainerStorage({ createdFiles, createdDirs, run = spawnSync }) {
+  const env = { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' }
+  if (createdFiles.length > 0) {
+    run(
+      'docker',
+      ['exec', STORAGE_CONTAINER, 'rm', '-f', '--', ...[...createdFiles].reverse()],
+      { env, stdio: 'ignore' },
+    )
+  }
+  if (createdDirs.length > 0) {
+    run(
+      'docker',
+      ['exec', STORAGE_CONTAINER, 'sh', '-c', 'for d in "$@"; do rmdir -- "$d" 2>/dev/null || true; done', '_', ...[...createdDirs].reverse()],
+      { env, stdio: 'ignore' },
+    )
   }
 }
 
-function clearContainerStorage({ run = spawnSync } = {}) {
-  run(
-    'docker',
-    ['exec', STORAGE_CONTAINER, 'sh', '-eu', '-c', 'find /var/lib/storage -mindepth 1 -maxdepth 1 -exec rm -rf {} +'],
-    { env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' }, stdio: 'ignore' },
-  )
+function recordCreatedContainerPaths(output, createdFiles, createdDirs) {
+  for (const line of String(output ?? '').split('\n')) {
+    if (line.startsWith('DIR:')) {
+      const dir = line.slice(4)
+      if (dir.startsWith('/var/lib/storage/')) createdDirs.push(dir)
+    } else if (line.startsWith('FILE:')) {
+      const file = line.slice(5)
+      if (file.startsWith('/var/lib/storage/')) createdFiles.push(file)
+    }
+  }
+}
+
+export function copyStorageToContainer(storageFiles, { secrets = {}, run = spawnSync } = {}) {
+  const env = { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' }
+  for (const item of storageFiles) validateStorageFilePath(item.path)
+
+  // Preflight check in batches so we never overwrite or delete pre-existing files.
+  const batchSize = 200
+  for (let i = 0; i < storageFiles.length; i += batchSize) {
+    const batch = storageFiles.slice(i, i + batchSize).map(item => item.path)
+    const check = run(
+      'docker',
+      ['exec', STORAGE_CONTAINER, 'sh', '-c', CONTAINER_CHECK_SCRIPT, '_', ...batch],
+      { env, encoding: 'utf8', maxBuffer: 1024 * 1024 },
+    )
+    if (check.status === 42) {
+      fail('import-failed', 'Target picture folder already contains a file with the same name.')
+    }
+    if (check.status !== 0 || check.error) {
+      const detail = redactText(check.stderr || '', secrets).trim()
+      fail('import-failed', detail ? `Could not inspect the target picture folder (${detail.slice(0, 200)}).` : 'Could not inspect the target picture folder.')
+    }
+  }
+
+  const createdFiles = []
+  const createdDirs = []
+  try {
+    for (const item of storageFiles) {
+      const result = run(
+        'docker',
+        ['exec', '-i', STORAGE_CONTAINER, 'sh', '-c', CONTAINER_WRITE_SCRIPT, '_', item.path],
+        {
+          env,
+          input: item.data,
+          encoding: 'utf8',
+          maxBuffer: 4 * 1024 * 1024,
+        },
+      )
+      recordCreatedContainerPaths(result.stdout, createdFiles, createdDirs)
+      if (result.status === 42) {
+        fail('import-failed', 'Target picture folder already contains a file with the same name.')
+      }
+      if (result.status === 43) {
+        fail('import-failed', 'Target picture folder contains an unexpected link or file.')
+      }
+      if (result.status !== 0 || result.error) {
+        const detail = redactText(result.stderr || '', secrets).trim()
+        fail('import-failed', detail ? `Could not import pictures (${detail.slice(0, 200)}).` : 'Could not import pictures.')
+      }
+    }
+    return { writtenFiles: [], createdDirs, createdFiles, containerUsed: true }
+  } catch (error) {
+    rollbackContainerStorage({ createdFiles, createdDirs, run })
+    throw error
+  }
 }
 
 function parseJsonLine(text, code, message) {
@@ -586,7 +776,7 @@ export async function importInstallation({
   }
 
   const execDb = runDb ?? (sql => defaultRunDb(sql, { secrets, run }))
-  const execReencrypt = runReencrypt ?? (payload => defaultRunReencrypt(payload, { etcDir, releaseDir, release, secrets, run }))
+  const execReencrypt = runReencrypt ?? (payload => defaultRunReencrypt(payload, { release, secrets, run }))
 
   // 3. Refuse if target server has any data at all.
   const emptyCheck = parseJsonLine(
@@ -614,64 +804,79 @@ export async function importInstallation({
     }
   }
 
+  const { dataSql, sequenceSql } = splitDatabaseSql(databaseSql)
+
   // 5. Stop app services while keeping Postgres running.
   compose('stopApp')
 
-  // 6. Phase 1: Dry-run load in a rolled-back transaction to validate SQL, extract counts & encrypted rows.
-  //    Nothing is committed to workspace_audit_log until re-encryption succeeds.
-  const stageSql = [
-    'BEGIN;',
-    'SET session_replication_role = replica;',
-    DELETE_SEEDS_SQL,
-    databaseSql,
-    EXTRACT_ENCRYPTED_SQL,
-    'ROLLBACK;',
-  ].join('\n')
-  const staged = parseJsonLine(
-    execDb(stageSql, { queryOnly: false }),
-    'import-failed',
-    'Could not validate the database export against this server.',
-  )
-  const importedCounts = staged.counts ?? {}
-  for (const [table, expected] of Object.entries(manifest.counts)) {
-    if (Number(importedCounts[table] ?? 0) !== Number(expected)) {
-      fail('count-mismatch', `Row count mismatch for ${table}. Nothing was imported.`)
-    }
-  }
-
-  // 7. Phase 2: Re-encrypt ALL secrets from source keys to target server keys in memory.
-  const reencrypted = execReencrypt({
-    source_keys: sourceKeys,
-    target_keys: targetKeys ?? {},
-    records: staged.records ?? {},
-  })
-
-  // 8. Copy pictures; roll back if Phase 3 commit fails.
-  const storageHandle = storageFiles.length === 0
-    ? { writtenFiles: [], createdDirs: [], containerUsed: false }
-    : storageDir
-      ? { ...writeStorageFiles(storageDir, storageFiles), containerUsed: false }
-      : copyStorageToContainer(storageFiles, { secrets, run })
-
-  // 9. Phase 3: Commit data, re-encrypted secrets, and queue/session cleanup in ONE atomic transaction.
-  const commitSql = [
-    'BEGIN;',
-    'SET session_replication_role = replica;',
-    DELETE_SEEDS_SQL,
-    databaseSql,
-    reencrypted.sql ?? '',
-    'SET session_replication_role = DEFAULT;',
-    buildPostImportCleanupSql({ openRegistration: finalOpenRegistration, version: manifest.version }),
-    'COMMIT;',
-  ].join('\n')
+  let storageHandle = null
+  let committed = false
+  let importedCounts = {}
+  let reencrypted = { sql: '', counts: {} }
   try {
-    execDb(commitSql, { queryOnly: false })
-  } catch (error) {
-    if (storageHandle.containerUsed) {
-      clearContainerStorage({ run })
-    } else {
-      rollbackStorageFiles(storageHandle)
+    // 6. Phase 1: Dry-run load in a rolled-back transaction to validate SQL, extract counts & encrypted rows.
+    //    Sequence updates (setval) are excluded here so rollback leaves target sequences untouched.
+    //    Nothing is committed to workspace_audit_log until re-encryption succeeds.
+    const stageSql = [
+      'BEGIN;',
+      'SET session_replication_role = replica;',
+      DELETE_SEEDS_SQL,
+      dataSql,
+      EXTRACT_ENCRYPTED_SQL,
+      'ROLLBACK;',
+    ].join('\n')
+    const staged = parseJsonLine(
+      execDb(stageSql, { queryOnly: false }),
+      'import-failed',
+      'Could not validate the database export against this server.',
+    )
+    importedCounts = staged.counts ?? {}
+    for (const [table, expected] of Object.entries(manifest.counts)) {
+      if (Number(importedCounts[table] ?? 0) !== Number(expected)) {
+        fail('count-mismatch', `Row count mismatch for ${table}. Nothing was imported.`)
+      }
     }
+
+    // 7. Phase 2: Re-encrypt ALL secrets from source keys to target server keys in memory.
+    reencrypted = execReencrypt({
+      source_keys: sourceKeys,
+      target_keys: targetKeys ?? {},
+      records: staged.records ?? {},
+    })
+
+    // 8. Copy pictures without overwriting existing files; roll back only newly created paths on failure.
+    storageHandle = storageFiles.length === 0
+      ? { writtenFiles: [], createdFiles: [], createdDirs: [], containerUsed: false }
+      : storageDir
+        ? { ...writeStorageFiles(storageDir, storageFiles), createdFiles: [], containerUsed: false }
+        : copyStorageToContainer(storageFiles, { secrets, run })
+
+    // 9. Phase 3: Commit data, re-encrypted secrets, queue/session cleanup, and deferred sequence restarts
+    //    in ONE atomic transaction.
+    const commitSql = [
+      'BEGIN;',
+      'SET session_replication_role = replica;',
+      DELETE_SEEDS_SQL,
+      dataSql,
+      reencrypted.sql ?? '',
+      'SET session_replication_role = DEFAULT;',
+      buildPostImportCleanupSql({ openRegistration: finalOpenRegistration, version: manifest.version }),
+      sequenceSql,
+      'COMMIT;',
+    ].join('\n')
+    execDb(commitSql, { queryOnly: false })
+    committed = true
+  } catch (error) {
+    if (!committed && storageHandle) {
+      if (storageHandle.containerUsed) {
+        rollbackContainerStorage({ createdFiles: storageHandle.createdFiles, createdDirs: storageHandle.createdDirs, run })
+      } else {
+        rollbackStorageFiles(storageHandle)
+      }
+    }
+    try {
+      compose('up')
+    } catch { /* preserve original error */ }
     throw error
   }
 

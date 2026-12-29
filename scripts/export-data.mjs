@@ -71,9 +71,15 @@ function runDocker(run, args, label) {
   return result.stdout ?? ''
 }
 
-function readStorageTree(storageDir) {
+function readStorageTree(storageDir, { required = false } = {}) {
   const files = []
-  if (!storageDir || !fs.existsSync(storageDir)) return files
+  if (!storageDir || !fs.existsSync(storageDir)) {
+    if (required) throw new Error(`The storage folder could not be found: ${storageDir}`)
+    return files
+  }
+  if (!fs.lstatSync(storageDir).isDirectory()) {
+    throw new Error(`The storage path is not a folder: ${storageDir}`)
+  }
   const stack = ['']
   while (stack.length) {
     const rel = stack.pop()
@@ -101,7 +107,7 @@ function copyStorageReadOnly(run, container) {
       maxBuffer: 8 * 1024 * 1024,
     })
     if (result.status !== 0 || result.error) {
-      return []
+      throw new Error('Could not copy pictures from the storage container. Check that Docker and the storage container are running.')
     }
     return readStorageTree(tmpDir)
   } finally {
@@ -183,8 +189,8 @@ export function exportData({
     'Exporting database',
   )
 
-  const storageFiles = storageDir
-    ? readStorageTree(storageDir)
+  const storageFiles = storageDir !== undefined
+    ? readStorageTree(storageDir, { required: true })
     : copyStorageReadOnly(run, effectiveStorage)
 
   const manifest = {
