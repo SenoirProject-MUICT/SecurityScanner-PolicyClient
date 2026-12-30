@@ -91,19 +91,21 @@ function throwConfiguredRestoreError() {
 }
 
 export const mockDeletedWorkspaceService: DeletedWorkspaceService = {
-  async listDeleted({ limit = 50 } = {}): Promise<DeletedWorkspacePage> {
+  async listDeleted({ cursor = null, limit = 50 } = {}): Promise<DeletedWorkspacePage> {
     await simulateMockLoading('deleted-workspaces')
     failMockRequest('deleted-workspaces')
     const userId = currentUserId()
     if (!userId) throw new ApiError('Sign in to see deleted workspaces.', 401)
     const data = readData()
     const ownedIds = new Set(data.members.filter((member) => isOwnerMember(member, userId)).map((member) => member.workspaceId))
-    const items = data.workspaces
+    const all = data.workspaces
       .filter((workspace) => ownedIds.has(workspace.id) && (workspace.lifecycleState === 'deleted' || workspace.lifecycleState === 'purging'))
       .sort((a, b) => Date.parse(b.deletedAt ?? '') - Date.parse(a.deletedAt ?? ''))
-      .slice(0, limit)
       .map(toDeleted)
-    return { items, nextCursor: null }
+    const start = cursor ? Math.max(0, Number(cursor) || 0) : 0
+    const items = all.slice(start, start + limit)
+    const nextCursor = start + limit < all.length ? String(start + limit) : null
+    return { items, nextCursor }
   },
 
   async restore(workspaceId, input: RestoreWorkspaceInput = {}): Promise<RestoredWorkspace> {

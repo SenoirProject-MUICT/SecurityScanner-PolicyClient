@@ -63,6 +63,47 @@ test.describe('Delete workspace and 30-day restore', () => {
     await expect(content.getByRole('link', { name: 'All workspaces' })).toBeVisible()
   })
 
+  test('a just-deleted workspace appears from the result link even after an empty cached list @regression', async ({ page }) => {
+    await openMockWorkspace(page, { path: '?settings=deleted-workspaces', shell: false })
+    await openDeletedList(page)
+    await expect(page.getByRole('tabpanel').getByText('No deleted workspaces')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(settings(page)).toBeHidden()
+    await page.getByRole('button', { name: 'Workspace menu, currently E2E workspace' }).click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Workspace settings' }).getByRole('link', { name: 'Danger zone', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete workspace' }).click()
+    const dialog = page.getByRole('alertdialog', { name: 'Delete E2E workspace?' })
+    await dialog.getByLabel('Type E2E workspace to confirm').fill('E2E workspace')
+    await dialog.getByRole('button', { name: 'Delete workspace' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'E2E workspace deleted' })).toBeVisible()
+    await page.getByRole('button', { name: 'Deleted workspaces' }).click()
+    await openDeletedList(page)
+    const content = page.getByRole('tabpanel')
+    await expect(content.getByText(/E2E workspace · [A-Z0-9]{4}/)).toBeVisible()
+    await expect(content.getByRole('button', { name: 'Restore' })).toBeVisible()
+  })
+
+  test('loads more than one page of deleted workspaces with Load more @regression', async ({ page }) => {
+    const workspaces = Array.from({ length: 52 }, (_, index) => ({
+      name: `Workspace ${String(index + 1).padStart(2, '0')}`,
+      state: 'deleted' as const,
+      daysLeft: 30,
+      revision: 2,
+    }))
+    await seedMockAccountSafety(page, { workspaces, path: deletedListUrl })
+    await openDeletedList(page)
+    const content = page.getByRole('tabpanel')
+    await expect(content.locator('.dw-row')).toHaveCount(50)
+    const more = content.getByRole('button', { name: 'Load more' })
+    await expect(more).toBeVisible()
+    await expect(content.getByText(/Workspace 51 ·/)).toHaveCount(0)
+    await more.click()
+    await expect(content.locator('.dw-row')).toHaveCount(52)
+    await expect(content.getByText(/Workspace 51 ·/)).toBeVisible()
+    await expect(more).toHaveCount(0)
+  })
+
   test('restores a workspace, allows an optional rename, and shows the paused GitHub state @regression', async ({ page }) => {
     await seedMockAccountSafety(page, {
       workspaces: [{ name: 'Atlas', state: 'deleted', daysLeft: 30, revision: 2, hasIntegrations: true }],

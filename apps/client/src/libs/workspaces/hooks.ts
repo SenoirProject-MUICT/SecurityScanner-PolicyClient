@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { workspaceMutationKeys, workspaceQueryKeys } from './query-keys'
+import { deletedWorkspaceQueryKeys } from '@/libs/deleted-workspaces/query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { createWorkspace, deleteWorkspace, leaveWorkspace as leaveWorkspaceRequest, uploadWorkspaceBanner, deleteWorkspaceBanner, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, listEmailInvites, createEmailInvite, rotateEmailInvite, cancelEmailInvite, type WorkspaceMemberStatus, type AssignableRole, type EmailInvite, type InviteEmailAvailability } from './index'
@@ -76,7 +77,11 @@ export function useWorkspaces() {
         leaveWorkspace()
         resetSelection()
       }
-      await queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') }),
+        // A fresh "No deleted workspaces" cache must not hide the workspace just moved to trash.
+        queryClient.invalidateQueries({ queryKey: deletedWorkspaceQueryKeys.all(user?.id ?? '') }),
+      ])
     },
   })
 

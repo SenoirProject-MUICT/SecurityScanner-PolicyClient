@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { acceptAccountDeletion, confirmAccountDeletion, getAccountDeletionPreview, getAccountDeletionStatus } from './index'
+import { accountDeletionPollInterval } from './polling'
 
 export const accountDeletionQueryKeys = {
   preview: (userId: string) => ['account-deletion', 'preview', userId] as const,
@@ -25,10 +26,7 @@ export function useAccountDeletionStatus(statusToken: string | null) {
     retry: false,
     refetchOnWindowFocus: false,
     // Keep checking while cleanup is still under way; a confirmed result or lost receipt stops it.
-    refetchInterval: (query) => {
-      const state = query.state.data
-      return state === 'deleting' || state === 'delayed' ? 3000 : false
-    },
+    refetchInterval: (query) => accountDeletionPollInterval(query.state.data, query.state.error),
   })
 }
 

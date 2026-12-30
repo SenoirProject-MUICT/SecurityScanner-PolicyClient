@@ -45,7 +45,6 @@ export function DeleteAccountFlow({ user, onClose }: { user: AuthUser; onClose: 
   const [dialog, setDialog] = useState<'confirm' | 'final' | null>(null)
   const [confirmation, setConfirmation] = useState<AccountDeletionConfirmation | null>(null)
   const [confirmedRevision, setConfirmedRevision] = useState(0)
-  const [confirmMfa, setConfirmMfa] = useState(false)
   const [confirmError, setConfirmError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -74,8 +73,9 @@ export function DeleteAccountFlow({ user, onClose }: { user: AuthUser; onClose: 
   }
 
   function handleProofRequired() {
+    // An expired confirmation also answers proof_required: restart password confirmation and let
+    // the confirmation endpoint decide whether an authenticator code is really required.
     setDialog('confirm')
-    setConfirmMfa(true)
     setConfirmError(t('deleteAccount.errors.proofAgain'))
   }
 
@@ -193,9 +193,8 @@ export function DeleteAccountFlow({ user, onClose }: { user: AuthUser; onClose: 
       name={user.name}
       email={user.email}
       revision={preview.revision}
-      initialMfaRequired={confirmMfa}
       initialError={confirmError}
-      onClose={() => { setDialog(null); setConfirmError(''); setConfirmMfa(false) }}
+      onClose={() => { setDialog(null); setConfirmError('') }}
       onConfirmed={handleConfirmed}
       onBlockers={applyBlockers}
       onChanged={handleChanged}

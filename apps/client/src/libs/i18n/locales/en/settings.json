@@ -2322,7 +2322,8 @@
       "stateUnknown": "Transfer ownership or wait for permanent deletion to finish.",
       "transferWorkspace": "Transfer ownership",
       "openDeleted": "Deleted workspaces",
-      "checkAgain": "Check again"
+      "checkAgain": "Check again",
+      "proofUnavailable": "Account deletion needs a fresh authenticator check that this installation can’t complete right now. Contact your platform owner through your usual company channel."
     },
     "confirmTitle": "Confirm your identity",
     "confirmIdentity": "{{name}} · {{email}}",
@@ -2424,6 +2425,8 @@
     "deletedResultTitle": "{{name}} deleted",
     "deletedResultBody": "Restore this workspace by {{date}}. Only you can restore it.",
     "newKeysNote": "Create new keys and invitations after restoring.",
-    "backToList": "Deleted workspaces"
+    "backToList": "Deleted workspaces",
+    "loadMore": "Load more",
+    "loadingMore": "Loading more…"
   }
 }

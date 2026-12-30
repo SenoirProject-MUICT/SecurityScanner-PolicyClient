@@ -13,7 +13,7 @@ import type {
 
 /*
  * Mock-only switches (localStorage), used by the browser tests:
- *   zentra.mock.account-deletion.mfa        '1' makes the confirmation require a 6-digit code (123456)
+ *   zentra.mock.account-deletion.mfa        '1' requires a 6-digit code (123456); 'blocked' requires one and then still answers proof_required
  *   zentra.mock.account-deletion.status     'deleting' | 'delayed' | 'deleted' | 'lost'
  *   zentra.mock.account-deletion.fail       'password' | 'revision' | 'blockers' | 'rate'
  *   zentra.mock.account-deletion.acceptFail 'blockers' | 'revision' | 'proof' | 'in_progress'
@@ -154,9 +154,12 @@ export const mockAccountDeletionService: AccountDeletionService = {
     if (failure === 'rate') throw apiError(429, 'rate_limited', 'Too many attempts. Try again later.')
     if (failure === 'revision') throw apiError(409, 'revision_conflict', 'Your account details changed before deletion could be confirmed. Refresh and try again.')
 
-    if (storageGet(MFA_KEY) === '1') {
+    const mfaMode = storageGet(MFA_KEY)
+    if (mfaMode === '1' || mfaMode === 'blocked') {
       if (!input.totpCode) throw apiError(403, 'proof_required', 'Two-step verification is required before deleting this account.')
       if (!/^\d{6}$/.test(input.totpCode.trim())) throw apiError(422, 'mfa_code_invalid', 'Enter a valid 6-digit verification code.')
+      // The merged backend fails closed for MFA-enrolled accounts even when a code is supplied.
+      if (mfaMode === 'blocked') throw apiError(403, 'proof_required', 'Two-step verification is required before deleting this account.')
       if (input.totpCode.trim() !== '123456') throw apiError(422, 'mfa_code_invalid', 'Invalid verification code.')
     }
 

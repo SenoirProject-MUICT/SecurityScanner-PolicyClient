@@ -71,6 +71,11 @@ export default function DeletedWorkspacesSection() {
       <div className="dw-list">
         {items.map((item) => <DeletedRow key={item.id} item={item} language={language} tr={tr} onRestore={() => setRestoring(item)} />)}
       </div>
+      {query.hasNextPage && <div className="dw-actions">
+        <Button type="button" variant="outline" disabled={query.isFetchingNextPage} focusableWhenDisabled onClick={() => void query.fetchNextPage()}>
+          {query.isFetchingNextPage ? tr('deletedWorkspaces.loadingMore') : tr('deletedWorkspaces.loadMore')}
+        </Button>
+      </div>}
       <div className="dw-actions">
         <Link className="dw-link" to="/">{tr('deletedWorkspaces.allWorkspaces')}</Link>
       </div>
