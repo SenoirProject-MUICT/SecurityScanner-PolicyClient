@@ -55,8 +55,23 @@ HELP
     fi
   fi
   mkdir -p "$home/etc" "$home/releases" "$home/state" "$home/bin"
-  docker image inspect "$tools" >/dev/null 2>&1 || docker pull "$tools" >/dev/null 2>&1 ||
-    fail 'Check the connection to ghcr.io and try again.'
+  if ! docker image inspect "$tools" >/dev/null 2>&1; then
+    echo 'Zentra: Downloading the installer image…'
+    trap 'fail "Docker image download interrupted."' INT TERM
+    if docker pull "$tools"; then
+      :
+    else
+      pull_status=$?
+      case "$pull_status" in
+        130|143) fail 'Docker image download interrupted.' ;;
+        *)
+          echo 'Zentra: Docker could not download the installer image. Check the connection to ghcr.io.' >&2
+          echo 'If Docker reports unauthorized, run docker login ghcr.io with an account that has read access to the package.' >&2
+          exit "$pull_status" ;;
+      esac
+    fi
+    trap - INT TERM
+  fi
   tty=
   if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
   # shellcheck disable=SC2086
@@ -140,8 +155,23 @@ stamp=$(date -d "$remote" +%s 2>/dev/null) || fail 'Check the server clock.'
 printf '%s\n' "$tools" | grep -Eq '^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$' || fail 'Download install.sh from a published release.'
 umask 077
 install -d -m 700 /etc/zentra /opt/zentra/releases /var/lib/zentra
-docker image inspect "$tools" >/dev/null 2>&1 || docker pull "$tools" >/dev/null 2>&1 ||
-  fail 'Check the connection to ghcr.io and try again.'
+if ! docker image inspect "$tools" >/dev/null 2>&1; then
+  echo 'Zentra: Downloading the installer image…'
+  trap 'fail "Docker image download interrupted."' INT TERM
+  if docker pull "$tools"; then
+    :
+  else
+    pull_status=$?
+    case "$pull_status" in
+      130|143) fail 'Docker image download interrupted.' ;;
+      *)
+        echo 'Zentra: Docker could not download the installer image. Check the connection to ghcr.io.' >&2
+        echo 'If Docker reports unauthorized, run docker login ghcr.io with an account that has read access to the package.' >&2
+        exit "$pull_status" ;;
+    esac
+  fi
+  trap - INT TERM
+fi
 tty=
 if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
 systemd_mount=
