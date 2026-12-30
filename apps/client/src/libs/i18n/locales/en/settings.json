@@ -1017,18 +1017,15 @@
       "transferButton": "Transfer ownership",
       "goToMembers": "Go to Members",
       "deleteTitle": "Delete this workspace",
-      "deleteDesc": "Permanently deletes {{name}}, its policies, labels, join codes and member access.",
+      "deleteDesc": "Move {{name}} to Deleted workspaces for 30 days.",
       "deleteButton": "Delete workspace",
-      "dialogTitle": "Delete workspace",
+      "dialogTitle": "Delete {{name}}?",
       "cancel": "Cancel",
       "deleting": "Deleting…",
       "dialogDesc": "Everyone loses access now. You can restore {{name}} for 30 days. After that, workspace data and files are permanently removed. Audit records are kept.",
       "dialogDescServices": "GitHub sync, scans and notifications stop. API keys, invitations and join codes are revoked immediately.",
       "confirmNameLabel": "Type {{name}} to confirm",
-      "deletedWorkspacesLink": "Deleted workspaces",
-      "dialogDescBefore": "This permanently deletes",
-      "dialogDescAfter": " and all of its policies, labels, join codes, and member access. This action cannot be undone. The audit log entries are kept on the server, but nobody can open them in Zentra.",
-      "confirmLabel": "Type the workspace name to confirm"
+      "deletedWorkspacesLink": "Deleted workspaces"
     },
     "transfer": {
       "transferred": "Ownership transferred",
