@@ -55,15 +55,6 @@ export function setMockPendingUser(user: AuthUser | null): void {
   mockPendingUser = user
 }
 
-function parseStorageObject<T>(key: string, fallback: T): T {
-  try {
-    const raw = window.localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
-  } catch {
-    return fallback
-  }
-}
-
 function hexToken(seed: string): string {
   let out = ''
   for (let i = 0; i < 64; i += 1) {
@@ -73,7 +64,12 @@ function hexToken(seed: string): string {
 }
 
 function readMockUser(): AuthUser | null {
-  return parseStorageObject<AuthUser | null>(AUTH_STORAGE_KEY, null)
+  try {
+    const raw = window.localStorage.getItem(AUTH_STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as AuthUser) : null
+  } catch {
+    return null
+  }
 }
 
 function writeMockUser(user: AuthUser): void {
@@ -87,7 +83,12 @@ function writeMockUser(user: AuthUser): void {
 }
 
 function readFlags(): Record<string, boolean | { enabled?: boolean }> {
-  return parseStorageObject(FLAGS_KEY, {})
+  try {
+    const raw = window.localStorage.getItem(FLAGS_KEY)
+    return raw ? (JSON.parse(raw) as Record<string, boolean | { enabled?: boolean }>) : {}
+  } catch {
+    return {}
+  }
 }
 
 function readSetupAllowed(): boolean {
@@ -99,7 +100,12 @@ function readSetupAllowed(): boolean {
 }
 
 function readWorkspaceMfaMap(): Record<string, boolean> {
-  return parseStorageObject<Record<string, boolean>>(MFA_WS_KEY, {})
+  try {
+    const raw = window.localStorage.getItem(MFA_WS_KEY)
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
+  } catch {
+    return {}
+  }
 }
 
 function saveWorkspaceMfaMap(map: Record<string, boolean>): void {
@@ -107,7 +113,12 @@ function saveWorkspaceMfaMap(map: Record<string, boolean>): void {
 }
 
 function readRecoveryList(): RecoveryRequestItem[] {
-  return parseStorageObject<RecoveryRequestItem[]>(MFA_RECOVERY_KEY, [])
+  try {
+    const raw = window.localStorage.getItem(MFA_RECOVERY_KEY)
+    return raw ? (JSON.parse(raw) as RecoveryRequestItem[]) : []
+  } catch {
+    return []
+  }
 }
 
 function saveRecoveryList(items: RecoveryRequestItem[]): void {
@@ -115,7 +126,13 @@ function saveRecoveryList(items: RecoveryRequestItem[]): void {
 }
 
 function readStatus(): MfaStatus {
-  const stored = parseStorageObject<Partial<MfaStatus>>(MFA_KEY, {})
+  let stored: Partial<MfaStatus> = {}
+  try {
+    const raw = window.localStorage.getItem(MFA_KEY)
+    if (raw) stored = JSON.parse(raw) as Partial<MfaStatus>
+  } catch {
+    stored = {}
+  }
   const list = readRecoveryList()
   const user = readMockUser()
   const active = list.find(
