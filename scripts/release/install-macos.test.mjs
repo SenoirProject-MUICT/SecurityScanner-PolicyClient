@@ -8,7 +8,7 @@ import { renderInstallScript } from './install-script.mjs'
 
 const tools = `ghcr.io/example/zentra/tools@sha256:${'a'.repeat(64)}`
 
-function runInstaller(t, args, { project = 'zentratest', busy = false, context = 'unix:///var/run/docker.sock' } = {}) {
+function runInstaller(t, args, { project = 'zentratest', busy = false, context = 'unix:///var/run/docker.sock', pull = 'success' } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'zentra-mac-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const dirWithoutSymlinks = spawnSync('sh', ['-c', 'cd "$1" && pwd -P', 'sh', dir], { encoding: 'utf8' }).stdout.trim()
@@ -23,8 +23,15 @@ function runInstaller(t, args, { project = 'zentratest', busy = false, context =
   mock('df', "printf 'Header\\n/volume 10000000 0 10000000 0%% /\\n'")
   mock('lsof', busy ? 'exit 0' : 'exit 1')
   mock('docker', `printf '%s\\n' "$@" >> "$DOCKER_CALLS"
-if [ "$1" = context ]; then
-  echo "$MOCK_CONTEXT"
+if [ "$1" = context ]; then echo "$MOCK_CONTEXT"; fi
+if [ "$1" = image ]; then exit 1; fi
+if [ "$1" = pull ]; then
+  case "$MOCK_PULL" in
+    unauthorized) echo 'unauthorized: authentication required' >&2; exit 1 ;;
+    failure) echo 'network read failed' >&2; exit 17 ;;
+    interrupted) kill -INT "$PPID"; exit 130 ;;
+    success) echo 'Pull complete' >&2; exit 0 ;;
+  esac
 fi`)
   mock('sudo', 'exit 99')
   mock('systemctl', 'exit 99')
@@ -34,7 +41,7 @@ fi`)
   const result = spawnSync('/bin/sh', [install, ...args], {
     encoding: 'utf8',
     env: { PATH: dir + ':/usr/bin:/bin', HOME: path.join(dir, 'profile'), ZENTRA_HOME: home,
-      ZENTRA_PROJECT: project, DOCKER_CALLS: calls, MOCK_CONTEXT: context },
+      ZENTRA_PROJECT: project, DOCKER_CALLS: calls, MOCK_CONTEXT: context, MOCK_PULL: pull },
   })
   return { ...result, home, calls: readFileSync(calls, 'utf8').split('\n') }
 }
@@ -59,6 +66,33 @@ test('Darwin refuses bad ports, occupied ports, remote contexts and invalid proj
     ]) {
       const result = runInstaller(t, args, options)
       assert.equal(result.status, 1, result.stderr)
+      assert.match(result.stderr, error)
+      assert.ok(!result.calls.includes('run'))
+    }
+  })
+
+test('Darwin shows successful Docker pull output and then launches tools', { skip: process.platform === 'win32' }, t => {
+  const result = runInstaller(t, [], { pull: 'success' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /ZENTRA/)
+  assert.match(result.stdout, /Checking Docker Desktop or OrbStack/)
+  assert.match(result.stderr, /Pull complete/)
+  assert.ok(result.calls.includes('run'))
+})
+
+test('Darwin preserves GHCR authorization errors and does not launch tools after pull failure', { skip: process.platform === 'win32' }, t => {
+  const result = runInstaller(t, [], { pull: 'unauthorized' })
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /unauthorized: authentication required/)
+  assert.match(result.stderr, /private package|docker login/i)
+  assert.ok(!result.calls.includes('run'))
+})
+
+test('Darwin prints Docker pull errors and does not launch tools after failed or interrupted pull',
+  { skip: process.platform === 'win32' }, t => {
+    for (const [pull, error] of [['failure', /network read failed/], ['interrupted', /interrupted/i]]) {
+      const result = runInstaller(t, [], { pull })
+      assert.notEqual(result.status, 0)
       assert.match(result.stderr, error)
       assert.ok(!result.calls.includes('run'))
     }

@@ -38,7 +38,7 @@ test('Compose is started without a shell, with fixed arguments and a clean envir
   assert.deepEqual(args, ['compose', '--project-name', 'zentra', '--project-directory', where.releaseDir,
     '--env-file', etc('settings.env'), '--env-file', etc('secrets.env'), '--env-file', at('images.env'),
     '--file', at('compose.yml'), '--file', at('compose.ports.yml'),
-    'up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'])
+    'up', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'])
   assert.equal(options.shell, undefined)
   // A variable in the environment would win over the settings files.
   assert.deepEqual(Object.keys(options.env).sort(), ['DOCKER_HOST', 'HOME', 'PATH'])
@@ -102,20 +102,24 @@ test('unsigned releases and changes after verification cannot reach Docker', t =
   assert.throws(() => runCompose(where), refused('changed-file'))
 })
 
-test('progress beyond the default spawn buffer cannot interrupt pull or up', t => {
+test('Docker pull and startup output is inherited instead of buffered or discarded', t => {
   const where = server(t)
   for (const action of ['pull', 'up']) {
     const calls = []
-    const run = (file, args, options) => {
-      calls.push({ args, options })
-      return spawnSync(process.execPath, ['-e', `
-        for (const stream of [process.stdout, process.stderr]) stream.write('x'.repeat(2 * 1024 * 1024))
-      `], options)
-    }
-    assert.equal(runCompose({ ...where, action, run }), '')
-    assert.ok(calls[0].args.includes(action === 'pull' ? '--quiet' : '--quiet-pull'))
-    assert.deepEqual(calls[0].options.stdio, ['ignore', 'ignore', 'ignore'])
+    runCompose({ ...where, action, run: record(calls) })
+    assert.ok(!calls[0].args.includes('--quiet'))
+    assert.ok(!calls[0].args.includes('--quiet-pull'))
+    assert.equal(calls[0].options.stdio, 'inherit')
   }
+})
+
+test('application image pulls expose Docker progress and diagnostics directly', t => {
+  const where = server(t)
+  const calls = []
+  runCompose({ ...where, action: 'pull', run: record(calls) })
+  const pullAt = calls[0].args.lastIndexOf('pull')
+  assert.deepEqual(calls[0].args.slice(pullAt), ['pull', '--policy', 'missing'])
+  assert.deepEqual(calls[0].options.stdio, 'inherit')
 })
 
 test('Compose failures identify the action and next step without raw diagnostics', t => {

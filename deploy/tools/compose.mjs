@@ -154,8 +154,8 @@ const actions = {
   convertPictures: ['exec', 'api', 'python', '-m', 'policydesk_api.pictures_cli'],
   mailRelay: ['exec', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'mail-relay'],
   check: ['config', '--quiet'],
-  pull: ['pull', '--quiet'],
-  up: ['up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'],
+  pull: ['pull', '--policy', 'missing'],
+  up: ['up', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'],
   restartWeb: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '120', '--no-build', 'web'],
   restartApi: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '180', '--no-build', 'api'],
   restartJobs: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--no-build', 'jobs'],
@@ -250,9 +250,11 @@ export function runCompose({
   if (layout.platform === 'windows') args.push('--file', windowsVolumeOverride(releaseDir, layout.project))
   args.push(...actionArgs, ...cliArgs)
   if (service) args.push(service)
-  // A pull can generate unbounded progress output even without a terminal.
+  // Pull and startup output is streamed so download progress and Docker errors stay visible.
   const capture = ['logs', 'status', 'code', 'readOwner', 'readVersion', 'readMigrations', 'readOpenRegistration'].includes(action)
-  const stdio = isCli && interactive
+  const stdio = action === 'pull' || action === 'up'
+    ? 'inherit'
+    : isCli && interactive
     ? 'inherit'
     : isCli
       ? ['inherit', 'pipe', 'pipe']

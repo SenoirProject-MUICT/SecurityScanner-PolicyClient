@@ -443,6 +443,7 @@ async function main() {
   const restoringFromPlace = mode === 'command' && args[0] === 'restore' && args.includes('--from')
   if (state && !settings && !restoringFromPlace) stop('Restore the Zentra settings and try again.')
   if ((task === 'repair' || fs.existsSync(marked)) && !owned.includes(layout.project + '_db') && !restoringFromPlace) stop('Restore the Zentra database before continuing.')
+  print('Checking the signed release files...')
   const release = await getRelease(state?.installed)
   if (release.images.tools !== tools) stop('Download install.sh for this release.')
   const compose = Object.assign(
@@ -454,6 +455,7 @@ async function main() {
   const ip = layout.local ? undefined : args.shift()
   const repair = task === 'repair'
   print('Zentra ' + number + (repair ? ' is already installed.' : ''))
+  print('Preparing Zentra configuration...')
   prepareFolders({ etc, update })
   // Until an install has finished, its address and connection can still be corrected.
   if (!settings || !state?.installed) {
@@ -485,11 +487,14 @@ async function main() {
   ensureSecrets(etc)
   if (!repair) writeState(etc, { installed: null, installing: number })
   compose('check')
+  print('Pulling application images...')
+  compose('pull')
   if (!repair && !fs.existsSync(marked)) {
     compose('private')
     compose('mark')
     writeAtomic(marked, number)
   }
+  print('Starting services and waiting for readiness...')
   compose('up')
   if (fs.existsSync('/host-systemd')) installRecoveryUnit({ targetDir: '/host-systemd' })
   const hash = await fingerprint(settings, ip)
