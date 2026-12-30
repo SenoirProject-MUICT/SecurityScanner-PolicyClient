@@ -1,0 +1,7 @@
+{
+  "projectRoots": ["apps/client"],
+  "buildPath": "code",
+  "detector": {
+    "extensions": [".tsx", ".css"]
+  }
+}
