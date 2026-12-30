@@ -9,12 +9,37 @@
 
 It is for teams that keep AI agent skills or knowledge files on GitHub and want a named person, with a written reason, behind every risky change that gets a go-ahead. You run it yourself.
 
-[Get started](#get-started) · [Help pages](docs/help/scanner/README.md) · [API guide](docs/help/api/README.md)
+[Install](#install) · [Help pages](docs/help/scanner/README.md) · [API guide](docs/help/api/README.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/security-review-dark.webp">
   <img src="docs/images/security-review-light.webp" alt="A security review in Zentra: the scanner's findings in two files on the left, and the Safe or Risky decision with severity and reason on the right. Sample data.">
 </picture>
+
+## Install
+
+### Linux server (recommended for teams)
+
+You need Ubuntu 24.04 or 26.04, or Debian 12 or 13, with Docker. You do not need to clone this repository.
+
+```sh
+curl -fsSLO https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases/latest/download/install.sh
+sudo sh install.sh
+```
+
+The installer asks for the address people will open and how to handle HTTPS: automatic Let’s Encrypt, your own certificate files, a self-signed certificate, a reverse proxy, or off. It sets up nightly backups. Afterwards, run `sudo zentra` for everyday tasks: `status`, `update`, `address`, `backup`, `restore`, `reset-owner` and `import`. The [server guide](docs/server/install.md) covers each step.
+
+### Local or development
+
+You need Git, Node.js 22.12 or newer, pnpm 10, Python 3.12 or newer, and Docker running. Allow about 4 GB of disk space.
+
+```sh
+git clone https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient.git
+cd SecurityScanner-PolicyClient
+pnpm start
+```
+
+The first run takes several minutes. Then open <http://localhost:5173> and enter the setup code that the terminal printed. The [installation guide](docs/install.md) covers each step.
 
 ## How it works
 
@@ -116,31 +141,6 @@ Zentra has a full Thai interface and Thai help pages, currently behind the `thai
 ## The scanner
 
 The scanner lives in its own repository, [SecurityScanner-Scanner](https://github.com/SenoirProject-MUICT/SecurityScanner-Scanner). It runs as a GitHub Action in your repository, and Zentra reads its results. To connect the two, follow [Add the scanner to your repository](docs/help/scanner/README.md).
-
-## Get started
-
-### On a Linux server (recommended for teams)
-
-You need Ubuntu 24.04 or 26.04, or Debian 12 or 13, with Docker. You do not need to clone this repository.
-
-```sh
-curl -fsSLO https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases/latest/download/install.sh
-sudo sh install.sh
-```
-
-The installer asks for the address people will open and how to handle HTTPS: automatic Let’s Encrypt, your own certificate files, a self-signed certificate, a reverse proxy, or off. It sets up nightly backups. Afterwards, run `sudo zentra` for everyday tasks: `status`, `update`, `address`, `backup`, `restore`, `reset-owner` and `import`. The [server guide](docs/server/install.md) covers each step.
-
-### On your own computer
-
-You need Git, Node.js 22.12 or newer, pnpm 10, Python 3.12 or newer, and Docker running. Allow about 4 GB of disk space.
-
-```sh
-git clone https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient.git
-cd SecurityScanner-PolicyClient
-pnpm start
-```
-
-The first run takes several minutes. Then open <http://localhost:5173> and enter the setup code that the terminal printed. The [installation guide](docs/install.md) covers each step.
 
 ## Documentation
 
