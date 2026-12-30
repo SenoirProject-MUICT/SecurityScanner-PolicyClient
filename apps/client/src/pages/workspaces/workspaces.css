@@ -34,6 +34,12 @@
 .wsl-page .workspace-manager-invites { margin-bottom: 32px; border-radius: var(--radius-surface); box-shadow: none; }
 .wsl-page .wsl-github-notice { margin-bottom: 24px; }
 .wsl-header-actions { gap: 10px; }
+.wsl-deleted-link { display: flex; justify-content: flex-end; margin-top: 18px; }
+.wsl-deleted-link a { display: inline-flex; min-height: 36px; align-items: center; gap: 8px; color: var(--text-primary); font-size: var(--type-sm); font-weight: 500; text-decoration: underline; text-decoration-color: var(--border-control); text-underline-offset: 3px; }
+.wsl-deleted-link a:hover { text-decoration-color: var(--text-primary); }
+.wsl-deleted-link a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: var(--radius-item); }
+.wsl-deleted-link svg { width: 16px; height: 16px; }
+@media (max-width: 767px) { .wsl-deleted-link a { min-height: 44px; } }
 .wsl-header-actions [data-slot="button"] { height: 44px; padding: 0 18px; border-radius: 12px; font-size: var(--type-base); font-weight: 500; gap: 8px; }
 .wsl-header-actions [data-slot="button"] svg { width: 18px; height: 18px; }
 .wsl-header-actions .workspace-join-button { min-width: 0; height: 44px; font-size: var(--type-base); background: var(--surface-panel); border: 1px solid var(--border-control); box-shadow: 0 1px 2px rgb(20 40 25 / 6%); }

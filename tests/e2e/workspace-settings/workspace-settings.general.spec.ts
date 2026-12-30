@@ -57,7 +57,7 @@ test.describe('danger zone', () => {
     const page = await team.as('owner')
     await page.goto(settingsPath(team.workspaceId, 'danger'))
     await page.getByRole('button', { name: 'Delete workspace' }).click()
-    const dialog = page.getByRole('alertdialog', { name: 'Delete workspace' })
+    const dialog = page.getByRole('alertdialog', { name: /^Delete .+\?$/ })
     await expect(dialog.getByRole('button', { name: 'Delete workspace' })).toBeDisabled()
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toHaveCount(0)

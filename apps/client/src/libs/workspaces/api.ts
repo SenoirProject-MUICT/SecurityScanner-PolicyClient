@@ -17,7 +17,10 @@ export const apiWorkspaceMemberService: WorkspaceMemberService = {
   async createWorkspace(name) { return (await invoke<{ workspace: { workspaceId: string } }>({ action: 'create-workspace', name })).workspace.workspaceId },
   async joinWorkspace(code) { return (await invoke<{ workspaceId?: string }>({ action: 'join-workspace', code })).workspaceId },
   async updateWorkspace(workspaceId, name) { await invoke({ action: 'update-workspace', workspaceId, name }) },
-  async deleteWorkspace(workspaceId) { await invoke({ action: 'delete-workspace', workspaceId }) },
+  async deleteWorkspace(workspaceId, workspaceName) {
+    const data = await invoke<{ deletedAt: string; purgeAfter: string; revision: number }>({ action: 'delete-workspace', workspaceId, ...(workspaceName !== undefined ? { workspaceName } : {}) })
+    return { deletedAt: data.deletedAt, purgeAfter: data.purgeAfter, revision: data.revision }
+  },
   async leaveWorkspace(workspaceId) { await invoke({ action: 'leave-workspace', workspaceId }) },
   async uploadBanner(workspaceId, { wide, icon }, { signal, onProgress } = {}) {
     const form = fileUploadForm(wide)

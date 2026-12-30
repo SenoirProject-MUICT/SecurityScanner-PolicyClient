@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { workspaceMutationKeys, workspaceQueryKeys } from './query-keys'
+import { deletedWorkspaceQueryKeys } from '@/libs/deleted-workspaces/query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { createWorkspace, deleteWorkspace, leaveWorkspace as leaveWorkspaceRequest, uploadWorkspaceBanner, deleteWorkspaceBanner, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, listEmailInvites, createEmailInvite, rotateEmailInvite, cancelEmailInvite, type WorkspaceMemberStatus, type AssignableRole, type EmailInvite, type InviteEmailAvailability } from './index'
@@ -67,16 +68,20 @@ export function useWorkspaces() {
   const updateMutation = useMutation({ mutationKey: workspaceMutationKeys.update(), mutationFn: ({ workspaceId, name }: { workspaceId: string; name: string }) => updateWorkspace(workspaceId, name), onSuccess: () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') }) })
   const deleteMutation = useMutation({
     mutationKey: workspaceMutationKeys.delete(),
-    mutationFn: async (workspaceId: string) => {
-      await deleteWorkspace(workspaceId)
-      return workspaceId
+    mutationFn: async ({ workspaceId, workspaceName }: { workspaceId: string; workspaceName?: string }) => {
+      const moved = await deleteWorkspace(workspaceId, workspaceName)
+      return { workspaceId, ...moved }
     },
-    onSuccess: async (workspaceId) => {
+    onSuccess: async ({ workspaceId }) => {
       if (selectedWorkspaceId === workspaceId) {
         leaveWorkspace()
         resetSelection()
       }
-      await queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') }),
+        // A fresh "No deleted workspaces" cache must not hide the workspace just moved to trash.
+        queryClient.invalidateQueries({ queryKey: deletedWorkspaceQueryKeys.all(user?.id ?? '') }),
+      ])
     },
   })
 
@@ -120,7 +125,7 @@ export function useWorkspaces() {
     createWorkspace: (name: string, open?: OpenWorkspace) => createMutation.mutateAsync({ name, open }),
     joinWorkspace: (code: string, open?: OpenWorkspace) => joinMutation.mutateAsync({ code, open }),
     updateWorkspace: (workspaceId: string, name: string) => updateMutation.mutateAsync({ workspaceId, name }),
-    deleteWorkspace: deleteMutation.mutateAsync,
+    deleteWorkspace: (workspaceId: string, workspaceName?: string) => deleteMutation.mutateAsync({ workspaceId, workspaceName }),
     leaveWorkspace: leaveMutation.mutateAsync,
     isLeaving: leaveMutation.isPending,
     uploadBanner: (workspaceId: string, files: BannerFiles, options?: BannerUploadOptions) => uploadBannerMutation.mutateAsync({ workspaceId, files, options }),

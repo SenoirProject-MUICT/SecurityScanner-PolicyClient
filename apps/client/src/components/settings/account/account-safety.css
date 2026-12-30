@@ -1,0 +1,69 @@
+/* Account danger zone and the delete-account flow, plus the signed-out deletion status page. */
+
+.account-danger-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 16px 0; border-top: 1px solid var(--border-subtle); }
+.account-danger-row > div { min-width: 0; }
+.account-danger-row strong { color: var(--text-primary); font-size: var(--type-base); font-weight: 500; }
+.account-danger-row p { max-width: 52ch; margin: 4px 0 0; color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); overflow-wrap: anywhere; }
+
+.safety-status { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--success-text); font-size: 13px; font-weight: 600; line-height: 1.4; }
+.safety-status svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.safety-status.is-wait { color: var(--warning-text); }
+.safety-status.is-muted { color: var(--text-muted); }
+.safety-status.is-danger { color: var(--danger-text); }
+
+.delete-account-flow { display: grid; gap: 4px; min-width: 0; }
+.delete-account-back { display: inline-flex; width: fit-content; min-height: 32px; align-items: center; gap: 2px; margin: 0 0 8px; padding: 0 6px 0 0; color: var(--text-secondary); background: none; border: 0; border-radius: var(--radius-item); font: inherit; font-size: var(--type-sm); font-weight: 500; cursor: pointer; }
+.delete-account-back:hover { color: var(--text-primary); }
+.delete-account-back:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.delete-account-back svg { width: 16px; height: 16px; }
+.delete-account-flow-body { display: grid; gap: 4px; min-width: 0; }
+.delete-account-heading { margin: 0; color: var(--text-primary); font-size: 24px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.25; }
+.delete-account-lede { margin: 6px 0 16px; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+.delete-account-block { display: grid; gap: 10px; margin-bottom: 24px; }
+.delete-account-block:last-of-type { margin-bottom: 8px; }
+.delete-account-block .delete-account-lede { margin: 0 0 4px; }
+.delete-account-impact { display: grid; }
+.delete-account-impact-row { padding: 15px 0; border-top: 1px solid var(--border-default); }
+.delete-account-impact-row:last-child { border-bottom: 1px solid var(--border-default); }
+.delete-account-impact-row > div { min-width: 0; }
+.delete-account-impact-row strong { display: block; color: var(--text-primary); font-size: var(--type-base); font-weight: 500; overflow-wrap: anywhere; }
+.delete-account-impact-row p { margin: 4px 0 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); overflow-wrap: anywhere; }
+.delete-account-blocker-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.delete-account-blocker-action { flex: 0 0 auto; padding-top: 2px; }
+.delete-account-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
+.delete-account-error { display: flex; align-items: flex-start; gap: 6px; margin: 12px 0 0; color: var(--danger-text); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.delete-account-help { margin: 4px 0 0; color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); }
+.delete-account-skeleton-title { width: 42%; height: 24px; border-radius: var(--radius-item); }
+.delete-account-skeleton-line { width: 78%; height: 14px; margin-top: 12px; border-radius: var(--radius-item); }
+.delete-account-skeleton-line.is-short { width: 48%; }
+
+.delete-account-form { display: grid; gap: 14px; }
+.delete-account-alert { align-items: flex-start; }
+.delete-account-dialog[data-slot="alert-dialog-content"] { width: min(470px, calc(100vw - 32px)); max-width: none; gap: 16px; padding: 24px; }
+.delete-account-dialog [data-slot="alert-dialog-title"] { color: var(--text-primary); font-size: 18px; font-weight: 550; }
+.delete-account-dialog [data-slot="field-label"] { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
+.delete-account-dialog input { height: 40px; }
+.delete-account-dialog [data-slot="alert-dialog-footer"] { margin-top: 2px; }
+
+/* Signed-out account deletion status page. */
+.account-status-page { display: grid; min-height: 100dvh; place-items: center; padding: 24px; background: var(--app-surface, var(--surface-canvas)); }
+.account-status-card { display: grid; width: min(454px, 100%); gap: 2px; padding: 36px; background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: var(--radius-surface); }
+.account-status-card .brand-logo-lockup { margin-bottom: 28px; }
+.account-status-card h1 { margin: 0 0 6px; color: var(--text-primary); font-size: 22px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.25; }
+.account-status-card p { margin: 10px 0 18px; color: var(--text-muted); font-size: 14px; line-height: 1.55; }
+.account-status-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+@media (max-width: 767px) {
+  .account-danger-row { flex-direction: column; gap: 12px; }
+  .account-danger-row .workspace-danger-button { width: 100%; min-height: 44px; justify-content: center; }
+  .delete-account-actions > * { flex: 1 1 auto; }
+  .delete-account-actions button { min-height: 44px; justify-content: center; }
+  .delete-account-back { min-height: 44px; }
+  .delete-account-dialog[data-slot="alert-dialog-content"] { top: auto; right: 0; bottom: 0; left: 0; width: 100%; max-width: none; max-height: 92dvh; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); translate: none; border-radius: var(--radius-surface) var(--radius-surface) 0 0; }
+  .delete-account-dialog input { height: 44px; min-height: 44px; font-size: 16px; }
+  .delete-account-dialog button { min-height: 44px; }
+  .account-status-page { align-items: start; padding: 40px 20px 32px; }
+  .account-status-card { padding: 0; border: 0; background: transparent; }
+  .account-status-actions > * { flex: 1 1 auto; }
+  .account-status-actions button { min-height: 44px; justify-content: center; }
+}

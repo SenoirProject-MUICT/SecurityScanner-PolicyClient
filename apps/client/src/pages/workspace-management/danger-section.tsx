@@ -1,7 +1,6 @@
 import { useId, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
-import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -10,6 +9,8 @@ import { Input } from '@/components/ui/input'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces, useWorkspaceMembers } from '@/libs/workspaces/hooks'
 import type { WorkspaceOption } from '@/libs/workspaces'
+import { useDeletedWorkspaceResultStore } from '@/stores/deleted-workspace-result-store'
+import { useAuth } from '@/stores/auth-store'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
 import { displayWorkspaceName } from '@/libs/workspaces'
 
@@ -17,6 +18,7 @@ import { displayWorkspaceName } from '@/libs/workspaces'
 export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
   const { t } = useTranslation('settings')
   const navigate = useNavigate()
+  const { user } = useAuth()
   const { selectedWorkspaceId, deleteWorkspace, isMutating } = useWorkspaces()
   const { members, canManage, isLoading, error: membersError, transferOwnership, isMutating: isMemberMutating } = useWorkspaceMembers()
   // Ownership can only move to an active Security admin; without one there is nothing to hand over.
@@ -36,9 +38,9 @@ export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
     if (deleteNameConfirmation !== workspace.name) return
     setDeleteError('')
     try {
-      await deleteWorkspace(workspace.id)
+      const moved = await deleteWorkspace(workspace.id, workspace.name)
       setDeleteOpen(false)
-      toast.success(t('workspace.danger.deleted'), { description: t('workspace.danger.deletedDesc', { name: displayWorkspaceName(workspace.name) }) })
+      useDeletedWorkspaceResultStore.getState().setJustDeleted({ userId: user?.id ?? '', workspaceId: workspace.id, name: workspace.name, purgeAfter: moved.purgeAfter })
       navigate('/', { replace: true })
     } catch (cause) {
       setDeleteError(cause instanceof Error ? cause.message : t('workspace.danger.deleteFailed'))
@@ -76,16 +78,20 @@ export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
         </div>
       </div>
       <div className="ws-danger-row">
-        <div><strong>{t('workspace.danger.deleteTitle')}</strong><p>{t('workspace.danger.deleteDesc', { name: workspace.name })}</p></div>
+        <div><strong>{t('workspace.danger.deleteTitle')}</strong><p>{t('workspace.danger.deleteDesc', { name: displayWorkspaceName(workspace.name) })}</p></div>
         <Button type="button" variant="outline" className="workspace-danger-button" onClick={() => { setDeleteError(''); setDeleteNameConfirmation(''); setDeleteOpen(true) }}>{t('workspace.danger.deleteButton')}</Button>
       </div>
     </div>
+    <p className="ws-danger-links">
+      <Link className="ws-danger-members" to={{ search: `?${new URLSearchParams({ section: 'danger', settings: 'deleted-workspaces' })}` }}>{t('workspace.danger.deletedWorkspacesLink')}</Link>
+    </p>
 
     <AlertDialog open={deleteOpen} onOpenChange={(open) => { if (!isMutating) { setDeleteOpen(open); if (!open) { setDeleteError(''); setDeleteNameConfirmation('') } } }}>
       <AlertDialogContent className="workspace-delete-dialog">
-        <AlertDialogHeader><AlertDialogTitle>{t('workspace.danger.dialogTitle')}</AlertDialogTitle><AlertDialogDescription>{t('workspace.danger.dialogDescBefore')} <strong>{workspace.name}</strong>{t('workspace.danger.dialogDescAfter')}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogHeader><AlertDialogTitle>{t('workspace.danger.dialogTitle', { name: displayWorkspaceName(workspace.name) })}</AlertDialogTitle><AlertDialogDescription>{t('workspace.danger.dialogDesc', { name: displayWorkspaceName(workspace.name) })}</AlertDialogDescription></AlertDialogHeader>
+        <p className="workspace-delete-note">{t('workspace.danger.dialogDescServices')}</p>
         <Field>
-          <FieldLabel htmlFor="confirm-workspace-name">{t('workspace.danger.confirmLabel')}</FieldLabel>
+          <FieldLabel htmlFor="confirm-workspace-name">{t('workspace.danger.confirmNameLabel', { name: displayWorkspaceName(workspace.name) })}</FieldLabel>
           <Input id="confirm-workspace-name" autoComplete="off" value={deleteNameConfirmation} onChange={(event) => setDeleteNameConfirmation(event.target.value)} placeholder={workspace.name} />
         </Field>
         {deleteError && <Alert variant="destructive"><AlertDescription>{deleteError}</AlertDescription></Alert>}

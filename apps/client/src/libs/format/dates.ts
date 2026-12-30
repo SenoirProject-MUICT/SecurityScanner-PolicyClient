@@ -106,6 +106,25 @@ export const formatDateTimeNumeric = (value: DateInput) =>
 export const formatDateNumeric = (value: DateInput) =>
   format(value, 'US', { year: 'numeric', month: 'numeric', day: 'numeric' })
 
+/** The language of an explicitly requested locale, not the page language. */
+function explicitLocale(language: string, region: 'US' | 'GB'): string {
+  return language.toLowerCase().startsWith('th') ? 'th-TH' : `en-${region}`
+}
+
+function formatBangkok(value: DateInput, language: string, options: Intl.DateTimeFormatOptions): string {
+  const date = toDate(value)
+  if (!date) return ''
+  return new Intl.DateTimeFormat(explicitLocale(language, 'GB'), { ...options, timeZone: 'Asia/Bangkok' }).format(date)
+}
+
+/** `29 Jan 2027` in Bangkok time, for the Deleted workspaces deadline. */
+export const formatBangkokDate = (value: DateInput, language: string) =>
+  formatBangkok(value, language, { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** `29 Jan 2027, 14:00` in Bangkok time. */
+export const formatBangkokDateTime = (value: DateInput, language: string) =>
+  formatBangkok(value, language, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
 /** The reader's time zone; the same choice for every date shown in the app. */
 export function browserTimeZone(): string {
   try {

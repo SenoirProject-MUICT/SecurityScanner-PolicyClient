@@ -247,8 +247,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(settingsPath(seed.workspaceId, 'danger'))
       const workspaceName = JSON.parse(seed.storage[mockKeys.workspaces]).workspaces[0].name as string
       await page.getByRole('button', { name: 'Delete workspace' }).click()
-      const workspaceDialog = page.getByRole('alertdialog', { name: 'Delete workspace' })
-      await workspaceDialog.getByLabel('Type the workspace name to confirm').fill(workspaceName)
+      const workspaceDialog = page.getByRole('alertdialog', { name: /^Delete .+\?$/ })
+      await workspaceDialog.getByRole('textbox').fill(workspaceName)
       const wsConfirm = workspaceDialog.getByRole('button', { name: 'Delete workspace' })
       await expect(wsConfirm).toBeVisible()
       await waitForTransitions(wsConfirm)

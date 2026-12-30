@@ -1,11 +1,12 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
 import type { TFunction } from 'i18next'
 import i18n from '@/libs/i18n'
-import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, LockKeyhole, Mail, Megaphone, Server, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, LockKeyhole, Mail, Megaphone, Server, SlidersHorizontal, ToggleRight, Trash2, UserRound, Wrench } from 'lucide-react'
 import { GithubIcon } from '@/components/github-icon'
 
 export type SectionId =
   | 'account'
+  | 'deleted-workspaces'
   | 'appearance'
   | 'notifications'
   | 'whats-new'
@@ -53,6 +54,13 @@ export const SECTIONS: SectionDef[] = [
       { rowId: 'devices', label: 'Where you’re signed in', keywords: ['sign out', 'log out', 'logout', 'session', 'devices'] },
     ],
     Component: lazy(() => import('./sections/account-section')),
+  },
+  {
+    id: 'deleted-workspaces', label: 'Deleted workspaces', group: 'You', Icon: Trash2,
+    description: 'Only workspaces you own appear here. Each is kept for 30 days. Times are in Bangkok.',
+    keywords: ['deleted', 'trash', 'restore', 'recover', 'workspace'],
+    rows: [],
+    Component: lazy(() => import('./sections/deleted-workspaces-section')),
   },
   {
     id: 'appearance', label: 'Appearance', group: 'You', Icon: SlidersHorizontal,

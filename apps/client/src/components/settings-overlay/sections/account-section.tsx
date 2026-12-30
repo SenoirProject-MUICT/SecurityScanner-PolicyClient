@@ -8,6 +8,7 @@ import { NameRow } from '@/components/settings/account/name-row'
 import { PasswordRow } from '@/components/settings/account/password-row'
 import { PhotoRow } from '@/components/settings/account/photo-row'
 import { DevicesSection, type DevicesNotice } from '@/components/settings/account/devices-section'
+import { DeleteAccountFlow, DeleteAccountSection } from '@/components/settings/account/delete-account-section'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import type { AuthUser } from '@/libs/auth/types'
@@ -34,6 +35,7 @@ function AccountBody({ user }: { user: AuthUser }) {
   const [passwordDirty, setPasswordDirty] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [devicesNotice, setDevicesNotice] = useState<DevicesNotice>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   useEffect(() => { reportDirty(nameDirty || passwordDirty) }, [nameDirty, passwordDirty, reportDirty])
   useEffect(() => () => reportDirty(false), [reportDirty])
@@ -44,6 +46,8 @@ function AccountBody({ user }: { user: AuthUser }) {
     try { await signOut() } catch { setSigningOut(false); return }
     navigate('/login', { replace: true })
   }
+
+  if (deleteOpen) return <DeleteAccountFlow user={user} onClose={() => setDeleteOpen(false)} />
 
   return <>
     <SectionHeader section={sectionById('account')} />
@@ -56,5 +60,6 @@ function AccountBody({ user }: { user: AuthUser }) {
       <PasswordRow onDirtyChange={setPasswordDirty} onChanged={() => setDevicesNotice({ kind: 'password' })} />
     </SettingsSection>
     <DevicesSection userId={user.id} notice={devicesNotice} onNotice={setDevicesNotice} signingOutHere={signingOut} onSignOutHere={() => void handleSignOut()} />
+    <DeleteAccountSection onOpen={() => setDeleteOpen(true)} />
   </>
 }
