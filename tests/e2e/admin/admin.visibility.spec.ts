@@ -15,6 +15,7 @@ test.describe('Administration: visibility and access', () => {
     await expect(tablist).toContainText('Owner')
     await expect(tablist.getByRole('tab')).toHaveText([
       'Account',
+      'Security',
       'Deleted workspaces',
       'Appearance',
       'Notifications',
@@ -27,6 +28,7 @@ test.describe('Administration: visibility and access', () => {
       'Rate limits',
       'Feature flags',
       'Password resets',
+      'Account recovery',
       'Announcements',
       /Maintenance/,
       'Platform owner',

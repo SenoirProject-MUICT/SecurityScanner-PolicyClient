@@ -1,7 +1,6 @@
 import { ApiError } from '@/libs/api/client'
 import { simulateMockLoading } from '@/libs/mock-delay'
 import type { AuthUser } from '@/libs/auth/types'
-import { notifyApiAuthChange } from '@/libs/auth/session'
 import type { TwoStepService } from './api'
 import type {
   CreateRecoveryInput,
@@ -83,7 +82,7 @@ function writeMockUser(user: AuthUser): void {
     name: user.name,
     avatarUrl: user.avatarUrl,
   }))
-  notifyApiAuthChange(user)
+  window.dispatchEvent(new CustomEvent('policy-desk:auth', { detail: user }))
 }
 
 function readFlags(): Record<string, boolean | { enabled?: boolean }> {
@@ -337,7 +336,7 @@ export const mockTwoStepService: TwoStepService = {
       revision: status.revision + 1,
     })
     window.localStorage.removeItem(AUTH_STORAGE_KEY)
-    notifyApiAuthChange(null)
+    window.dispatchEvent(new CustomEvent('policy-desk:auth', { detail: null }))
   },
 
   async cancelOwnRecovery(input: { caseId: string; revision?: number; reason?: string }) {
