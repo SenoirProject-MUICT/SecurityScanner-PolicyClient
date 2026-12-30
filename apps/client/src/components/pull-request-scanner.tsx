@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -198,11 +199,12 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   const reviewer = reviewerId ? people.data?.members.find((member) => member.userId === reviewerId)?.name : undefined
   const retry = { label: t('pullRequests.tryAgain'), onClick: () => void scans.refetch() }
   const scanner = useScannerStatus({ id: request.repositoryId, name: request.repositoryFullName.split('/').pop() ?? '' })
-  const loading = <LoadingStatus label={t('pullRequests.scanner.loading')} className="mb-6 space-y-4 rounded-lg border p-4">
+  const showLoading = useLoadingIndicator(scans.isPending)
+  const loading = <LoadingStatus visible={showLoading} label={t('pullRequests.scanner.loading')} className="mb-6 space-y-4 rounded-lg border p-4">
     <Skeleton className="h-5 w-48 max-w-full" /><Skeleton className="h-4 w-4/5" /><Skeleton className="h-10 w-full" />
   </LoadingStatus>
 
-  if (scans.isPending) return loading
+  if (scans.isPending || showLoading) return loading
   // An empty list left from an earlier read proves nothing once reading fails.
   if (scans.isError && (!scans.data || (!runs.length && !isScanning && scanner.status?.status !== 'not_set_up'))) return <StateView kind="error" size="section" title={t('pullRequests.scanner.loadFailed')}
     description={t('pullRequests.scanner.unavailable')} action={retry} />
@@ -328,7 +330,7 @@ function ScannerRun({ request, scan, defaultBranch, reviewStatus, job, historica
         {Object.entries(scan.category_counts).map(([category, total]) => `${visibleText(category)} ${total}`).join(' · ')}
       </p>}
       {reviewStatus && <p className="mt-3 text-sm">{reviewStatus}</p>}
-      {count !== 0 && findings.isPending && <LoadingStatus label={t('pullRequests.scanner.loadingFindings')} className="mt-4"><Skeleton className="h-10 w-full" /></LoadingStatus>}
+      <LoadingStatus active={count !== 0 && findings.isPending} label={t('pullRequests.scanner.loadingFindings')} className="mt-4"><Skeleton className="h-10 w-full" /></LoadingStatus>
       {findings.isError && <StateNotice className="mt-3" kind="error" message={t('pullRequests.scanner.findingsLoadFailed')} action={{ label: t('pullRequests.tryAgain'), onClick: () => void findings.refetch() }} />}
       {!!files.size && <div className="mt-3 divide-y border-y">
         {[...files.entries()].map(([path, rows], index) => <details key={path} open={index === 0}>

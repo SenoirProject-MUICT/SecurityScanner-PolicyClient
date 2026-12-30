@@ -1,7 +1,9 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
-import { AlertCircle, LoaderCircle, Settings2 } from 'lucide-react'
+import { AlertCircle, Settings2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -29,7 +31,8 @@ export function ScannerPanel({ repository }: { repository: ScannerRepository }) 
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const setup = useSetupPullRequest(repository, canEdit)
 
-  if (isLoading) return <LoadingStatus label={t('scanner.panel.loading')} className="flex flex-col gap-3"><Skeleton className="h-7 w-64" /><Skeleton className="h-4 w-96 max-w-full" />{[0, 1, 2].map((item) => <Skeleton key={item} className="h-14 w-full" />)}</LoadingStatus>
+  const showLoading = useLoadingIndicator(isLoading)
+  if (isLoading || showLoading) return <LoadingStatus visible={showLoading} label={t('scanner.panel.loading')} className="flex flex-col gap-3"><Skeleton className="h-7 w-64" /><Skeleton className="h-4 w-96 max-w-full" />{[0, 1, 2].map((item) => <Skeleton key={item} className="h-14 w-full" />)}</LoadingStatus>
   if (!status) return <Alert variant="destructive"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error || t('scanner.panel.loadFailed')}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>{t('repositories.tryAgain')}</Button></AlertDescription></Alert>
 
   const settings = <ScannerSettingsSheet repository={repository} open={settingsOpen} onOpenChange={setSettingsOpen} canEdit={canEdit} />
@@ -62,7 +65,7 @@ function Details({ repository, status, onSettings, settings }: { repository: Sca
       <div className="flex shrink-0 flex-col gap-1 sm:items-end">
         <div className="flex gap-2">
           <Button variant="outline" className="max-sm:h-11 max-sm:flex-1" onClick={onSettings}><Settings2 aria-hidden="true" />{t('scanner.panel.settings')}</Button>
-          <Button className="max-sm:h-11 max-sm:flex-1" disabled={isTesting || retryAfter > 0} onClick={() => test()}>{isTesting && <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}{label}</Button>
+          <Button className="max-sm:h-11 max-sm:flex-1" disabled={isTesting || retryAfter > 0} onClick={() => test()}><ButtonSpinner active={isTesting} />{label}</Button>
         </div>
         {result && <span className="text-xs text-muted-foreground">{t('scanner.panel.tested', { when: formatRelative(result.checked_at) })}</span>}
       </div>

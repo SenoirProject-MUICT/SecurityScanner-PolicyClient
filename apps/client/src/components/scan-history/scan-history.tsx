@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
@@ -57,7 +58,8 @@ export function ScanHistory({ repositoryId, onHold, emptyDescription, gap }: { r
   // Above the newest scan from before the gap, so a quiet time doesn't look like a clean one.
   const beforeGap = gap ? history.scans.findIndex((scan) => Date.parse(scan.created_at) < Date.parse(gap.startedAt)) : -1
 
-  if (history.isLoading) return <LoadingStatus label={t('scanHistory.loading')}>{[0, 1, 2].map((item) => <div key={item} className="border-b py-3.5"><Skeleton className="h-5 w-3/5" /><Skeleton className="mt-2 h-4 w-2/5" /><Skeleton className="mt-2 h-4 w-1/3" /></div>)}</LoadingStatus>
+  const showLoading = useLoadingIndicator(history.isLoading)
+  if (history.isLoading || showLoading) return <LoadingStatus visible={showLoading} label={t('scanHistory.loading')}>{[0, 1, 2].map((item) => <div key={item} className="border-b py-3.5"><Skeleton className="h-5 w-3/5" /><Skeleton className="mt-2 h-4 w-2/5" /><Skeleton className="mt-2 h-4 w-1/3" /></div>)}</LoadingStatus>
   if (history.error && !shown) return <StateView kind="error" size="section" title={t('scanHistory.loadFailed')} description={t('scanHistory.loadFailedBody')} action={{ label: t('repositories.tryAgain'), onClick: history.refetch }} />
   if (!shown && !outcome) return <StateView kind="empty" size="section" title={t('scanHistory.noneKept')} description={emptyDescription} action={{ label: t('repositories.backToRepository'), onClick: () => void navigate(withWorkspaceId('/repositories', workspaceId)) }} />
 

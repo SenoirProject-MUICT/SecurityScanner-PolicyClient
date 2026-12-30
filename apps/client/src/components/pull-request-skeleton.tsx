@@ -40,10 +40,10 @@ export function FilesSkeleton({ count }: { count: number }) {
 }
 
 /** The whole page, for a pull request opened by its address, before anything is known. */
-export function PullRequestSkeleton() {
+export function PullRequestSkeleton({ visible }: { visible: boolean }) {
   const { t } = useTranslation('reviews')
   return <div>
-    <LoadingStatus label={t('pullRequests.loading')}>
+    <LoadingStatus visible={visible} label={t('pullRequests.loading')}>
       <div className="mb-8 flex flex-col gap-3">
         <Skeleton className={cn('h-7 w-3/5', bar)} />
         <Skeleton className={cn('h-5 w-1/2', bar)} />

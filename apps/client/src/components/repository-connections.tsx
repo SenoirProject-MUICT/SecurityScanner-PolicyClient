@@ -1,3 +1,5 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -157,7 +159,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
     </AddRepositories>}
   </>
   const connect = onlyKept && known && canConnectGitHub && configured && <Button ref={connectButtonRef} className="shrink-0 rounded-[var(--radius-control)] px-3.5 max-sm:h-11" disabled={isConnecting} onClick={() => { if (failure) onDismissFailure?.(); void startConnect() }}>
-    {isConnecting ? <><LoaderCircle aria-hidden="true" data-icon="inline-start" className="animate-spin" />{t('repositories.connections.openingGithub')}</> : t('repositories.connect')}
+    <ButtonSpinner active={isConnecting} />{isConnecting ? t('repositories.connections.openingGithub') : t('repositories.connect')}
   </Button>
 
   function showRepositories(show: string) {
@@ -175,6 +177,8 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
   </ToggleGroup>
   const keptList = (leading: ReactNode) => <DisconnectedRepositories repositories={kept.repositories} isLoading={kept.isLoading} isError={keptFailed} onRetry={() => void kept.refetch()} leading={leading} hasConnected={isConnected} />
 
+  const showListLoading = useLoadingIndicator(isPending)
+  const showImportLoading = useLoadingIndicator(importing && repositories.length === 0)
   return <MainPage>
     <MainPageHeader titleRef={headingRef} title={t('repositories.title')} description={description} actions={actions || connect} />
     {(isConnected || onlyKept) && children}
@@ -182,8 +186,8 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
     {importing && importingAccount && <ImportNotice connection={importingAccount} count={importingAccount.repositories.filter((repository) => repository.isLinked).length} canManage={canConnectGitHub} onChoose={() => setLinkTargetId(importingAccount.id)}>
       {cameBack && <HistoryBack back={cameBack} manageUrl={canConnectGitHub ? importingAccount.manageUrl : null} workspaceId={workspaceId} />}
     </ImportNotice>}
-    {isPending
-      ? <RepositoryListSkeleton />
+    {isPending || showListLoading
+      ? <RepositoryListSkeleton visible={showListLoading} />
       : linkingStep ? linkingStep
       : onlyKept
         ? keptList(<h2 className="text-[length:var(--type-md)] font-medium">{t('repositories.connections.keptHistory')} {hasKept && <span className="ml-1 font-normal text-muted-foreground tabular-nums">{kept.repositories.length}</span>}</h2>)
@@ -212,7 +216,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
               <TabsContent value="open">{notice}<AllPullRequests state="open" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} sharedNames={sharedNames} /></TabsContent>
               <TabsContent value="merged">{notice}<AllPullRequests state="merged" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} sharedNames={sharedNames} /></TabsContent>
             </Tabs>
-          : importing ? <RepositoryListSkeleton />
+          : importing || showImportLoading ? <RepositoryListSkeleton visible={showImportLoading} />
           : showKept ? keptList(keptSwitch)
           : <>
               {keptSwitch && <div className="mb-4">{keptSwitch}</div>}

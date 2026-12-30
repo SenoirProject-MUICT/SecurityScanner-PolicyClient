@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Clock, Plus, RefreshCw, Search, X } from 'lucide-react'
@@ -152,6 +153,7 @@ export function ApiKeysPage() {
   }
 
   // No access (reviewer or 403 revoked access mid-session).
+  const showLoading = useLoadingIndicator(roleLoading || isLoading)
   if (!roleLoading && (!hasAccess || accessDenied)) {
     return (
       <MainPage className="api-keys-page">
@@ -235,8 +237,8 @@ export function ApiKeysPage() {
         </div>
       )}
 
-      {roleLoading || isLoading ? (
-        <LoadingStatus label={t('apiKeys.page.loading')} className="api-keys-skeleton-list">
+      {roleLoading || isLoading || showLoading ? (
+        <LoadingStatus visible={showLoading} label={t('apiKeys.page.loading')} className="api-keys-skeleton-list">
           {[0, 1, 2].map((index) => (
             <div className="api-keys-skeleton-item" key={index}>
               <Skeleton className="h-4 w-56" />

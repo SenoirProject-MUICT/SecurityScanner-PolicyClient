@@ -203,9 +203,9 @@ export function RepositoryList({ repositories, oldIds, returnedScans, isSyncing,
 }
 
 /** Placeholder boxes sized like the redesigned toolbar and rows so nothing shifts while loading. */
-export function RepositoryListSkeleton() {
+export function RepositoryListSkeleton({ visible }: { visible?: boolean } = {}) {
   const { t } = useTranslation('reviews')
-  return <LoadingStatus label={t('repositories.list.loading')}>
+  return <LoadingStatus visible={visible} label={t('repositories.list.loading')}>
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <Skeleton className="h-9 w-full sm:w-64 lg:w-72 max-sm:h-11" />
       <Skeleton className="h-8 w-32 max-sm:h-11" />

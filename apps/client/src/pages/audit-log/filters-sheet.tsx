@@ -1,6 +1,8 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, ListFilter, Search } from 'lucide-react'
+import { DateRangePicker } from '@/components/ui/date-range-picker'
+import { isValidEffectiveDate } from '@/libs/policies/effective-dates'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { rangeError } from '@/libs/audit-log/dates'
@@ -44,11 +46,11 @@ function Choice({ name, checked, onChange, children }: { name: string; checked: 
 }
 
 function FilterForm({ filters, people, peopleFailed, onApply }: Pick<Props, 'filters' | 'people' | 'peopleFailed' | 'onApply'>) {
-  const { t } = useTranslation('settings')
+  const { t } = useTranslation(['settings', 'common'])
   const [draft, setDraft] = useState(filters)
   const [find, setFind] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const toRef = useRef<HTMLInputElement>(null)
+  const toRef = useRef<HTMLButtonElement>(null)
   const errorId = useId()
   const set = (next: Partial<AuditFilters>) => setDraft((current) => ({ ...current, ...next }))
   const setDate = (next: Partial<AuditFilters>) => { set(next); setError(null) }
@@ -57,7 +59,9 @@ function FilterForm({ filters, people, peopleFailed, onApply }: Pick<Props, 'fil
 
   function submit() {
     if (draft.range !== 'custom') return onApply({ ...draft, from: '', to: '' })
-    const found = rangeError(draft.from, draft.to)
+    const found = [draft.from, draft.to].some((day) => day && !isValidEffectiveDate(day))
+      ? t('common:datePicker.invalid')
+      : rangeError(draft.from, draft.to) && t('common:datePicker.reversed')
     if (found) {
       setError(found)
       toRef.current?.focus()
@@ -75,8 +79,9 @@ function FilterForm({ filters, people, peopleFailed, onApply }: Pick<Props, 'fil
         </div>
         {draft.range === 'custom' && <>
           <div className="audit-dates">
-            <label>{t('auditLog.filters.from')}<input type="date" value={draft.from} onChange={(event) => setDate({ from: event.target.value })} /></label>
-            <label>{t('auditLog.filters.to')}<input ref={toRef} type="date" value={draft.to} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} onChange={(event) => setDate({ to: event.target.value })} /></label>
+            <DateRangePicker from={draft.from} until={draft.to} onChange={(from, to) => setDate({ from, to })}
+              dateInputs={{ from: t('auditLog.filters.from'), until: t('auditLog.filters.to') }}
+              triggerRef={toRef} invalid={Boolean(error)} describedBy={error ? errorId : undefined} />
           </div>
           {error
             ? <p id={errorId} role="alert" className="audit-date-error"><AlertCircle aria-hidden="true" />{error}</p>

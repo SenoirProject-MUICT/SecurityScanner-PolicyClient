@@ -25,17 +25,12 @@
 .app-settings-status.is-danger { color: var(--danger-text); }
 .app-settings-status.is-danger i { background: var(--danger-text); }
 
-.app-settings-spin { animation: app-settings-spin 1s linear infinite; }
-@keyframes app-settings-spin { to { transform: rotate(360deg); } }
 
 .app-settings-skeleton-mark { width: 32px; height: 32px; border-radius: var(--radius-control); }
 .app-settings-skeleton-lines { display: grid; gap: 8px; min-width: 0; }
 .app-settings-skeleton-line-lg { width: 140px; max-width: 100%; height: 14px; border-radius: var(--radius-item); }
 .app-settings-skeleton-line-sm { width: 320px; max-width: 100%; height: 12px; border-radius: var(--radius-item); }
 
-@media (prefers-reduced-motion: reduce) {
-  .app-settings-spin { animation-duration: 2.4s; }
-}
 
 @media (max-width: 767px) {
   .app-settings-connect { width: 100%; }

@@ -1,5 +1,6 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useState } from 'react'
-import { ArrowUpRight, GitPullRequest, LoaderCircle } from 'lucide-react'
+import { ArrowUpRight, GitPullRequest } from 'lucide-react'
 import { ApiError } from '@/libs/api/client'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -89,7 +90,7 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
     <div className="flex items-center gap-3">
       {isMobile && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(2)}>{t('scannerSetup.form.back')}</Button>}
       <Button type="button" className="max-sm:h-11 max-sm:flex-1" disabled={!ready || isOpening} onClick={() => void submit()}>
-        {isOpening ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <GitPullRequest aria-hidden="true" className="size-4" />}{t('scannerSetup.form.openPr')}
+        <ButtonSpinner active={isOpening} fallback={<GitPullRequest aria-hidden="true" className="size-4" />} />{t('scannerSetup.form.openPr')}
       </Button>
     </div>
   </section>

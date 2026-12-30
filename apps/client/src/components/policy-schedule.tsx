@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/libs/i18n'
@@ -65,6 +66,7 @@ export function PolicySchedule({ isLoading = false, announceLoading = true, vari
   const shiftMonth = (amount: number) => setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + amount, 1))
   const selectedPolicy = policies.find((policy) => policy.id === selectedPolicyId)
 
+  const showLoading = useLoadingIndicator(isLoading)
   return <Card className={`schedule-card${variant === 'page' ? ' is-page' : ''}`}>
     <CardHeader className="schedule-heading">
       <div><CardTitle>{t('policySchedule.title')}</CardTitle><CardDescription>{t('policySchedule.description')}</CardDescription></div>
@@ -76,7 +78,7 @@ export function PolicySchedule({ isLoading = false, announceLoading = true, vari
     <CardContent>
       <div className="schedule-content-layout">
       <div className="schedule-scroll" role="region" aria-label={t('policySchedule.calendarAria', { month: monthLabel })} tabIndex={0}>
-        {isLoading ? <LoadingStatus className="calendar-loading" label={t('policySchedule.loading')} announce={announceLoading}><div className="calendar-loading-weekdays">{Array.from({ length: 7 }, (_, index) => <Skeleton key={index} />)}</div>{Array.from({ length: 5 }, (_, week) => <div className="calendar-loading-week" key={week}>{Array.from({ length: 7 }, (_, day) => <Skeleton key={day} />)}</div>)}</LoadingStatus> : <>
+        {isLoading || showLoading ? <LoadingStatus visible={showLoading} className="calendar-loading" label={t('policySchedule.loading')} announce={announceLoading}><div className="calendar-loading-weekdays">{Array.from({ length: 7 }, (_, index) => <Skeleton key={index} />)}</div>{Array.from({ length: 5 }, (_, week) => <div className="calendar-loading-week" key={week}>{Array.from({ length: 7 }, (_, day) => <Skeleton key={day} />)}</div>)}</LoadingStatus> : <>
         <div className="calendar-month-grid">
           <div className="calendar-weekdays">{WEEKDAYS.map((weekday) => <span key={weekday}>{weekday}</span>)}</div>
           <div className="calendar-weeks">{weeks.map((week) => {
@@ -100,7 +102,7 @@ export function PolicySchedule({ isLoading = false, announceLoading = true, vari
         </>}
       </div>
       <aside className="schedule-detail-panel" aria-live="polite">
-        {isLoading ? <LoadingStatus className="schedule-detail-loading" label={t('policySchedule.loadingDetails')} announce={announceLoading}><Skeleton className="loading-detail-label" /><Skeleton className="loading-detail-title" /><Skeleton className="loading-detail-copy" /><Skeleton className="loading-detail-copy short" /></LoadingStatus> : selectedPolicy ? <>
+        {isLoading || showLoading ? <LoadingStatus visible={showLoading} className="schedule-detail-loading" label={t('policySchedule.loadingDetails')} announce={announceLoading}><Skeleton className="loading-detail-label" /><Skeleton className="loading-detail-title" /><Skeleton className="loading-detail-copy" /><Skeleton className="loading-detail-copy short" /></LoadingStatus> : selectedPolicy ? <>
           <div className="schedule-detail-topline"><span>{t('policySchedule.detailsEyebrow')}</span><button type="button" aria-label={t('policySchedule.clearSelected')} onClick={() => { (document.querySelector<HTMLElement>('.schedule-bar.is-selected') ?? document.querySelector<HTMLElement>('.schedule-scroll'))?.focus(); setSelectedPolicyId(null) }}>×</button></div>
           <h3>{formatPolicyDisplayName(selectedPolicy.name)}</h3>
           <PolicyStatusBadge policy={selectedPolicy} />

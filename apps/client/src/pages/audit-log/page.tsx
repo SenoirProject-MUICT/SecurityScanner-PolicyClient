@@ -108,7 +108,7 @@ export function AuditLogPage() {
       return list.isError
         ? <StateView kind="error" title={t('auditLog.page.loadErrorTitle')} description={t('auditLog.page.loadErrorDescription')}
           action={{ label: t('auditLog.page.tryAgain'), onClick: () => void list.refetch(), busy: list.isFetching }} />
-        : <EntrySkeleton />
+        : null
     }
     if (entries.length === 0 && filtered) {
       return <StateView kind="no-results" title={t('auditLog.page.noMatchTitle')}
@@ -137,7 +137,7 @@ export function AuditLogPage() {
     return <div aria-busy={list.isPlaceholderData || undefined}>
       {list.isRefetchError && <StateNotice kind="error" className="audit-notice" message={t('auditLog.page.refreshFailed')}
         action={{ label: t('auditLog.page.tryAgain'), onClick: () => void list.refetch() }} />}
-      {wholeLogBody()}
+      <EntrySkeleton active={!list.data && !list.isError} fallback={wholeLogBody()} />
     </div>
   }
 }
@@ -148,21 +148,25 @@ type SingleProps = { query: ReturnType<typeof useAuditEntry>; valid: boolean; on
 function SingleEntry({ query, valid, onSearch, onWholeLog }: SingleProps) {
   const { t } = useTranslation('settings')
   const entry: AuditEntry | undefined = query.data
-  if (!entry) {
-    if (!valid || status(query.error) === 404 || status(query.error) === 422) {
-      return <StateView kind="not-found" title={t('auditLog.page.notFoundTitle')} description={t('auditLog.page.notFoundDescription')}
-        action={{ label: t('auditLog.page.showWholeLog'), onClick: onWholeLog }} />
+  return <EntrySkeleton active={valid && !entry && !query.isError} fallback={body()} />
+
+  function body() {
+    if (!entry) {
+      if (!valid || status(query.error) === 404 || status(query.error) === 422) {
+        return <StateView kind="not-found" title={t('auditLog.page.notFoundTitle')} description={t('auditLog.page.notFoundDescription')}
+          action={{ label: t('auditLog.page.showWholeLog'), onClick: onWholeLog }} />
+      }
+      if (query.isError) {
+        return <StateView kind="error" title={t('auditLog.page.loadErrorTitle')} description={t('auditLog.page.loadErrorDescription')}
+          action={{ label: t('auditLog.page.tryAgain'), onClick: () => void query.refetch(), busy: query.isFetching }} />
+      }
+      return null
     }
-    if (query.isError) {
-      return <StateView kind="error" title={t('auditLog.page.loadErrorTitle')} description={t('auditLog.page.loadErrorDescription')}
-        action={{ label: t('auditLog.page.tryAgain'), onClick: () => void query.refetch(), busy: query.isFetching }} />
-    }
-    return <EntrySkeleton />
+    return <>
+      <EntryList key={entry.id} entries={[entry]} onSearch={onSearch} defaultOpen />
+      <div className="audit-more"><Button type="button" variant="outline" className="audit-action" onClick={onWholeLog}>{t('auditLog.page.showWholeLog')}</Button></div>
+    </>
   }
-  return <>
-    <EntryList key={entry.id} entries={[entry]} onSearch={onSearch} defaultOpen />
-    <div className="audit-more"><Button type="button" variant="outline" className="audit-action" onClick={onWholeLog}>{t('auditLog.page.showWholeLog')}</Button></div>
-  </>
 }
 
 /** The search box: what is typed shows at once, and reaches the address after a short pause. */

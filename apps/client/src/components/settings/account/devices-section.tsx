@@ -1,7 +1,8 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Check, LoaderCircle, Monitor, Smartphone, X } from 'lucide-react'
+import { Check, Monitor, Smartphone, X } from 'lucide-react'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -132,7 +133,7 @@ function DeviceRow({ device, signingOutHere, onSignOutHere, headingRef, forget }
       aria-disabled={busy || undefined}
       onClick={() => void signOut()}
     >
-      {busy ? <><LoaderCircle className="devices-spin" aria-hidden="true" />{t('accountSettings.devicesSigningOut')}</> : t('accountSettings.devicesSignOut')}
+      <ButtonSpinner active={busy} />{busy ? t('accountSettings.devicesSigningOut') : t('accountSettings.devicesSignOut')}
     </Button>
   </li>
 }

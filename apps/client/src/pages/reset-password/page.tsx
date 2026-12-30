@@ -1,3 +1,5 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -195,6 +197,7 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
     }
   }
 
+  const showLoading = useLoadingIndicator(outcome.kind === 'dead' && capabilities.isLoading)
   if (outcome.kind === 'done') {
     return (
       <AuthSplitLayout footer="">
@@ -213,10 +216,10 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
   }
 
   if (outcome.kind === 'dead') {
-    if (capabilities.isLoading) {
+    if (capabilities.isLoading || showLoading) {
       return (
         <AuthSplitLayout footer="">
-          <LoadingStatus className="invite-page-skeleton" label={t('auth.reset.loading')}>
+          <LoadingStatus visible={showLoading} className="invite-page-skeleton" label={t('auth.reset.loading')}>
             <Skeleton className="h-7 w-56 max-w-full" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-10 w-full mt-2" />
@@ -316,7 +319,8 @@ function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
           />
           {errors.confirmPassword && <FieldError id="reset-confirm-password-error" className="recovery-field-error">{errorText(errors.confirmPassword.message)}</FieldError>}
         </Field>
-        <Button type="submit" className="login-submit" disabled={isSubmitting}>
+        <Button type="submit" className="login-submit" disabled={isSubmitting} aria-busy={isSubmitting || undefined}>
+          <ButtonSpinner active={isSubmitting} />
           {isSubmitting ? t('auth.reset.saving') : t('auth.reset.save')}
           <ArrowRight size={15} />
         </Button>

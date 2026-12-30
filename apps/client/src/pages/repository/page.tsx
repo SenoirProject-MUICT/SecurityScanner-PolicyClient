@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, ArrowUpRight, Lock, LoaderCircle } from 'lucide-react'
@@ -53,9 +54,10 @@ export function RepositoryPage() {
 
   usePageBreadcrumb(loading ? [{ label: t('repositoryDetail.breadcrumb'), pending: true }] : name ? [{ label: t('repositoryDetail.breadcrumb'), to: '/repositories' }, { label: name }].slice(gone || deleted.deletion ? 0 : 1) : [{ label: t('repositoryDetail.breadcrumb') }])
 
-  if (loading) return <div className="w-full">
-    <PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-56" />} description={<Skeleton aria-hidden="true" className="h-4 w-90 max-w-full" />} actions={<Skeleton aria-hidden="true" className="h-9 w-35 max-sm:size-11" />} />
-    <LoadingStatus label={t('repositoryDetail.loading')}>
+  const showLoading = useLoadingIndicator(loading)
+  if (loading || showLoading) return <div className="w-full">
+    {showLoading && <PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-56" />} description={<Skeleton aria-hidden="true" className="h-4 w-90 max-w-full" />} actions={<Skeleton aria-hidden="true" className="h-9 w-35 max-sm:size-11" />} />}
+    <LoadingStatus visible={showLoading} label={t('repositoryDetail.loading')}>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:justify-between"><Skeleton className="h-9 w-70 max-sm:h-11 max-sm:w-full" /><Skeleton className="h-9 w-80 max-sm:h-11 max-sm:w-full" /></div>
       {[0, 1, 2].map((item) => <Skeleton key={item} className="mb-2 h-16 w-full" />)}
     </LoadingStatus>

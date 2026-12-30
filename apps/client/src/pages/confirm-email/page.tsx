@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router'
@@ -109,9 +110,10 @@ function ConfirmEmailInner({ token }: { token: string | null }) {
   const [error, setError] = useState('')
   const headingRef = useRef<HTMLHeadingElement>(null)
 
+  const showLoading = useLoadingIndicator(authLoading)
   useEffect(() => {
-    if (!authLoading) headingRef.current?.focus()
-  }, [authLoading, outcome.kind])
+    if (!authLoading && !showLoading) headingRef.current?.focus()
+  }, [authLoading, outcome.kind, showLoading])
 
   async function handleConfirm() {
     if (!token || confirming) return
@@ -158,10 +160,10 @@ function ConfirmEmailInner({ token }: { token: string | null }) {
     navigate(path, { replace: true })
   }
 
-  if (authLoading) {
+  if (authLoading || showLoading) {
     return (
       <AuthSplitLayout footer="">
-        <LoadingStatus className="invite-page-skeleton" label={t('auth.confirm.checking')}>
+        <LoadingStatus visible={showLoading} className="invite-page-skeleton" label={t('auth.confirm.checking')}>
           <Skeleton className="h-7 w-56 max-w-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-10 w-full mt-2" />

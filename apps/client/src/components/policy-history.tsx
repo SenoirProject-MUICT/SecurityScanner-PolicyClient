@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/libs/i18n'
@@ -39,9 +40,10 @@ export function PolicyHistory({ events, isLoading, error, currentUserId, hiddenN
   const [expanded, setExpanded] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const visible = expanded ? events.slice(0, shown) : events.slice(0, PREVIEW)
+  const showLoading = useLoadingIndicator(isLoading)
   return <section className="policy-history" aria-labelledby="policy-history-title">
     <h2 id="policy-history-title">{t('policyDetail.history.title')}{!isLoading && !error && events.length > 0 && <span className="policy-history-count">{events.length === 1 ? t('policyDetail.history.eventOne', { n: events.length }) : t('policyDetail.history.eventMany', { n: events.length })}</span>}</h2>
-    {isLoading ? <LoadingStatus className="policy-history-skeleton" label={t('policyDetail.history.loading')}>{[0, 1, 2].map((item) => <div key={item}><Skeleton className="size-6 rounded-full" /><div><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-[30%]" /></div></div>)}</LoadingStatus>
+    {isLoading || showLoading ? <LoadingStatus visible={showLoading} className="policy-history-skeleton" label={t('policyDetail.history.loading')}>{[0, 1, 2].map((item) => <div key={item}><Skeleton className="size-6 rounded-full" /><div><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-[30%]" /></div></div>)}</LoadingStatus>
       : error ? <p className="policy-history-empty" role="alert">{t('policyDetail.common.loadHistoryFailed')} {error} <Button type="button" variant="ghost" size="sm" onClick={onRetry}>{t('policyDetail.common.tryAgain')}</Button></p>
       : events.length === 0 ? <p className="policy-history-empty">{t('policyDetail.common.noHistory')}</p>
       : <>

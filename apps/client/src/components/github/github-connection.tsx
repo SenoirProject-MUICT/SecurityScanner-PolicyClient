@@ -1,6 +1,7 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, LoaderCircle } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -19,9 +20,6 @@ import './github-connection.css'
 import '@/components/settings/settings-button.css'
 
 const buttonClass = 'settings-button settings-button-sm'
-const connectLabel = (isConnecting: boolean, idle: string, opening: string) => isConnecting
-  ? <><LoaderCircle className="app-settings-spin" aria-hidden="true" data-icon="inline-start" />{opening}</>
-  : idle
 
 /** Workspace-scoped status and the actions granted by the existing workspace connection rules. */
 export function GithubConnection() {
@@ -122,8 +120,9 @@ export function GithubConnection() {
         ? <>
           <p className="app-settings-github-description">{t('github.connection.connectOwn')}</p>
           <div className="app-settings-github-actions">
-            <Button type="button" data-github-focus className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} onClick={() => void startConnect()}>
-              {connectLabel(isConnecting, t('github.connection.connectGithub'), t('github.connection.opening'))}
+            <Button type="button" data-github-focus className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} aria-busy={isConnecting || undefined} onClick={() => void startConnect()}>
+              <ButtonSpinner active={isConnecting} />
+              {isConnecting ? t('github.connection.opening') : t('github.connection.connectGithub')}
             </Button>
           </div>
         </>

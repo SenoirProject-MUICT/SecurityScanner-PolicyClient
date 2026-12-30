@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
@@ -270,6 +271,7 @@ export function InvitationsSection({
   const totalVisible = combined.length + legacyInvites.length
   const showEmpty = !isLoading && totalVisible === 0 && !activeCursor
 
+  const showLoading = useLoadingIndicator(isLoading)
   return (
     <>
       {!emailAvailable && (
@@ -293,8 +295,8 @@ export function InvitationsSection({
         </p>
       )}
 
-      {isLoading ? (
-        <LoadingStatus className="team-list" label={t('workspace.invitations.loading')}>
+      {isLoading || showLoading ? (
+        <LoadingStatus visible={showLoading} className="team-list" label={t('workspace.invitations.loading')}>
           {[0, 1].map((item) => (
             <div className="invite-row" key={item}>
               <div className="invite-identity">

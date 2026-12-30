@@ -1,7 +1,8 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Download, Loader2, Power, PowerOff, Trash2 } from 'lucide-react'
+import { Download, Power, PowerOff, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -99,7 +100,7 @@ export function PolicySelectionBar({
     const dock = (
       <section className="sel-dock" aria-label={t('selection.aria')}>
         <span className="sel-count">
-          {busy && <Loader2 className="sel-spin animate-spin" aria-hidden="true" />}
+          <ButtonSpinner active={busy} className="sel-spin" />
           {countLabel}
         </span>
         {!busy && (
@@ -233,7 +234,7 @@ export function PolicySelectionBar({
     <div className="sel-bar-wrap">
       <div className="sel-bar" role="toolbar" aria-label={t('selection.aria')}>
         <span className="sel-count">
-          {busy && <Loader2 className="sel-spin animate-spin" aria-hidden="true" />}
+          <ButtonSpinner active={busy} className="sel-spin" />
           {countLabel}
         </span>
         {!busy && (

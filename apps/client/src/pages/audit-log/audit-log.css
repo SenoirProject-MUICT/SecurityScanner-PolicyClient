@@ -116,10 +116,8 @@
 .audit-choice input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--primary); }
 .audit-people { display: grid; margin-top: 8px; }
 .audit-find.audit-search { display: flex; flex: none; width: 100%; }
-.audit-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
-.audit-dates label { display: grid; min-width: 0; gap: 4px; font-size: 13px; }
-.audit-dates input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; color: var(--text-primary); background: transparent; border: 1px solid var(--border-default); border-radius: var(--radius-control); font: inherit; }
-.audit-dates input[aria-invalid="true"] { border-color: var(--danger-text); }
+.audit-chip, .audit-day-date, .audit-sheet { font-variant-numeric: tabular-nums; }
+.audit-dates { margin-top: 8px; }
 .audit-hint { margin: 8px 0 0; color: var(--text-muted); font-size: 12.5px; }
 .audit-date-error { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; color: var(--danger-text); font-size: 12.5px; }
 .audit-date-error > svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
@@ -136,6 +134,5 @@
 
 @media (max-width: 767px) {
   .audit-choice { min-height: 44px; }
-  .audit-dates input { height: 44px; font-size: 16px; }
   .audit-sheet-actions .audit-apply { flex: 1; }
 }

@@ -1,4 +1,20 @@
 {
+  "datePicker": {
+    "title": "Choose dates",
+    "placeholder": "Choose start and end dates",
+    "filterDescription": "Choose one or both dates.",
+    "policyDescription": "Pick a start and end date for this policy.",
+    "fromOnly": "From {{date}}",
+    "untilOnly": "Through {{date}}",
+    "chooseEnd": "{{date}} – choose end date",
+    "pickEnd": "Pick an end date",
+    "clear": "Clear",
+    "done": "Done",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "invalid": "Enter a valid date in YYYY-MM-DD format.",
+    "reversed": "Choose a day on or after From."
+  },
   "appName": "Zentra",
   "language": {
     "label": "Language",

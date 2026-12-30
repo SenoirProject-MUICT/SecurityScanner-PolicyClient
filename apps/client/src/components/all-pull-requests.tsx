@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import './policies.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -63,6 +64,7 @@ export function AllPullRequests({ state, linkedRepositoryIds, isImporting, syncK
 
   const chip = (key: string, label: string, remove: string, onRemove: () => void) => <button key={key} type="button" className="library-applied-chip" aria-label={remove} onClick={onRemove}><span>{label}</span><X aria-hidden="true" /></button>
 
+  const showLoading = useLoadingIndicator(isLoading)
   return <div>
     <div className="mb-3 flex items-center gap-2">
       <div className="relative min-w-0 flex-1 sm:max-w-80">
@@ -85,8 +87,8 @@ export function AllPullRequests({ state, linkedRepositoryIds, isImporting, syncK
     </div>}
     {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>{t('repositories.tryAgain')}</Button></AlertDescription></Alert>}
     <section aria-label={t('pullRequestList.queue.prAria')}>
-      {isLoading
-        ? <LoadingStatus label={t('pullRequestList.loading')}>{[0, 1, 2, 3].map((item) => <div key={item} className="flex min-h-16 flex-col justify-center gap-1.5 px-3 py-3 max-sm:px-1"><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-4/5" /></div>)}</LoadingStatus>
+      {isLoading || showLoading
+        ? <LoadingStatus visible={showLoading} label={t('pullRequestList.loading')}>{[0, 1, 2, 3].map((item) => <div key={item} className="flex min-h-16 flex-col justify-center gap-1.5 px-3 py-3 max-sm:px-1"><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-4/5" /></div>)}</LoadingStatus>
         : visible.length === 0
           ? isFiltered
             ? <StateView kind="no-results" size="section" title={t('pullRequestList.all.noMatchTitle')} description={t('pullRequestList.all.noMatchBody')} action={{ label: t('securityReviews.clearAll'), onClick: () => change(EMPTY_FILTERS) }} />

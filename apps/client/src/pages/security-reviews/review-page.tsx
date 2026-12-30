@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
@@ -70,8 +71,10 @@ export function SecurityReviewPage() {
   const setTouched = (touched: boolean) => setFilled((current) => current.touched === touched ? current : { ...current, touched })
 
   // A record names its account, so it waits for that list instead of correcting itself on screen.
-  if (detail.isLoading || deleted.isLoading || (review?.repository_disconnected_at && (context.disconnectedLoading || context.connectionsLoading))) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
-    <LoadingStatus label={t('securityReviews.loading')}><div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_440px]"><div><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></div><Skeleton className="h-96 w-full" /></div></LoadingStatus></div>
+  const loading = Boolean(detail.isLoading || deleted.isLoading || (review?.repository_disconnected_at && (context.disconnectedLoading || context.connectionsLoading)))
+  const showLoading = useLoadingIndicator(loading)
+  if (loading || showLoading) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
+    <LoadingStatus visible={showLoading} label={t('securityReviews.loading')}><div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_440px]"><div><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></div><Skeleton className="h-96 w-full" /></div></LoadingStatus></div>
   if (deleted.deletion) return <DeletedHistory deletion={deleted.deletion} />
   if (!review) {
     const forbidden = detail.errorStatus === 403

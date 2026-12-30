@@ -1,8 +1,9 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { createPortal } from 'react-dom'
-import { LoaderCircle, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { StateView } from '@/components/state-view/state-view'
 import { SearchIllustration } from '@/components/illustrations/search-illustration'
@@ -112,7 +113,7 @@ export function GithubAccountPicker({ token, onLinked, onCancel, onFailed }: Pro
       <p className="pk-consequence" id={consequenceId} aria-live="polite">{chosen ? consequence(workspace, chosen, t) : needsChoice ? <strong>{t('github.accountPicker.chooseFirst')}</strong> : t('github.accountPicker.choosePrompt')}</p>
       <div className="pk-actions">
         <Button type="submit" form={formId} className="pk-connect" focusableWhenDisabled disabled={Boolean(linking)} aria-disabled={linking || !chosen ? true : undefined} aria-describedby={consequenceId} aria-label={linking || !chosen ? undefined : t('github.accountPicker.connectAccount', { account: chosen.accountLogin })}>
-          {linking && <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" />}
+          <ButtonSpinner active={Boolean(linking)} />
           <span className="truncate">{linking ? t('github.accountPicker.connecting') : chosen ? t('github.accountPicker.connectAccount', { account: shorten(chosen.accountLogin) }) : t('github.accountPicker.connect')}</span>
         </Button>
         {!linking && <Button type="button" variant="ghost" onClick={onCancel}>{t('securityReviews.common.cancel')}</Button>}

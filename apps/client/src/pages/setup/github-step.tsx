@@ -1,6 +1,7 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, LoaderCircle } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -112,7 +113,7 @@ export function GithubStep({ result, onContinue, onSkip, onGone }: { result: Git
       <p className="setup-hint">{t('setup.github.laterHint')}</p>
       <div className="setup-actions">
         <Button type="submit" className="setup-btn primary" aria-busy={start.isPending || leaving || undefined} aria-disabled={start.isPending || leaving || undefined}>
-          {start.isPending || leaving ? <><LoaderCircle className="setup-spin" aria-hidden="true" />{t('setup.github.opening')}</> : failed ? t('setup.github.tryAgain') : t('setup.github.toGithub')}
+          <ButtonSpinner active={start.isPending || leaving} />{start.isPending || leaving ? t('setup.github.opening') : failed ? t('setup.github.tryAgain') : t('setup.github.toGithub')}
         </Button>
         <Button type="button" variant="outline" className="setup-btn" onClick={onSkip}>{t('setup.github.skip')}</Button>
       </div>

@@ -24,7 +24,7 @@ export function ScannerSettingsSheet({ repository, open, onOpenChange, canEdit }
         <SheetTitle>{t('scanner.settings.title')}</SheetTitle>
         <SheetDescription className="[overflow-wrap:anywhere]">{repository.name}{canEdit ? '' : ` · ${t('scanner.settings.readOnly')}`}</SheetDescription>
       </SheetHeader>
-      {isLoading && <LoadingStatus label={t('scanner.settings.loading')} className="flex flex-col gap-4 px-4"><Skeleton className="h-16 w-full" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></LoadingStatus>}
+      <LoadingStatus active={isLoading} label={t('scanner.settings.loading')} className="flex flex-col gap-4 px-4"><Skeleton className="h-16 w-full" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></LoadingStatus>
       {error && !settings && <div className="flex flex-col items-start gap-2 px-4"><p className="text-[var(--danger-text)]">{error}</p><Button variant="outline" className="max-sm:h-11" onClick={() => void refetch()}>{t('repositories.tryAgain')}</Button></div>}
       {settings && <SettingsForm key={settings.trust_change?.changed_at ?? 'initial'} repository={repository} settings={settings} canEdit={canEdit} onDone={() => onOpenChange(false)} />}
     </SheetContent>

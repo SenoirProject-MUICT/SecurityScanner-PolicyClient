@@ -110,13 +110,13 @@ export default function AdminAnnouncementsSection() {
 
   return <>
     {header}
-    {list.isLoading && <LoadingStatus label={t('admin.announcements.loading')}><div className="announcement-loading" aria-hidden="true">
+    <LoadingStatus active={list.isLoading} label={t('admin.announcements.loading')}><div className="announcement-loading" aria-hidden="true">
       {[0, 1, 2].map((row) => <div key={row} className="announcement-loading-row">
         <Skeleton className="h-4 w-64 max-w-[70%]" />
         <Skeleton className="h-4 w-full max-w-[560px]" />
         <Skeleton className="h-3 w-28" />
       </div>)}
-    </div></LoadingStatus>}
+    </div></LoadingStatus>
     {list.isError && !list.data && <StateView kind="error" size="section" headingLevel={3} title={t('admin.announcements.loadErrorTitle')} description={t('admin.announcements.loadErrorBody')} action={{ label: t('admin.announcements.tryAgain'), onClick: () => void list.refetch() }} />}
     {list.isError && list.data && <p role="status" className="announcement-error">{t('admin.announcements.refreshError')} <button className="underline" onClick={() => void list.refetch()}>{t('admin.announcements.tryAgain')}</button></p>}
     {canManage && !items.length && <StateView kind="empty" size="section" headingLevel={3} title={t('admin.announcements.emptyTitle')} description={t('admin.announcements.emptyBody')} action={{ label: t('admin.announcements.write'), icon: Pencil, onClick: () => setForm({}) }} />}
@@ -211,7 +211,7 @@ function PlatformConfirmationDialog({ item, onClose }: { item: Announcement; onC
         <DialogClose render={<Button type="button" variant="ghost" size="icon-sm" className="announcement-close" />} aria-label={t('admin.announcements.close')}><X aria-hidden="true" /></DialogClose>
       </div>
       <div className="announcement-people-body">
-        {query.isLoading && <LoadingStatus label={t('admin.announcements.loadingResponses')}><Skeleton className="h-28 w-full" /></LoadingStatus>}
+        <LoadingStatus active={query.isLoading} label={t('admin.announcements.loadingResponses')}><Skeleton className="h-28 w-full" /></LoadingStatus>
         {query.isError && <StateView kind="error" size="section" headingLevel={3} title={t('admin.announcements.responsesError')} action={{ label: t('admin.announcements.tryAgain'), onClick: () => void query.refetch() }} />}
         {query.data && <>
           <p className="announcement-quiet">{t(important ? 'admin.announcements.onlyNumbersConfirmed' : 'admin.announcements.onlyNumbersClosed')}</p>
