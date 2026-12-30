@@ -154,7 +154,7 @@ const actions = {
   convertPictures: ['exec', 'api', 'python', '-m', 'policydesk_api.pictures_cli'],
   mailRelay: ['exec', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'mail-relay'],
   check: ['config', '--quiet'],
-  pull: ['pull'],
+  pull: ['pull', '--policy', 'missing'],
   up: ['up', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'],
   restartWeb: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '120', '--no-build', 'web'],
   restartApi: ['up', '--quiet-pull', '--detach', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '180', '--no-build', 'api'],

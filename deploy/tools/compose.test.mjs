@@ -117,7 +117,8 @@ test('application image pulls expose Docker progress and diagnostics directly', 
   const where = server(t)
   const calls = []
   runCompose({ ...where, action: 'pull', run: record(calls) })
-  assert.deepEqual(calls[0].args.slice(-1), ['pull'])
+  const pullAt = calls[0].args.lastIndexOf('pull')
+  assert.deepEqual(calls[0].args.slice(pullAt), ['pull', '--policy', 'missing'])
   assert.deepEqual(calls[0].options.stdio, 'inherit')
 })
 
