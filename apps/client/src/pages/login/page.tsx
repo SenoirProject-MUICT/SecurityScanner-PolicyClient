@@ -27,6 +27,9 @@ import { apiRequest, HttpMethod } from '@/libs/api/client'
 import { ApiRoute } from '@/libs/api/routes'
 import { inspectEmailInvite, type InspectedEmailInvite } from '@/libs/workspaces'
 import type { RegistrationAdmission } from '@/libs/auth/types'
+import { isMfaChallengeError, type MfaPendingSignIn } from '@/libs/two-step/types'
+import { clearPendingSignIn, getPendingSignIn, setPendingSignIn } from '@/libs/two-step/format'
+import { SignInMfaStep } from '@/components/two-step/sign-in-mfa-step'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
 
 const email = z.email('auth.login.errors.validEmail')
@@ -69,6 +72,8 @@ export function LoginPage() {
   const [showAccessHelp, setShowAccessHelp] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [mfaPending, setMfaPending] = useState<MfaPendingSignIn | null>(() => getPendingSignIn())
+  const [mfaCompleted, setMfaCompleted] = useState(false)
   // Adjust state during render when React Router receives a new fragment on the same route.
   if (location.hash && location.hash !== capturedProof.hash && (isRegisterRoute || readProofTokenFromHash(location.hash))) {
     const nextToken = readProofTokenFromHash(location.hash)
@@ -157,7 +162,29 @@ export function LoginPage() {
   if (maintenanceActive) return <MaintenancePage />
   const rawFrom = (location.state as { from?: unknown } | null)?.from
   const redirectTo = isSafeRelativeRedirect(rawFrom) ? rawFrom : '/'
-  if (user) return <Navigate to={redirectTo} replace />
+  if (user && !mfaPending && !mfaCompleted) return <Navigate to={redirectTo} replace />
+  if (mfaPending) {
+    return (
+      <AuthSplitLayout>
+        <SignInMfaStep
+          pending={mfaPending}
+          onVerified={(options) => {
+            clearPendingSignIn()
+            setMfaCompleted(true)
+            setMfaPending(null)
+            navigate(options?.openSecurity ? '/?settings=security' : redirectTo, { replace: true })
+          }}
+          onCancel={() => {
+            form.resetField('password', { defaultValue: '' })
+            clearPendingSignIn()
+            setMfaPending(null)
+            setError('')
+            setMessage('')
+          }}
+        />
+      </AuthSplitLayout>
+    )
+  }
 
   async function submit(values: Values) {
     setError(''); setMessage('')
@@ -187,6 +214,14 @@ export function LoginPage() {
         navigate(redirectTo, { replace: true })
       }
     } catch (cause) {
+      if (isMfaChallengeError(cause)) {
+        form.resetField('password', { defaultValue: '' })
+        setPendingSignIn(cause.pending)
+        setMfaPending(cause.pending)
+        setError('')
+        setMessage('')
+        return
+      }
       const limited = signInRateLimitMessage(cause)
       setError(limited ?? (cause instanceof Error ? friendlyAuthError(cause.message) : t(isCreating ? 'auth.login.errors.createFailed' : 'auth.login.errors.signInFailed')))
     }
@@ -266,6 +301,11 @@ export function LoginPage() {
             {!isCreating && <button type="button" className="forgot-link" onClick={() => navigate('/forgot-password', { state: { email: form.getValues('email').trim() } })}>{t('auth.login.forgot')}</button>}
             <Button type="submit" className="login-submit" disabled={isSubmitting}>{isSubmitting ? t('auth.login.submitting') : isCreating ? (sendLink ? t('auth.login.sendLink') : needsCode || inviteToken ? t('auth.login.createAndJoin') : t('auth.login.createAccount')) : t('auth.login.signIn')}<ArrowRight size={15} /></Button>
           </form>}
+          {!waiting && !invalidLink && !isCreating && (
+            <div className="mfa-auth-links">
+              <Link className="mfa-link-btn" to="/mfa-help">{t('auth.mfa.cantUseAuthenticator')}</Link>
+            </div>
+          )}
           {!waiting && !invalidLink && needsCode && <>
             <button type="button" className="forgot-link" aria-expanded={showAccessHelp} onClick={() => setShowAccessHelp((shown) => !shown)}>{t('auth.login.noLink')}</button>
             {showAccessHelp && <p>{t('auth.login.helpBody')}</p>}

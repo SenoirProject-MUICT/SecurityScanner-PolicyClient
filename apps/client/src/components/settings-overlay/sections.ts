@@ -1,11 +1,12 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
 import type { TFunction } from 'i18next'
 import i18n from '@/libs/i18n'
-import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, LockKeyhole, Mail, Megaphone, Server, SlidersHorizontal, ToggleRight, Trash2, UserRound, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, LockKeyhole, Mail, Megaphone, Server, ShieldCheck, SlidersHorizontal, ToggleRight, Trash2, UserRound, Wrench } from 'lucide-react'
 import { GithubIcon } from '@/components/github-icon'
 
 export type SectionId =
   | 'account'
+  | 'security'
   | 'deleted-workspaces'
   | 'appearance'
   | 'notifications'
@@ -19,6 +20,7 @@ export type SectionId =
   | 'admin-limits'
   | 'admin-flags'
   | 'admin-password-resets'
+  | 'admin-account-recovery'
   | 'admin-announcements'
   | 'admin-maintenance'
   | 'admin-owner'
@@ -54,6 +56,16 @@ export const SECTIONS: SectionDef[] = [
       { rowId: 'devices', label: 'Where you’re signed in', keywords: ['sign out', 'log out', 'logout', 'session', 'devices'] },
     ],
     Component: lazy(() => import('./sections/account-section')),
+  },
+  {
+    id: 'security', label: 'Security', group: 'You', Icon: ShieldCheck,
+    description: 'Protect your account with an authenticator app and backup codes.',
+    keywords: ['two-step', '2fa', 'mfa', 'totp', 'authenticator', 'backup codes', 'recovery'],
+    rows: [
+      { rowId: 'two-step', label: 'Two-step sign-in', keywords: ['2fa', 'mfa', 'totp', 'authenticator'] },
+      { rowId: 'backup-codes', label: 'Backup codes', keywords: ['recovery', 'codes'] },
+    ],
+    Component: lazy(() => import('./sections/security-section')),
   },
   {
     id: 'deleted-workspaces', label: 'Deleted workspaces', group: 'You', Icon: Trash2,
@@ -184,6 +196,17 @@ export const SECTIONS: SectionDef[] = [
       { rowId: 'password-reset-link', label: 'Make a reset link', keywords: ['reset link', 'one-time', 'recovery'] },
     ],
     Component: lazy(() => import('./sections/admin/admin-password-resets-section')),
+  },
+  {
+    id: 'admin-account-recovery', label: 'Account recovery', group: 'Administration', Icon: ShieldCheck,
+    visibility: 'platform-owner',
+    description: 'Schedule or cancel a 24-hour two-step sign-in reset after verifying identity outside Zentra.',
+    keywords: ['account', 'recovery', 'two-step', 'mfa', 'reset', '24h', 'locked out'],
+    rows: [
+      { rowId: 'lookup', label: 'Find account', keywords: ['lookup', 'email', 'reference'] },
+      { rowId: 'requests', label: 'Recovery requests', keywords: ['scheduled', 'cancel', 'pending'] },
+    ],
+    Component: lazy(() => import('./sections/admin/admin-account-recovery-section')),
   },
   {
     id: 'admin-announcements', label: 'Announcements', group: 'Administration', Icon: Megaphone,

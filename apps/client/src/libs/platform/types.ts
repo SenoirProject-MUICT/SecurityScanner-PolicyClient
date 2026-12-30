@@ -1,7 +1,7 @@
 export type AuditArea = 'update' | 'github' | 'email' | 'limits' | 'owner' | 'flags' | 'maintenance' | 'accounts'
 
 export type FeatureKey = 'draftWithAi' | 'notifications' | 'thaiLanguage'
-export type PlatformFlagKey = FeatureKey | 'openRegistration' | 'allowWorkspaceCreationWhenClosed'
+export type PlatformFlagKey = FeatureKey | 'openRegistration' | 'allowWorkspaceCreationWhenClosed' | 'twoStepSignIn' | 'requireTwoStepForAdmins'
 export type FeatureMap = Record<FeatureKey, boolean>
 export type PublicFeatures = { thaiLanguage: boolean }
 

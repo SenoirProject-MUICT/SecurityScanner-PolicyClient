@@ -26,6 +26,8 @@ export type WorkspaceOption = {
   lastActivityAt: string | null
   /** False for the owner, who must transfer ownership before leaving. */
   canLeave: boolean
+  /** True when the workspace owner requires two-step sign-in for members. */
+  requireMfa?: boolean
 }
 
 export type WorkspaceMember = {

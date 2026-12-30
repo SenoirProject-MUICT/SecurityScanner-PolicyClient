@@ -665,7 +665,7 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
         return []
     names = (
         admin.table("workspaces")
-        .select("id,name,banner_url,banner_placeholder")
+        .select("id,name,banner_url,banner_placeholder,require_mfa")
         .in_("id", [row["workspace_id"] for row in rows])
         .eq("lifecycle_state", "active")
         .is_("deleted_at", "null")
@@ -692,6 +692,7 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
             "role": row["role"],
             "isDefault": row["is_default"],
             "canLeave": row["role"] != OWNER,
+            "requireMfa": bool((by_id.get(row["workspace_id"]) or {}).get("require_mfa", False)),
             **stats[row["workspace_id"]],
         }
         for row in rows
