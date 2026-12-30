@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 // Overlays start closed; the tests open them the way a user does.
 
@@ -50,14 +50,12 @@ function Sheets() {
 }
 
 function Tooltips() {
-  return <TooltipProvider>
-    <div style={{ padding: '8px 120px 56px' }}>
-      <Tooltip>
-        <TooltipTrigger render={<Button variant="outline" />}>Hover me</TooltipTrigger>
-        <TooltipContent>Copies the join code</TooltipContent>
-      </Tooltip>
-    </div>
-  </TooltipProvider>
+  return <div style={{ padding: '8px 120px 56px' }}>
+    <Tooltip>
+      <TooltipTrigger render={<Button variant="outline" />}>Hover me</TooltipTrigger>
+      <TooltipContent>Copies the join code</TooltipContent>
+    </Tooltip>
+  </div>
 }
 
 function Toasts() {

@@ -38,7 +38,7 @@ export function NotificationBell({ layout, workspaceId }: { layout: FooterLayout
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent side="bottom" showCloseButton={false} className="shell-menu-sheet ntf-sheet" initialFocus={heading}>
         <SheetHeader className="sr-only"><SheetTitle>{t('notifications.sheet.title')}</SheetTitle><SheetDescription>{t('notifications.sheet.description')}</SheetDescription></SheetHeader>
-        <SheetGrab onDismiss={() => setOpen(false)} />
+        <SheetGrab />
         <NotificationPanel open={open} onClose={() => setOpen(false)} workspaceId={target} density="touch" headingRef={heading} />
       </SheetContent>
     </Sheet>

@@ -194,7 +194,7 @@
 .shell-menu-sheet .shell-menu-filter { width: 100%; height: 44px; margin: 0 0 var(--space-1); font-size: 16px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .shell-menu, .shell-menu-sheet { animation: none !important; transition: opacity var(--motion-fast) var(--ease-out) !important; }
+  .shell-menu, .shell-menu-sheet { animation: none !important; transition: none !important; }
 }
 
 /* ---- Collapsed rail ------------------------------------------------------ */

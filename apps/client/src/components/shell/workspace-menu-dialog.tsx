@@ -125,7 +125,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
           <SheetTitle>{t('shell.workspaceMenuTitle')}</SheetTitle>
           <SheetDescription>{t('shell.workspaceMenuDescription')}</SheetDescription>
         </SheetHeader>
-        <SheetGrab onDismiss={() => changeOpen(false)} />
+        <SheetGrab />
         <MobileWorkspaceMenu {...shared} />
       </SheetContent>
     </Sheet>

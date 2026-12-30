@@ -94,7 +94,7 @@ export function PolicyFilterSheet({
         className={`policy-filter-sheet${isMobile ? ' is-mobile' : ''}`}
         aria-label={t('policyFilter.aria')}
       >
-        {isMobile && <span className="policy-filter-grab" aria-hidden="true" />}
+        {isMobile && <span className="policy-filter-grab" aria-hidden="true" data-sheet-grab="" />}
         <SheetHeader className="policy-filter-header">
           <SheetTitle>{t('policyFilter.title')}</SheetTitle>
           <SheetDescription className="sr-only">

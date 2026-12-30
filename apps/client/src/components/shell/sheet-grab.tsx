@@ -1,20 +1,22 @@
 import { useRef } from 'react'
 
 /**
- * The 36×4px handle at the top of a phone sheet. Dragging it down past ~72px closes the sheet,
- * the gesture people expect from a bottom sheet. Taps and short drags do nothing.
+ * A grab handle for sheets with custom header spacing. The date controls supply
+ * their existing dismissal callback through onDismiss.
  */
-export function SheetGrab({ onDismiss }: { onDismiss: () => void }) {
+export function SheetGrab({ onDismiss }: { onDismiss?: () => void }) {
   const startY = useRef<number | null>(null)
   return <div
     className="shell-sheet-grab"
     aria-hidden="true"
-    onPointerDown={(event) => { startY.current = event.clientY }}
-    onPointerUp={(event) => {
+    data-sheet-grab=""
+    data-sheet-legacy-swipe={onDismiss ? "" : undefined}
+    onPointerDown={onDismiss ? (event) => { startY.current = event.clientY } : undefined}
+    onPointerUp={onDismiss ? (event) => {
       const start = startY.current
       startY.current = null
       if (start !== null && event.clientY - start > 72) onDismiss()
-    }}
+    } : undefined}
     onPointerCancel={() => { startY.current = null }}
   />
 }

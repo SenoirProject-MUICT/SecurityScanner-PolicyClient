@@ -6,7 +6,7 @@ import { Link } from 'react-router'
 import { AlertCircle, Check, ChevronDown, Clock, ExternalLink, GitPullRequest, LoaderCircle, RefreshCw, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAsOf, formatRelative } from '@/libs/repositories/format'
 import { isFirstImport } from '@/libs/repositories/hooks'
 import type { ConnectionProblem } from '@/libs/repositories/sync-health'
@@ -42,7 +42,7 @@ export function GithubSyncMenu({ connections, problem, canManage, isSyncing, tri
       ? t('github.sync.tooltipLastFullSyncAccounts', { when: formatRelative(lastSyncedAt), accounts })
       : t('github.sync.notSynced')
 
-  return <TooltipProvider>
+  return <>
     <div className="flex items-center gap-1.5">
       <DropdownMenu open={open} onOpenChange={setOpen}>
         {/* Keep the tooltip quiet while the menu is open so Escape closes the menu first. */}
@@ -105,7 +105,7 @@ export function GithubSyncMenu({ connections, problem, canManage, isSyncing, tri
         <TooltipContent side="bottom" align="end">{isSyncing ? t('github.sync.syncing') : t('github.sync.syncNow')}</TooltipContent>
       </Tooltip>}
     </div>
-  </TooltipProvider>
+  </>
 }
 
 /** The oldest full sync behind what is on screen; null while any account has none. */

@@ -34,7 +34,7 @@ export function PullRequestFilterSheet({ open, onOpenChange, isMobile, filters, 
 
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent side={isMobile ? 'bottom' : 'right'} className={`policy-filter-sheet${isMobile ? ' is-mobile' : ''}`} aria-label={t('pullRequestList.filters.title')}>
-      {isMobile && <span className="policy-filter-grab" aria-hidden="true" />}
+      {isMobile && <span className="policy-filter-grab" aria-hidden="true" data-sheet-grab="" />}
       <SheetHeader className="policy-filter-header">
         <SheetTitle>{t('pullRequestList.filters.title')}</SheetTitle>
         <SheetDescription className="sr-only">{t('pullRequestList.filters.description')}</SheetDescription>

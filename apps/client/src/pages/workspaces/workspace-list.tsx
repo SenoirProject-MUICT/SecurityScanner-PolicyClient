@@ -159,7 +159,7 @@ export function WorkspaceList({ workspaces, query, onClearQuery, isLoading = fal
     <Sheet open={phoneMenu !== null} onOpenChange={(open) => { if (!open) setPhoneMenu(null) }}>
       <SheetContent side="bottom" className="wsl-sheet" showCloseButton={false}>
         {phoneMenu && <>
-          <span className="wsl-sheet-grab" aria-hidden="true" />
+          <span className="wsl-sheet-grab" aria-hidden="true" data-sheet-grab="" />
           <SheetHeader className="wsl-sheet-header"><SheetTitle>{displayWorkspaceName(phoneMenu.name)}</SheetTitle><SheetDescription>{metaLine(phoneMenu)}</SheetDescription></SheetHeader>
           <div className="wsl-sheet-actions">
             <button type="button" className="wsl-sheet-item" onClick={() => { const id = phoneMenu.id; setPhoneMenu(null); onOpen(id) }}><ArrowRight aria-hidden="true" />{t('workspaces.openWorkspace')}</button>

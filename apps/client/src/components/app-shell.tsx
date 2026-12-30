@@ -1,12 +1,10 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation, useNavigate, useNavigation, useOutlet } from 'react-router'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { AppSidebar } from '@/components/shell/sidebar'
 import { navigationGroups } from '@/constants/navigation'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
-import { TooltipProvider } from '@/components/ui/tooltip'
 import { useWorkspaceSearch } from '@/components/workspace-search'
 import { Search } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -34,7 +32,6 @@ function AppLayout() {
   const location = useLocation()
   const navigationState = useNavigation().state
   const outlet = useOutlet()
-  const reduceMotion = useReducedMotion()
   const navigate = useNavigate()
   const { workspaces } = useWorkspaces()
   const selectedWorkspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -60,7 +57,7 @@ function AppLayout() {
     <MaintenanceBanner />
     <NavigationProgress state={navigationState} />
     <OfferBanner />
-    <WorkspaceAnnouncements workspaceId={selectedWorkspaceId}>{(note, loading) => <TooltipProvider>
+    <WorkspaceAnnouncements workspaceId={selectedWorkspaceId}>{(note, loading) =>
       <SidebarProvider className="app-workspace-layout" style={{ '--sidebar-width': '15rem', '--sidebar-width-icon': '3.5rem' } as CSSProperties}>
         <AppSidebar
           workspaceId={selectedWorkspaceId}
@@ -94,14 +91,14 @@ function AppLayout() {
         {note}
         {loading}
         <ScrollArea hidden={Boolean(loading)} className="app-panel-scroll-root" viewportClassName="app-panel-scroll" viewportProps={{ style: { overflowX: 'hidden' } }}>
-        <SidebarInset className="main-content"><AnimatePresence mode="wait"><motion.div key={location.pathname} className="route-page-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-4px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>{outlet}</motion.div></AnimatePresence></SidebarInset>
+        <SidebarInset className="main-content"><div key={location.pathname} className="route-page-content">{outlet}</div></SidebarInset>
         </ScrollArea>
         </div>
         </div>
         {search.dialog}
         <GithubFirstEntryPrompt />
       </SidebarProvider>
-    </TooltipProvider>}</WorkspaceAnnouncements>
+    }</WorkspaceAnnouncements>
   </div>
 }
 

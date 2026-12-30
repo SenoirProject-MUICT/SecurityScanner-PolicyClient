@@ -9,8 +9,6 @@ import type { Policy, PolicyToggleStatus } from '@/libs/policies'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { canTogglePolicyOnList } from '@/libs/policies/library'
 
-const CLOSE_AFTER = 80
-
 /**
  * The phone's card menu: a bottom sheet with the policy's name and status, then its actions.
  * Drag the grab handle down to dismiss; Escape and Cancel work as everywhere else.
@@ -46,40 +44,10 @@ export function PolicyActionsSheet({
 }) {
   const { t } = useTranslation('policies')
   const { t: tCommon } = useTranslation('common')
-  const drag = useRef<{ surface: HTMLElement; startY: number; distance: number; controller: AbortController } | null>(null)
   const switchingToPreviewRef = useRef(false)
-  useEffect(() => () => drag.current?.controller.abort(), [])
   useEffect(() => {
     if (policy) switchingToPreviewRef.current = false
   }, [policy])
-
-  function startDrag(event: React.PointerEvent<HTMLDivElement>) {
-    if (event.pointerType === 'mouse' && event.button !== 0) return
-    const surface = event.currentTarget.closest<HTMLElement>('[data-slot="sheet-content"]')
-    if (!surface) return
-    event.preventDefault()
-    drag.current?.controller.abort()
-    const controller = new AbortController()
-    const state = { surface, startY: event.clientY, distance: 0, controller }
-    drag.current = state
-    surface.style.transition = 'none'
-    document.addEventListener('pointermove', (move) => {
-      state.distance = Math.max(0, move.clientY - state.startY)
-      surface.style.transform = `translateY(${state.distance}px)`
-    }, { signal: controller.signal })
-    document.addEventListener('pointerup', endDrag, { signal: controller.signal })
-    document.addEventListener('pointercancel', endDrag, { signal: controller.signal })
-  }
-
-  function endDrag() {
-    const state = drag.current
-    if (!state) return
-    drag.current = null
-    state.controller.abort()
-    state.surface.style.transition = ''
-    state.surface.style.transform = ''
-    if (state.distance >= CLOSE_AFTER) onOpenChange(false)
-  }
 
   return <Sheet open={Boolean(policy)} onOpenChange={onOpenChange}>
     <SheetContent
@@ -89,7 +57,7 @@ export function PolicyActionsSheet({
       className="policy-actions-sheet"
       finalFocus={() => (switchingToPreviewRef.current ? false : true)}
     >
-      <div className="policy-actions-handle" data-slot="policy-sheet-handle" aria-hidden="true" onPointerDown={startDrag} />
+      <div className="policy-actions-handle" data-slot="policy-sheet-handle" aria-hidden="true" data-sheet-grab="" />
       {policy && <>
         <SheetHeader className="policy-actions-head">
           <SheetTitle className="policy-actions-title">{formatPolicyDisplayName(policy.name)}</SheetTitle>

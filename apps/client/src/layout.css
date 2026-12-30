@@ -6,6 +6,14 @@
  */
 .route-page-content { container: page / inline-size; }
 
+@media (prefers-reduced-motion: no-preference) {
+  .route-page-content { animation: route-fade-in 140ms ease-out; }
+}
+
+@keyframes route-fade-in {
+  from { opacity: 0; }
+}
+
 @container page (max-width: 1000px) {
   .schedule-content-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .schedule-detail-panel { min-height: 130px; }

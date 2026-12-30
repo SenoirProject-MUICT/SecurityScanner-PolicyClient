@@ -75,7 +75,7 @@ export function AddRiskTypeDialog({ open, onOpenChange, returnFocus, onAdded }: 
     {isMobile
       ? <Sheet open={open} onOpenChange={change}>
         <SheetContent side="bottom" showCloseButton={false} initialFocus={nameRef} finalFocus={returnFocus} className="max-h-[92dvh] overflow-y-auto rounded-t-2xl px-5 pb-6">
-          <SheetGrab onDismiss={requestClose} />
+          <SheetGrab />
           <SheetHeader className="px-0 pt-2"><SheetTitle>{t('securityReviews.addRiskType.title')}</SheetTitle><SheetDescription>{t('securityReviews.addRiskType.help')}</SheetDescription></SheetHeader>
           {form}
         </SheetContent>

@@ -65,7 +65,7 @@ export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent side="bottom" showCloseButton={false} className="shell-menu-sheet">
         <SheetHeader className="sr-only"><SheetTitle>{t('shell.accountMenu')}</SheetTitle><SheetDescription>{t('shell.accountMenuDescription')}</SheetDescription></SheetHeader>
-        <SheetGrab onDismiss={() => setOpen(false)} />
+        <SheetGrab />
         <div className="shell-sheet-body">
           {user && <ProfileHeader name={name} email={email} src={user.avatarUrl} />}
           <div className="shell-menu-divider" />
