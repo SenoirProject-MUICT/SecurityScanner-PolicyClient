@@ -74,6 +74,8 @@ test('Darwin refuses bad ports, occupied ports, remote contexts and invalid proj
 test('Darwin shows successful Docker pull output and then launches tools', { skip: process.platform === 'win32' }, t => {
   const result = runInstaller(t, [], { pull: 'success' })
   assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /ZENTRA/)
+  assert.match(result.stdout, /Checking Docker Desktop or OrbStack/)
   assert.match(result.stderr, /Pull complete/)
   assert.ok(result.calls.includes('run'))
 })

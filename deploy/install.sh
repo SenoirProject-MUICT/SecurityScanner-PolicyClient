@@ -3,6 +3,7 @@ set -eu
 # The release workflow fills both values in this file.
 version='@VERSION@'
 tools='@TOOLS_IMAGE@'
+printf '\n  +--------+\n  | ZENTRA |\n  +--------+\n\n'
 # macOS: Docker Desktop or OrbStack, a folder in your home, http://localhost. Linux is below.
 if [ "$(uname -s)" = Darwin ]; then
   export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.docker/bin:$HOME/.orbstack/bin"
@@ -30,6 +31,7 @@ HELP
   case "$port" in ''|*[!0-9]*) fail 'Use a port from 1024 to 65535.' ;; esac
   [ "$port" -ge 1024 ] && [ "$port" -le 65535 ] || fail 'Use a port from 1024 to 65535.'
   [ "$(id -u)" != 0 ] || fail 'Run sh install.sh without sudo.'
+  echo 'Checking Docker Desktop or OrbStack...'
   case "$(uname -m)" in arm64|x86_64) ;; *) fail 'Use a Mac with an Intel or Apple chip.' ;; esac
   command -v docker >/dev/null || fail 'Install Docker Desktop or OrbStack and try again.'
   endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}') || fail 'Select Docker Desktop or OrbStack and try again.'
@@ -56,7 +58,7 @@ HELP
   fi
   mkdir -p "$home/etc" "$home/releases" "$home/state" "$home/bin"
   if ! docker image inspect "$tools" >/dev/null 2>&1; then
-    echo 'Zentra: Downloading the installer image…'
+    echo 'Downloading the Zentra installer image...'
     trap 'fail "Docker image download interrupted."' INT TERM
     if docker pull "$tools"; then
       :
@@ -131,6 +133,7 @@ case "$ID:$VERSION_ID:$(uname -m)" in
   *) fail 'Use Ubuntu 24.04 or 26.04, or Debian 12 or 13.' ;;
 esac
 case "$(uname -m)" in x86_64|aarch64) ;; *) fail 'Use a 64-bit Intel, AMD or ARM server.' ;; esac
+echo 'Checking Docker...'
 for tool in curl ip ss docker; do
   command -v "$tool" >/dev/null || fail "Install $tool and try again."
 done
@@ -156,7 +159,7 @@ printf '%s\n' "$tools" | grep -Eq '^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$'
 umask 077
 install -d -m 700 /etc/zentra /opt/zentra/releases /var/lib/zentra
 if ! docker image inspect "$tools" >/dev/null 2>&1; then
-  echo 'Zentra: Downloading the installer image…'
+  echo 'Downloading the Zentra installer image...'
   trap 'fail "Docker image download interrupted."' INT TERM
   if docker pull "$tools"; then
     :
