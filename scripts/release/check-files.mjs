@@ -1,9 +1,9 @@
 // Compares the files of a release tag with its signed release.json: migrations exactly, the listed
-// files by hash, and install.sh with the template rendered for that release.
+// files by hash, and the installers with the templates rendered for that release.
 import { parseRelease } from '../../deploy/tools/release.mjs'
 import { renderInstallScript } from './install-script.mjs'
 
-export function verifyReleaseFiles({ manifest, files = {}, migrations = {}, install, template } = {}) {
+export function verifyReleaseFiles({ manifest, files = {}, migrations = {}, install, template, windows } = {}) {
   let release
   try {
     release = parseRelease(JSON.stringify(manifest))
@@ -28,12 +28,16 @@ export function verifyReleaseFiles({ manifest, files = {}, migrations = {}, inst
     if (!Object.hasOwn(release.migrations, name)) errors.push(`Migration ${name} is extra: it is not in release.json.`)
   }
 
-  try {
-    const expected = renderInstallScript(template, { version: release.version, toolsImage: release.images.tools })
-    if (typeof install !== 'string' || !install) errors.push('install.sh is missing.')
-    else if (install !== expected) errors.push('install.sh does not match the template for this release.')
-  } catch (error) {
-    errors.push(`install.sh cannot be checked: ${error.message}`)
+  const installers = [['install.sh', { install, template }]]
+  if (windows) installers.push(['install.ps1', windows])
+  for (const [name, asset] of installers) {
+    try {
+      const expected = renderInstallScript(asset.template, { version: release.version, toolsImage: release.images.tools })
+      if (typeof asset.install !== 'string' || !asset.install) errors.push(`${name} is missing.`)
+      else if (asset.install !== expected) errors.push(`${name} does not match the template for this release.`)
+    } catch (error) {
+      errors.push(`${name} cannot be checked: ${error.message}`)
+    }
   }
 
   return { ok: errors.length === 0, errors }

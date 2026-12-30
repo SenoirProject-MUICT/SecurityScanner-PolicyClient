@@ -28,10 +28,10 @@ globalThis.fetch = async url => ({
   url, ok: true, body: fs.createReadStream('/test/' + new URL(url).pathname.split('/').at(-1)),
 })
 `)
-for (const name of ['install.sh', 'zentra']) {
+for (const name of ['install.sh', 'zentra', 'zentra-mac']) {
   const script = fs.readFileSync('deploy/' + name, 'utf8')
-    .replace('"$tools" install.mjs', 'zentra-tools:test --import /test/download.mjs install.mjs')
-    .replace('docker image inspect "$tools"', 'docker image inspect zentra-tools:test')
+    .replaceAll('"$tools" install.mjs', 'zentra-tools:test --import /test/download.mjs install.mjs')
+    .replaceAll('docker image inspect "$tools"', 'docker image inspect zentra-tools:test')
     .replace('@VERSION@', fixture.version).replace('@TOOLS_IMAGE@', fixture.images.tools)
     // The runner reserves loopback ports. The test release binds only the main IP.
     .replace("ss -Hlt '", 'ss -Hlt src "$ip" \'')

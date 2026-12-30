@@ -10,6 +10,7 @@ import { complete, ensureSecrets, prepareFolders, readSecrets, readSettings, wri
 import { prepareDirectory, readState, withLock, writeAtomic, writeState } from './state.mjs'
 import { fail, version } from './release.mjs'
 import { cleanEnv, verifyRelease } from './verify.mjs'
+import { layout } from './layout.mjs'
 import { runCompose } from './compose.mjs'
 import { questions } from './questions.mjs'
 import { ensureInstalledCertificate } from './https.mjs'
@@ -29,15 +30,19 @@ import {
 import { classifyRestoreTarget, formatBackupList, listBackups, restoreBackup } from './restore.mjs'
 import { importInstallation } from './import.mjs'
 import { COMMAND_HELP, isServerCommand, runServerCommand } from './commands.mjs'
-import { changesAddress, failureText, ownsCommand, recovery, writeAsset } from './recovery.mjs'
-import { checkUpdate, installRecoveryUnit, repairUpdate, runUpdate, runUpdateFromRequest, validateUpdateArgs } from './update.mjs'
+import { changesAddress, failureText, ownsCommand, recovery, writeAsset, writeCommand } from './recovery.mjs'
+import { checkDiskSpace, checkUpdate, installRecoveryUnit, repairUpdate, runUpdate, runUpdateFromRequest, validateUpdateArgs } from './update.mjs'
 
 const [number, tools, mode, ...args] = process.argv.slice(2)
-const etc = '/etc/zentra'
-const update = '/var/lib/zentra/update'
-const releaseDir = '/opt/zentra/releases/' + number
+const etc = layout.etc
+const update = layout.update
+const releaseDir = layout.releases + '/' + number
 const marked = etc + '/registration-set'
-const command = '/host-bin/zentra'
+const command = layout.command
+const windows = layout.platform === 'windows'
+const commandVersion = windows ? path.join(path.dirname(command), 'zentra-release.cmd') : command
+const localHelp = 'zentra status | start | stop | logs [service] | setup-code | ' +
+  'update [--check | --version <tag> | repair] | backup [--list | --status] | help'
 const print = console.log
 const stop = message => fail('install', message)
 let reader
@@ -51,12 +56,26 @@ async function ask(prompt) {
   return line.value.trim()
 }
 
+const helperFile = () => ({ linux: './zentra', darwin: './zentra-mac', windows: './zentra-windows.cmd' })[layout.platform]
+
+// On a Mac or Windows computer there is nothing to ask: plain HTTP on localhost.
+function localChoice(options) {
+  let localPort = 8080
+  for (let i = 0; i < options.length; i++) {
+    if (options[i] === '--yes') continue
+    if (options[i] === '--port' && /^[0-9]{4,5}$/.test(options[i + 1] ?? '')) localPort = Number(options[++i])
+    else stop('Use --port NUMBER (1024 to 65535) with this install.')
+  }
+  if (localPort < 1024 || localPort > 65535) stop('Use a port from 1024 to 65535.')
+  return { address: 'localhost', connection: 'http', localPort }
+}
+
 async function getRelease(installed) {
   const tag = 'v' + number
   const verify = () => verifyRelease({ dir: releaseDir, tag, installed, allowSame: true })
   prepareDirectory(releaseDir, 0o700)
   try { return verify() } catch {
-    if (mode !== 'install') stop('Check the release files. Run sudo sh install.sh again.')
+    if (mode !== 'install') stop(layout.local ? 'Check the release files. Run the install command again.' : 'Check the release files. Run sudo sh install.sh again.')
   }
   const base = 'https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases/download/' + tag
   for (const name of ['release.json', 'release.json.sigstore.json', 'compose.yml', 'compose.ports.yml',
@@ -85,10 +104,10 @@ function volumes() {
   const names = new Set(docker('volume', 'ls', '-q').split('\n'))
   const owned = []
   for (const key of ['db', 'db_config', 'storage', 'jobs', 'tmp', 'web']) {
-    const name = 'zentra_' + key
+    const name = layout.project + '_' + key
     if (!names.has(name)) continue
     const labels = JSON.parse(docker('volume', 'inspect', '-f', '{{json .Labels}}', name))
-    if (labels?.['com.docker.compose.project'] !== 'zentra' || labels['com.docker.compose.volume'] !== key) {
+    if (labels?.['com.docker.compose.project'] !== layout.project || labels['com.docker.compose.volume'] !== key) {
       stop('A Docker volume belongs to another project. Check ' + name + '.')
     }
     owned.push(name)
@@ -290,6 +309,10 @@ async function manageImport(rest, release, compose) {
 
 async function manage(compose, settings, owned) {
   const [action, option] = args
+  if (layout.local && (['address', 'import', 'restore', 'uninstall'].includes(action) ||
+      (action === 'backup' && ['schedule', 'offsite'].includes(option)))) {
+    stop('"zentra ' + action + '" is not available for an install on this computer yet.')
+  }
   if (action === 'backup') return manageBackup(args.slice(1), compose.release)
   if (action === 'restore') return manageRestore(args.slice(1), compose.release, compose, owned)
   if (action === 'import') return manageImport(args.slice(1), compose.release, compose)
@@ -329,6 +352,7 @@ async function manage(compose, settings, owned) {
   if (action === 'setup-code') return print(setupCode(compose))
   if (action === 'status') {
     print(settings.SITE_URL, '\n' + compose('status'))
+    if (layout.local) return
     const health = evaluateBackupHealth({ backups: listBackups(), offsiteConfig: readOffsiteConfig(etc) })
     const warnings = formatBackupWarnings(health)
     if (warnings) print('\n' + warnings)
@@ -341,14 +365,22 @@ async function manage(compose, settings, owned) {
 async function main() {
   if (!version(number)) stop('Download install.sh from a published release.')
   if (mode === 'command' && (!args.length || args[0] === 'help')) {
-    return print(COMMAND_HELP)
+    return print(layout.local ? localHelp : COMMAND_HELP)
   }
-  const existing = fs.lstatSync(command, { throwIfNoEntry: false })
-  if (existing && (!existing.isFile() || !ownsCommand(fs.readFileSync(command, 'utf8')))) {
-    stop('Move the other command at /usr/local/bin/zentra and try again.')
+  for (const file of new Set([command, commandVersion])) {
+    const existing = fs.lstatSync(file, { throwIfNoEntry: false })
+    if (existing && (!existing.isFile() || !ownsCommand(fs.readFileSync(file, 'utf8')))) {
+      stop('Move the other command at ' + (windows ? path.basename(file) : layout.local ? file : '/usr/local/bin/zentra') + ' and try again.')
+    }
   }
   if (mode === 'command' && args[0] === 'update') {
     const parsed = validateUpdateArgs(args.slice(1))
+    if (layout.local && (parsed.onBoot || ['install-units', 'from-request'].includes(parsed.mode))) {
+      stop('Use zentra update [--check | --version <tag> | repair] on this computer.')
+    }
+    if (layout.project !== 'zentra' && parsed.mode !== 'check') {
+      stop('Updates only work with the default project name.')
+    }
     if (parsed.mode === 'install-units') {
       const unitResult = installRecoveryUnit()
       print(`Installed ${unitResult.units.join(', ')}.`)
@@ -360,10 +392,10 @@ async function main() {
     if (!settings) stop('Restore the Zentra settings and try again.')
     const state = readState(etc)
     const installed = state?.installed ?? number
-    const releasesRoot = '/opt/zentra/releases'
+    const releasesRoot = layout.releases
     if (parsed.mode === 'repair') {
       await repairUpdate({
-        etcDir: etc, updateDir: update, backupsDir: DEFAULT_BACKUP_DIR, releasesRoot, commandPath: command,
+        etcDir: etc, updateDir: update, backupsDir: DEFAULT_BACKUP_DIR, releasesRoot, commandPath: commandVersion,
         onBoot: parsed.onBoot, print,
       })
       return
@@ -389,7 +421,7 @@ async function main() {
     const fromRelease = verifyRelease({ dir: currentReleaseDir, tag: 'v' + installed })
     if (fs.existsSync('/host-systemd')) installRecoveryUnit({ targetDir: '/host-systemd' })
     const result = await runUpdate({
-      etcDir: etc, updateDir: update, backupsDir: DEFAULT_BACKUP_DIR, releasesRoot, commandPath: command,
+      etcDir: etc, updateDir: update, backupsDir: DEFAULT_BACKUP_DIR, releasesRoot, commandPath: commandVersion,
       installed, fromRelease, targetTag: parsed.version, print,
     })
     if (!result.ok) {
@@ -399,6 +431,9 @@ async function main() {
     return
   }
   const state = readState(etc)
+  if (mode === 'install' && windows && !state) {
+    checkDiskSpace({ targetPath: layout.home, minBytes: 4_000_000_000 })
+  }
   if (mode === 'install' && state?.installed && changesAddress(args.slice(1))) {
     stop('Zentra is already installed. Its address is changed with a later command. Nothing was changed.')
   }
@@ -407,7 +442,7 @@ async function main() {
   let settings = readSettings(etc)
   const restoringFromPlace = mode === 'command' && args[0] === 'restore' && args.includes('--from')
   if (state && !settings && !restoringFromPlace) stop('Restore the Zentra settings and try again.')
-  if ((task === 'repair' || fs.existsSync(marked)) && !owned.includes('zentra_db') && !restoringFromPlace) stop('Restore the Zentra database before continuing.')
+  if ((task === 'repair' || fs.existsSync(marked)) && !owned.includes(layout.project + '_db') && !restoringFromPlace) stop('Restore the Zentra database before continuing.')
   const release = await getRelease(state?.installed)
   if (release.images.tools !== tools) stop('Download install.sh for this release.')
   const compose = Object.assign(
@@ -416,7 +451,7 @@ async function main() {
   )
   if (mode === 'command') return manage(compose, settings, owned)
 
-  const ip = args.shift()
+  const ip = layout.local ? undefined : args.shift()
   const repair = task === 'repair'
   print('Zentra ' + number + (repair ? ' is already installed.' : ''))
   prepareFolders({ etc, update })
@@ -432,7 +467,7 @@ async function main() {
       webhooks: settings.ZENTRA_GITHUB_WEBHOOKS === 'true',
       hasSavedCerts,
     } : undefined
-    const choice = await questions({ args, ip, addresses, ask, print, previous })
+    const choice = layout.local ? localChoice(args) : await questions({ args, ip, addresses, ask, print, previous })
     if (!choice) return
     if (choice.connection === 'files') {
       ensureInstalledCertificate({ certDir: path.join(etc, 'certs'), choice })
@@ -440,6 +475,7 @@ async function main() {
     writeSettings(etc, {
       address: choice.address,
       connection: choice.connection,
+      ...(choice.localPort ? { localPort: choice.localPort } : {}),
       ...(choice.trustedProxy ? { trustedProxy: choice.trustedProxy } : {}),
       ...(choice.webhooks !== undefined ? { webhooks: choice.webhooks } : {}),
       ...(fs.existsSync('/host-systemd') ? { updateCheck: true } : {}),
@@ -457,18 +493,26 @@ async function main() {
   compose('up')
   if (fs.existsSync('/host-systemd')) installRecoveryUnit({ targetDir: '/host-systemd' })
   const hash = await fingerprint(settings, ip)
-  const script = fs.readFileSync(new URL('./zentra', import.meta.url), 'utf8')
-  writeAtomic(command, script.replace('@VERSION@', number).replace('@TOOLS_IMAGE@', tools), { mode: 0o755 })
+  const script = fs.readFileSync(new URL(helperFile(), import.meta.url), 'utf8')
+  const context = process.env.ZENTRA_DOCKER_CONTEXT ?? ''
+  if (windows && !/^[a-zA-Z0-9_.-]+$/.test(context)) stop('Select a local Docker Desktop context and try again.')
+  const fill = { '@VERSION@': number, '@TOOLS_IMAGE@': tools, '@HOME@': layout.home ?? '',
+    '@PROJECT@': layout.project, '@CONTEXT@': context }
+  writeCommand(command, script.replace(/@(?:VERSION|TOOLS_IMAGE|HOME|PROJECT|CONTEXT)@/g, name => fill[name]))
+  if (windows) {
+    writeCommand(commandVersion, `@echo off\nrem Zentra server command\nset "version=${number}"\nset "tools=${tools}"\n`)
+  }
   print('Zentra is ready.\n\n  Open         ' + settings.SITE_URL)
   if (!repair) print(setupCode(compose))
   if (hash) print('  Your browser will show a warning. Compare this fingerprint before you go on:\n  SHA-256  ' + hash)
   writeState(etc, { installed: number, installing: null })
-  print('  Help:  sudo zentra help')
+  print(layout.local ? '  Help:  zentra help' : '  Help:  sudo zentra help')
 }
 
 try {
+  if (windows) prepareDirectory(layout.stateRoot, 0o700)
   const waitForLock = mode === 'command' && args[0] === 'update' && args[1] === '--from-request'
-  await withLock('/var/lib/zentra/server.lock', main, undefined, waitForLock ? { waitSeconds: 1800 } : undefined)
+  await withLock(layout.lock, main, undefined, waitForLock ? { waitSeconds: 1800 } : undefined)
 } catch (error) {
   const safe = ['install', 'question', 'busy', 'compose-failed', 'address', 'bad-cert', 'bad-proxy', 'command',
     'bad-command', 'damaged-backup', 'incompatible-backup', 'backup-failed', 'backup-db-failed',

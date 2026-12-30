@@ -326,26 +326,29 @@ jobs:
             --images release-artifacts/images.json --minimum-from "${MINIMUM_FROM:-0.0.0}" \
             --out release-artifacts/release.json
 
-      - name: Build install.sh for this release
+      - name: Build both installers for this release
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           tools=$(jq -r '.images.tools' release-artifacts/release.json)
           node scripts/release/install-script.mjs --version "$VERSION" --tools "$tools" \
             --out release-artifacts/install.sh
+          node scripts/release/install-script.mjs --version "$VERSION" --tools "$tools" \
+            --template deploy/install.ps1 --out release-artifacts/install.ps1
 
       - name: Sign release.json with GitHub's own identity
         run: |
           cosign sign-blob --yes --bundle release-artifacts/release.json.sigstore.json \
             release-artifacts/release.json
 
-      - name: Attach install.sh, release files, release.json and its signature
+      - name: Attach installers, release files, release.json and its signature
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           gh release upload "$TAG" \
             release-artifacts/install.sh \
+            release-artifacts/install.ps1 \
             release-artifacts/release.json \
             release-artifacts/release.json.sigstore.json \
             deploy/compose.yml \

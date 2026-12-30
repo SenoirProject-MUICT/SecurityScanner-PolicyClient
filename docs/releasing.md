@@ -23,7 +23,7 @@ Once the workflow finishes, the release loses its pre-release mark and Zentra in
 
 ## What the release workflow does
 
-[`release.yml`](../.github/workflows/release.yml) starts on `release: types: [published]`, runs on the tag commit, and works through four jobs. One release runs at a time; a second waits.
+[`release.yml`](../.github/workflows/release.yml) starts on `release: types: [published]`, runs on the tag commit, and works through five jobs. One release runs at a time; a second waits.
 
 | Job | Work | Rights | If it fails |
 | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ Once the workflow finishes, the release loses its pre-release mark and Zentra in
 | **build** | Build `web`, `api`, `migrate` and `tools` for x86 on an x86 runner and ARM on an ARM runner, with the version tag given to every build | Write packages | Stays a pre-release |
 | **images** | Join both processors under the version tag, copy the pinned Supabase and Caddy images unchanged to `ghcr.io`, and record every image digest | Write packages | Stays a pre-release |
 | **test** | Check the release files and run the tools, packaging and release script tests with exactly the built image digests. Install, update, failed update and restore tests join this job as those changes land | Read | Stays a pre-release |
-| **release** | **Waits for environment approval.** Build `release.json` and `install.sh`, sign `release.json` with cosign and GitHub's workflow identity, attach `install.sh`, `release.json` and `release.json.sigstore.json`, remove the pre-release mark, set **Latest** when this is the highest version, and post the Discord message | Edit releases, sign, read packages | Stays a pre-release. Run the job again |
+| **release** | **Waits for environment approval.** Build `release.json`, `install.sh` and `install.ps1`, sign `release.json` with cosign and GitHub's workflow identity, attach both installers, the release files, `release.json` and `release.json.sigstore.json`, remove the pre-release mark, set **Latest** when this is the highest version, and post the Discord message | Edit releases, sign, read packages | Stays a pre-release. Run the job again |
 
 Notes:
 
@@ -44,18 +44,18 @@ Notes:
 
 If the pre-release box was not ticked, the release briefly looks finished until **prepare** starts. New installations and the current update helper ignore a release until both `release.json` and its signature are attached: the API's release list only includes releases with both files, and `scripts/update.mjs` checks discovery and preflight again. **Older installations do not have that check**, so ticking the pre-release box is mandatory; the workflow's automatic mark only limits the window.
 
-- `releases/latest/download/install.sh` answers "not found" until the release job attaches it.
+- The release job attaches both installers before the release becomes eligible for `releases/latest/download/`. macOS and Windows support starts with the next release after v1.0.0.
 - A release that is already finished with its signed files is never reprocessed: re-running the workflow for it fails before changing its status, because a higher version may already exist.
 
 ## Signing and protections
 
-`release.json` lists the exact fingerprint of every image, the Compose files, the migrations, the Postgres version and the oldest version that can update directly (`minimumFrom`, default `0.0.0`; set the repository variable `ZENTRA_MINIMUM_FROM` to demand a stop in between). It is signed with [cosign](https://docs.sigstore.dev/cosign/verifying/verify/) and GitHub's own identity for this workflow, so there is no key to lose. A server accepts it only from this repository, from `release.yml`, for that tag. `install.sh` contains the fingerprint of the `tools` image, which checks everything else.
+`release.json` lists the exact fingerprint of every image, the Compose files, the migrations, the Postgres version and the oldest version that can update directly (`minimumFrom`, default `0.0.0`; set the repository variable `ZENTRA_MINIMUM_FROM` to demand a stop in between). It is signed with [cosign](https://docs.sigstore.dev/cosign/verifying/verify/) and GitHub's own identity for this workflow, so there is no key to lose. A server accepts it only from this repository, from `release.yml`, for that tag. Both installers pin the same `tools` image digest. That image checks the release identity and signature and verifies signed file checksums before starting the stack.
 
 Instead of a locked release, three protections apply:
 
 1. **Tag rule for `v*`**: only the people from question 3 of the plan can create tags, and nobody can move or delete them.
 2. **`release` environment** with required reviewers. Do not turn on "prevent self-review" while one person releases.
-3. **Daily check**: [`release-files-check.yml`](../.github/workflows/release-files-check.yml) runs `scripts/release/check-releases.mjs`. It verifies each finished release's signature, its files against the signed fingerprints, its migrations and `install.sh`, and raises a Discord alarm in the `DISCORD_WEBHOOK_URL` channel when something differs. Pre-releases still waiting for approval or left by a failed build are skipped.
+3. **Daily check**: [`release-files-check.yml`](../.github/workflows/release-files-check.yml) runs `scripts/release/check-releases.mjs`. It verifies each finished release's signature, its files against the signed fingerprints, its migrations and both installers against the templates from the release tag, and raises a Discord alarm in the `DISCORD_WEBHOOK_URL` channel when something differs. Pre-releases still waiting for approval or left by a failed build are skipped.
 
 Renaming the repository makes old servers refuse new releases because its name is part of the signature check. A bridge release is needed first.
 
@@ -77,7 +77,7 @@ Exercise the release pipeline end to end without signing or publishing:
 node scripts/release/dry-run.mjs --tag v1.4.0 --out /tmp/zentra-release-dry-run
 ```
 
-It checks the tag format, version order, commit, licences and notices, builds `release.json`, renders `install.sh`, adds the Database changes heading to the notes, and verifies the result with the same parser and file checks the `tools` image uses. Add `--images images.json` to use real image digests, `--releases releases.json` for the published release list, and `--no-branch-check` outside a checkout of `main`.
+It checks the tag format, version order, commit, licences and notices, builds `release.json`, renders both installers, adds the Database changes heading to the notes, and verifies the result with the same parser and file checks the `tools` image uses. Add `--images images.json` to use real image digests, `--releases releases.json` for the published release list, and `--no-branch-check` outside a checkout of `main`.
 
 Other helpers:
 
@@ -89,6 +89,7 @@ Other helpers:
 | `node scripts/release/licenses.mjs` | Check licence and notice files for copied images |
 | `node scripts/release/manifest.mjs --tag v1.4.0 --commit <sha> --images images.json --out release.json` | Build `release.json` |
 | `node scripts/release/install-script.mjs --version 1.4.0 --tools <image> --out install.sh` | Render `install.sh` for a release |
+| `node scripts/release/install-script.mjs --version 1.4.0 --tools <image> --template deploy/install.ps1 --out install.ps1` | Render the Windows installer |
 | `node scripts/release-notes.mjs v1.4.0` | Print the Database changes section for added migrations |
 | `node scripts/release-notes.mjs v1.4.0 --notes notes.md --write` | Add the Database changes heading to a notes file when missing |
 | `node scripts/release/check-releases.mjs` | Daily check of every published release |

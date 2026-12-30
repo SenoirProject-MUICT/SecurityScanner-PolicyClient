@@ -6,8 +6,9 @@ import { readSecrets } from './config.mjs'
 import { checkFormat, fail, readFile } from './release.mjs'
 import { prepareDirectory, writeAtomic } from './state.mjs'
 import { cleanEnv } from './verify.mjs'
+import { layout } from './layout.mjs'
 
-export const DEFAULT_BACKUP_DIR = '/var/lib/zentra/backups'
+export const DEFAULT_BACKUP_DIR = layout.backups
 export const DEFAULT_SYSTEMD_DIR = '/etc/systemd/system'
 export const BACKUP_STATUS_FILE = 'status.json'
 export const OFFSITE_CONFIG_FILE = 'backup.json'
@@ -21,8 +22,8 @@ export const SYSTEMD_UNITS = Object.freeze([
 ])
 const VALID_KINDS = new Set(['daily', 'weekly', 'pre-update', 'pre-restore', 'manual'])
 const MAX_MANIFEST_BYTES = 64 * 1024 * 1024
-const DB_CONTAINER = 'zentra-db-1'
-const STORAGE_CONTAINER = 'zentra-storage-1'
+const DB_CONTAINER = `${layout.project}-db-1`
+const STORAGE_CONTAINER = `${layout.project}-storage-1`
 
 export function isSafeRelativePath(relPath) {
   if (typeof relPath !== 'string' || !relPath.length) return false
@@ -260,7 +261,7 @@ function copyContainerFolder({ container, containerPath, destDir, run, secrets }
 }
 
 export function createBackup({
-  etcDir = '/etc/zentra',
+  etcDir = layout.etc,
   backupsDir = DEFAULT_BACKUP_DIR,
   storageDir,
   dbConfigDir,
@@ -650,8 +651,8 @@ export function formatBackupWarnings(health) {
   return health.warnings.map(warning => `Warning: ${warning}`).join('\n')
 }
 
-const ACCESSIBLE_CONTAINER_ROOTS = Object.freeze(['/var/lib/zentra'])
-const EXCLUDED_REPO_ROOTS = Object.freeze(['/etc/zentra', '/var/lib/zentra/backups', '/var/lib/zentra/update'])
+const ACCESSIBLE_CONTAINER_ROOTS = Object.freeze([layout.stateRoot])
+const EXCLUDED_REPO_ROOTS = Object.freeze([layout.etc, layout.backups, layout.update])
 
 export function isRemoteRepository(repository) {
   return typeof repository === 'string' && repository.startsWith('sftp:')
@@ -758,9 +759,9 @@ export function writeOffsiteConfig(etcDir, {
   excludedLocalRoots,
   allowedCredRoots,
 }) {
-  const defaultCredRoots = etcDir === '/etc/zentra' ? ['/etc/zentra'] : [etcDir]
-  const repoRoots = allowedLocalRoots ?? (etcDir === '/etc/zentra' ? ACCESSIBLE_CONTAINER_ROOTS : [path.dirname(etcDir)])
-  const excludedRoots = excludedLocalRoots ?? [etcDir, backupsDir, '/var/lib/zentra/update']
+  const defaultCredRoots = etcDir === layout.etc ? [layout.etc] : [etcDir]
+  const repoRoots = allowedLocalRoots ?? (etcDir === layout.etc ? ACCESSIBLE_CONTAINER_ROOTS : [path.dirname(etcDir)])
+  const excludedRoots = excludedLocalRoots ?? [etcDir, backupsDir, layout.update]
   const credRoots = allowedCredRoots ?? defaultCredRoots
   const validRepo = validateRepository(repository, { allowedLocalRoots: repoRoots, excludedLocalRoots: excludedRoots })
   const validPasswordFile = checkPasswordFile(passwordFile, credRoots)
@@ -778,8 +779,8 @@ export function writeOffsiteConfig(etcDir, {
 export function readOffsiteConfig(etcDir, { backupsDir = DEFAULT_BACKUP_DIR, allowedLocalRoots, excludedLocalRoots } = {}) {
   const bytes = readFile(path.join(etcDir, OFFSITE_CONFIG_FILE), 16384, 'bad-offsite', { privateFile: true })
   if (!bytes) return null
-  const repoRoots = allowedLocalRoots ?? (etcDir === '/etc/zentra' ? ACCESSIBLE_CONTAINER_ROOTS : [path.dirname(etcDir)])
-  const excludedRoots = excludedLocalRoots ?? [etcDir, backupsDir, '/var/lib/zentra/update']
+  const repoRoots = allowedLocalRoots ?? (etcDir === layout.etc ? ACCESSIBLE_CONTAINER_ROOTS : [path.dirname(etcDir)])
+  const excludedRoots = excludedLocalRoots ?? [etcDir, backupsDir, layout.update]
   try {
     const data = JSON.parse(bytes.toString())
     if (data && data.format === 1 && typeof data.repository === 'string' && typeof data.passwordFile === 'string') {
@@ -795,10 +796,10 @@ export function readOffsiteConfig(etcDir, { backupsDir = DEFAULT_BACKUP_DIR, all
   fail('bad-offsite', 'The off-server backup settings could not be read.')
 }
 
-export function runResticBackup({ etcDir = '/etc/zentra', backupDir, run = spawnSync, allowedCredRoots } = {}) {
+export function runResticBackup({ etcDir = layout.etc, backupDir, run = spawnSync, allowedCredRoots } = {}) {
   const cfg = readOffsiteConfig(etcDir)
   if (!cfg) fail('no-offsite', 'Off-server backups are not configured.')
-  const credRoots = allowedCredRoots ?? (etcDir === '/etc/zentra' ? ['/etc/zentra'] : [etcDir])
+  const credRoots = allowedCredRoots ?? (etcDir === layout.etc ? [layout.etc] : [etcDir])
   checkPasswordFile(cfg.passwordFile, credRoots)
   const args = ['backup', '--json']
   if (cfg.repository.startsWith('sftp:')) {

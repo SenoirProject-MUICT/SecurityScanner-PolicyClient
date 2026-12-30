@@ -3,7 +3,34 @@ import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { complete, parseAddress, readSecrets, readSettings, writeImages } from './config.mjs'
 import { checkFiles, fail } from './release.mjs'
+import { writeAtomic } from './state.mjs'
 import { cleanEnv, isVerified } from './verify.mjs'
+import { layout as defaultLayout } from './layout.mjs'
+
+function windowsVolumeOverride(releaseDir, project) {
+  const file = path.join(releaseDir, 'compose.windows.local.yml')
+  // Docker tracks named volume references, including while API and jobs are stopped.
+  // Mount only the update directory into app containers. The installer keys and backups stay private.
+  writeAtomic(file, `services:
+  api:
+    volumes:
+      - &update
+        type: volume
+        source: installer
+        target: /var/lib/zentra/update
+        bind: !reset null
+        volume: {nocopy: true, subpath: state/update}
+  jobs:
+    volumes:
+      - <<: *update
+        read_only: true
+volumes:
+  installer:
+    external: true
+    name: ${project}_installer
+`)
+  return file
+}
 
 const END_LINKS_SQL = `do $$
 declare
@@ -187,7 +214,7 @@ function directory(value) {
 
 export function runCompose({
   etcDir, releaseDir, release, action, service, candidateSni, ownerId, cliArgs = [], interactive = false,
-  run = spawnSync,
+  run = spawnSync, layout = defaultLayout,
 }) {
   if (!directory(etcDir) || !directory(releaseDir) || typeof action !== 'string' || !Object.hasOwn(actions, action)
     || (service !== undefined && (action !== 'logs' || !services.includes(service)))) fail('bad-command')
@@ -211,14 +238,17 @@ export function runCompose({
   if (!isVerified(release)) fail('signature')
   checkFiles(releaseDir, release)
   writeImages(releaseDir, release)
-  const overlay = settings.ZENTRA_CONNECTION === 'proxy' ? 'compose.proxy.yml' : 'compose.ports.yml'
+  // The proxy overlay publishes only on 127.0.0.1, which is also what a local install wants.
+  const overlay = settings.ZENTRA_CONNECTION === 'proxy' || settings.ZENTRA_LOCAL_PORT ? 'compose.proxy.yml' : 'compose.ports.yml'
   const actionArgs = [...actions[action]]
   if (action === 'endOwnerLinks') actionArgs.push('-v', 'owner_id=' + ownerId.toLowerCase())
   if (isCli && !interactive && actionArgs[1] !== '-T') actionArgs.splice(1, 0, '-T')
-  const args = ['compose', '--project-name', 'zentra', '--project-directory', releaseDir,
+  const args = ['compose', '--project-name', layout.project, '--project-directory', releaseDir,
     '--env-file', path.join(etcDir, 'settings.env'), '--env-file', path.join(etcDir, 'secrets.env'),
     '--env-file', path.join(releaseDir, 'images.env'), '--file', path.join(releaseDir, 'compose.yml'),
-    '--file', path.join(releaseDir, overlay), ...actionArgs, ...cliArgs]
+    '--file', path.join(releaseDir, overlay)]
+  if (layout.platform === 'windows') args.push('--file', windowsVolumeOverride(releaseDir, layout.project))
+  args.push(...actionArgs, ...cliArgs)
   if (service) args.push(service)
   // A pull can generate unbounded progress output even without a terminal.
   const capture = ['logs', 'status', 'code', 'readOwner', 'readVersion', 'readMigrations', 'readOpenRegistration'].includes(action)
@@ -231,6 +261,11 @@ export function runCompose({
     env: {
       ...cleanEnv,
       DOCKER_HOST: 'unix:///var/run/docker.sock',
+      // Docker reads these folders on the computer itself, so they must match the mounted paths.
+      ...(layout.local ? {
+        ZENTRA_UPDATE_DIR: layout.update, ZENTRA_CERT_DIR: layout.certs,
+        ...(settings.ZENTRA_LOCAL_PORT ? { ZENTRA_PROXY_PORT: settings.ZENTRA_LOCAL_PORT } : {}),
+      } : {}),
       ...(candidateSni ? { ZENTRA_DEFAULT_SNI: candidateSni } : {}),
     },
     ...(action === 'endOwnerLinks' ? { input: END_OWNER_LINKS_SQL } : {}),

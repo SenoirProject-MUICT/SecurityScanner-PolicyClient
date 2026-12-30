@@ -3,6 +3,89 @@ set -eu
 # The release workflow fills both values in this file.
 version='@VERSION@'
 tools='@TOOLS_IMAGE@'
+# macOS: Docker Desktop or OrbStack, a folder in your home, http://localhost. Linux is below.
+if [ "$(uname -s)" = Darwin ]; then
+  export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.docker/bin:$HOME/.orbstack/bin"
+  unset DOCKER_HOST DOCKER_CONTEXT
+  fail() { echo "Zentra: $1" >&2; exit 1; }
+  port=8080
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --help)
+        cat <<'HELP'
+sh install.sh [--port NUMBER]
+
+Installs Zentra on this Mac. Docker Desktop or OrbStack must be running.
+
+  --port NUMBER   open Zentra on http://localhost:NUMBER instead of 8080 (1024 to 65535)
+
+Data and settings are kept in ~/.zentra (set ZENTRA_HOME to use another folder).
+HELP
+        exit 0 ;;
+      --yes) shift ;;
+      --port) [ "$#" -ge 2 ] || fail 'Use --port NUMBER.'; port=$2; shift 2 ;;
+      *) fail "Option $1 is only for Linux servers. Run sh install.sh --help." ;;
+    esac
+  done
+  case "$port" in ''|*[!0-9]*) fail 'Use a port from 1024 to 65535.' ;; esac
+  [ "$port" -ge 1024 ] && [ "$port" -le 65535 ] || fail 'Use a port from 1024 to 65535.'
+  [ "$(id -u)" != 0 ] || fail 'Run sh install.sh without sudo.'
+  case "$(uname -m)" in arm64|x86_64) ;; *) fail 'Use a Mac with an Intel or Apple chip.' ;; esac
+  command -v docker >/dev/null || fail 'Install Docker Desktop or OrbStack and try again.'
+  endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}') || fail 'Select Docker Desktop or OrbStack and try again.'
+  case "$endpoint" in unix:///*) ;; *) fail 'Select a local Docker context for Docker Desktop or OrbStack.' ;; esac
+  docker info >/dev/null 2>&1 || fail 'Start Docker Desktop or OrbStack and try again.'
+  docker compose version >/dev/null 2>&1 || fail 'Update Docker Desktop or OrbStack: Docker Compose is missing.'
+  home=${ZENTRA_HOME:-$HOME/.zentra}
+  printf '%s\n' "$home" | grep -Eq '^/[A-Za-z0-9_./-]+$' ||
+    fail 'The folder path may only use letters, digits and _ . / -. Set ZENTRA_HOME to another folder.'
+  printf '%s\n' "$tools" | grep -Eq '^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$' || fail 'Download install.sh from a published release.'
+  project=${ZENTRA_PROJECT:-zentra}
+  case "$project" in [!a-z]*|*[!a-z0-9]*) fail 'ZENTRA_PROJECT must use lowercase letters and digits and start with a letter.' ;; esac
+  [ "${#project}" -le 24 ] || fail 'ZENTRA_PROJECT must be at most 24 characters.'
+  umask 077
+  mkdir -p "$home" && [ -w "$home" ] || fail "Cannot write to $home."
+  home=$(cd "$home" && pwd -P)
+  printf '%s\n' "$home" | grep -Eq '^/[A-Za-z0-9_./-]+$' || fail 'Set ZENTRA_HOME to a folder without spaces or special characters.'
+  if [ ! -f "$home/etc/state.json" ]; then
+    free=$(df -Pk "$home" | awk 'NR==2 {print $4}')
+    [ "$free" -ge 4000000 ] || fail 'Free at least 4 GB of disk space and try again.'
+    if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+      fail "Port $port is in use. Run again with --port and a free port, for example --port 8081."
+    fi
+  fi
+  mkdir -p "$home/etc" "$home/releases" "$home/state" "$home/bin"
+  docker image inspect "$tools" >/dev/null 2>&1 || docker pull "$tools" >/dev/null 2>&1 ||
+    fail 'Check the connection to ghcr.io and try again.'
+  tty=
+  if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
+  # shellcheck disable=SC2086
+  docker run --rm --init -i $tty --log-driver none \
+    -v /var/run/docker.sock:/var/run/docker.sock \
+    -v "$home:$home" -e "ZENTRA_HOME=$home" -e ZENTRA_PLATFORM=darwin -e "ZENTRA_PROJECT=$project" \
+    "$tools" install.mjs "$version" "$tools" install --port "$port"
+  # Only the standard install claims the shared command name.
+  if [ "$home" = "$(cd "$HOME" && pwd -P)/.zentra" ] && [ "$project" = zentra ]; then
+    for dir in /usr/local/bin "$HOME/.local/bin" /opt/homebrew/bin; do
+      case ":$PATH:" in *":$dir:"*) ;; *) continue ;; esac
+      if [ -L "$dir/zentra" ] && [ "$(readlink "$dir/zentra")" = "$home/bin/zentra" ]; then
+        linked=$dir
+        break
+      fi
+      if [ -d "$dir" ] && [ -w "$dir" ] && [ ! -e "$dir/zentra" ] && [ ! -L "$dir/zentra" ] &&
+        ln -s "$home/bin/zentra" "$dir/zentra" 2>/dev/null; then
+        linked=$dir
+        break
+      fi
+    done
+  fi
+  if [ -n "${linked:-}" ]; then
+    echo "  Command      zentra (in $linked)"
+  else
+    echo "  Command      $home/bin/zentra  (add $home/bin to your PATH to type just: zentra)"
+  fi
+  exit 0
+fi
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export DOCKER_HOST=unix:///var/run/docker.sock
 unset DOCKER_CONTEXT
@@ -63,6 +146,7 @@ tty=
 if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
 systemd_mount=
 if [ -d /etc/systemd/system ]; then systemd_mount='-v /etc/systemd/system:/host-systemd'; fi
+# shellcheck disable=SC2086
 docker run --rm --init -i $tty --log-driver none --network host \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /etc/zentra:/etc/zentra -v /var/lib/zentra:/var/lib/zentra \

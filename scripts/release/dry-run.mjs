@@ -91,7 +91,10 @@ export function runDryRun({
   const manifest = buildManifest({ root, tag, commit: resolvedCommit, images: resolvedImages, minimumFrom })
 
   const template = readFileSync(path.join(root, 'deploy', 'install.sh'), 'utf8')
-  const install = renderInstallScript(template, { version: manifest.version, toolsImage: manifest.images.tools })
+  const render = source => renderInstallScript(source, { version: manifest.version, toolsImage: manifest.images.tools })
+  const install = render(template)
+  const windowsTemplate = readFileSync(path.join(root, 'deploy', 'install.ps1'), 'utf8')
+  const windows = { template: windowsTemplate, install: render(windowsTemplate) }
   const added = addedMigrations({ root, previous: order.previous, commit: resolvedCommit, manifest })
   const notesResult = ensureDatabaseHeading(notes, added)
 
@@ -101,7 +104,7 @@ export function runDryRun({
   const migrations = Object.fromEntries(Object.keys(manifest.migrations).map((name) => [
     name, sha256(readFileSync(path.join(root, ...MIGRATIONS_DIR.split('/'), name))),
   ]))
-  const checked = verifyReleaseFiles({ manifest, files, migrations, install, template })
+  const checked = verifyReleaseFiles({ manifest, files, migrations, install, template, windows })
   if (!checked.ok) throw new Error(`Release files failed verification: ${checked.errors.join('; ')}`)
 
   // Exercise the same file check the tools image runs, in a throwaway directory.
@@ -120,10 +123,12 @@ export function runDryRun({
   mkdirSync(target, { recursive: true })
   const releaseFile = path.join(target, 'release.json')
   const installFile = path.join(target, 'install.sh')
+  const windowsInstallFile = path.join(target, 'install.ps1')
   const notesFile = path.join(target, 'notes.md')
   const reportFile = path.join(target, 'report.json')
   writeFileSync(releaseFile, serializeManifest(manifest))
   writeFileSync(installFile, install)
+  writeFileSync(windowsInstallFile, windows.install)
   chmodSync(installFile, 0o755)
   writeFileSync(notesFile, `${notesResult.notes}\n`)
 
@@ -140,7 +145,7 @@ export function runDryRun({
     minimumFrom: manifest.minimumFrom,
     postgres: manifest.postgres,
     images: manifest.images,
-    files: { release: releaseFile, install: installFile, notes: notesFile, report: reportFile },
+    files: { release: releaseFile, install: installFile, installPs1: windowsInstallFile, notes: notesFile, report: reportFile },
     warnings,
   }
   writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`)

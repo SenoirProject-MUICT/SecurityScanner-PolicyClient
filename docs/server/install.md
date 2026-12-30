@@ -1,8 +1,22 @@
-# Install Zentra on a company server
+# Install Zentra
 
 Install Zentra from a published GitHub release. The installer checks the release signature before it starts anything.
 
-## What you need
+## Install on macOS or Windows
+
+Desktop installers are available in the next release after v1.0.0. Use the [one-line command for your platform](../../README.md#get-started) with Docker Desktop running in Linux container mode on Windows, or Docker Desktop or OrbStack running on macOS. Allow at least 4 GB of free disk space.
+
+Open [http://localhost:8080](http://localhost:8080) and enter the one-time setup code the installer prints. Zentra listens on loopback. Use **Sync now** to fetch GitHub updates. For another port on a fresh installation, download the installer and run `sh install.sh --port 8081` on macOS or set `$env:ZENTRA_PORT = '8081'` before running the Windows command.
+
+- On macOS, settings, release files and manual backups live in `~/.zentra`. Run `zentra` when the installer links it on your PATH, or run `~/.zentra/bin/zentra` directly.
+- On Windows, the helper is in `%USERPROFILE%\.zentra\bin`. Open a new PowerShell or Command Prompt to use `zentra`. Docker Desktop keeps settings, release files and manual backups in its `zentra_installer` Linux volume, with database and storage data in separate Compose volumes. In Docker Desktop, open **Volumes → zentra_installer → Stored data** and locate `state/backups` to access the backup files.
+- Set `ZENTRA_HOME` before installing to choose a different user folder. On Windows this changes where the helper is written. On macOS use an absolute folder path without spaces or special characters. Keep the Docker volumes when reinstalling to retain your data.
+
+Use `zentra status` to check the stack, `zentra stop` to stop it, and `zentra start` to restart it. Run `zentra backup` for a manual backup and `zentra backup --list` to see existing backups. Run `zentra update` to install a newer signed release. Scheduled backups and updates initiated from the app use Linux server services.
+
+## Linux server
+
+### What you need
 
 - A Linux server with Docker Engine and Docker Compose.
 - Root access (`sudo`).

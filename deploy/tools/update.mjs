@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads'
 import { DEFAULT_BACKUP_DIR, createBackup, parsePostgresMajor } from './backup.mjs'
 import { runCompose } from './compose.mjs'
 import { fail, readFile, version } from './release.mjs'
-import { ownsCommand, writeAsset } from './recovery.mjs'
+import { ownsCommand, writeAsset, writeCommand } from './recovery.mjs'
 import {
   cleanupFailedVolumes,
   clearUpdateJournal,
@@ -321,14 +321,16 @@ export async function downloadReleaseAssets({
   return verifyFn({ dir: targetDir, tag: normalized, installed })
 }
 
-function updateHostWrapper(commandPath, nextVersion, toolsImage) {
+export function updateHostWrapper(commandPath, nextVersion, toolsImage) {
   if (!commandPath || !fs.existsSync(commandPath)) return
   const current = fs.readFileSync(commandPath, 'utf8')
   if (!ownsCommand(current)) return
   const updated = current
     .replace(/^version='[^']*'/m, `version='${nextVersion}'`)
     .replace(/^tools='[^']*'/m, `tools='${toolsImage}'`)
-  writeAtomic(commandPath, updated, { mode: 0o755 })
+    .replace(/^set "version=[^"\r\n]*"/m, `set "version=${nextVersion}"`)
+    .replace(/^set "tools=[^"\r\n]*"/m, `set "tools=${toolsImage}"`)
+  writeCommand(commandPath, updated)
 }
 
 export function installRecoveryUnit({

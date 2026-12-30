@@ -30,6 +30,11 @@ HTTP_SERVER = SERVER | {
     "app_base_url": "http://203.0.113.7",
     "api_base_url": "http://203.0.113.7",
 }
+DESKTOP = HTTP_SERVER | {
+    "desktop_port": "18123",
+    "app_base_url": "http://localhost:18123",
+    "api_base_url": "http://localhost:18123",
+}
 DOCS_PAGES = ["/docs", "/redoc", "/openapi.json"]
 
 
@@ -90,6 +95,52 @@ def refused(settings_env, values: dict) -> str:
     with pytest.raises(ValueError) as error:
         get_settings()
     return str(error.value)
+
+
+def test_a_desktop_install_keeps_server_middleware_and_accepts_its_local_origin(settings_env):
+    settings_env(**DESKTOP)
+
+    settings = get_settings()
+    app = build_app()
+    assert settings.app_base_url == settings.api_base_url == "http://localhost:18123"
+    assert ProxyHeadersMiddleware in [layer.cls for layer in app.user_middleware]
+    assert [TestClient(app).get(path).status_code for path in DOCS_PAGES] == [404, 404, 404]
+
+
+@pytest.mark.parametrize("name", ["app_base_url", "api_base_url"])
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://localhost:18123",
+        "http://example.com:18123",
+        "http://user@localhost:18123",
+        "http://localhost:18123/path",
+        "http://localhost:18123?query=1",
+        "http://localhost:18124",
+    ],
+)
+def test_a_desktop_install_requires_its_exact_origin(settings_env, name, address):
+    assert f"POLICYDESK_{name.upper()}" in refused(settings_env, DESKTOP | {name: address})
+
+
+@pytest.mark.parametrize("port", ["80", "65536"])
+def test_a_desktop_install_requires_an_unprivileged_port(settings_env, port):
+    assert "desktop_port" in refused(settings_env, DESKTOP | {"desktop_port": port})
+
+
+@pytest.mark.parametrize(
+    ("values", "setting"),
+    [
+        ({"install_kind": "trial"}, "POLICYDESK_INSTALL_KIND"),
+        ({"connection": "auto"}, "POLICYDESK_CONNECTION"),
+    ],
+)
+def test_a_desktop_port_requires_server_mode_over_http(settings_env, values, setting):
+    assert setting in refused(settings_env, DESKTOP | values)
+
+
+def test_a_server_without_a_desktop_port_still_refuses_http_localhost(settings_env):
+    assert "POLICYDESK_APP_BASE_URL" in refused(settings_env, DESKTOP | {"desktop_port": ""})
 
 
 @pytest.mark.parametrize(

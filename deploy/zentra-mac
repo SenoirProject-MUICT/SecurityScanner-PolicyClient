@@ -1,0 +1,29 @@
+#!/bin/sh
+# Zentra server command
+# The Mac helper. It runs the signed tools image of this release; nothing here needs sudo.
+set -eu
+version='@VERSION@'
+tools='@TOOLS_IMAGE@'
+home='@HOME@'
+project='@PROJECT@'
+export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.docker/bin:$HOME/.orbstack/bin"
+unset DOCKER_HOST DOCKER_CONTEXT
+[ "$(id -u)" != 0 ] || { echo 'Run zentra without sudo.' >&2; exit 1; }
+command -v docker >/dev/null 2>&1 || { echo 'Install Docker Desktop or OrbStack and try again.' >&2; exit 1; }
+endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+case "$endpoint" in unix:///*) ;; *) echo 'Select a local Docker context for Docker Desktop or OrbStack.' >&2; exit 1 ;; esac
+docker info >/dev/null 2>&1 || { echo 'Start Docker Desktop or OrbStack and try again.' >&2; exit 1; }
+
+tty=
+if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
+storage_mount=
+if { [ "${1:-}" = backup ] || [ "${1:-}" = update ]; } && docker volume inspect "${project}_storage" >/dev/null 2>&1; then
+  storage_mount="-v ${project}_storage:/mnt/zentra-storage:ro"
+fi
+
+# shellcheck disable=SC2086
+exec docker run --rm --init -i $tty --log-driver none \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "$home:$home" -e "ZENTRA_HOME=$home" -e ZENTRA_PLATFORM=darwin -e "ZENTRA_PROJECT=$project" \
+  $storage_mount \
+  "$tools" install.mjs "$version" "$tools" command "$@"
