@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
@@ -14,7 +15,9 @@ export function ApprovalSetting({ canManage, ready }: { canManage: boolean; read
   const { settings, failed, refetch, save, saving } = useReviewSettings()
   const row = useRef<HTMLDivElement>(null)
   const { hash } = useLocation()
-  const linked = hash === '#self-approval' && ready && Boolean(settings)
+  const loading = !settings && !failed
+  const showLoading = useLoadingIndicator(loading)
+  const linked = hash === '#self-approval' && ready && Boolean(settings) && !showLoading
   useEffect(() => {
     if (!linked) return
     const control = row.current?.querySelector<HTMLElement>('[role="switch"]')
@@ -22,9 +25,8 @@ export function ApprovalSetting({ canManage, ready }: { canManage: boolean; read
     control?.focus({ preventScroll: true })
   }, [linked])
 
-  if (!settings) return failed
-    ? <SettingsUnavailableNotice message={t('securityReviews.selfApproval.loadFailed')} onRetry={() => void refetch()} />
-    : <LoadingStatus label={t('securityReviews.selfApproval.loading')}><Skeleton className="loading-detail-copy" /></LoadingStatus>
+  if (loading || showLoading) return <LoadingStatus visible={showLoading} label={t('securityReviews.selfApproval.loading')}><Skeleton className="loading-detail-copy" /></LoadingStatus>
+  if (!settings) return <SettingsUnavailableNotice message={t('securityReviews.selfApproval.loadFailed')} onRetry={() => void refetch()} />
 
   // Only the stored value: the switch moves once the change is saved.
   const checked = settings.allow_self_approval

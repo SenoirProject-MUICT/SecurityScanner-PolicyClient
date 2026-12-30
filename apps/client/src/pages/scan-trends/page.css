@@ -1,4 +1,5 @@
-.scan-trends-page { min-width: 0; }
+.scan-trends-page { min-width: 0; font-variant-numeric: tabular-nums; }
+.trends-filter-sheet { font-variant-numeric: tabular-nums; }
 .trends-header, .trends-controls, .trends-chart-heading, .trends-notes, .trends-footer, .trends-applied {
   display: flex;
   align-items: center;

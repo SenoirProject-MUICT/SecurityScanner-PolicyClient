@@ -1,7 +1,8 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import type { TFunction } from 'i18next'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, LoaderCircle, Lock, Search } from 'lucide-react'
+import { ExternalLink, Lock, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -97,7 +98,7 @@ function RepositoryPicker({ connectionId, onClose }: { connectionId: string; onC
     <DialogFooter>
       <Button variant="outline" disabled={isLinking} onClick={onClose}>{t('securityReviews.common.cancel')}</Button>
       <Button focusableWhenDisabled className={isUnlinkingOnly ? 'border-(--danger-strong) bg-(--danger-strong) text-(--danger-confirm-text) hover:border-(--danger-hover) hover:bg-(--danger-hover) focus-visible:border-(--danger-border) focus-visible:ring-(--danger-strong)/25 aria-disabled:opacity-50 dark:focus-visible:ring-(--danger-strong)/40' : 'primary-action aria-disabled:opacity-50'} disabled={isLinking || (adding === 0 && removing === 0)} onClick={() => void save()}>
-        {isLinking && <LoaderCircle className="animate-spin" data-icon="inline-start" />}
+        <ButtonSpinner active={isLinking} />
         {isLinking ? t('repositories.linkDialog.saving') : saveLabel(adding, removing, t)}
       </Button>
     </DialogFooter>

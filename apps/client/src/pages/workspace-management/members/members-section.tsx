@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -131,6 +132,7 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
   const copy = confirmation && confirmationCopy(confirmation, isSelf(confirmation.member), workspaceName, t)
 
   const people = `${t(activeCount === 1 ? 'workspace.members.peopleOne' : 'workspace.members.peopleMany', { count: activeCount })}${openInviteCount ? t('workspace.members.invited', { count: openInviteCount }) : ''}`
+  const showLoading = useLoadingIndicator(isLoading)
   return <div className="members-section">
     <SettingsPageHeader
       title={sectionTitleText('members', t)}
@@ -152,8 +154,8 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
       </div>
     </div>
 
-    {isLoading
-      ? <LoadingStatus className="team-list" label={t('workspace.members.loading')}>{[0, 1, 2].map((item) => <div className="team-row" key={item}><Skeleton className="team-avatar" /><div className="team-identity"><Skeleton className="h-3 w-36" /><Skeleton className="h-3 w-52 max-w-full" /></div></div>)}</LoadingStatus>
+    {isLoading || showLoading
+      ? <LoadingStatus visible={showLoading} className="team-list" label={t('workspace.members.loading')}>{[0, 1, 2].map((item) => <div className="team-row" key={item}><Skeleton className="team-avatar" /><div className="team-identity"><Skeleton className="h-3 w-36" /><Skeleton className="h-3 w-52 max-w-full" /></div></div>)}</LoadingStatus>
       : shown.length
         ? <ul className="team-list" aria-label={t('workspace.members.listLabel')}>{shown.map((member) => <MemberRow
             key={member.id}

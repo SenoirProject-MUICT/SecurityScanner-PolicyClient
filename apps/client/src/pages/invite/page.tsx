@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -173,10 +174,11 @@ function InvitePageInner() {
     navigate('/', { replace: true })
   }
 
-  if (authLoading || inspectState.kind === 'loading') {
+  const showLoading = useLoadingIndicator(authLoading || inspectState.kind === 'loading')
+  if (authLoading || inspectState.kind === 'loading' || showLoading) {
     return (
       <AuthSplitLayout>
-        <LoadingStatus className="invite-page-skeleton" label={t('auth.invite.checking')}>
+        <LoadingStatus visible={showLoading} className="invite-page-skeleton" label={t('auth.invite.checking')}>
           <Skeleton className="h-7 w-56 max-w-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-4/5" />

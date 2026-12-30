@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useTranslation } from 'react-i18next'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -25,6 +26,7 @@ export function ReviewEvidence({ scan, findings, loading, error, onRetry, scanLo
   const files = groupByFile(findings)
   const counts = Object.entries(scan?.severity_counts ?? {}).filter(([, count]) => count > 0)
   const total = scan?.finding_count_total ?? findings.length
+  const showLoading = useLoadingIndicator(loading)
   return <section aria-label={t('securityReviews.evidence.aria')}>
     {!scan && scanLookupIncomplete && <p role="status" className="mb-6 text-muted-foreground">{t('securityReviews.evidence.oldScan')}{pullRequestUrl && <> <a href={pullRequestUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{t('securityReviews.evidence.openPr')}</a></>}</p>}
     {scan && <div className="mb-6">
@@ -32,7 +34,7 @@ export function ReviewEvidence({ scan, findings, loading, error, onRetry, scanLo
       {scan.reasons.length > 0 && <p className="mt-1 text-muted-foreground [overflow-wrap:anywhere]">{scan.reasons.join(' · ')}</p>}
       {counts.length > 0 && <p className="mt-1.5 flex flex-wrap gap-x-3 text-[length:var(--type-sm)]">{counts.map(([severity, count]) => <span key={severity} className="whitespace-nowrap">{count} {isReviewSeverity(severity) ? <SeverityWord severity={severity} className="lowercase" /> : severity}</span>)}</p>}
     </div>}
-    {loading ? <LoadingStatus label={t('securityReviews.evidence.loading')}><Skeleton className="h-5 w-48" /><Skeleton className="mt-3 h-24 w-full" /><Skeleton className="mt-3 h-24 w-full" /></LoadingStatus>
+    {loading || showLoading ? <LoadingStatus visible={showLoading} label={t('securityReviews.evidence.loading')}><Skeleton className="h-5 w-48" /><Skeleton className="mt-3 h-24 w-full" /><Skeleton className="mt-3 h-24 w-full" /></LoadingStatus>
       : error ? <StateView kind="error" size="section" title={t('securityReviews.evidence.loadFailed')} description={error} action={{ label: t('securityReviews.tryAgain'), onClick: onRetry }} />
       : files.length === 0 ? <p className="text-muted-foreground">{t('securityReviews.evidence.noFindings')}</p>
       : <>

@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DateRangePicker } from '@/components/ui/date-range-picker'
+import { isValidEffectiveDate } from '@/libs/policies/effective-dates'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { compareNames } from '@/libs/format'
@@ -32,9 +34,12 @@ export function TrainingFiltersSheet({ filters, names, optionsFailed, onApply }:
 function FilterForm({ filters, names, optionsFailed, onApply }: {
   filters: TrainingFilters; names: FilterNames; optionsFailed: boolean; onApply: (filters: TrainingFilters) => void
 }) {
-  const { t } = useTranslation('settings')
+  const { t } = useTranslation(['settings', 'common'])
   const [draft, setDraft] = useState(filters)
-  const badDates = Boolean(draft.from_date && draft.to_date && draft.from_date > draft.to_date)
+  const errorId = useId()
+  const invalidDate = [draft.from_date, draft.to_date].some((day) => day && !isValidEffectiveDate(day))
+  const reversed = Boolean(draft.from_date && draft.to_date && draft.from_date > draft.to_date)
+  const badDates = invalidDate || reversed
   function update<K extends keyof TrainingFilters>(key: K, value: TrainingFilters[K]) {
     setDraft((current) => ({ ...current, [key]: value || undefined }))
   }
@@ -57,10 +62,12 @@ function FilterForm({ filters, names, optionsFailed, onApply }: {
       <FilterSelect label={t('trainingData.filters.reviewer')} any={t('trainingData.filters.anyReviewer')} value={draft.reviewer_id} options={names.reviewer} onChange={(value) => update('reviewer_id', value)} />
       <fieldset className="training-date-range">
         <legend>{t('trainingData.filters.dateLegend')}</legend>
-        <label>{t('trainingData.filters.from')}<input type="date" className="training-select" value={draft.from_date ?? ''} onChange={(event) => update('from_date', event.target.value)} /></label>
-        <label>{t('trainingData.filters.through')}<input type="date" className="training-select" value={draft.to_date ?? ''} onChange={(event) => update('to_date', event.target.value)} /></label>
+        <DateRangePicker from={draft.from_date ?? ''} until={draft.to_date ?? ''}
+          onChange={(from, until) => setDraft((current) => ({ ...current, from_date: from || undefined, to_date: until || undefined }))}
+          dateInputs={{ from: t('trainingData.filters.from'), until: t('trainingData.filters.through') }}
+          invalid={badDates} describedBy={badDates ? errorId : undefined} />
+        {badDates && <p id={errorId} role="alert">{invalidDate ? t('common:datePicker.invalid') : t('trainingData.filters.badDates')}</p>}
       </fieldset>
-      {badDates && <p role="alert">{t('trainingData.filters.badDates')}</p>}
     </div>
     <SheetFooter className="training-sheet-actions"><Button type="button" variant="ghost" onClick={() => setDraft({})}>{t('trainingData.filters.clearAll')}</Button><Button type="submit" disabled={badDates}>{t('trainingData.filters.apply')}</Button></SheetFooter>
   </form>

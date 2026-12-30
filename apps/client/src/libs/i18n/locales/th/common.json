@@ -1,4 +1,20 @@
 {
+  "datePicker": {
+    "title": "เลือกวันที่",
+    "placeholder": "เลือกวันที่เริ่มต้นและสิ้นสุด",
+    "filterDescription": "เลือกวันที่หนึ่งหรือทั้งสองวัน",
+    "policyDescription": "เลือกวันที่เริ่มต้นและสิ้นสุดสำหรับนโยบายนี้",
+    "fromOnly": "ตั้งแต่ {{date}}",
+    "untilOnly": "ถึง {{date}}",
+    "chooseEnd": "{{date}} – เลือกวันที่สิ้นสุด",
+    "pickEnd": "เลือกวันที่สิ้นสุด",
+    "clear": "ล้าง",
+    "done": "เสร็จสิ้น",
+    "days_one": "{{count}} วัน",
+    "days_other": "{{count}} วัน",
+    "invalid": "ป้อนวันที่ที่ถูกต้องในรูปแบบ YYYY-MM-DD",
+    "reversed": "เลือกวันที่ตรงกับหรือหลังวันที่เริ่มต้น"
+  },
   "appName": "Zentra",
   "language": {
     "label": "ภาษา",

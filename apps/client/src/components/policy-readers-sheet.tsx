@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { Circle, CircleCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/libs/i18n'
@@ -108,6 +109,7 @@ export function PolicyReadersSheet({
   const lastConfirmedDay = lastConfirmed ? formatLastConfirmedDay(lastConfirmed.confirmedAt, i18n.language) : ''
   const showFooter = Boolean(matchingReport && matchingReport.required && matchingReport.status === 'active' && pendingCount > 0)
   const showLoading = isLoading || Boolean(report && !matchingReport && !isError)
+  const showSkeleton = useLoadingIndicator(showLoading)
 
   async function handleRemind() {
     const outcome = await onRemind()
@@ -155,8 +157,8 @@ export function PolicyReadersSheet({
         </div>
 
         <div className="policy-readers-body">
-          {showLoading ? (
-            <LoadingStatus className="policy-readers-skeleton" label={t('policyDetail.readers.loading')}>
+          {showLoading || showSkeleton ? (
+            <LoadingStatus visible={showSkeleton} className="policy-readers-skeleton" label={t('policyDetail.readers.loading')}>
               {[0, 1, 2, 3, 4, 5].map((index) => (
                 <Skeleton key={index} className="h-8 w-full" />
               ))}

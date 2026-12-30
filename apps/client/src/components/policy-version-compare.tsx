@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { Fragment, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/libs/i18n'
@@ -83,6 +84,7 @@ export function VersionCompare({ policy, open, onOpenChange, initialFromVersion,
 
   const finalFocus = returnFocus ? { finalFocus: returnFocus } : {}
 
+  const showLoading = useLoadingIndicator(open && isLoading)
   return <Dialog open={open} onOpenChange={handleOpenChange}>
     <DialogContent className="policy-dialog policy-version-compare-dialog" overlayClassName="policy-dialog-overlay" {...finalFocus}>
       <span className="policy-dialog-handle" aria-hidden="true" data-sheet-grab="" />
@@ -91,7 +93,7 @@ export function VersionCompare({ policy, open, onOpenChange, initialFromVersion,
         <DialogDescription>{t('versionCompare.description')}</DialogDescription>
       </DialogHeader>
       <div className="version-compare-scroll">
-        {isLoading ? <VersionCompareSkeleton />
+        {isLoading || showLoading ? <VersionCompareSkeleton visible={showLoading} />
           : error && ordered.length === 0 ? (errorStatus === 401 || errorStatus === 403
             ? <StateView className="version-compare-state" size="section" headingLevel={3} kind="no-access" title={t('versionCompare.noAccessTitle')} description={t('versionCompare.noAccessBody')} />
             : <StateView className="version-compare-state" size="section" headingLevel={3} kind="error" title={t('versionCompare.loadErrorTitle')} description={error || t('versionCompare.loadErrorBody')} action={{ label: t('policyDetail.common.tryAgain'), onClick: () => void refetch() }} />)
@@ -292,9 +294,9 @@ function VersionSegment({ segment }: { segment: TextDiffSegment }) {
   return <span>{segment.text}</span>
 }
 
-function VersionCompareSkeleton() {
+function VersionCompareSkeleton({ visible }: { visible: boolean }) {
   const { t } = useTranslation('policies')
-  return <LoadingStatus label={t('versionCompare.loadingVersions')} className="version-compare-skeleton">
+  return <LoadingStatus visible={visible} label={t('versionCompare.loadingVersions')} className="version-compare-skeleton">
     <div className="version-compare-skeleton-controls">
       <Skeleton className="version-compare-skeleton-field" />
       <Skeleton className="version-compare-skeleton-field" />

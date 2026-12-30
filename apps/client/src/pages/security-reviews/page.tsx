@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
@@ -76,6 +77,7 @@ export function SecurityReviewsPage() {
   const incomplete = tab === 'done' ? done.incomplete : open.incomplete
   const retry = () => void (tab === 'done' ? done.refetch() : open.refetch())
 
+  const showLoading = useLoadingIndicator(loading)
   return <MainPage>
     <MainPageHeader title={t('securityReviews.title')} description={t('securityReviews.description')}
       actions={<Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/security-reviews/risk-types', workspaceId)} />}>{canManageRiskTypes ? t('securityReviews.manageRiskTypes') : t('securityReviews.riskTypes')}</Button>} />
@@ -103,7 +105,7 @@ export function SecurityReviewsPage() {
       <button type="button" className="text-muted-foreground underline underline-offset-2 max-sm:min-h-11" onClick={() => update({ repo: '', reviewer: '', severity: '' })}>{t('securityReviews.clearAll')}</button>
     </div>}
 
-    {loading ? <LoadingStatus label={t('securityReviews.loading')}>{[0, 1, 2].map((item) => <div key={item} className="border-b py-3.5"><Skeleton className="h-5 w-3/5" /><Skeleton className="mt-2 h-4 w-2/5" /><Skeleton className="mt-2 h-4 w-1/3" /></div>)}</LoadingStatus>
+    {(loading || showLoading) ? <LoadingStatus visible={showLoading} label={t('securityReviews.loading')}>{[0, 1, 2].map((item) => <div key={item} className="border-b py-3.5"><Skeleton className="h-5 w-3/5" /><Skeleton className="mt-2 h-4 w-2/5" /><Skeleton className="mt-2 h-4 w-1/3" /></div>)}</LoadingStatus>
       : error && !visible.length ? <StateView kind="error" size="section" title={t('securityReviews.loadFailed')} description={error} action={{ label: t('securityReviews.tryAgain'), onClick: retry }} />
       : visible.length === 0 ? <EmptyState tab={tab} filtered={applied.length > 0} onAll={() => update({ tab: 'open' })} onClear={() => update({ repo: '', reviewer: '', severity: '' })} />
       : <section aria-label={tabs.find((item) => item.value === tab)?.label}>

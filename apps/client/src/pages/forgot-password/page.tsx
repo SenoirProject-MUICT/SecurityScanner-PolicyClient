@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -111,10 +112,11 @@ export function ForgotPasswordPage() {
     }
   }
 
-  if (capabilities.isLoading) {
+  const showLoading = useLoadingIndicator(capabilities.isLoading)
+  if (capabilities.isLoading || showLoading) {
     return (
       <AuthSplitLayout footer="">
-        <LoadingStatus className="invite-page-skeleton" label={t('auth.forgot.loading')}>
+        <LoadingStatus visible={showLoading} className="invite-page-skeleton" label={t('auth.forgot.loading')}>
           <Skeleton className="h-7 w-56 max-w-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-10 w-full mt-2" />

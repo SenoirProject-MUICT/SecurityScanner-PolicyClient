@@ -1,6 +1,7 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleAlert, LoaderCircle, X } from 'lucide-react'
+import { CircleAlert, X } from 'lucide-react'
 import { BrandMark } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -308,7 +309,7 @@ export function ConnectChannelDialog({
                 className="settings-button settings-button-primary"
                 disabled={busy}
               >
-                {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+                <ButtonSpinner active={busy} />
                 {busy ? t('notificationChannels.connect.sending') : t('notificationChannels.connect.sendTest')}
               </Button>
             </div>
@@ -408,7 +409,7 @@ export function ConnectChannelDialog({
                 disabled={busy}
                 onClick={() => void saveChannel()}
               >
-                {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+                <ButtonSpinner active={busy} />
                 {busy ? t('notificationChannels.connect.turningOn') : t('notificationChannels.connect.turnOn')}
               </Button>
             </div>

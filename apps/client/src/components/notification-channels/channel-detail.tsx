@@ -1,6 +1,7 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, CircleAlert, LoaderCircle, Lock, Pause, Play } from 'lucide-react'
+import { ChevronLeft, CircleAlert, Lock, Pause, Play } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -177,7 +178,7 @@ export function ChannelDetail({
                   disabled={testSaved.isPending}
                   onClick={() => void handleTest()}
                 >
-                  {testSaved.isPending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+                  <ButtonSpinner active={testSaved.isPending} />
                   {t('notificationChannels.detail.sendTest')}
                 </Button>
                 <Button
@@ -260,7 +261,7 @@ export function ChannelDetail({
             disabled={!dirty || update.isPending}
             onClick={() => void handleSave()}
           >
-            {update.isPending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+            <ButtonSpinner active={update.isPending} />
             {update.isPending ? t('notificationChannels.detail.saving') : t('notificationChannels.detail.saveChanges')}
           </Button>
           <Button

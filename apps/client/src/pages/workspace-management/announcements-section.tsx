@@ -101,13 +101,13 @@ export function AnnouncementsSection({ workspaceId }: { workspaceId: string }) {
   return <>
     <SettingsPageHeader title={t('workspace.announcementsSection.title')} description={t('workspace.announcementsSection.description')}
       actions={canManage && items.length > 0 ? <Button onClick={() => setForm({})}><Pencil data-icon="inline-start" />{t('workspace.announcementsSection.write')}</Button> : undefined} />
-    {list.isLoading && <LoadingStatus label={t('workspace.announcementsSection.loading')}><div className="announcement-loading" aria-hidden="true">
+    <LoadingStatus active={list.isLoading} label={t('workspace.announcementsSection.loading')}><div className="announcement-loading" aria-hidden="true">
       {[0, 1, 2].map((row) => <div key={row} className="announcement-loading-row">
         <Skeleton className="h-4 w-64 max-w-[70%]" />
         <Skeleton className="h-4 w-full max-w-[560px]" />
         <Skeleton className="h-3 w-28" />
       </div>)}
-    </div></LoadingStatus>}
+    </div></LoadingStatus>
     {list.isError && !list.data && <StateView kind="error" size="section" title={t('workspace.announcementsSection.loadErrorTitle')} description={t('workspace.announcementsSection.loadErrorBody')} action={{ label: t('workspace.announcementsSection.tryAgain'), onClick: () => void list.refetch() }} />}
     {list.isError && list.data && <p role="status" className="announcement-error">{t('workspace.announcementsSection.refreshError')} <button className="underline" onClick={() => void list.refetch()}>{t('workspace.announcementsSection.tryAgain')}</button></p>}
     {list.data && !canManage && <StateView kind="no-access" size="section" title={t('workspace.announcementsSection.ownerOnly')} />}
@@ -198,7 +198,7 @@ function ConfirmationList({ workspaceId, item, onClose }: { workspaceId: string;
         <DialogClose render={<Button type="button" variant="ghost" size="icon-sm" className="announcement-close" />} aria-label={t('workspace.announcementsSection.close')}><X aria-hidden="true" /></DialogClose>
       </div>
       <div className="announcement-people-body">
-        {query.isLoading && <LoadingStatus label={t('workspace.announcementsSection.loadingResponses')}><Skeleton className="h-28 w-full" /></LoadingStatus>}
+        <LoadingStatus active={query.isLoading} label={t('workspace.announcementsSection.loadingResponses')}><Skeleton className="h-28 w-full" /></LoadingStatus>
         {query.isError && <StateView kind="error" size="section" title={t('workspace.announcementsSection.responsesError')} action={{ label: t('workspace.announcementsSection.tryAgain'), onClick: () => void query.refetch() }} />}
         {query.data && <ul className="announcement-who">
           {query.data.unconfirmed.map((member) => <li key={member.userId}>

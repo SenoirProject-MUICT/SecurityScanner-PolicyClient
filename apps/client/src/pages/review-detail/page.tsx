@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -91,7 +92,9 @@ export function ReviewDetailPage() {
     setSearchParams(nextParams)
   }
 
-  if (isLoading || (!request && disconnected.isLoading) || deleted.isLoading) return <PullRequestSkeleton />
+  const loading = isLoading || (!request && disconnected.isLoading) || deleted.isLoading
+  const showLoading = useLoadingIndicator(loading)
+  if (loading || showLoading) return <PullRequestSkeleton visible={showLoading} />
   if (deleted.deletion) return <DeletedHistory deletion={deleted.deletion} />
   if (!request && disconnected.error) return <StateView kind="error" headingLevel={1} title={t('pullRequests.detail.loadFailed')} description={t('pullRequests.detail.tryInMoment')} action={{ label: t('pullRequests.tryAgain'), onClick: () => void disconnected.refetch() }} />
   if (gone) return <StateView kind="not-found" headingLevel={1} title={t('pullRequests.detail.copyGone')} description={t('pullRequests.detail.copyGoneBody')} action={{ label: t('pullRequests.detail.viewHistory'), onClick: () => void navigate(withWorkspaceId(repositoryPath, workspaceId)) }} />

@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
@@ -637,6 +638,7 @@ export function PoliciesSection({
     </DropdownMenuItem>
   ) : null
 
+  const showLoading = useLoadingIndicator(isLoading && displayView === 'list')
   return (
     <MainPage className={`policy-library${selecting && isMobile ? ' is-selecting-mobile' : ''}`}>
       <MainPageHeader
@@ -919,8 +921,8 @@ export function PoliciesSection({
         </div>
       )}
 
-      {isLoading && displayView === 'list' ? (
-        <LoadingStatus className="policy-feed-skeleton" label={t('policiesSection.loading')}>
+      {displayView === 'list' && (isLoading || showLoading) ? (
+        <LoadingStatus visible={showLoading} className="policy-feed-skeleton" label={t('policiesSection.loading')}>
           {[0, 1, 2, 3, 4].map((index) => (
             <div className="policy-entry-skeleton" key={index}>
               <Skeleton className="policy-entry-skeleton-title" />

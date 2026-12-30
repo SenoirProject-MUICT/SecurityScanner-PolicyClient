@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
@@ -59,6 +60,7 @@ export function ReviewQueue({ repositoryId, defaultBranch, openCount, isImportin
     return <p className="py-12 text-center text-[length:var(--type-md)]">{state === 'all' ? t('pullRequestList.queue.noneYet') : t('pullRequestList.queue.noneState', { state })}</p>
   }
 
+  const showLoading = useLoadingIndicator(isLoading)
   return <section aria-label={t('pullRequestList.queue.aria')}>
     <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <ToggleGroup aria-label={t('pullRequestList.queue.stateAria')} spacing={0} value={[state]} onValueChange={(next) => { if (next[0]) update('state', next[0]) }} className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] p-0.5 max-sm:h-11 sm:w-fit">
@@ -75,8 +77,8 @@ export function ReviewQueue({ repositoryId, defaultBranch, openCount, isImportin
     <div aria-hidden="true" className={cn(requestColumns, 'h-8 items-center border-b border-[var(--border-subtle)] px-3 text-xs text-muted-foreground max-md:hidden')}>
       <span /><span>{t('pullRequestList.queue.columns.pr')}</span><span>{t('pullRequestList.queue.columns.checks')}</span><span>{t('pullRequestList.queue.columns.changes')}</span><span>{t('pullRequestList.queue.columns.updated')}</span><span />
     </div>
-    {isLoading
-      ? <LoadingStatus label={t('pullRequestList.loading')}>{[0, 1, 2].map((item) => <div key={item} className={cn(requestColumns, 'min-h-16 items-center px-3 max-sm:px-1')}>
+    {isLoading || showLoading
+      ? <LoadingStatus visible={showLoading} label={t('pullRequestList.loading')}>{[0, 1, 2].map((item) => <div key={item} className={cn(requestColumns, 'min-h-16 items-center px-3 max-sm:px-1')}>
           <Skeleton className="size-4" /><span className="flex flex-col gap-1.5"><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-2/5" /></span>
           <Skeleton className="h-5 w-26 max-md:hidden" /><Skeleton className="h-3 w-24 max-md:hidden" /><Skeleton className="h-3 w-16 max-md:hidden" /><span className="max-md:hidden" />
         </div>)}</LoadingStatus>

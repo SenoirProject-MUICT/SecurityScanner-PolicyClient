@@ -1,6 +1,6 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetTitle } from '@/components/ui/sheet'
@@ -170,7 +170,7 @@ function GithubPicker({ open, onClose, onContinue, returnError = null, confirmRe
   const footer = step === 'picker'
     ? <>
       <Button ref={primaryRef} type="button" className="connect-github-primary" aria-busy={busy || undefined} disabled={busy} focusableWhenDisabled onClick={() => void submit()}>
-        {busy ? <><LoaderCircle className="connect-github-spin" aria-hidden="true" data-icon="inline-start" />Opening GitHub…</> : 'Continue to GitHub'}
+        <ButtonSpinner active={busy} />{busy ? 'Opening GitHub…' : 'Continue to GitHub'}
       </Button>
       <Button type="button" variant="ghost" className="connect-github-secondary" disabled={busy} onClick={() => close('dismissed')}>Not now</Button>
     </>

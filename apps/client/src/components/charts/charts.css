@@ -37,7 +37,7 @@
 .chart-fill-s3 { background-color: var(--chart-s3); }
 .chart-fill-s4 { background-color: var(--chart-s4); }
 
-.chart { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; font-size: var(--type-sm); line-height: var(--leading-sm); }
+.chart { display: grid; font-variant-numeric: tabular-nums; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; font-size: var(--type-sm); line-height: var(--leading-sm); }
 .chart-note { margin: 0; color: var(--text-muted); }
 
 .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; color: var(--text-secondary); font-size: var(--type-xs); line-height: var(--leading-xs); list-style: none; }

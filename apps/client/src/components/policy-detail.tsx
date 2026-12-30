@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useCopyText } from '@/libs/hooks/use-copy-text'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -275,8 +276,9 @@ export function PolicyStatusBar({ policy, view, offline, isStatusUpdating, isBus
   const disabled = offline || isBusy
   const saving = isStatusUpdating
   const title = saving ? (policy.status === 'active' ? t('policyDetail.common.turningOff') : t('policyDetail.common.turningOn')) : view.title
-  if (control.kind === 'loading') return <section className="policy-bar" id="policy-status" tabIndex={-1} aria-label={t('policyDetail.statusBar.approvalStatus')}>
-    <LoadingStatus className="policy-status-skeleton" label={t('policyDetail.statusBar.loadingReviewSetting')}><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-full max-w-[420px]" /></LoadingStatus>
+  const showLoading = useLoadingIndicator(control.kind === 'loading')
+  if (control.kind === 'loading' || showLoading) return <section className="policy-bar" id="policy-status" tabIndex={-1} aria-label={t('policyDetail.statusBar.approvalStatus')}>
+    <LoadingStatus visible={showLoading} className="policy-status-skeleton" label={t('policyDetail.statusBar.loadingReviewSetting')}><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-full max-w-[420px]" /></LoadingStatus>
   </section>
   return <section className="policy-bar" id="policy-status" tabIndex={-1} aria-labelledby="policy-status-title" data-state={view.state}>
     <span className="sr-only" aria-live="polite" role="status">{announcement}</span>
@@ -301,11 +303,11 @@ export function PolicyStatusBar({ policy, view, offline, isStatusUpdating, isBus
 }
 
 /** Skeleton matching the spine-left, document-right layout so nothing jumps when data arrives. */
-export function PolicyDetailSkeleton() {
+export function PolicyDetailSkeleton({ visible }: { visible: boolean }) {
   const { t } = useTranslation('policies')
   return (
     <div className="policy-page" aria-busy="true">
-      <LoadingStatus className="policy-page-skeleton" label={t('policyDetail.common.loadingPolicy')}>
+      <LoadingStatus visible={visible} className="policy-page-skeleton" label={t('policyDetail.common.loadingPolicy')}>
         <div className="policy-topbar">
           <div className="policy-topbar-crumb"><Skeleton className="h-4 w-56 max-w-full" /></div>
           <div className="policy-topbar-actions"><Skeleton className="h-8 w-[68px]" /><Skeleton className="size-8" /></div>

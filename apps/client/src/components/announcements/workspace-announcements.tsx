@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router'
@@ -140,6 +141,7 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
   const writerName = shown?.createdByName || t(shown?.scope === 'platform' ? 'announcements.workspace.authorPlatform' : 'announcements.workspace.authorWorkspace')
   const lineMeta = `${t('announcements.workspace.untilMeta', { name: line?.createdByName || (line ? announcementSource(line) : ''), date: line ? formatMonthDay(line.endsAt) : '' })}${importantTotal > 1 && linePosition >= 0 ? t('announcements.workspace.positionSuffix', { position: linePosition + 1, total: importantTotal }) : ''}`
 
+  const showLoading = useLoadingIndicator(current.isLoading)
   return <>
     {line && <section className="announcement-line" aria-label={t('announcements.workspace.lineAria')}>
       <div className="announcement-line-inner">
@@ -165,8 +167,8 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
         <Button size="sm" variant="outline" aria-disabled={receipt.isPending} onClick={() => open(note)}>{t('announcements.workspace.readMore')}</Button>
         <Button size="sm" aria-disabled={receipt.isPending} onClick={() => { if (!receipt.isPending) receipt.mutate(note) }}>{t('announcements.workspace.gotIt')}</Button>
       </div>
-    </section>, current.isLoading
-      ? <LoadingStatus label={t('announcements.workspace.loading')}><div className="announcement-shell-loading"><Skeleton className="h-8 w-48" /><Skeleton className="mt-4 h-28 w-full" /></div></LoadingStatus>
+    </section>, current.isLoading || showLoading
+      ? <LoadingStatus visible={showLoading} label={t('announcements.workspace.loading')}><div className="announcement-shell-loading"><Skeleton className="h-8 w-48" /><Skeleton className="mt-4 h-28 w-full" /></div></LoadingStatus>
       : null)}
     <span role="status" className="sr-only">{line && `${t('announcements.workspace.srLine', { headline: line.headline })} `}{note && t('announcements.workspace.srNote', { headline: note.headline })}</span>
     <Dialog open={dialogOpen} disablePointerDismissal={Boolean(canAcknowledge && shown?.level === 'important')} onOpenChange={(isOpen) => { if (!isOpen && !receipt.isPending) { receipt.reset(); close() } }}>

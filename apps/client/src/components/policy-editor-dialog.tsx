@@ -1,3 +1,4 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '@/libs/i18n'
@@ -9,7 +10,7 @@ import { LabelDot } from '@/components/label-dot'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm, useFormState, useWatch } from 'react-hook-form'
 import { z } from 'zod'
-import { ArrowDown, ArrowUp, Check, ChevronDown, CircleHelp, CornerDownLeft, Info, LoaderCircle, Save, Search, Send, Settings2, TriangleAlert } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, CircleHelp, CornerDownLeft, Info, Save, Search, Send, Settings2, TriangleAlert } from 'lucide-react'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -582,10 +583,10 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
       <DialogFooter className="policy-dialog-footer">
         <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{tCommon('actions.cancel')}</Button>
         {isDraftOnly
-          ? <Button type="submit" disabled={savingAs !== null} className="dialog-submit">{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {t('policyDetail.common.saving')}</> : t('policyEditor.saveAsDraft')}</Button>
+          ? <Button type="submit" disabled={savingAs !== null} className="dialog-submit"><ButtonSpinner active={savingAs === 'draft'} />{savingAs === 'draft' ? t('policyDetail.common.saving') : t('policyEditor.saveAsDraft')}</Button>
           : <>
-              {canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={(event) => void form.handleSubmit((values) => submit(values, 'draft'), focusFirstInvalid)(event)}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {t('policyDetail.common.saving')}</> : t('policyEditor.saveAsDraft')}</Button>}
-              <Button type="submit" disabled={savingAs !== null || reviewStatus !== 'ready'} aria-describedby={reviewStatus === 'unavailable' ? 'policy-settings-unavailable' : undefined} className="dialog-submit">{savingAs !== null && savingAs !== 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {primaryBusyLabel}</> : reviewStatus === 'loading' ? <><LoaderCircle className="spin-icon" size={15} /> {t('policyEditor.checking')}</> : primaryContent}</Button>
+              {canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={(event) => void form.handleSubmit((values) => submit(values, 'draft'), focusFirstInvalid)(event)}><ButtonSpinner active={savingAs === 'draft'} />{savingAs === 'draft' ? t('policyDetail.common.saving') : t('policyEditor.saveAsDraft')}</Button>}
+              <Button type="submit" disabled={savingAs !== null || reviewStatus !== 'ready'} aria-describedby={reviewStatus === 'unavailable' ? 'policy-settings-unavailable' : undefined} className="dialog-submit"><ButtonSpinner active={(savingAs !== null && savingAs !== 'draft') || reviewStatus === 'loading'} />{savingAs !== null && savingAs !== 'draft' ? primaryBusyLabel : reviewStatus === 'loading' ? t('policyEditor.checking') : primaryContent}</Button>
             </>}
       </DialogFooter>
     </form>

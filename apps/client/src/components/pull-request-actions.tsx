@@ -1,6 +1,7 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, ExternalLink, GitMerge, LoaderCircle } from 'lucide-react'
+import { AlertCircle, ExternalLink, GitMerge } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -60,7 +61,7 @@ export function PullRequestActions({ request, status, canAct }: { request: Revie
     <div className="flex flex-col items-start gap-3 pl-[1.875rem] empty:hidden">
       {!merged && canAct && <div className="mt-3 flex flex-wrap gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-0">
         {!status.githubLogin
-          ? <Button {...keepFocus} disabled={actions.isAuthorizing || actions.isCompletingLink} onClick={() => void authorize()}>{(actions.isAuthorizing || actions.isCompletingLink) && <LoaderCircle className="animate-spin" data-icon="inline-start" />}{t('pullRequests.actions.authorizeGithub')}</Button>
+          ? <Button {...keepFocus} disabled={actions.isAuthorizing || actions.isCompletingLink} onClick={() => void authorize()}><ButtonSpinner active={actions.isAuthorizing || actions.isCompletingLink} />{t('pullRequests.actions.authorizeGithub')}</Button>
           : <>
             {open && <>
               <Button id="merge-pull-request" {...keepFocus} disabled={!status.actions.merge.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('merge')}>{t('pullRequests.actions.mergeButton')}</Button>
@@ -150,7 +151,7 @@ function MergeForm({ request, status, actions, onClose }: DialogProps) {
     <DialogFooter>
       <Button variant="outline" disabled={actions.isMerging} onClick={onClose}>{t('pullRequests.common.cancel')}</Button>
       <Button {...keepFocus} disabled={actions.isMerging || moved || !status.actions.merge.allowed} onClick={() => void confirm()}>
-        {actions.isMerging && <LoaderCircle className="animate-spin" data-icon="inline-start" />}{actions.isMerging ? t('pullRequests.actions.merging') : t(methodKeys[method].action)}
+        <ButtonSpinner active={actions.isMerging} />{actions.isMerging ? t('pullRequests.actions.merging') : t(methodKeys[method].action)}
       </Button>
     </DialogFooter>
   </>

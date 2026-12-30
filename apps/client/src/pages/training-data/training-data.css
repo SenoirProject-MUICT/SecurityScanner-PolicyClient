@@ -29,7 +29,7 @@
 }
 .training-summary-counts { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; }
 .training-summary-counts > strong { color: var(--text-primary); font-size: 1rem; }
-.training-summary-counts > span { font-variant-numeric: tabular-nums; }
+.training-summary, .training-applied, .training-meta { font-variant-numeric: tabular-nums; }
 .training-summary p { margin-top: 6px; }
 .training-summary p strong { margin-right: 5px; font-weight: 550; }
 .training-applied, .training-meta, .training-tags, .training-entry-answer {
@@ -99,7 +99,7 @@
   text-overflow: ellipsis;
 }
 .training-select:focus-visible, .training-file-code:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.training-date-range { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.training-date-range { min-width: 0; }
 .training-date-range legend { margin-bottom: 4px; font-weight: 550; }
 .training-download-menu { width: min(390px, calc(100vw - 24px)); }
 .training-format-option { display: flex; align-items: flex-start; flex-direction: column; gap: 2px; padding: 7px 8px; }

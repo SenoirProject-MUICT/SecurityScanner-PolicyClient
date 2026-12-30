@@ -592,6 +592,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .login-divider::before, .login-divider::after { height: 1px; flex: 1; content: ""; background: var(--surface-hover); }
 .demo-button { width: 100%; height: 39px; gap: 8px; color: var(--text-secondary); border-color: var(--border-control); font-size: 11px; }
 .demo-hint { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 12px 0 0; color: var(--text-muted); font-size: 9px; text-align: center; }
+time, .login-alert, .login-success, .login-submit { font-variant-numeric: tabular-nums; }
 .login-alert, .login-success { padding: 10px 12px; margin-bottom: 15px; color: var(--danger-text); background: var(--warning-surface); border: 1px solid var(--warning-border); border-radius: 8px; font-size: 11px; line-height: 1.5; }
 .login-success { color: var(--success-text); background: var(--success-surface); border-color: var(--border-default); }
 .login-legal { margin-top: auto; color: var(--text-muted); font-size: 9px; text-align: center; }
@@ -1011,6 +1012,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .policy-date-reveal-inner { min-height: 0; overflow: hidden; }
 .policy-date-reveal.is-open .policy-date-reveal-inner { padding-top: 12px; overflow: visible; }
 .date-range-trigger { display: flex; width: 100%; min-height: 36px; align-items: center; gap: 8px; padding: 4px 12px; color: var(--text-primary); background: var(--surface-raised); border: 1px solid var(--border-control); border-radius: var(--radius-control); cursor: pointer; font: inherit; font-size: var(--type-sm); line-height: var(--leading-sm); text-align: left; }
+.date-range-trigger, .date-picker-fields input { font-variant-numeric: tabular-nums; }
 .date-range-trigger > svg { width: 16px; height: 16px; flex: 0 0 auto; color: var(--text-muted); }
 .date-range-placeholder { color: var(--text-muted); }
 .date-range-trigger:hover, .date-range-trigger[aria-expanded="true"] { border-color: var(--focus-ring); }
@@ -1019,6 +1021,8 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .policy-timing-summary { margin: 10px 0 0; color: var(--text-secondary); font-size: var(--type-sm); line-height: var(--leading-sm); }
 .date-range-popover { width: auto; padding: 12px; background: var(--surface-raised); border: 1px solid var(--border-default); border-radius: var(--radius-surface); box-shadow: var(--shadow-popover); }
 .date-picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding-top: 8px; }
+.date-picker-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.date-picker-fields label { display: grid; gap: 4px; min-width: 0; }
 .date-picker-count { color: var(--text-muted); font-size: var(--type-xs); font-variant-numeric: tabular-nums; }
 .policy-calendar { position: relative; color: var(--text-primary); font-size: var(--type-sm); }
 .policy-calendar .months { display: flex; gap: 24px; }
@@ -1066,9 +1070,10 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
   .policy-dialog-footer { position: sticky; bottom: 0; display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: var(--surface-raised); }
   .policy-dialog-footer .dialog-submit { order: -1; width: 100%; flex: 0 0 100%; height: 44px; }
   .policy-dialog-footer button { height: 44px; font-size: var(--type-base); }
-  .policy-date-sheet { gap: 0; padding: 0; border-radius: var(--radius-surface) var(--radius-surface) 0 0; background: var(--surface-raised); }
+  .policy-date-sheet { max-height: 100dvh; gap: 0; padding: 0; border-radius: var(--radius-surface) var(--radius-surface) 0 0; background: var(--surface-raised); }
   .policy-date-sheet-header { padding: 16px 20px 4px; }
-  .policy-date-sheet-body { display: grid; gap: 12px; padding: 0 20px calc(20px + env(safe-area-inset-bottom)); }
+  .policy-date-sheet-body { display: grid; gap: 12px; overflow-y: auto; padding: 0 20px calc(20px + env(safe-area-inset-bottom)); }
+  .date-picker-fields input { min-height: 44px; font-size: 16px; }
   .policy-date-done { width: 100%; height: 44px; }
   .policy-calendar { margin-inline: auto; }
   .policy-calendar .weekday { width: 44px; }

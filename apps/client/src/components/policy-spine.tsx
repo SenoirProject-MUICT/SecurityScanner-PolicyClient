@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { CopySelectionHint } from '@/components/ui/copy-selection'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -368,12 +369,14 @@ export function PolicySpine({
     return null
   }
 
+  const showStatusLoading = useLoadingIndicator(showNow && view.control.kind === 'loading')
+  const showHistoryLoading = useLoadingIndicator(historyLoading)
   return (
     <div id={id} className="policy-spine-inner">
       {showNow && (
-        view.control.kind === 'loading' ? (
+        view.control.kind === 'loading' || showStatusLoading ? (
           <section className="policy-now" id="policy-status" tabIndex={-1} aria-label={t('policyDetail.statusBar.approvalStatus')}>
-            <LoadingStatus className="policy-status-skeleton" label={t('policyDetail.statusBar.loadingReviewSetting')}>
+            <LoadingStatus visible={showStatusLoading} className="policy-status-skeleton" label={t('policyDetail.statusBar.loadingReviewSetting')}>
               <Skeleton className="h-5 w-44" />
               <Skeleton className="h-4 w-full max-w-[260px]" />
             </LoadingStatus>
@@ -423,8 +426,8 @@ export function PolicySpine({
 
       <section className="policy-spine-section" aria-label={t('policyDetail.document.timeline')}>
         {!showNow && <h2 className="policy-spine-heading">{t('policyDetail.document.timeline')}</h2>}
-        {historyLoading ? (
-          <LoadingStatus className="policy-spine-skeleton" label={t('policyDetail.spine.loadingTimeline')}>
+        {historyLoading || showHistoryLoading ? (
+          <LoadingStatus visible={showHistoryLoading} className="policy-spine-skeleton" label={t('policyDetail.spine.loadingTimeline')}>
             {[0, 1, 2].map((item) => (
               <div key={item} className="policy-spine-skeleton-row">
                 <Skeleton className="size-2.5 rounded-full" />

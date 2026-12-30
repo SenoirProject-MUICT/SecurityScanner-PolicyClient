@@ -1,6 +1,7 @@
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleAlert, LoaderCircle, X } from 'lucide-react'
+import { CircleAlert, X } from 'lucide-react'
 import { BrandMark } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -215,7 +216,7 @@ export function ReplaceWebhookDialog({
                 className="settings-button settings-button-primary"
                 disabled={busy}
               >
-                {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+                <ButtonSpinner active={busy} />
                 {busy ? t('notificationChannels.replace.sending') : t('notificationChannels.replace.sendTest')}
               </Button>
             </div>
@@ -268,7 +269,7 @@ export function ReplaceWebhookDialog({
                 disabled={busy}
                 onClick={() => void confirmReplace()}
               >
-                {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+                <ButtonSpinner active={busy} />
                 {busy ? t('notificationChannels.replace.saving') : t('notificationChannels.replace.arrived')}
               </Button>
             </div>

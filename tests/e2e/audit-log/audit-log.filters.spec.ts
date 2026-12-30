@@ -14,6 +14,20 @@ async function apply(page: Page, choose: () => Promise<void>) {
 }
 const radio = (page: Page, name: string) => filterSheet(page).getByRole('radio', { name, exact: true })
 
+const dateTrigger = (page: Page) => filterSheet(page).getByRole('button', {
+  name: /^(Choose start and end dates|From |Through |\d{1,2} [A-Za-z]{3} \d{4} –)/,
+})
+const datePicker = (page: Page) => page.getByRole('dialog', { name: 'Choose dates' })
+
+async function editDates(page: Page, dates: { from?: string; to?: string }) {
+  await dateTrigger(page).click()
+  const picker = datePicker(page)
+  if (dates.from !== undefined) await picker.getByLabel('From', { exact: true }).fill(dates.from)
+  if (dates.to !== undefined) await picker.getByLabel('To', { exact: true }).fill(dates.to)
+  await picker.getByRole('button', { name: 'Done' }).click()
+  await expect(picker).toBeHidden()
+}
+
 test.describe('Audit log filters', () => {
   test('lists a person who set no name, and filters by which person it is @regression', async ({ page }) => {
     const unnamed = auditEntry({ id: '1900', at: '2026-12-26T07:50:00Z', action: 'label.created', label: 'Draft', actor: { kind: 'user', id: 'actor-new', name: '', role: 'reviewer' } })
@@ -94,19 +108,15 @@ test.describe('Audit log date range', () => {
     await apply(page, async () => {
       await radio(page, 'Choose dates').check()
       await expect(filterSheet(page).getByText('Both days are included. You can fill in only one.')).toBeVisible()
-      await filterSheet(page).getByLabel('From').fill('2026-12-17')
-      await filterSheet(page).getByLabel('To', { exact: true }).fill('2026-12-25')
+      await editDates(page, { from: '2026-12-17', to: '2026-12-25' })
     })
     await expect(chip(page, '17 Dec to 25 Dec')).toBeVisible()
     await expect(countLine(page)).toHaveText('2 entries')
     await expect(row(page, /at-midnight/)).toHaveCount(0)
 
-    await apply(page, () => filterSheet(page).getByLabel('From').fill(''))
+    await apply(page, () => editDates(page, { from: '' }))
     await expect(chip(page, 'Up to 25 Dec')).toBeVisible()
-    await apply(page, async () => {
-      await filterSheet(page).getByLabel('From').fill('2026-12-26')
-      await filterSheet(page).getByLabel('To', { exact: true }).fill('')
-    })
+    await apply(page, () => editDates(page, { from: '2026-12-26', to: '' }))
     await expect(chip(page, 'From 26 Dec')).toBeVisible()
     await expect(countLine(page)).toHaveText('1 entry')
     await chip(page, 'From 26 Dec').click()
@@ -117,19 +127,17 @@ test.describe('Audit log date range', () => {
     await openAuditLog(page, { entries })
     await filtersButton(page).click()
     await radio(page, 'Choose dates').check()
-    const to = filterSheet(page).getByLabel('To', { exact: true })
-    await filterSheet(page).getByLabel('From').fill('2026-12-24')
-    await to.fill('2026-12-18')
+    await editDates(page, { from: '2026-12-24', to: '2026-12-18' })
     await expect(filterSheet(page).getByRole('alert')).toHaveCount(0)
     await filterSheet(page).getByRole('button', { name: 'Apply filters' }).click()
     await expect(filterSheet(page).getByRole('alert')).toHaveText('Choose a day on or after From.')
-    await expect(to).toBeFocused()
-    await expect(to).toHaveAttribute('aria-invalid', 'true')
-    await expect(to).toHaveAccessibleDescription('Choose a day on or after From.')
+    await expect(dateTrigger(page)).toBeFocused()
+    await expect(dateTrigger(page)).toHaveAttribute('aria-invalid', 'true')
+    await expect(dateTrigger(page)).toHaveAccessibleDescription('Choose a day on or after From.')
     await expect(page).toHaveURL(/\/audit-log$/)
-    await to.fill('2026-12-24')
+    await editDates(page, { to: '2026-12-24' })
     await expect(filterSheet(page).getByRole('alert')).toHaveCount(0)
-    await expect(to).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(dateTrigger(page)).not.toHaveAttribute('aria-invalid', 'true')
   })
 })
 

@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { PageHeading } from '@/components/page-heading'
@@ -33,8 +34,9 @@ export function KeptScanPage() {
     ? [{ label: scan.repository.name, to: repositoryPath }, { label: scan.pr_number != null ? `#${scan.pr_number}` : t('keptScan.scan') }]
     : [{ label: t('keptScan.scan') }])])
 
-  if (loading) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
-    <LoadingStatus label={t('keptScan.loading')}><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></LoadingStatus></div>
+  const showLoading = useLoadingIndicator(loading)
+  if (loading || showLoading) return <div className="w-full">{showLoading && <PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />}
+    <LoadingStatus visible={showLoading} label={t('keptScan.loading')}><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></LoadingStatus></div>
   if (deleted.deletion) return <DeletedHistory deletion={deleted.deletion} />
   if (!scan) {
     const back = { label: t('keptScan.backToHistory'), onClick: () => void navigate(withWorkspaceId(repositoryPath, workspaceId)) }

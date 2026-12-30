@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation } from 'react-router'
@@ -37,6 +38,7 @@ export function RiskTypesPage() {
   const removed = types.filter((type) => type.removed_at)
 
   // The self-approval switch moved; old links and bookmarks still reach it.
+  const showLoading = useLoadingIndicator(isLoading)
   if (hash === '#self-approval' && canManageRiskTypes) return <Navigate replace to={withWorkspaceId('/workspace-management?section=policy-review#self-approval', workspaceId)} />
 
   return <div className="w-full">
@@ -45,7 +47,7 @@ export function RiskTypesPage() {
         <Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={queueHref} />}>{t('riskTypes.backToReviews')}</Button>
         {canManageRiskTypes && !isLoading && !(error && !types.length) && <Button ref={addButton} className="max-sm:h-11" onClick={() => setAdding(true)}>{t('riskTypes.add')}</Button>}
       </>} />
-    {isLoading ? <LoadingStatus label={t('riskTypes.loading')}>{[0, 1, 2, 3].map((item) => <div key={item} className="border-b py-3"><Skeleton className="h-5 w-48" /><Skeleton className="mt-2 h-4 w-3/4" /></div>)}</LoadingStatus>
+    {(isLoading || showLoading) ? <LoadingStatus visible={showLoading} label={t('riskTypes.loading')}>{[0, 1, 2, 3].map((item) => <div key={item} className="border-b py-3"><Skeleton className="h-5 w-48" /><Skeleton className="mt-2 h-4 w-3/4" /></div>)}</LoadingStatus>
       : error && !types.length ? <StateView kind="error" size="section" title={t('riskTypes.loadFailed')} description={error} action={{ label: t('securityReviews.tryAgain'), onClick: () => void refetch() }} />
       : <>
         <ul aria-label={t('riskTypes.title')} className="m-0 list-none p-0">

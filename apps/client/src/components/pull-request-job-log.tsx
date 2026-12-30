@@ -1,3 +1,4 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
 import { CopyButton } from '@/components/ui/copy-button'
 import { useTranslation } from 'react-i18next'
 import { useRef, useState } from 'react'
@@ -44,7 +45,8 @@ function JobLogBody({ request, job }: { request: ReviewRequest; job: CheckJob })
   const url = githubUrl(job.html_url)
   const forbidden = log.error instanceof ApiError && [401, 403].includes(log.error.status)
 
-  if (log.isPending) return <LoadingStatus label={t('pullRequests.jobLog.loading')} className="space-y-3 px-4 pb-6">
+  const showLoading = useLoadingIndicator(log.isPending)
+  if (log.isPending || showLoading) return <LoadingStatus visible={showLoading} label={t('pullRequests.jobLog.loading')} className="space-y-3 px-4 pb-6">
     {[0, 1, 2, 3].map((line) => <Skeleton key={line} className="h-3 w-4/5" />)}
   </LoadingStatus>
 

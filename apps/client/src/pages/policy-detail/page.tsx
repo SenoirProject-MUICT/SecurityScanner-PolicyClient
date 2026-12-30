@@ -1,10 +1,12 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { toast } from 'sonner'
-import { LoaderCircle, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -208,7 +210,9 @@ export function PolicyDetailPage() {
     finally { setConfirmDelete(false) }
   }
 
-  if (isLoading) return <PolicyDetailSkeleton />
+  const loading = isLoading
+  const showLoading = useLoadingIndicator(loading)
+  if (loading || showLoading) return <PolicyDetailSkeleton visible={showLoading} />
   // A failed refresh keeps the loaded policy, and any dialog open over it.
   if (error && !policy) {
     return (
@@ -247,7 +251,7 @@ export function PolicyDetailPage() {
       <DialogHeader><DialogTitle>{copy.title}</DialogTitle><DialogDescription>“{formatPolicyDisplayName(policy.name)}” · {copy.description}</DialogDescription></DialogHeader>
       {decisionConflict && <div className="policy-approval-notice items-center mb-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{decisionConflict} {t('policyDetail.page.conflictNotice')}</span></div>}
       <Field data-invalid={Boolean(noteError)} className="approval-note-field"><FieldLabel htmlFor="approval-note">{copy.label} {shownDecision !== 'reject' && <span className="optional-label">{t('policyDetail.page.optional')}</span>}</FieldLabel><Textarea id="approval-note" value={note} onChange={(event) => { setNote(event.target.value); if (noteError) setNoteError('') }} aria-invalid={Boolean(noteError)} placeholder={copy.placeholder} rows={4} maxLength={1000} />{noteError ? <FieldError>{noteError}</FieldError> : <FieldDescription>{t('policyDetail.page.savedInHistory')}</FieldDescription>}</Field>
-      <DialogFooter className="approval-dialog-footer"><Button type="button" variant="outline" onClick={() => { setDecision(null); setDecisionConflict('') }}>{decisionConflict ? t('policyDetail.page.reviewLatest') : tCommon('actions.cancel')}</Button><Button type="submit" disabled={isWorkflowUpdating || Boolean(decisionConflict)} className={shownDecision === 'reject' ? 'confirm-delete' : 'dialog-submit'}>{isWorkflowUpdating ? <><LoaderCircle className="spin-icon" size={15} /> {t('policyDetail.common.saving')}</> : copy.confirm}</Button></DialogFooter>
+      <DialogFooter className="approval-dialog-footer"><Button type="button" variant="outline" onClick={() => { setDecision(null); setDecisionConflict('') }}>{decisionConflict ? t('policyDetail.page.reviewLatest') : tCommon('actions.cancel')}</Button><Button type="submit" disabled={isWorkflowUpdating || Boolean(decisionConflict)} className={shownDecision === 'reject' ? 'confirm-delete' : 'dialog-submit'}><ButtonSpinner active={isWorkflowUpdating} />{isWorkflowUpdating ? t('policyDetail.common.saving') : copy.confirm}</Button></DialogFooter>
     </form>}</DialogContent></Dialog>
     <AlertDialog open={canDelete && confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent className="delete-dialog"><AlertDialogHeader><AlertDialogTitle>{t('policyDetail.common.removePolicyTitle')}</AlertDialogTitle><AlertDialogDescription>{t('policyDetail.common.removePolicyBody', { name: policy.name })}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{t('policyDetail.common.keepPolicy')}</AlertDialogCancel><AlertDialogAction className="confirm-delete" onClick={() => void deleteCurrent()}>{t('policyDetail.common.removePolicy')}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </>

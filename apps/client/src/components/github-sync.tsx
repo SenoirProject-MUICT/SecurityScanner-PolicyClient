@@ -1,9 +1,11 @@
+import { useLoadingIndicator } from '@/libs/hooks/use-loading-indicator'
+import { ButtonSpinner } from '@/components/ui/button-spinner'
 import { useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import dayjs from 'dayjs'
 import { Link } from 'react-router'
-import { AlertCircle, Check, ChevronDown, Clock, ExternalLink, GitPullRequest, LoaderCircle, RefreshCw, Settings } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, Clock, ExternalLink, GitPullRequest, RefreshCw, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -30,6 +32,7 @@ export function GithubSyncMenu({ connections, problem, canManage, isSyncing, tri
   const { t } = useTranslation('reviews')
   const [open, setOpen] = useState(false)
   const lastSyncedAt = oldestSync(connections)
+  const spin = useLoadingIndicator(isSyncing)
   const summary = summarize(connections, lastSyncedAt, problem, isSyncing, t)
   const isStale = problem === 'stale'
   const showQuickSync = canManage && connections.some((connection) => connection.status === 'active' && !isFirstImport(connection))
@@ -51,6 +54,7 @@ export function GithubSyncMenu({ connections, problem, canManage, isSyncing, tri
             ref={triggerRef}
             variant="outline"
             data-stale={isStale || undefined}
+            aria-busy={summary.isBusy || undefined}
             className={cn(
               'rounded-[var(--radius-control)] px-3 font-normal max-sm:size-11 max-sm:px-0',
               isStale
@@ -60,7 +64,7 @@ export function GithubSyncMenu({ connections, problem, canManage, isSyncing, tri
                   : 'text-muted-foreground',
             )}
           />} />}>
-            <summary.icon aria-hidden="true" data-icon="inline-start" className={summary.isBusy ? 'animate-spin motion-reduce:animate-none' : undefined} />
+            <ButtonSpinner active={Boolean(summary.isBusy)} fallback={<summary.icon aria-hidden="true" data-icon="inline-start" />} />
             <span className="max-sm:sr-only">{summary.label}</span>
             <ChevronDown aria-hidden="true" data-icon="inline-end" className="max-sm:hidden" />
           </TooltipTrigger>
@@ -100,7 +104,7 @@ export function GithubSyncMenu({ connections, problem, canManage, isSyncing, tri
             isStale && 'border-[var(--warning-border,var(--border-strong))] bg-[var(--warning-surface)] text-[var(--warning-text)] hover:bg-[var(--warning-surface)]/80 hover:text-[var(--warning-text)]',
           )}
         />}>
-          <RefreshCw aria-hidden="true" className={cn('size-4', isSyncing && 'animate-spin motion-reduce:animate-none')} />
+          <RefreshCw aria-hidden="true" className={cn('size-4', spin && 'motion-safe:animate-spin')} />
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end">{isSyncing ? t('github.sync.syncing') : t('github.sync.syncNow')}</TooltipContent>
       </Tooltip>}
@@ -118,9 +122,9 @@ function summarize(connections: RepositoryConnection[], lastSyncedAt: string | n
   if (problem === 'failed' || problem === 'suspended') return { icon: GitPullRequest, label: 'GitHub', isError: true }
   const linked = connections.flatMap((connection) => connection.repositories).filter((repository) => repository.isLinked)
   const busy = linked.filter((repository) => repository.syncStatus === 'syncing').length
-  if (connections.some(isFirstImport)) return { icon: LoaderCircle, label: t('github.sync.syncingFromGithub'), isBusy: true }
-  if (busy) return { icon: LoaderCircle, label: t('github.sync.syncingProgress', { done: linked.length - busy, total: linked.length }), isBusy: true }
-  if (isSyncing) return { icon: LoaderCircle, label: t('github.sync.syncing'), isBusy: true }
+  if (connections.some(isFirstImport)) return { icon: GitPullRequest, label: t('github.sync.syncingFromGithub'), isBusy: true }
+  if (busy) return { icon: GitPullRequest, label: t('github.sync.syncingProgress', { done: linked.length - busy, total: linked.length }), isBusy: true }
+  if (isSyncing) return { icon: GitPullRequest, label: t('github.sync.syncing'), isBusy: true }
   const failed = linked.filter((repository) => repository.syncStatus === 'failed').length
   if (failed) return { icon: AlertCircle, label: t(failed === 1 ? 'github.sync.failedOne' : 'github.sync.failedMany', { count: failed }), isError: true }
   if (!lastSyncedAt) return { icon: Clock, label: t('github.sync.notSynced') }
@@ -172,8 +176,8 @@ export function GithubSyncNotice({ connection, problem, nameAccount, asOf, canMa
     </div>
     {canManage && (problem === 'suspended'
       ? <Button variant="outline" size="sm" className="rounded-full max-sm:ml-7 max-sm:h-11" nativeButton={false} render={<a role="link" href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />{t('github.sync.openGithub')}</Button>
-      : <Button variant="outline" size="sm" focusableWhenDisabled className="rounded-full aria-disabled:opacity-50 max-sm:ml-7 max-sm:h-11" disabled={isSyncing} onClick={onSync}>
-          {isSyncing ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <RefreshCw aria-hidden="true" data-icon="inline-start" />}
+      : <Button variant="outline" size="sm" focusableWhenDisabled className="rounded-full aria-disabled:opacity-50 max-sm:ml-7 max-sm:h-11" disabled={isSyncing} aria-busy={isSyncing || undefined} onClick={onSync}>
+          <ButtonSpinner active={isSyncing} fallback={<RefreshCw aria-hidden="true" data-icon="inline-start" />} />
           {isSyncing ? t('github.sync.syncing') : problem === 'failed' ? t('github.sync.tryAgain') : t('github.sync.syncNow')}
         </Button>)}
   </div>
