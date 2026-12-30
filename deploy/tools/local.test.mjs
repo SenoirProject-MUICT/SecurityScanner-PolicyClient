@@ -117,6 +117,27 @@ test('a Linux server run keeps the same compose command and environment', t => {
   assert.deepEqual(Object.keys(options.env).sort(), ['DOCKER_HOST', 'HOME', 'PATH'])
 })
 
+test('Windows API and jobs retain the installer volume through mounts of only its update subdirectory', t => {
+  const where = localServer(t)
+  const calls = []
+  const layout = makeLayout({
+    ZENTRA_HOME: '/var/lib/docker/volumes/zentratest_installer/_data',
+    ZENTRA_PLATFORM: 'windows',
+    ZENTRA_PROJECT: 'zentratest',
+  })
+  runCompose({ ...where, action: 'up', layout, run: record(calls) })
+  const [{ args }] = calls
+  const override = path.join(where.releaseDir, 'compose.windows.local.yml')
+  assert.ok(args.includes(override))
+  assert.ok(args.indexOf(override) > args.indexOf(path.join(where.releaseDir, 'compose.proxy.yml')))
+  const text = fs.readFileSync(override, 'utf8')
+  assert.match(text, /api:\n    volumes:\n      - &update\n        type: volume/)
+  assert.match(text, /jobs:\n    volumes:\n      - <<: \*update\n        read_only: true/)
+  assert.match(text, /target: \/var\/lib\/zentra\/update/)
+  assert.match(text, /volume: \{nocopy: true, subpath: state\/update\}/)
+  assert.match(text, /external: true\n    name: zentratest_installer/)
+})
+
 test('the helper written for Windows is recognised as ours and gets the new version', t => {
   assert.equal(ownsCommand('@echo off\r\nrem Zentra server command\r\nset "version=1.0.0"\r\n'), true)
   assert.equal(ownsCommand('@echo off\r\necho mine\r\n'), false)

@@ -55,7 +55,7 @@ try {
   Assert-True ($LASTEXITCODE -eq 0) 'The rendered installer failed.'
   $run = $mock.Calls[$mock.Calls.Count - 1]
   Assert-True ($run -contains 'type=volume,source=kan169test_installer,target=/var/lib/docker/volumes/kan169test_installer/_data,volume-nocopy') 'The daemon-side volume path was lost.'
-  $bin = Join-Path $env:ZENTRA_HOME 'bin'
+  $bin = Join-Path ([IO.Path]::GetFullPath($env:ZENTRA_HOME)) 'bin'
   Assert-True ($run -contains "${bin}:/host-bin") 'The Windows helper path with a space was lost.'
   Assert-True ($run -contains 'ZENTRA_PLATFORM=windows') 'Wrong tools platform.'
   Assert-True ($run[-1] -eq '18125' -and $run[-2] -eq '--port') 'Wrong local port.'
