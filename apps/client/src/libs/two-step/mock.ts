@@ -49,18 +49,19 @@ const DEFAULT_STATUS: MfaStatus = {
 let mockRound = 0
 let mockPendingEnrollment: { id: string; secret: string; expiresAt: string } | null = null
 let mockBackupCodes: string[] = DEFAULT_BACKUP_CODES(0)
+let mockPendingUser: AuthUser | null = null
 
-function readJson<T>(key: string, fallback: T): T {
+export function setMockPendingUser(user: AuthUser | null): void {
+  mockPendingUser = user
+}
+
+function parseStorageObject<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key)
     return raw ? (JSON.parse(raw) as T) : fallback
   } catch {
     return fallback
   }
-}
-
-function writeJson(key: string, value: unknown): void {
-  window.localStorage.setItem(key, JSON.stringify(value))
 }
 
 function hexToken(seed: string): string {
@@ -72,16 +73,21 @@ function hexToken(seed: string): string {
 }
 
 function readMockUser(): AuthUser | null {
-  return readJson<AuthUser | null>(AUTH_STORAGE_KEY, null)
+  return parseStorageObject<AuthUser | null>(AUTH_STORAGE_KEY, null)
 }
 
 function writeMockUser(user: AuthUser): void {
-  writeJson(AUTH_STORAGE_KEY, user)
+  window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    avatarUrl: user.avatarUrl,
+  }))
   notifyApiAuthChange(user)
 }
 
 function readFlags(): Record<string, boolean | { enabled?: boolean }> {
-  return readJson(FLAGS_KEY, {})
+  return parseStorageObject(FLAGS_KEY, {})
 }
 
 function readSetupAllowed(): boolean {
@@ -93,15 +99,23 @@ function readSetupAllowed(): boolean {
 }
 
 function readWorkspaceMfaMap(): Record<string, boolean> {
-  return readJson<Record<string, boolean>>(MFA_WS_KEY, {})
+  return parseStorageObject<Record<string, boolean>>(MFA_WS_KEY, {})
+}
+
+function saveWorkspaceMfaMap(map: Record<string, boolean>): void {
+  window.localStorage.setItem(MFA_WS_KEY, JSON.stringify(map))
 }
 
 function readRecoveryList(): RecoveryRequestItem[] {
-  return readJson<RecoveryRequestItem[]>(MFA_RECOVERY_KEY, [])
+  return parseStorageObject<RecoveryRequestItem[]>(MFA_RECOVERY_KEY, [])
+}
+
+function saveRecoveryList(items: RecoveryRequestItem[]): void {
+  window.localStorage.setItem(MFA_RECOVERY_KEY, JSON.stringify(items))
 }
 
 function readStatus(): MfaStatus {
-  const stored = readJson<Partial<MfaStatus>>(MFA_KEY, {})
+  const stored = parseStorageObject<Partial<MfaStatus>>(MFA_KEY, {})
   const list = readRecoveryList()
   const user = readMockUser()
   const active = list.find(
@@ -129,8 +143,23 @@ function readStatus(): MfaStatus {
 }
 
 function saveStatus(next: MfaStatus): MfaStatus {
-  writeJson(MFA_KEY, next)
-  return next
+  const persisted: MfaStatus = {
+    enrolled: next.enrolled,
+    hasPending: next.hasPending,
+    mustReEnroll: next.mustReEnroll,
+    backupCodesRemaining: next.backupCodesRemaining,
+    setupAllowed: next.setupAllowed,
+    requiredByPlatform: next.requiredByPlatform,
+    requiredByWorkspace: next.requiredByWorkspace,
+    blockedWorkspaceIds: next.blockedWorkspaceIds,
+    enabledAt: next.enabledAt,
+    verifiedAt: next.verifiedAt,
+    backupCodesGeneratedAt: next.backupCodesGeneratedAt,
+    revision: next.revision,
+    pendingRecovery: next.pendingRecovery,
+  }
+  window.localStorage.setItem(MFA_KEY, JSON.stringify(persisted))
+  return persisted
 }
 
 function throwInjectedError(scope?: string): void {
@@ -310,7 +339,7 @@ export const mockTwoStepService: TwoStepService = {
       match.state = 'cancelled'
       match.cancelledAt = new Date().toISOString()
       match.revision += 1
-      writeJson(MFA_RECOVERY_KEY, list)
+      saveRecoveryList(list)
     }
     const status = readStatus()
     saveStatus({ ...status, pendingRecovery: null })
@@ -324,25 +353,24 @@ export const mockTwoStepService: TwoStepService = {
     if (!verifyMockCode(code, method)) {
       throw new ApiError('Invalid verification code.', 422, { code: 'mfa_code_invalid' })
     }
-    const pendingUser = readJson<AuthUser | null>('zentra.mock.mfa.pendingUser', null) ?? {
+    const pendingUser = mockPendingUser ?? {
       id: 'mock-demo-user',
       email: 'alex@zentra.demo',
       name: 'Alex Morgan',
       avatarUrl: null,
     }
-    window.localStorage.removeItem('zentra.mock.mfa.pendingUser')
+    mockPendingUser = null
     writeMockUser(pendingUser)
     return pendingUser
   },
 
   async cancelPendingSignIn() {
-    window.localStorage.removeItem('zentra.mock.mfa.pendingUser')
+    mockPendingUser = null
   },
 
   async startPendingReEnrollment() {
     await simulateMockLoading('mfa-reenroll-start')
-    const pendingUser = readJson<AuthUser | null>('zentra.mock.mfa.pendingUser', null)
-    const email = encodeURIComponent(pendingUser?.email ?? 'mina@example.test')
+    const email = encodeURIComponent(mockPendingUser?.email ?? 'mina@example.test')
     const id = crypto.randomUUID?.() ?? `reenroll-${Date.now()}`
     const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString()
     mockPendingEnrollment = { id, secret: MOCK_SECRET, expiresAt }
@@ -361,7 +389,7 @@ export const mockTwoStepService: TwoStepService = {
     }
     mockRound += 1
     mockBackupCodes = DEFAULT_BACKUP_CODES(mockRound)
-    const pendingUser = readJson<AuthUser | null>('zentra.mock.mfa.pendingUser', null) ?? {
+    const pendingUser = mockPendingUser ?? {
       id: 'mock-demo-user',
       email: 'mina@example.test',
       name: 'Mina Lee',
@@ -379,7 +407,7 @@ export const mockTwoStepService: TwoStepService = {
       backupCodesGeneratedAt: new Date().toISOString(),
       revision: status.revision + 1,
     })
-    window.localStorage.removeItem('zentra.mock.mfa.pendingUser')
+    mockPendingUser = null
     writeMockUser(pendingUser)
     return { user: pendingUser, backupCodes: mockBackupCodes }
   },
@@ -418,7 +446,7 @@ export const mockTwoStepService: TwoStepService = {
     }
     const map = readWorkspaceMfaMap()
     map[workspaceId] = required
-    writeJson(MFA_WS_KEY, map)
+    saveWorkspaceMfaMap(map)
     return { workspaceId, requireMfa: required }
   },
 
@@ -500,7 +528,7 @@ export const mockTwoStepService: TwoStepService = {
       revision: 1,
       noticeStatus: { bell: 'sent', email: 'email_unavailable' },
     }
-    writeJson(MFA_RECOVERY_KEY, [created, ...list])
+    saveRecoveryList([created, ...list])
     return created
   },
 
@@ -518,7 +546,7 @@ export const mockTwoStepService: TwoStepService = {
     match.state = 'cancelled'
     match.cancelledAt = new Date().toISOString()
     match.revision += 1
-    writeJson(MFA_RECOVERY_KEY, list)
+    saveRecoveryList(list)
   },
 }
 

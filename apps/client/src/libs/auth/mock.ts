@@ -3,6 +3,7 @@ import { failMockRequest, failMockUpload, simulateMockLoading, simulateMockUploa
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 import { ApiError } from '@/libs/api/client'
 import { MfaChallengeError } from '@/libs/two-step/types'
+import { setMockPendingUser } from '@/libs/two-step/mock'
 import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maintenance-store'
 import { clearRecentSearches } from '@/libs/search/recent'
 
@@ -118,7 +119,7 @@ export const mockAuthService: AuthService = {
       const mfa = mfaRaw ? (JSON.parse(mfaRaw) as { enrolled?: boolean; mustReEnroll?: boolean; requiredByPlatform?: boolean }) : null
       const force = window.localStorage.getItem('zentra.mock.mfa.signInChallenge')
       if (force === 're_enroll' || mfa?.mustReEnroll || (mfa?.requiredByPlatform && !mfa?.enrolled)) {
-        window.localStorage.setItem('zentra.mock.mfa.pendingUser', JSON.stringify(user))
+        setMockPendingUser(user)
         rememberPassword(user.id, password)
         throw new MfaChallengeError({
           step: 'mfa_re_enroll',
@@ -128,7 +129,7 @@ export const mockAuthService: AuthService = {
         })
       }
       if (force === 'mfa' || mfa?.enrolled) {
-        window.localStorage.setItem('zentra.mock.mfa.pendingUser', JSON.stringify(user))
+        setMockPendingUser(user)
         rememberPassword(user.id, password)
         throw new MfaChallengeError({
           step: 'mfa',
