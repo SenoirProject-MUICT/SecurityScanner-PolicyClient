@@ -159,7 +159,7 @@ function SignOutOthersDialog({ open, onOpenChange, count, onDone }: { open: bool
 
   return <AlertDialog open={open} onOpenChange={(next) => { if (isPending) return; if (next) reset(); onOpenChange(next) }} onOpenChangeComplete={(next) => { if (!next) reset() }}>
     <AlertDialogContent className="devices-confirm">
-      <span className="devices-confirm-handle" aria-hidden="true" />
+      <span className="devices-confirm-handle" aria-hidden="true" data-sheet-grab="" />
       <AlertDialogCancel variant="ghost" size="icon-sm" className="devices-confirm-close" aria-label={t('accountSettings.devicesClose')} disabled={isPending}><X aria-hidden="true" /></AlertDialogCancel>
       <AlertDialogHeader className="devices-confirm-header">
         <AlertDialogTitle>{t('accountSettings.devicesSignOutAllTitle')}</AlertDialogTitle>

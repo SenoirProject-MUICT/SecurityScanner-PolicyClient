@@ -13,6 +13,7 @@ import { GeneralSection } from './general-section'
 import { IntegrationsSection } from './integrations-section'
 import { MembersSection } from './members/members-section'
 import { NotificationsSection } from './notifications-section'
+import { WorkspaceSecuritySection } from './security-section'
 import { TrainingRetentionSection } from './training-retention-section'
 import { SettingsNav } from './settings-nav'
 import { SettingsPageHeader } from './settings-page-header'
@@ -83,6 +84,7 @@ export function WorkspaceManagementPage() {
       {isPhone && isAdmin && <Link to={{ search: '' }} className="ws-back"><ChevronLeft aria-hidden="true" />{t('workspace.settings')}</Link>}
       {section === 'general' && <GeneralSection key={workspace.id} workspace={workspace} canEdit={isAdmin} />}
       {section === 'members' && <MembersSection inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />}
+      {section === 'security' && isAdmin && <WorkspaceSecuritySection key={workspace.id} workspace={workspace} />}
       {section === 'policy-review' && <ApprovalsSection key={workspace.id} />}
       {section === 'integrations' && <IntegrationsSection key={workspace.id} />}
       {section === 'announcements' && isAdmin && <AnnouncementsSection key={workspace.id} workspaceId={workspace.id} />}

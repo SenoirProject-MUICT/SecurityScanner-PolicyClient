@@ -130,7 +130,7 @@ export function PolicyExport({
             className="policy-export-box policy-export-sheet"
             finalFocus={() => moreButtonRef.current}
           >
-            <div className="policy-export-grab" aria-hidden="true" />
+            <div className="policy-export-grab" aria-hidden="true" data-sheet-grab="" />
             {renderContent((text) => <SheetTitle className="policy-export-title">{text}</SheetTitle>)}
           </SheetContent>
         </Sheet>

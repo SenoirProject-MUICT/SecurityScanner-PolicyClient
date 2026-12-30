@@ -245,7 +245,7 @@ function MoreMenu({ policy, canDelete, offline, onCopy, showLink, showId, onDupl
     {trigger}
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent side="bottom" showCloseButton={false} className="policy-detail-sheet">
-        <div className="policy-actions-handle" aria-hidden="true" />
+        <div className="policy-actions-handle" aria-hidden="true" data-sheet-grab="" />
         <SheetTitle className="policy-actions-title">{t('policyDetail.common.moreActions')}</SheetTitle>
         <SheetDescription className="sr-only">{t('policyDetail.menu.actionsFor', { name: policy.name })}</SheetDescription>
         <div className="policy-actions-rows">

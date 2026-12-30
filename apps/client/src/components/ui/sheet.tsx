@@ -7,16 +7,20 @@ import { XIcon } from "lucide-react"
 import { listenForSheetSwipe } from "./sheet-swipe"
 
 const SheetActions = React.createContext<React.RefObject<SheetPrimitive.Root.Actions | null> | null>(null)
+/** True when the sheet guards unsaved work: swipe-to-close is off, like outside-press. */
+const SheetPointerLocked = React.createContext(false)
 
 function Sheet({ actionsRef, ...props }: SheetPrimitive.Root.Props) {
   const localActions = React.useRef<SheetPrimitive.Root.Actions>(null)
   const actions = actionsRef ?? localActions
   return <SheetActions.Provider value={actions}>
-    <SheetPrimitive.Root data-slot="sheet" {...props} actionsRef={actions} />
+    <SheetPointerLocked.Provider value={Boolean(props.disablePointerDismissal)}>
+      <SheetPrimitive.Root data-slot="sheet" {...props} actionsRef={actions} />
+    </SheetPointerLocked.Provider>
   </SheetActions.Provider>
 }
 
-function SheetGrabHandle() {
+function SheetSwipe() {
   const actions = React.useContext(SheetActions)
   const handle = React.useRef<HTMLDivElement>(null)
 
@@ -75,6 +79,7 @@ function SheetContent({
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const pointerLocked = React.useContext(SheetPointerLocked)
   return (
     <SheetPortal>
       <SheetOverlay className={layerClass[layer]} />
@@ -90,7 +95,7 @@ function SheetContent({
         )}
         {...props}
       >
-        {side === "bottom" && <SheetGrabHandle />}
+        {side === "bottom" && !pointerLocked && <SheetSwipe />}
         {children}
         {showCloseButton && (
           <SheetPrimitive.Close

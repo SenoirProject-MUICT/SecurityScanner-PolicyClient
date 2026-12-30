@@ -53,6 +53,8 @@ const router = createBrowserRouter([
   { path: '/forgot-password', lazy: async () => ({ Component: (await import('@/pages/forgot-password/page')).ForgotPasswordPage }) },
   { path: '/reset-password', lazy: async () => ({ Component: (await import('@/pages/reset-password/page')).ResetPasswordPage }) },
   { path: '/confirm-email', lazy: async () => ({ Component: (await import('@/pages/confirm-email/page')).ConfirmEmailPage }) },
+  { path: '/mfa-help', lazy: async () => ({ Component: (await import('@/pages/two-step-help/page')).TwoStepHelpPage }) },
+  { path: '/mfa-recovery/cancel', lazy: async () => ({ Component: (await import('@/pages/two-step-help/page')).RecoveryVetoCancelPage }) },
   { path: '/invite', lazy: async () => ({ Component: (await import('@/pages/invite/page')).InvitePage }) },
   { path: '/maintenance', element: <MaintenancePage standalone /> },
   { path: '/account-deleted', lazy: async () => ({ Component: (await import('@/pages/account-deleted/page')).AccountDeletedPage }) },

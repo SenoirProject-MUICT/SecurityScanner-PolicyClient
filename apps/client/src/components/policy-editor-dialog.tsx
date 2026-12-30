@@ -452,7 +452,7 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
   const dateDescribedBy = dateError ? 'policy-effective-error' : undefined
 
   return <><Dialog open={open} onOpenChange={handleOpenChange}><DialogContent className={`policy-dialog policy-editor-dialog ${bodyScrolled ? 'is-scrolled' : ''}`} overlayClassName="policy-dialog-overlay">
-    <span className="policy-dialog-handle" aria-hidden="true" />
+    <span className="policy-dialog-handle" aria-hidden="true" data-sheet-grab="" />
     <DialogHeader className="policy-dialog-header">
       <DialogTitle>{copyOf ? t('policyEditor.title.duplicate') : policy ? t('policyEditor.title.update') : t('policyEditor.title.create')}</DialogTitle>
       <DialogDescription>{copyOf ? t('policyEditor.desc.duplicate') : isStarterDraft ? t('policyEditor.desc.starter') : `${t('policyEditor.desc.define')}${intro}`}</DialogDescription>

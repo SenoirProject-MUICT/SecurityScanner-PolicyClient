@@ -26,8 +26,10 @@ export default function AdminFlagsSection() {
   const [statusMessage, setStatusMessage] = useState('')
   const [lostAccess, setLostAccess] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState<boolean | null>(null)
+  const [confirmCloseTwoStep, setConfirmCloseTwoStep] = useState(false)
   const email = usePlatformEmail(confirmOpen === true)
   const registrationSwitch = useRef<HTMLButtonElement>(null)
+  const twoStepSwitch = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
   const location = useLocation()
   const emailParams = new URLSearchParams(location.search)
@@ -91,6 +93,10 @@ export default function AdminFlagsSection() {
             setLostAccess(true)
             return
           }
+          if (cause instanceof ApiError && cause.code === 'workspace_requirements_active') {
+            setErrors((current) => ({ ...current, [flag.key]: t('admin.flags.twoStepBlockedByWorkspace') }))
+            return
+          }
           setErrors((current) => ({ ...current, [flag.key]: GENERIC_SAVE_ERROR }))
         },
         onSettled: () => {
@@ -102,6 +108,7 @@ export default function AdminFlagsSection() {
 
   const registration = query.data.find((flag) => flag.key === 'openRegistration')
   const workspaceCreation = query.data.find((flag) => flag.key === 'allowWorkspaceCreationWhenClosed')
+  const twoStepFlag = query.data.find((flag) => flag.key === 'twoStepSignIn')
   const flags = [registration, workspaceCreation, ...query.data.filter((flag) => flag !== registration && flag !== workspaceCreation)]
     .filter((flag) => flag !== undefined)
   const openRegistration = registration?.enabled === true
@@ -128,7 +135,7 @@ export default function AdminFlagsSection() {
                 <span aria-hidden="true">{isSaving ? t('admin.flags.saving') : enabled ? t('admin.flags.on') : t('admin.flags.off')}</span>
                 <Switch
                   id={switchId}
-                  ref={flag === registration ? registrationSwitch : undefined}
+                  ref={flag === registration ? registrationSwitch : flag === twoStepFlag ? twoStepSwitch : undefined}
                   title={alwaysOn ? t('admin.flags.cannotTurnOff') : undefined}
                   aria-label={flag.name}
                   aria-describedby={error ? errorId : undefined}
@@ -136,6 +143,7 @@ export default function AdminFlagsSection() {
                   disabled={isSaving || alwaysOn || savingKey !== null}
                   onCheckedChange={(checked) => {
                     if (flag === registration) setConfirmOpen(checked)
+                    else if (flag === twoStepFlag && !checked) setConfirmCloseTwoStep(true)
                     else handleToggle(flag, checked)
                   }}
                 />
@@ -173,6 +181,21 @@ export default function AdminFlagsSection() {
               if (registration && confirmOpen !== null) handleToggle(registration, confirmOpen)
               setConfirmOpen(null)
             }}>{confirmOpen ? t('admin.flags.turnOn') : t('admin.flags.turnOffOpen')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={confirmCloseTwoStep} onOpenChange={(open) => { if (!open) setConfirmCloseTwoStep(false) }}>
+        <AlertDialogContent finalFocus={twoStepSwitch}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('admin.flags.closeTwoStepTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('admin.flags.closeTwoStepBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('admin.flags.cancel')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => {
+              if (twoStepFlag) handleToggle(twoStepFlag, false)
+              setConfirmCloseTwoStep(false)
+            }}>{t('admin.flags.closeTwoStepAction')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

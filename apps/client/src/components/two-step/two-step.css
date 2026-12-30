@@ -1,0 +1,399 @@
+/* Two-step sign-in & 24-hour assisted recovery styles. Uses existing Zentra tokens only. */
+
+.mfa-rows {
+  display: grid;
+}
+
+.mfa-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.mfa-row:first-child {
+  padding-top: 4px;
+}
+
+.mfa-row-main {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.mfa-row-main strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.mfa-row-main p {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.mfa-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.mfa-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--success-text, var(--text-primary));
+  white-space: nowrap;
+}
+
+.mfa-status svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.mfa-status.is-muted {
+  color: var(--text-muted);
+}
+
+.mfa-status.is-wait {
+  color: var(--warning-text);
+}
+
+.mfa-status.is-danger {
+  color: var(--danger-text);
+}
+
+.mfa-inline-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.mfa-inline-notice-body {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.mfa-inline-notice-body p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.mfa-inline-notice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 8px;
+  color: var(--text-primary);
+  font-size: 13.5px;
+}
+
+.mfa-countdown {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--warning-text);
+}
+
+.mfa-qr-block {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.mfa-qr-frame {
+  display: inline-grid;
+  place-items: center;
+  justify-self: center;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+}
+
+.mfa-qr-frame svg {
+  display: block;
+  width: 176px;
+  height: 176px;
+}
+
+.mfa-key-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.mfa-key-label {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.mfa-mono,
+.mfa-ref {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.mfa-codes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  padding: 16px 0;
+  margin: 12px 0;
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-default);
+  text-align: center;
+}
+
+.mfa-codes-grid span {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+
+.mfa-codes-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.mfa-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.mfa-check-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  flex: 0 0 auto;
+  accent-color: var(--brand);
+}
+
+.mfa-code-input {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mfa-form {
+  display: grid;
+  gap: 14px;
+}
+
+.mfa-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--brand);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 550;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mfa-link-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mfa-link-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.mfa-auth-links {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.mfa-ref-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-default);
+  margin: 12px 0;
+}
+
+.mfa-command-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.mfa-command-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-default);
+}
+
+.mfa-command-item code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.mfa-recovery-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 16px 0 8px;
+}
+
+.mfa-recovery-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.mfa-recovery-item-main {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.mfa-recovery-item-main p {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.mfa-recovery-select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--text-primary);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: 14px;
+}
+
+.mfa-recovery-select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.mfa-gate {
+  max-width: 520px;
+  margin: 48px auto;
+  padding: 0 20px;
+}
+
+.mfa-skeleton {
+  display: grid;
+  gap: 16px;
+  padding: 8px 0;
+}
+
+.mfa-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.mfa-dialog-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 767px) {
+  .mfa-row-main {
+    flex-basis: 100%;
+  }
+
+  .mfa-row-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .mfa-codes-grid {
+    gap: 8px 10px;
+  }
+
+  .mfa-codes-grid span {
+    font-size: 13px;
+  }
+
+  .mfa-link-btn {
+    min-height: 44px;
+  }
+
+  .mfa-recovery-select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .mfa-code-input {
+    min-height: 44px;
+  }
+
+  .mfa-dialog-content {
+    max-height: 92dvh;
+    overflow-y: auto;
+  }
+}

@@ -26,6 +26,7 @@ def test_a_join_code_makes_a_reviewer(person, db):
             "role": "reviewer",
             "isDefault": True,
             "canLeave": True,
+            "requireMfa": False,
             "memberCount": 2,
             "policyCount": 0,
             "lastActivityAt": membership["created_at"],

@@ -15,6 +15,7 @@ import { WorkspaceAnnouncements } from '@/components/announcements/workspace-ann
 import { MaintenanceBanner } from '@/components/maintenance/maintenance-banner'
 import { UpdateAttentionDot } from '@/components/shell/update-attention-dot'
 import { UpdateDialogs } from '@/components/update-dialogs'
+import { WorkspaceMfaGate } from '@/components/two-step/workspace-mfa-gate'
 import { OfferBanner } from '@/components/ownership/offer-banner'
 import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
 import { toast } from 'sonner'
@@ -91,7 +92,7 @@ function AppLayout() {
         {note}
         {loading}
         <ScrollArea hidden={Boolean(loading)} className="app-panel-scroll-root" viewportClassName="app-panel-scroll" viewportProps={{ style: { overflowX: 'hidden' } }}>
-        <SidebarInset className="main-content"><div key={location.pathname} className="route-page-content">{outlet}</div></SidebarInset>
+        <SidebarInset className="main-content"><div key={location.pathname} className="route-page-content"><WorkspaceMfaGate workspaceId={selectedWorkspaceId} workspaceName={selectedWorkspace?.name} requireMfa={selectedWorkspace?.requireMfa}>{outlet}</WorkspaceMfaGate></div></SidebarInset>
         </ScrollArea>
         </div>
         </div>

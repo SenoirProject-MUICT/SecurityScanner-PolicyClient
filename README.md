@@ -80,9 +80,23 @@ Disconnect GitHub and the scan and review history stays. Connect the repository 
 
 Each finished security review also saves a sample: the decision, the labels and what the scanner reported. Admins can export samples, and the owner chooses how long file text is kept.
 
-### Use it on your own computer, or your phone
+### Send alerts to Slack or Discord
 
-One command starts the whole app. The Platform owner can update it from inside the app. It has light and dark themes and works on a phone.
+Post workspace or platform announcements and event alerts to a Slack or Discord webhook. You can hide personal names in the messages. See the [channels guide](docs/help/channels/README.md).
+
+### Keep accounts and workspaces safe
+
+- **Two-step sign-in** with an authenticator app and backup codes. A workspace or the platform can require it, and the Platform owner can help someone recover access, with a 24-hour wait.
+- **Delete your own account.** Zentra asks you to hand over any workspace you own first.
+- **Workspace trash.** A deleted workspace stays in the trash for 30 days and can be restored.
+
+### Run it on a server
+
+One command installs Zentra on a Linux server. The Platform owner is told when an update is out and can update from the app or with `sudo zentra update`, which takes a backup first and rolls back if the update fails. Backups also run on a schedule. You can change the domain or HTTPS mode with `sudo zentra address`, or move an installation to another server. See [Run Zentra on a company server](docs/server/README.md).
+
+### Use it in Thai, on your computer, or your phone
+
+Zentra has a full Thai interface and Thai help pages, currently behind the `thaiLanguage` flag. It has light and dark themes and works on a phone.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.webp">
@@ -93,8 +107,8 @@ One command starts the whole app. The Platform owner can update it from inside t
 
 - **The scanner does not check your Zentra policies.** The scanner that Zentra sets up does not read them. Your own tools can, through the API.
 - **The scanner needs a paid key** from [TypeSafe](https://typesafe.ai/). It stays in GitHub; Zentra never sees it.
-- **A local installation receives no webhooks.** Press **Sync now** to pick up new pull requests and scan results.
-- **No password recovery, and no invitation emails.** Invitations show inside the app.
+- **A local installation receives no webhooks.** Press **Sync now** to pick up new pull requests and scan results. A server install with a public address and HTTPS receives them on its own.
+- **Email needs an email service.** The Platform owner can connect one for password recovery, email confirmation and invitation emails. Without one, invitations still show inside the app.
 - **GitHub only.**
 - **The audit log’s lock has limits.** A database administrator can remove it. If a failed update is undone by restoring the database backup, entries made after that backup are lost.
 - Training samples get their file text from the [scheduled capture job](apps/backend/README.md#training-data-capture).
@@ -104,6 +118,19 @@ One command starts the whole app. The Platform owner can update it from inside t
 The scanner lives in its own repository, [SecurityScanner-Scanner](https://github.com/SenoirProject-MUICT/SecurityScanner-Scanner). It runs as a GitHub Action in your repository, and Zentra reads its results. To connect the two, follow [Add the scanner to your repository](docs/help/scanner/README.md).
 
 ## Get started
+
+### On a Linux server (recommended for teams)
+
+You need Ubuntu 24.04 or 26.04, or Debian 12 or 13, with Docker. You do not need to clone this repository.
+
+```sh
+curl -fsSLO https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases/latest/download/install.sh
+sudo sh install.sh
+```
+
+The installer asks for the address people will open and how to handle HTTPS: automatic Let’s Encrypt, your own certificate files, a self-signed certificate, a reverse proxy, or off. It sets up nightly backups. Afterwards, run `sudo zentra` for everyday tasks: `status`, `update`, `address`, `backup`, `restore`, `reset-owner` and `import`. The [server guide](docs/server/install.md) covers each step.
+
+### On your own computer
 
 You need Git, Node.js 22.12 or newer, pnpm 10, Python 3.12 or newer, and Docker running. Allow about 4 GB of disk space.
 
@@ -119,11 +146,13 @@ The first run takes several minutes. Then open <http://localhost:5173> and enter
 
 | To | Read |
 | --- | --- |
-| Install, add teammates, connect GitHub, use a phone, stop or reset | [Install and run Zentra](docs/install.md) |
-| Update to a new release | [Update Zentra](docs/updating.md) |
+| Install on a company server | [Run Zentra on a company server](docs/server/README.md): [Install](docs/server/install.md), [Change the address](docs/server/address.md), [Update](docs/server/update.md), [Back up and restore](docs/server/backup.md) |
+| Install on your computer, add teammates, connect GitHub, use a phone, stop or reset | [Install and run Zentra](docs/install.md) |
+| Update a local install to a new release | [Update Zentra](docs/updating.md) |
 | Run it for a team: security, Platform owner, rate limits, policy review | [Run Zentra for a team](docs/operating.md) |
 | Use a hosted database | [Hosted Supabase setup](docs/supabase-setup.md) |
 | Fix a start-up problem or a port clash | [Troubleshooting](docs/troubleshooting.md) |
 | Fetch policies from a tool | [API guide](docs/help/api/README.md), [API safety for operators](docs/api-keys.md) |
+| Send alerts to Slack or Discord | [Channels guide](docs/help/channels/README.md) |
 | Translate Zentra into Thai | [Thai word list](docs/glossary-th.md) |
 | Work on the code | [Project layout and commands](docs/development.md), [Contributing](CONTRIBUTING.md) |
