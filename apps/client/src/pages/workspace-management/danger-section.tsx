@@ -10,6 +10,7 @@ import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces, useWorkspaceMembers } from '@/libs/workspaces/hooks'
 import type { WorkspaceOption } from '@/libs/workspaces'
 import { useDeletedWorkspaceResultStore } from '@/stores/deleted-workspace-result-store'
+import { useAuth } from '@/stores/auth-store'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
 import { displayWorkspaceName } from '@/libs/workspaces'
 
@@ -17,6 +18,7 @@ import { displayWorkspaceName } from '@/libs/workspaces'
 export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
   const { t } = useTranslation('settings')
   const navigate = useNavigate()
+  const { user } = useAuth()
   const { selectedWorkspaceId, deleteWorkspace, isMutating } = useWorkspaces()
   const { members, canManage, isLoading, error: membersError, transferOwnership, isMutating: isMemberMutating } = useWorkspaceMembers()
   // Ownership can only move to an active Security admin; without one there is nothing to hand over.
@@ -38,7 +40,7 @@ export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
     try {
       const moved = await deleteWorkspace(workspace.id, workspace.name)
       setDeleteOpen(false)
-      useDeletedWorkspaceResultStore.getState().setJustDeleted({ workspaceId: workspace.id, name: workspace.name, purgeAfter: moved.purgeAfter })
+      useDeletedWorkspaceResultStore.getState().setJustDeleted({ userId: user?.id ?? '', workspaceId: workspace.id, name: workspace.name, purgeAfter: moved.purgeAfter })
       navigate('/', { replace: true })
     } catch (cause) {
       setDeleteError(cause instanceof Error ? cause.message : t('workspace.danger.deleteFailed'))

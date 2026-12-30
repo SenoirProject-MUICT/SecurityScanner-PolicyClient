@@ -51,7 +51,12 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const now = new Date().toISOString()
     const activeWorkspaceIds = new Set(data.workspaces.filter((workspace) => (workspace.lifecycleState ?? 'active') === 'active').map((workspace) => workspace.id))
     const hasWorkspace = data.members.some((member) => member.userId === user.id && member.status === 'active' && activeWorkspaceIds.has(member.workspaceId))
-    const workspaceId = hasWorkspace ? `mock-workspace-${crypto.randomUUID()}` : getMockWorkspaceId(user.id)
+    const deterministicId = getMockWorkspaceId(user.id)
+    const freshId = `mock-workspace-${crypto.randomUUID()}`
+    // A deleted workspace keeps its row (and its old id), so the first-workspace shortcut is only
+    // safe while that id is unused. Reusing it would make the new workspace inherit deleted data.
+    const preferredId = hasWorkspace ? freshId : deterministicId
+    const workspaceId = data.workspaces.some((workspace) => workspace.id === preferredId) ? freshId : preferredId
     const workspace: MockWorkspace = { id: workspaceId, name: name.trim(), createdAt: now }
     const isDefault = !data.members.some((member) => member.userId === user.id && member.status === 'active' && member.isDefault && activeWorkspaceIds.has(member.workspaceId))
     const owner: WorkspaceMember = { id: `mock-membership-${hash(`${workspaceId}:${user.id}`)}`, workspaceId, userId: user.id, email: user.email, name: user.name, role: 'owner', status: 'active', isDefault, createdAt: now }

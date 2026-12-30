@@ -84,6 +84,57 @@ test.describe('Delete workspace and 30-day restore', () => {
     await expect(content.getByRole('button', { name: 'Restore' })).toBeVisible()
   })
 
+  test('clears the deletion result when another account takes over the browser @regression', async ({ page }) => {
+    const seeded = await seedMockAccountSafety(page, { workspaces: [{ name: 'Atlas' }] })
+    await page.goto(`/${seeded.ids.Atlas}/workspace-management?section=danger`)
+    await page.getByRole('button', { name: 'Delete workspace' }).click()
+    const dialog = page.getByRole('alertdialog', { name: 'Delete Atlas?' })
+    await dialog.getByLabel('Type Atlas to confirm').fill('Atlas')
+    await dialog.getByRole('button', { name: 'Delete workspace' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Atlas deleted' })).toBeVisible()
+
+    // Another tab signs in as a different account.
+    await page.evaluate(() => {
+      const next = JSON.stringify({ id: 'someone-else', name: 'Other Person', email: 'other@example.com' })
+      localStorage.setItem('policy-desk.mock-auth.v1', next)
+      window.dispatchEvent(new StorageEvent('storage', { key: 'policy-desk.mock-auth.v1', newValue: next }))
+    })
+    await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Atlas deleted' })).toHaveCount(0)
+  })
+
+  test('creating a workspace after deleting one never reuses the deleted workspace id or name @regression', async ({ page }) => {
+    await seedMockAccountSafety(page, { workspaces: [], path: '/' })
+    await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible()
+
+    async function createWorkspace(name: string) {
+      await page.getByRole('button', { name: /^Create a workspace/ }).click()
+      await page.getByLabel('Workspace name').fill(name)
+      await page.getByRole('button', { name: 'Create workspace', exact: true }).click()
+      await expect(page.getByRole('button', { name: `Workspace menu, currently ${name}` })).toBeVisible()
+    }
+
+    await createWorkspace('First')
+    await page.getByRole('button', { name: 'Workspace menu, currently First' }).click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Workspace settings' }).getByRole('link', { name: 'Danger zone', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete workspace' }).click()
+    const dialog = page.getByRole('alertdialog', { name: 'Delete First?' })
+    await dialog.getByLabel('Type First to confirm').fill('First')
+    await dialog.getByRole('button', { name: 'Delete workspace' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'First deleted' })).toBeVisible()
+    await page.getByRole('link', { name: 'All workspaces' }).click()
+    await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible()
+
+    await createWorkspace('Second')
+    await page.getByRole('button', { name: 'Workspace menu, currently Second' }).click()
+    await page.getByRole('menuitem', { name: 'Deleted workspaces' }).click()
+    await openDeletedList(page)
+    const content = page.getByRole('tabpanel')
+    await expect(content.getByText(/First · [A-Z0-9]{4}/)).toBeVisible()
+    await expect(content.getByText(/Second · [A-Z0-9]{4}/)).toHaveCount(0)
+  })
+
   test('loads more than one page of deleted workspaces with Load more @regression', async ({ page }) => {
     const workspaces = Array.from({ length: 52 }, (_, index) => ({
       name: `Workspace ${String(index + 1).padStart(2, '0')}`,
