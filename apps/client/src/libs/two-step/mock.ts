@@ -50,6 +50,10 @@ let mockRound = 0
 let mockPendingEnrollment: { id: string; secret: string; expiresAt: string } | null = null
 let mockBackupCodes: string[] = DEFAULT_BACKUP_CODES(0)
 let mockPendingUser: AuthUser | null = null
+// Mutated mock MFA state stays strictly in memory (seeded once from localStorage for E2E fixtures).
+let mockStatusState: MfaStatus | null = null
+let mockWorkspaceMfaState: Record<string, boolean> | null = null
+let mockRecoveryState: RecoveryRequestItem[] | null = null
 
 export function setMockPendingUser(user: AuthUser | null): void {
   mockPendingUser = user
@@ -100,83 +104,77 @@ function readSetupAllowed(): boolean {
 }
 
 function readWorkspaceMfaMap(): Record<string, boolean> {
-  try {
-    const raw = window.localStorage.getItem(MFA_WS_KEY)
-    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
-  } catch {
-    return {}
+  if (mockWorkspaceMfaState === null) {
+    try {
+      const raw = window.localStorage.getItem(MFA_WS_KEY)
+      mockWorkspaceMfaState = raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
+    } catch {
+      mockWorkspaceMfaState = {}
+    }
   }
+  return mockWorkspaceMfaState
 }
 
 function saveWorkspaceMfaMap(map: Record<string, boolean>): void {
-  window.localStorage.setItem(MFA_WS_KEY, JSON.stringify(map))
+  mockWorkspaceMfaState = { ...map }
 }
 
 function readRecoveryList(): RecoveryRequestItem[] {
-  try {
-    const raw = window.localStorage.getItem(MFA_RECOVERY_KEY)
-    return raw ? (JSON.parse(raw) as RecoveryRequestItem[]) : []
-  } catch {
-    return []
+  if (mockRecoveryState === null) {
+    try {
+      const raw = window.localStorage.getItem(MFA_RECOVERY_KEY)
+      mockRecoveryState = raw ? (JSON.parse(raw) as RecoveryRequestItem[]) : []
+    } catch {
+      mockRecoveryState = []
+    }
   }
+  return mockRecoveryState
 }
 
 function saveRecoveryList(items: RecoveryRequestItem[]): void {
-  window.localStorage.setItem(MFA_RECOVERY_KEY, JSON.stringify(items))
+  mockRecoveryState = [...items]
 }
 
 function readStatus(): MfaStatus {
-  let stored: Partial<MfaStatus> = {}
-  try {
-    const raw = window.localStorage.getItem(MFA_KEY)
-    if (raw) stored = JSON.parse(raw) as Partial<MfaStatus>
-  } catch {
-    stored = {}
-  }
-  const list = readRecoveryList()
-  const user = readMockUser()
-  const active = list.find(
-    (item) => (item.state === 'scheduled' || item.state === 'applying') && (!user || item.targetUserId === user.id || item.targetUserId === 'mock-target-user'),
-  )
-  const pendingRecovery = stored.pendingRecovery !== undefined
-    ? stored.pendingRecovery
-    : active
-      ? {
-          id: active.id,
-          referenceCode: active.referenceCode,
-          state: active.state,
-          requestedAt: active.requestedAt,
-          completesAt: active.completesAt,
-          revision: active.revision,
-        }
-      : null
+  if (mockStatusState === null) {
+    let stored: Partial<MfaStatus> = {}
+    try {
+      const raw = window.localStorage.getItem(MFA_KEY)
+      if (raw) stored = JSON.parse(raw) as Partial<MfaStatus>
+    } catch {
+      stored = {}
+    }
+    const list = readRecoveryList()
+    const user = readMockUser()
+    const active = list.find(
+      (item) => (item.state === 'scheduled' || item.state === 'applying') && (!user || item.targetUserId === user.id || item.targetUserId === 'mock-target-user'),
+    )
+    const pendingRecovery = stored.pendingRecovery !== undefined
+      ? stored.pendingRecovery
+      : active
+        ? {
+            id: active.id,
+            referenceCode: active.referenceCode,
+            state: active.state,
+            requestedAt: active.requestedAt,
+            completesAt: active.completesAt,
+            revision: active.revision,
+          }
+        : null
 
-  return {
-    ...DEFAULT_STATUS,
-    ...stored,
-    setupAllowed: stored.setupAllowed ?? readSetupAllowed(),
-    pendingRecovery,
+    mockStatusState = {
+      ...DEFAULT_STATUS,
+      ...stored,
+      setupAllowed: stored.setupAllowed ?? readSetupAllowed(),
+      pendingRecovery,
+    }
   }
+  return mockStatusState
 }
 
 function saveStatus(next: MfaStatus): MfaStatus {
-  const persisted: MfaStatus = {
-    enrolled: next.enrolled,
-    hasPending: next.hasPending,
-    mustReEnroll: next.mustReEnroll,
-    backupCodesRemaining: next.backupCodesRemaining,
-    setupAllowed: next.setupAllowed,
-    requiredByPlatform: next.requiredByPlatform,
-    requiredByWorkspace: next.requiredByWorkspace,
-    blockedWorkspaceIds: next.blockedWorkspaceIds,
-    enabledAt: next.enabledAt,
-    verifiedAt: next.verifiedAt,
-    backupCodesGeneratedAt: next.backupCodesGeneratedAt,
-    revision: next.revision,
-    pendingRecovery: next.pendingRecovery,
-  }
-  window.localStorage.setItem(MFA_KEY, JSON.stringify(persisted))
-  return persisted
+  mockStatusState = { ...next }
+  return mockStatusState
 }
 
 function throwInjectedError(scope?: string): void {
