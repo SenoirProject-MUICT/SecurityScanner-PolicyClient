@@ -3,7 +3,7 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from policydesk_api.core.version import APP_VERSION
@@ -123,6 +123,8 @@ class Settings(BaseSettings):
     jobs_state_dir: str = ""
     # "server" is a company install. Unset, this is a copy run from code, as with `pnpm start`.
     install_kind: Literal["trial", "server"] = "trial"
+    # Set by the desktop installers to the loopback port published by Compose.
+    desktop_port: int | None = Field(default=None, ge=1024, le=65535)
     # How browsers reach a server: an automatic certificate, the company's certificate files,
     # Zentra's own certificate, the company's proxy, or plain HTTP.
     connection: Literal["auto", "files", "own", "proxy", "http"] | None = None
@@ -141,7 +143,12 @@ class Settings(BaseSettings):
     )
 
     @field_validator(
-        "install_kind", "connection", "trusted_web_server", "github_webhooks", mode="before"
+        "install_kind",
+        "desktop_port",
+        "connection",
+        "trusted_web_server",
+        "github_webhooks",
+        mode="before",
     )
     @classmethod
     def _empty_is_unset(cls, value, info):
@@ -167,6 +174,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _check_server(self):
         if self.install_kind != "server":
+            if self.desktop_port is not None:
+                raise ValueError("POLICYDESK_DESKTOP_PORT requires POLICYDESK_INSTALL_KIND=server.")
             if self.connection:
                 raise ValueError(
                     "POLICYDESK_CONNECTION is only for a server install. "
@@ -177,6 +186,11 @@ class Settings(BaseSettings):
             raise ValueError("A server install needs POLICYDESK_CONNECTION.")
         if not self.trusted_web_server:
             raise ValueError("A server install needs POLICYDESK_TRUSTED_WEB_SERVER.")
+        desktop_origin = None
+        if self.desktop_port is not None:
+            if self.connection != "http":
+                raise ValueError("POLICYDESK_DESKTOP_PORT requires POLICYDESK_CONNECTION=http.")
+            desktop_origin = f"http://localhost:{self.desktop_port}"
         # Links, callbacks and the "needs HTTPS" rules read these. A missing one would keep its
         # localhost default, which must never pass for this server's address.
         scheme = "http" if self.connection == "http" else "https"
@@ -184,6 +198,10 @@ class Settings(BaseSettings):
             ("POLICYDESK_APP_BASE_URL", self.app_base_url),
             ("POLICYDESK_API_BASE_URL", self.api_base_url),
         ):
+            if desktop_origin is not None:
+                if value != desktop_origin:
+                    raise ValueError(f"{name} must be {desktop_origin} for a desktop install.")
+                continue
             address = urlsplit(value)
             if (
                 address.scheme not in {"http", "https"}
