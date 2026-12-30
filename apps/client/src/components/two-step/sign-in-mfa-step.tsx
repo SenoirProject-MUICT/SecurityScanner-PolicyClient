@@ -185,10 +185,26 @@ function ChallengeStep({ pending, onVerified, onCancel }: SignInMfaStepProps) {
   )
 }
 
+// Reuse one enrollment-start request per pendingToken across StrictMode replays and rerenders.
+const reEnrollStartPromises = new Map<string, Promise<MfaEnrollmentStart>>()
+
+function getOrStartPendingReEnrollment(pendingToken: string): Promise<MfaEnrollmentStart> {
+  const existing = reEnrollStartPromises.get(pendingToken)
+  if (existing) return existing
+  const promise = twoStepService.startPendingReEnrollment(pendingToken).catch((error) => {
+    reEnrollStartPromises.delete(pendingToken)
+    throw error
+  })
+  reEnrollStartPromises.set(pendingToken, promise)
+  return promise
+}
+
+type ReEnrollLoadError = { kind: 'expired' } | { kind: 'failed'; message?: string }
+
 function MandatoryReEnrollStep({ pending, onVerified, onCancel }: SignInMfaStepProps) {
   const { t, i18n } = useTranslation(['common', 'settings'])
   const [enrollment, setEnrollment] = useState<MfaEnrollmentStart | null>(null)
-  const [loadError, setLoadError] = useState('')
+  const [loadErrorState, setLoadErrorState] = useState<ReEnrollLoadError | null>(null)
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -197,16 +213,22 @@ function MandatoryReEnrollStep({ pending, onVerified, onCancel }: SignInMfaStepP
 
   useEffect(() => {
     let active = true
-    void twoStepService.startPendingReEnrollment(pending.pendingToken).then(
+    void getOrStartPendingReEnrollment(pending.pendingToken).then(
       (data) => { if (active) setEnrollment(data) },
       (cause) => {
         if (!active) return
         const meta = getApiErrorMeta(cause)
-        setLoadError(meta.status === 401 ? t('common:auth.mfa.errors.expired') : (meta.message || t('common:auth.mfa.errors.setupStartFailed')))
+        setLoadErrorState(meta.status === 401 ? { kind: 'expired' } : { kind: 'failed', message: meta.message || undefined })
       },
     )
     return () => { active = false }
-  }, [pending.pendingToken, t])
+  }, [pending.pendingToken])
+
+  const loadError = loadErrorState
+    ? loadErrorState.kind === 'expired'
+      ? t('common:auth.mfa.errors.expired')
+      : (loadErrorState.message || t('common:auth.mfa.errors.setupStartFailed'))
+    : ''
 
   async function handleConfirm(event: FormEvent) {
     event.preventDefault()
@@ -220,11 +242,13 @@ function MandatoryReEnrollStep({ pending, onVerified, onCancel }: SignInMfaStepP
     setSubmitting(true)
     try {
       const result = await twoStepService.confirmPendingReEnrollment(pending.pendingToken, enrollment.enrollmentId, cleaned)
+      reEnrollStartPromises.delete(pending.pendingToken)
       setBackupCodes(result.backupCodes)
     } catch (cause) {
       const meta = getApiErrorMeta(cause)
       if (meta.status === 401 || meta.code === 'mfa_pending_invalid') {
-        setLoadError(t('common:auth.mfa.errors.expired'))
+        reEnrollStartPromises.delete(pending.pendingToken)
+        setLoadErrorState({ kind: 'expired' })
         return
       }
       if (meta.status === 429 || meta.code === 'rate_limited') {
@@ -238,6 +262,7 @@ function MandatoryReEnrollStep({ pending, onVerified, onCancel }: SignInMfaStepP
   }
 
   async function handleSignOut() {
+    reEnrollStartPromises.delete(pending.pendingToken)
     await twoStepService.cancelPendingSignIn(pending.pendingToken).catch(() => {})
     onCancel()
   }

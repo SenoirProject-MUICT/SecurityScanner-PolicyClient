@@ -1,5 +1,5 @@
 import { apiRequest, ApiRoute, HttpMethod } from '@/libs/api/client'
-import { captureApiSession, notifyApiAuthChange, saveApiSession } from '@/libs/auth/session'
+import { captureApiSession, clearApiSession, isSameApiSession, notifyApiAuthChange, saveApiSession } from '@/libs/auth/session'
 import type { AuthUser } from '@/libs/auth/types'
 import type {
   CreateRecoveryInput,
@@ -66,11 +66,17 @@ export const apiTwoStepService = {
       data: proof,
     }),
 
-  disable: (proof: { code?: string; confirmationToken?: string }) =>
-    apiRequest<void>(ApiRoute.auth.meMfaDisable, {
+  async disable(proof: { code?: string; confirmationToken?: string }): Promise<void> {
+    const snapshot = captureApiSession()
+    await apiRequest<void>(ApiRoute.auth.meMfaDisable, {
       method: HttpMethod.Post,
       data: proof,
-    }),
+    })
+    if (isSameApiSession(snapshot)) {
+      clearApiSession()
+      notifyApiAuthChange(null)
+    }
+  },
 
   cancelOwnRecovery: (input: { caseId: string; revision?: number; reason?: string }) =>
     apiRequest<void>(ApiRoute.auth.meMfaRecoveryCancel, {
