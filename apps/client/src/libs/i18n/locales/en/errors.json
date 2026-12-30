@@ -63,7 +63,25 @@
     "idempotency_conflict": "Start again and try once more.",
     "already_member": "You are already a member of this workspace.",
     "invite_exists": "An invitation for this address already exists.",
-    "github_app_missing": "The GitHub App is not set up on this server."
+    "github_app_missing": "The GitHub App is not set up on this server.",
+    "mfa_code_invalid": "Invalid verification code.",
+    "mfa_pending_invalid": "Sign in again to continue.",
+    "mfa_enrollment_required": "Turn on two-step sign-in to continue.",
+    "mfa_required_by_workspace": "Two-step sign-in is required by one of your workspaces.",
+    "mfa_required_by_platform": "Two-step sign-in is required for your role on this installation.",
+    "mfa_setup_incomplete": "Set up two-step sign-in first.",
+    "proof_required": "Confirm your identity again to continue.",
+    "self_recovery_requires_server": "Use the server recovery command to recover the Platform owner account.",
+    "ambiguous_account": "Multiple matching accounts found.",
+    "reset_already_applying": "This reset is already taking effect and cannot be cancelled.",
+    "recovery_unavailable": "Recovery request not found.",
+    "recovery_wait_not_elapsed": "The 24-hour waiting period has not finished yet.",
+    "recovery_cancelled": "This recovery request was cancelled.",
+    "owner_changed": "The approving Platform owner is no longer active. Request was cancelled.",
+    "account_deleting": "This account is being deleted.",
+    "enrollment_not_found": "This setup session was not found.",
+    "enrollment_expired": "This setup session expired. Start again.",
+    "workspace_requirements_active": "Active or restorable workspaces still require two-step sign-in."
   },
   "notifications": {
     "bell": {

@@ -22,6 +22,6 @@ test.describe('Settings overlay: deep links', () => {
 
   test('shows only personal and Zentra sections without workspace GitHub @regression', async ({ page }) => {
     await openMockWorkspace(page, { path: '?settings=account', shell: false })
-    await expect(settingsTabs(page).getByRole('tab')).toHaveText(['Account', 'Deleted workspaces', 'Appearance', 'Notifications', 'What’s new', 'About'])
+    await expect(settingsTabs(page).getByRole('tab')).toHaveText(['Account', 'Security', 'Deleted workspaces', 'Appearance', 'Notifications', 'What’s new', 'About'])
   })
 })

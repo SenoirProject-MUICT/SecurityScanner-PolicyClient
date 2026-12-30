@@ -17,6 +17,7 @@ import { WorkspaceAnnouncements } from '@/components/announcements/workspace-ann
 import { MaintenanceBanner } from '@/components/maintenance/maintenance-banner'
 import { UpdateAttentionDot } from '@/components/shell/update-attention-dot'
 import { UpdateDialogs } from '@/components/update-dialogs'
+import { WorkspaceMfaGate } from '@/components/two-step/workspace-mfa-gate'
 import { OfferBanner } from '@/components/ownership/offer-banner'
 import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
 import { toast } from 'sonner'
@@ -94,7 +95,7 @@ function AppLayout() {
         {note}
         {loading}
         <ScrollArea hidden={Boolean(loading)} className="app-panel-scroll-root" viewportClassName="app-panel-scroll" viewportProps={{ style: { overflowX: 'hidden' } }}>
-        <SidebarInset className="main-content"><AnimatePresence mode="wait"><motion.div key={location.pathname} className="route-page-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-4px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>{outlet}</motion.div></AnimatePresence></SidebarInset>
+        <SidebarInset className="main-content"><AnimatePresence mode="wait"><motion.div key={location.pathname} className="route-page-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-4px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}><WorkspaceMfaGate workspaceId={selectedWorkspaceId} workspaceName={selectedWorkspace?.name}>{outlet}</WorkspaceMfaGate></motion.div></AnimatePresence></SidebarInset>
         </ScrollArea>
         </div>
         </div>

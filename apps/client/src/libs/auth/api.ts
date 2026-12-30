@@ -1,4 +1,5 @@
 import { apiRequest, ApiRoute, fileUploadForm, HttpMethod } from '@/libs/api/client'
+import { MfaChallengeError, type MfaPendingSignInStep, type MfaMethod } from '@/libs/two-step/types'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
 import {
   apiSessionChangedEvent,
@@ -16,10 +17,18 @@ import {
 } from './session'
 import type { AuthCapabilities, AuthService, AuthUser, DevicePage } from './types'
 
-type AuthResult = { user: AuthUser; emailVerified?: boolean; session: { accessToken: string; refreshToken: string; expiresAt: number } | null }
+type AuthResult = {
+  user?: AuthUser
+  emailVerified?: boolean
+  session?: { accessToken: string; refreshToken: string; expiresAt: number } | null
+  step?: MfaPendingSignInStep
+  pendingToken?: string
+  expiresAt?: string
+  methods?: MfaMethod[]
+}
 type MeResult = { user: AuthUser; emailVerified?: boolean }
 
-function mergeEmailVerified(result: MeResult | AuthResult): AuthUser {
+function mergeEmailVerified(result: MeResult | (AuthResult & { user: AuthUser })): AuthUser {
   return result.emailVerified === undefined ? result.user : { ...result.user, emailVerified: result.emailVerified }
 }
 
@@ -40,7 +49,16 @@ export const apiAuthService: AuthService = {
   },
   async signIn(email, password) {
     const result = await apiRequest<AuthResult>(ApiRoute.auth.signIn, { method: HttpMethod.Post, data: { email, password } }, false)
-    if (!result.session) throw new Error('No active session was returned. Try signing in again.')
+    if ((result.step === 'mfa' || result.step === 'mfa_re_enroll') && result.pendingToken && result.expiresAt) {
+      throw new MfaChallengeError({
+        step: result.step,
+        pendingToken: result.pendingToken,
+        expiresAt: result.expiresAt,
+        methods: result.methods,
+        email: email.trim(),
+      })
+    }
+    if (!result.session || !result.user) throw new Error('No active session was returned. Try signing in again.')
     saveApiSession(result.session)
     const snapshot = captureApiSession()
     notifyApiAuthChange(result.user)
@@ -48,7 +66,7 @@ export const apiAuthService: AuthService = {
   },
   async signUp(email, password, name, registration) {
     const result = await apiRequest<AuthResult>(ApiRoute.auth.signUp, { method: HttpMethod.Post, data: { email, password, name, ...registration } }, false)
-    if (!result.session) {
+    if (!result.session || !result.user) {
       notifyApiAuthChange(null)
       return null
     }

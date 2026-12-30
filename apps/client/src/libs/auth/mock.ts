@@ -2,6 +2,7 @@ import type { AuthCapabilities, AuthEmailLinkState, AuthService, AuthUser, Devic
 import { failMockRequest, failMockUpload, simulateMockLoading, simulateMockUpload } from '@/libs/mock-delay'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 import { ApiError } from '@/libs/api/client'
+import { MfaChallengeError } from '@/libs/two-step/types'
 import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maintenance-store'
 import { clearRecentSearches } from '@/libs/search/recent'
 
@@ -110,6 +111,35 @@ export const mockAuthService: AuthService = {
       }
     } catch (cause) {
       if (cause instanceof ApiError) throw cause
+    }
+    // Mock MFA gate: triggered when status has enrolled=true or mustReEnroll=true (or forceChallenge flag).
+    try {
+      const mfaRaw = window.localStorage.getItem('zentra.mock.mfa.status')
+      const mfa = mfaRaw ? (JSON.parse(mfaRaw) as { enrolled?: boolean; mustReEnroll?: boolean; requiredByPlatform?: boolean }) : null
+      const force = window.localStorage.getItem('zentra.mock.mfa.signInChallenge')
+      if (force === 're_enroll' || mfa?.mustReEnroll || (mfa?.requiredByPlatform && !mfa?.enrolled)) {
+        window.localStorage.setItem('zentra.mock.mfa.pendingUser', JSON.stringify(user))
+        rememberPassword(user.id, password)
+        throw new MfaChallengeError({
+          step: 'mfa_re_enroll',
+          pendingToken: 'b'.repeat(64),
+          expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+          email: normalizedEmail,
+        })
+      }
+      if (force === 'mfa' || mfa?.enrolled) {
+        window.localStorage.setItem('zentra.mock.mfa.pendingUser', JSON.stringify(user))
+        rememberPassword(user.id, password)
+        throw new MfaChallengeError({
+          step: 'mfa',
+          pendingToken: 'a'.repeat(64),
+          expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+          methods: ['totp', 'backup_code'],
+          email: normalizedEmail,
+        })
+      }
+    } catch (cause) {
+      if (cause instanceof MfaChallengeError) throw cause
     }
     const previous = readSession()
     if (previous && previous.id !== user.id) clearRecentSearches()

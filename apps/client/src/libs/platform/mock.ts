@@ -118,6 +118,20 @@ const REGISTRY: FlagSpec[] = [
     offEffect: 'While off, only you can create workspaces.',
     default: false,
   },
+  {
+    key: 'twoStepSignIn',
+    name: 'Allow new two-step setup',
+    description: 'Lets people turn on two-step sign-in with an authenticator app.',
+    offEffect: 'While off, new setup and new workspace requirements are closed. Existing protection keeps working.',
+    default: true,
+  },
+  {
+    key: 'requireTwoStepForAdmins',
+    name: 'Require two-step sign-in for admins',
+    description: 'Requires Platform owners, workspace Owners, and Security admins to use two-step sign-in.',
+    offEffect: 'While off, each person and workspace Owner decides.',
+    default: false,
+  },
 ]
 
 const read = (key: string) => {

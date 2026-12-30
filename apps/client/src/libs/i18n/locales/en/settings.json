@@ -156,6 +156,22 @@
     "deleted-workspaces": {
       "label": "Deleted workspaces",
       "description": "Only workspaces you own appear here. Each is kept for 30 days. Times are in Bangkok."
+    },
+    "security": {
+      "label": "Security",
+      "description": "Protect your account with an authenticator app and backup codes.",
+      "rows": {
+        "two-step": "Two-step sign-in",
+        "backup-codes": "Backup codes"
+      }
+    },
+    "admin-account-recovery": {
+      "label": "Account recovery",
+      "description": "Schedule or cancel a 24-hour two-step sign-in reset after verifying identity outside Zentra.",
+      "rows": {
+        "lookup": "Find account",
+        "requests": "Recovery requests"
+      }
     }
   },
   "accountSection": {
@@ -377,7 +393,11 @@
       "connectEmail": "Connect email",
       "cancel": "Cancel",
       "turnOn": "Turn on",
-      "turnOffOpen": "Turn off open registration"
+      "turnOffOpen": "Turn off open registration",
+      "closeTwoStepTitle": "Close new two-step setup?",
+      "closeTwoStepBody": "Existing authenticators, phone replacement, and recovery continue. New first-time setup and new workspace requirements will be paused.",
+      "closeTwoStepAction": "Close new setup",
+      "twoStepBlockedByWorkspace": "One or more active or restorable workspaces still require two-step sign-in."
     },
     "announcements": {
       "ownerFallback": "Platform owner",
@@ -814,6 +834,89 @@
       "deleting": "Deleting…",
       "deleteLabel": "Delete {{label}}",
       "savedKeysNever": "Saved keys are never shown again."
+    },
+    "accountRecovery": {
+      "guidance": "Platform owner only. Verify the person in person or call a number in your company directory. Never ask for passwords, codes, or identity documents.",
+      "lookupEmail": "Sign-in email",
+      "helpReferenceOptional": "Help reference (optional)",
+      "confirmIdentityHeading": "Confirm your own identity",
+      "findAccount": "Find account",
+      "backToLookup": "Back to lookup",
+      "reviewReset": "Review reset",
+      "match": {
+        "statusEligible": "Eligible",
+        "statusScheduled": "Scheduled",
+        "eligible": "No open case · Confirmation valid for 5 minutes.",
+        "hasActive": "Active recovery case {{ref}} is already scheduled.",
+        "privacyNote": "Only the platform owner can view this case. The person gets a private alert and a verified email when available."
+      },
+      "problem": {
+        "none": {
+          "title": "No matching account",
+          "description": "Check the full sign-in address and try again."
+        },
+        "ambiguous": {
+          "title": "Couldn’t identify one account",
+          "description": "Resolve the duplicate address with company IT before continuing."
+        },
+        "self": {
+          "title": "Use the server recovery command",
+          "description": "A platform owner can’t reset their own two-step sign-in here. Ask a server operator to run the recovery command."
+        },
+        "stale": {
+          "title": "Confirmation expired",
+          "description": "Confirm your identity and find the account again."
+        }
+      },
+      "requestsHeading": "Recovery requests",
+      "filterAria": "Filter recovery requests by state",
+      "filterAll": "All",
+      "state": {
+        "scheduled": "Scheduled",
+        "applying": "Applying",
+        "completed": "Completed",
+        "cancelled": "Cancelled"
+      },
+      "completesAt": "Scheduled for {{when}}",
+      "loadErrorTitle": "Couldn’t load recovery requests",
+      "loadErrorBody": "Check your connection and try again.",
+      "emptyTitle": "No recovery requests",
+      "emptyBody": "Scheduled and past 24-hour resets appear here.",
+      "scheduleTitle": "Schedule two-step reset",
+      "scheduleDescription": "{{name}} ({{email}}) keeps their password. In 24 hours the reset will sign them out everywhere and remove their app and codes.",
+      "methodLabel": "How did you verify identity?",
+      "methodPlaceholder": "Choose a method",
+      "methods": {
+        "in_person": "In person",
+        "directory_phone": "Company directory callback",
+        "manager_hr": "Manager or HR confirmation",
+        "secondary_channel": "Secondary established channel"
+      },
+      "reasonLabel": "Reason (leave out identity documents and codes)",
+      "reasonPlaceholder": "Lost phone and backup codes",
+      "attestIdentity": "I verified this person through a known channel",
+      "attestContact": "I notified an independent contact",
+      "scheduleButton": "Schedule two-step reset",
+      "ownerCancelDescription": "Stop scheduled reset {{ref}}. Existing protections will stay in place.",
+      "cancelReasonOptional": "Cancellation reason (optional)",
+      "ownerLockedOutTitle": "Platform owner locked out?",
+      "ownerLockedOutBody": "Ask an authorized server operator to verify the instance and run one of these commands locally.",
+      "copyCommand": "Copy",
+      "toast": {
+        "scheduled": "Two-step reset scheduled ({{ref}})",
+        "cancelled": "Recovery request cancelled"
+      },
+      "errors": {
+        "invalidEmail": "Enter a valid sign-in email address.",
+        "passwordRequired": "Enter your current password.",
+        "lookupFailed": "Couldn’t look up this account. Try again.",
+        "methodRequired": "Choose how you verified identity.",
+        "reasonRequired": "Enter a short reason (at least 3 characters).",
+        "attestRequired": "Confirm both verification checkboxes to continue.",
+        "alreadyScheduled": "A reset is already scheduled for this account.",
+        "scheduleFailed": "Couldn’t schedule this reset. Try again.",
+        "cancelFailed": "Couldn’t cancel this reset. Try again."
+      }
     }
   },
   "workspace": {
@@ -829,7 +932,8 @@
       "notifications": "Notifications",
       "announcements": "Announcements",
       "training-data": "Training data",
-      "danger": "Danger zone"
+      "danger": "Danger zone",
+      "security": "Security"
     },
     "sub": {
       "details": "Details",
@@ -849,7 +953,8 @@
       "notifications": "Notifications",
       "announcements": "Announcements",
       "training-data": "Training data",
-      "danger": "Danger zone"
+      "danger": "Danger zone",
+      "security": "Security"
     },
     "description": {
       "general": "Name, banner and how this workspace looks to you.",
@@ -859,7 +964,8 @@
       "notifications": "Choose how your workspace keeps you informed.",
       "announcements": "Tell everyone in this workspace something.",
       "training-data": "Manage how long the workspace keeps file text collected from security reviews.",
-      "danger": "Actions here can’t be undone."
+      "danger": "Actions here can’t be undone.",
+      "security": "Two-step sign-in policy for this workspace."
     },
     "nav": {
       "label": "Workspace settings",
@@ -911,15 +1017,18 @@
       "transferButton": "Transfer ownership",
       "goToMembers": "Go to Members",
       "deleteTitle": "Delete this workspace",
-      "deleteDesc": "Move {{name}} to Deleted workspaces for 30 days.",
+      "deleteDesc": "Permanently deletes {{name}}, its policies, labels, join codes and member access.",
       "deleteButton": "Delete workspace",
-      "dialogTitle": "Delete {{name}}?",
+      "dialogTitle": "Delete workspace",
       "cancel": "Cancel",
       "deleting": "Deleting…",
       "dialogDesc": "Everyone loses access now. You can restore {{name}} for 30 days. After that, workspace data and files are permanently removed. Audit records are kept.",
       "dialogDescServices": "GitHub sync, scans and notifications stop. API keys, invitations and join codes are revoked immediately.",
       "confirmNameLabel": "Type {{name}} to confirm",
-      "deletedWorkspacesLink": "Deleted workspaces"
+      "deletedWorkspacesLink": "Deleted workspaces",
+      "dialogDescBefore": "This permanently deletes",
+      "dialogDescAfter": " and all of its policies, labels, join codes, and member access. This action cannot be undone. The audit log entries are kept on the server, but nobody can open them in Zentra.",
+      "confirmLabel": "Type the workspace name to confirm"
     },
     "transfer": {
       "transferred": "Ownership transferred",
@@ -1296,6 +1405,32 @@
       "copyNewLink": "Copy new link",
       "actionsFor": "Actions for {{email}}",
       "cancelInvitationMenu": "Cancel invitation…"
+    },
+    "security": {
+      "requireTitle": "Require two-step sign-in",
+      "requireDescOn": "Members must turn on an authenticator app before opening {{name}}. Existing service API keys keep their scopes.",
+      "requireDescOff": "Members can sign in with their password alone unless they turn on two-step sign-in themselves.",
+      "ownerOnlyHint": "Only the workspace owner can change this setting.",
+      "enrollFirstHint": "Turn on two-step sign-in on your own account first.",
+      "openPersonalSecurity": "Open Security settings",
+      "statusRequired": "Required",
+      "statusOff": "Off",
+      "requireButton": "Require",
+      "stopButton": "Stop requiring",
+      "confirmOnTitle": "Require two-step sign-in?",
+      "confirmOnBody": "This applies immediately to {{name}}, including open tabs. Unenrolled members keep their membership but must set up an authenticator app before returning. Existing service API keys keep their scopes.",
+      "confirmOnAction": "Require now",
+      "confirmOffTitle": "Stop requiring two-step sign-in?",
+      "confirmOffBody": "Members of {{name}} will be able to open it without an authenticator app. Personal authenticators stay turned on.",
+      "confirmOffAction": "Stop requiring",
+      "toastEnabled": "Two-step sign-in is now required for {{name}}",
+      "toastDisabled": "Two-step sign-in is no longer required for {{name}}",
+      "errors": {
+        "ownerMfaRequired": "Turn on two-step sign-in on your own account first.",
+        "setupClosed": "New two-step sign-in setup is currently closed on this server.",
+        "ownerOnly": "Only an active workspace owner can change this setting.",
+        "saveFailed": "Couldn’t update workspace security settings."
+      }
     }
   },
   "announcements": {
@@ -2428,5 +2563,133 @@
     "backToList": "Deleted workspaces",
     "loadMore": "Load more",
     "loadingMore": "Loading more…"
+  },
+  "twoStep": {
+    "title": "Two-step sign-in",
+    "offDescription": "Use your password and a 6-digit code from an authenticator app.",
+    "statusOff": "Off",
+    "statusOn": "On",
+    "statusOnBanner": "Two-step sign-in is on",
+    "setupButton": "Set up",
+    "loading": "Loading security settings",
+    "tryAgain": "Try again",
+    "cancel": "Cancel",
+    "continue": "Continue",
+    "checking": "Checking…",
+    "verifying": "Verifying…",
+    "done": "Done",
+    "copied": "Copied",
+    "copyFallback": "Select the text above to copy it manually.",
+    "currentPassword": "Current password",
+    "codeLabel": "Authenticator code · 6 digits",
+    "backupSignInNoticeTitle": "Signed in with a backup code",
+    "backupSignInNoticeBody": "{{count}} unused backup codes left. Replace your phone to end other sessions and get a new set.",
+    "authenticatorRow": {
+      "title": "Authenticator app",
+      "description": "Enter a code from your app each time you sign in."
+    },
+    "helpRow": {
+      "title": "Can’t use your authenticator?",
+      "description": "Find out how to regain access if you lose your phone.",
+      "link": "Get help"
+    },
+    "setup": {
+      "confirmTitle": "Confirm your password",
+      "confirmDescription": "Have your authenticator app ready. You’ll save backup codes after setup.",
+      "scanTitle": "Connect your authenticator",
+      "scanDescription": "Scan this QR code with your authenticator app. On a phone, copy the setup key instead.",
+      "qrAria": "QR code for authenticator app setup",
+      "manualKeyLabel": "Setup key",
+      "copyKey": "Copy key",
+      "verifyButton": "Verify and turn on"
+    },
+    "replace": {
+      "title": "Replace your phone",
+      "description": "Keep your current app until you’ve verified the new one.",
+      "scanTitle": "Verify your new phone",
+      "scanDescription": "This replaces the old app, cancels unused backup codes, and signs out other devices.",
+      "button": "Replace phone",
+      "confirmButton": "Replace authenticator",
+      "useBackupInstead": "Use a backup code instead",
+      "useAppInstead": "Use authenticator app instead"
+    },
+    "backup": {
+      "title": "Save your backup codes",
+      "rowTitle": "Backup codes",
+      "availableAfter": "Available after you verify your authenticator app.",
+      "remainingWithDate": "{{count}} unused · Generated {{date}}",
+      "remainingOnly": "{{count}} unused",
+      "inputLabel": "Backup code",
+      "saveDescription": "Each code works once. Save all 10 somewhere separate from your phone. You won’t see them again.",
+      "gridAria": "One-time backup codes",
+      "copyCodes": "Copy codes",
+      "downloadTxt": "Download .txt",
+      "savedCheckbox": "I saved my backup codes"
+    },
+    "regen": {
+      "title": "Regenerate backup codes?",
+      "button": "Regenerate",
+      "description": "All unused backup codes will stop working immediately.",
+      "confirmButton": "Regenerate"
+    },
+    "disable": {
+      "title": "Turn off two-step sign-in?",
+      "rowTitle": "Turn off two-step sign-in",
+      "rowDescription": "You’ll use your password alone and be signed out everywhere.",
+      "description": "Your app and all backup codes will stop working. You’ll be signed out everywhere.",
+      "blockedWorkspace": "Required by one or more of your workspaces. Ask the owner to remove the requirement first.",
+      "blockedPlatform": "Required for your role on this installation.",
+      "button": "Turn off",
+      "confirmButton": "Turn off"
+    },
+    "recovery": {
+      "pendingStatus": "Reset scheduled · 24-hour window",
+      "pendingBody": "Your platform owner scheduled a two-step sign-in reset for {{when}}. If you didn’t request this, cancel now.",
+      "remaining": "{{time}} remaining",
+      "cancelTitle": "Cancel this reset?",
+      "cancelDescription": "Your existing authenticator and backup codes will keep working. Scheduled for {{when}}.",
+      "keepWaiting": "Keep scheduled",
+      "cancelButton": "Cancel reset",
+      "cancelling": "Cancelling…"
+    },
+    "closed": {
+      "title": "New setup is closed",
+      "description": "Your platform owner can reopen setup. Existing authenticators still work."
+    },
+    "https": {
+      "title": "Secure connection required",
+      "description": "Open Zentra over HTTPS to manage two-step sign-in."
+    },
+    "unavailable": {
+      "title": "Security settings unavailable",
+      "description": "We couldn’t check your sign-in settings. Try again."
+    },
+    "gate": {
+      "fallbackWorkspace": "This workspace",
+      "title": "{{name}} requires two-step sign-in",
+      "description": "Your membership is safe. Set up an authenticator app to open {{name}}.",
+      "chooseOther": "Choose another workspace"
+    },
+    "toast": {
+      "enabled": "Two-step sign-in is on",
+      "replaced": "Authenticator app replaced",
+      "regenerated": "Backup codes regenerated",
+      "disabled": "Two-step sign-in turned off",
+      "recoveryCancelled": "Scheduled reset cancelled"
+    },
+    "errors": {
+      "passwordRequired": "Enter your current password.",
+      "wrongPassword": "Current password is incorrect.",
+      "enterSixDigits": "Enter the 6-digit code from your authenticator app.",
+      "enterBackupCode": "Enter a valid backup code.",
+      "invalidCode": "That code didn’t work. Use a new code from your authenticator.",
+      "rateLimited": "Too many attempts. Try again later.",
+      "revisionConflict": "Two-step sign-in settings changed. Verify again and retry.",
+      "requiredByWorkspace": "Two-step sign-in is required by one of your workspaces.",
+      "requiredByPlatform": "Two-step sign-in is required for your role on this installation.",
+      "proofRequired": "Confirm your identity again to continue.",
+      "resetApplying": "This reset is already taking effect and cannot be cancelled.",
+      "generic": "Couldn’t save your security settings. Try again."
+    }
   }
 }
