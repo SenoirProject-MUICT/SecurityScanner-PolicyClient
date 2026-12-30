@@ -71,3 +71,7 @@ try {
 } finally {
   Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+# The last scenario intentionally leaves LASTEXITCODE at 1. Return the test result to CI.
+Write-Host 'Installer success and failure-path assertions passed.'
+exit 0
