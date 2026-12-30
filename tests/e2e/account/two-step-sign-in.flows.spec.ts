@@ -179,6 +179,12 @@ test.describe('Two-step sign-in: workspace and platform policies & assisted reco
     await expect(confirm).toBeVisible()
     await confirm.getByRole('button', { name: 'Require now' }).click()
     await expect(page.getByText('Required', { exact: true })).toBeVisible()
+
+    // Leave and reopen Security section; persisted requireMfa must still show Required
+    await page.getByRole('navigation', { name: 'Workspace settings' }).getByRole('link', { name: 'General' }).click()
+    await page.getByRole('navigation', { name: 'Workspace settings' }).getByRole('link', { name: 'Security' }).click()
+    await expect(page.getByText('Required', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Stop requiring' })).toBeVisible()
   })
 
   test('platform owner looks up user, schedules 24h reset, and cancels request @smoke', async ({ page }) => {
@@ -198,7 +204,27 @@ test.describe('Two-step sign-in: workspace and platform policies & assisted reco
     await expect(dialog.getByText('Mina Lee · mina@example.test')).toBeVisible()
     await dialog.getByRole('button', { name: 'Review reset' }).click()
 
+    // Fill out fields for account A, cancel back to lookup, then select account B and confirm fields are reset
+    const firstSchedule = page.getByRole('dialog', { name: 'Schedule two-step reset' })
+    await firstSchedule.getByLabel('How did you verify identity?').selectOption('in_person')
+    await firstSchedule.getByLabel(/Reason/).fill('Reason for account A')
+    await firstSchedule.getByLabel('I verified this person through a known channel').check()
+    await firstSchedule.getByLabel('I notified an independent contact').check()
+    await firstSchedule.getByRole('button', { name: 'Cancel' }).click()
+    await dialog.getByRole('button', { name: 'Back to lookup' }).click()
+
+    await dialog.getByLabel('Sign-in email').fill('other@example.test')
+    await dialog.getByLabel('Current password').fill('demo-password')
+    await dialog.getByLabel(/Authenticator code/).fill('123456')
+    await dialog.getByRole('button', { name: 'Find account' }).click()
+    await expect(dialog.getByText('other · other@example.test')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Review reset' }).click()
+
     const scheduleDialog = page.getByRole('dialog', { name: 'Schedule two-step reset' })
+    await expect(scheduleDialog.getByLabel('How did you verify identity?')).toHaveValue('')
+    await expect(scheduleDialog.getByLabel(/Reason/)).toHaveValue('')
+    await expect(scheduleDialog.getByLabel('I verified this person through a known channel')).not.toBeChecked()
+    await expect(scheduleDialog.getByLabel('I notified an independent contact')).not.toBeChecked()
     await scheduleDialog.getByLabel('How did you verify identity?').selectOption('directory_phone')
     await scheduleDialog.getByLabel(/Reason/).fill('Lost phone and backup codes')
     await scheduleDialog.getByLabel('I verified this person through a known channel').check()

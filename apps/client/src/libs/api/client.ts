@@ -194,6 +194,19 @@ async function normalizeError(error: unknown, redactCause = false): Promise<unkn
 
 type ApiRequestConfig = AxiosRequestConfig & { retryUnauthorized?: boolean }
 
+const NON_ROLE_FORBIDDEN_CODES = new Set([
+  'self_recovery_requires_server',
+  'proof_required',
+])
+
+function shouldClearPlatformOwnerCache(error: unknown, path: string): boolean {
+  if (!(error instanceof ApiError)) return false
+  if (error.status !== HttpStatus.Forbidden) return false
+  if (!path.startsWith('/platform/') || path === ApiRoute.platform.me) return false
+  if (error.code && NON_ROLE_FORBIDDEN_CODES.has(error.code)) return false
+  return true
+}
+
 export async function apiResponse<T>(path: string, { retryUnauthorized = true, ...config }: ApiRequestConfig = {}, authenticate = true): Promise<{ data: T; headers: AxiosResponse['headers'] }> {
   const session: ApiSession | null = authenticate ? readApiSession() : null
   if (authenticate && !checkDisplayedApiSession(session)) throw new Error('Your session ended. Sign in again.')
@@ -237,7 +250,7 @@ export async function apiResponse<T>(path: string, { retryUnauthorized = true, .
               expireSession()
             }
             const mappedRetry = await normalizeError(retryError, isCredentialPath(path))
-            if (mappedRetry instanceof ApiError && mappedRetry.status === HttpStatus.Forbidden && path.startsWith('/platform/') && path !== ApiRoute.platform.me) {
+            if (shouldClearPlatformOwnerCache(mappedRetry, path)) {
               clearPlatformOwnerCache()
             }
             throw mappedRetry
@@ -248,7 +261,7 @@ export async function apiResponse<T>(path: string, { retryUnauthorized = true, .
     }
 
     const mapped = await normalizeError(error, isCredentialPath(path))
-    if (mapped instanceof ApiError && mapped.status === HttpStatus.Forbidden && path.startsWith('/platform/') && path !== ApiRoute.platform.me) {
+    if (shouldClearPlatformOwnerCache(mapped, path)) {
       clearPlatformOwnerCache()
     }
     throw mapped

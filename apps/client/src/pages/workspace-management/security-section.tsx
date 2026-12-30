@@ -28,18 +28,12 @@ export function WorkspaceSecuritySection({ workspace }: { workspace: WorkspaceOp
   const mfaStatus = useMfaStatus()
   const updateRequirement = useSetWorkspaceMfa(workspace.id)
 
-  const [overrideRequired, setOverrideRequired] = useState<boolean | null>(null)
   const [confirmTarget, setConfirmTarget] = useState<boolean | null>(null)
   const [error, setError] = useState('')
 
-  const workspaceRequiredFromStatus = mfaStatus.data
-    ? Boolean(
-        mfaStatus.data.blockedWorkspaceIds.includes(workspace.id)
-          || workspace.requireMfa,
-      )
-    : Boolean(workspace.requireMfa)
-
-  const required = overrideRequired ?? workspaceRequiredFromStatus
+  const required = Boolean(
+    workspace.requireMfa || mfaStatus.data?.blockedWorkspaceIds.includes(workspace.id),
+  )
   const ownerEnrolled = mfaStatus.data?.enrolled ?? false
   const isOwner = workspace.role === 'owner'
   const name = displayWorkspaceName(workspace.name)
@@ -47,8 +41,7 @@ export function WorkspaceSecuritySection({ workspace }: { workspace: WorkspaceOp
   async function applyChange(nextRequired: boolean) {
     setError('')
     try {
-      const result = await updateRequirement.mutateAsync(nextRequired)
-      setOverrideRequired(result.requireMfa)
+      await updateRequirement.mutateAsync(nextRequired)
       setConfirmTarget(null)
       toast.success(
         nextRequired

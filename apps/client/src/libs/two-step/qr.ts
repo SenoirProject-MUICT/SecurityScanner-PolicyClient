@@ -268,11 +268,14 @@ function createBaseMatrix(spec: VersionSpec): { modules: boolean[][]; reserved: 
     set(i, 6, i % 2 === 0)
   }
 
-  // Alignment patterns
+  // Alignment patterns (skip only the three finder corners, NOT timing-line centers in v7-10)
   const centers = spec.alignment
-  for (const rCenter of centers) {
-    for (const cCenter of centers) {
-      if (reserved[rCenter][cCenter]) continue
+  const last = centers.length - 1
+  for (let ri = 0; ri < centers.length; ri += 1) {
+    for (let ci = 0; ci < centers.length; ci += 1) {
+      if ((ri === 0 && ci === 0) || (ri === 0 && ci === last) || (ri === last && ci === 0)) continue
+      const rCenter = centers[ri]
+      const cCenter = centers[ci]
       for (let dr = -2; dr <= 2; dr += 1) {
         for (let dc = -2; dc <= 2; dc += 1) {
           const dist = Math.max(Math.abs(dr), Math.abs(dc))
@@ -315,14 +318,16 @@ function writeFormatInfo(modules: boolean[][], mask: number): void {
   const bits = formatInfoBits(mask)
   const bit = (i: number) => ((bits >>> i) & 1) === 1
 
-  for (let i = 0; i < 6; i += 1) modules[8][i] = bit(i)
-  modules[8][7] = bit(6)
+  // Copy 1 (top-left finder): LSB at [0][8], MSB at [8][0], skipping timing row/col 6.
+  for (let i = 0; i < 6; i += 1) modules[i][8] = bit(i)
+  modules[7][8] = bit(6)
   modules[8][8] = bit(7)
-  modules[7][8] = bit(8)
-  for (let i = 9; i < 15; i += 1) modules[14 - i][8] = bit(i)
+  modules[8][7] = bit(8)
+  for (let i = 9; i < 15; i += 1) modules[8][14 - i] = bit(i)
 
-  for (let i = 0; i < 8; i += 1) modules[size - 1 - i][8] = bit(i)
-  for (let i = 8; i < 15; i += 1) modules[8][size - 15 + i] = bit(i)
+  // Copy 2 (top-right horizontal + bottom-left vertical): LSB at [8][size-1], MSB at [size-1][8].
+  for (let i = 0; i < 8; i += 1) modules[8][size - 1 - i] = bit(i)
+  for (let i = 8; i < 15; i += 1) modules[size - 15 + i][8] = bit(i)
   modules[size - 8][8] = true
 }
 

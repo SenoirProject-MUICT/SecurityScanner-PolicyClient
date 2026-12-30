@@ -12,6 +12,7 @@ import type {
 } from './types'
 import { WorkspaceAccessDeniedError } from './errors'
 import { ApiError } from '@/libs/api/client'
+import { getMockWorkspaceMfa } from '@/libs/two-step/mock'
 import { INVITE_TOKEN_PATTERN, isPlainHttpInviteEnvironment } from './email-invites'
 
 const storageKey = 'policy-desk.mock-workspaces.v1'
@@ -19,7 +20,7 @@ const mockEmailSettingsKey = 'zentra.mock.platform.email'
 const mockInviteLimitKey = 'zentra.mock.email-invites.limit'
 const mockInviteConflictKey = 'zentra.mock.email-invites.conflict'
 const mockInviteEmailFailKey = 'zentra.mock.email-invites.fail'
-type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean; bannerUrl?: string; bannerIconUrl?: string; bannerPlaceholder?: string; lifecycleState?: 'active' | 'deleted' | 'purging'; deletedAt?: string; purgeAfter?: string; lifecycleRevision?: number; hasIntegrations?: boolean }
+type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean; requireMfa?: boolean; bannerUrl?: string; bannerIconUrl?: string; bannerPlaceholder?: string; lifecycleState?: 'active' | 'deleted' | 'purging'; deletedAt?: string; purgeAfter?: string; lifecycleRevision?: number; hasIntegrations?: boolean }
 type MockJoinCode = WorkspaceJoinCode & { codeHash: string; code?: string }
 type MockMember = WorkspaceMember & { invitedBy?: string }
 type MockEmailInvite = EmailInvite & { digest: string; creatorName?: string; creatorId?: string | null }
@@ -41,7 +42,20 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
       active[0].isDefault = true
       writeData(data)
     }
-    return active.map((member) => ({ id: member.workspaceId, ...mockBannerCopies(data, member.workspaceId), name: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', bannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, role: member.role, isDefault: member.isDefault, canLeave: member.role !== 'owner', ...workspaceStats(data, member.workspaceId) }))
+    return active.map((member) => {
+      const ws = data.workspaces.find((workspace) => workspace.id === member.workspaceId)
+      return {
+        id: member.workspaceId,
+        ...mockBannerCopies(data, member.workspaceId),
+        name: ws?.name ?? 'Workspace',
+        bannerUrl: ws?.bannerUrl ?? null,
+        role: member.role,
+        isDefault: member.isDefault,
+        canLeave: member.role !== 'owner',
+        requireMfa: getMockWorkspaceMfa(member.workspaceId) ?? Boolean(ws?.requireMfa),
+        ...workspaceStats(data, member.workspaceId),
+      }
+    })
   },
   async createWorkspace(name) {
     await simulateMockLoading()

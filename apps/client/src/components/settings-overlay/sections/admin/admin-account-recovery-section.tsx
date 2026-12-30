@@ -91,6 +91,15 @@ export default function AdminAccountRecoverySection() {
 
   const ownerNeedsTotp = Boolean(ownerMfa.data?.enrolled)
 
+  function clearScheduleForm() {
+    setScheduleOpen(false)
+    setVerificationMethod('')
+    setReason('')
+    setIdentityChecked(false)
+    setContactNotified(false)
+    setScheduleError('')
+  }
+
   async function handleLookup(event: FormEvent) {
     event.preventDefault()
     if (lookingUp) return
@@ -119,6 +128,7 @@ export default function AdminAccountRecoverySection() {
       })
       setCurrentPassword('')
       setTotpCode('')
+      clearScheduleForm()
       setLookupResult(result)
     } catch (cause) {
       const meta = getApiErrorMeta(cause)
@@ -182,19 +192,15 @@ export default function AdminAccountRecoverySection() {
         identityChecked: true,
         contactNotified: true,
       })
-      setScheduleOpen(false)
+      clearScheduleForm()
       setLookupResult(null)
-      setVerificationMethod('')
-      setReason('')
-      setIdentityChecked(false)
-      setContactNotified(false)
       setEmail('')
       setHelpReference('')
       toast.success(t('admin.accountRecovery.toast.scheduled', { ref: created.referenceCode }))
     } catch (cause) {
       const meta = getApiErrorMeta(cause)
       if (meta.code === 'proof_required' || meta.status === 403) {
-        setScheduleOpen(false)
+        clearScheduleForm()
         setLookupResult(null)
         setLookupProblem('stale')
         return
@@ -287,7 +293,7 @@ export default function AdminAccountRecoverySection() {
           </div>
           <div className="mfa-row">
             <div className="mfa-row-actions">
-              <Button type="button" variant="outline" onClick={() => setLookupResult(null)}>
+              <Button type="button" variant="outline" onClick={() => { clearScheduleForm(); setLookupResult(null) }}>
                 {t('admin.accountRecovery.backToLookup')}
               </Button>
               {!lookupResult.activeCase && (

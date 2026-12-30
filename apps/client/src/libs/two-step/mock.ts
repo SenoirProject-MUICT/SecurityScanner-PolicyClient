@@ -568,3 +568,8 @@ export const mockTwoStepService: TwoStepService = {
 export function getMockPendingEnrollment() {
   return mockPendingEnrollment
 }
+
+export function getMockWorkspaceMfa(workspaceId: string): boolean | undefined {
+  const map = readWorkspaceMfaMap()
+  return workspaceId in map ? Boolean(map[workspaceId]) : undefined
+}
