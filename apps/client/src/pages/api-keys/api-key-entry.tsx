@@ -117,7 +117,7 @@ export function ApiKeyEntry({
               </Button>
               <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
                 <SheetContent side="bottom" showCloseButton={false} className="shell-menu-sheet">
-                  <SheetGrab onDismiss={() => setSheetOpen(false)} />
+                  <SheetGrab />
                   <SheetHeader>
                     <SheetTitle>{apiKey.name}</SheetTitle>
                     <SheetDescription>

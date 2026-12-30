@@ -85,7 +85,7 @@ export function VersionCompare({ policy, open, onOpenChange, initialFromVersion,
 
   return <Dialog open={open} onOpenChange={handleOpenChange}>
     <DialogContent className="policy-dialog policy-version-compare-dialog" overlayClassName="policy-dialog-overlay" {...finalFocus}>
-      <span className="policy-dialog-handle" aria-hidden="true" />
+      <span className="policy-dialog-handle" aria-hidden="true" data-sheet-grab="" />
       <DialogHeader className="policy-dialog-header">
         <DialogTitle>{t('versionCompare.title')}</DialogTitle>
         <DialogDescription>{t('versionCompare.description')}</DialogDescription>

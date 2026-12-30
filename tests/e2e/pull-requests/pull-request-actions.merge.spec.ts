@@ -28,12 +28,13 @@ test.describe('Merging a pull request', () => {
     await authorizeGithub(admin)
     await action(admin, 'Merge…').click()
     await expect(admin.getByRole('dialog').getByLabel('Commit title')).toBeVisible()
+    await expect(admin.getByRole('dialog')).toHaveCSS('opacity', '1')
     const motion = await recordMotion(admin, '[data-slot="dialog-content"]')
 
     await admin.keyboard.press('Escape')
 
-    const [exit] = await motion.expectStarted('exit')
-    expect(exit.text).toContain('Commit title')
+    const exit = (await motion.expectStarted('opacity')).find(({ name }) => name === 'opacity')
+    expect(exit?.text).toContain('Commit title')
   })
 
   test('offers only the methods the repository allows @regression', async ({ admin, github }) => {

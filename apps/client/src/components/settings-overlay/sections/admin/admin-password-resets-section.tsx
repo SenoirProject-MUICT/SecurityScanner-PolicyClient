@@ -270,7 +270,7 @@ export default function AdminPasswordResetsSection() {
         className="pwreset-link-dialog max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-lg"
         finalFocus={submitButtonRef}
       >
-        <span className="pwreset-sheet-handle" aria-hidden="true" />
+        <span className="pwreset-sheet-handle" aria-hidden="true" data-sheet-grab="" />
         <DialogHeader>
           <DialogTitle>{t('admin.passwordResets.dialogTitle', { email: issued?.targetEmail ?? '' })}</DialogTitle>
           <DialogDescription>

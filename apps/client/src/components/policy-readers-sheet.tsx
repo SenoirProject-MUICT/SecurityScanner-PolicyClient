@@ -135,7 +135,7 @@ export function PolicyReadersSheet({
         aria-label={t('policyDetail.readers.title')}
         className={`policy-readers-sheet${isPhone ? ' is-phone' : ''}`}
       >
-        {isPhone ? <SheetGrab onDismiss={() => onOpenChange(false)} /> : null}
+        {isPhone ? <SheetGrab /> : null}
         <div className="policy-readers-head">
           <div className="policy-readers-head-copy">
             <SheetTitle>{t('policyDetail.readers.title')}</SheetTitle>

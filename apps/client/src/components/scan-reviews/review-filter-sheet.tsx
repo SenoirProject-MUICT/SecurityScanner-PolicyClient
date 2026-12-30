@@ -41,7 +41,7 @@ export function ReviewFilterSheet({ open, onOpenChange, isMobile, filters, repos
   const hasFilters = Boolean(filters.repo || filters.reviewer || filters.severity)
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent side={isMobile ? 'bottom' : 'right'} className={`policy-filter-sheet${isMobile ? ' is-mobile' : ''}`} aria-label={t('securityReviews.filters.aria')}>
-      {isMobile && <span className="policy-filter-grab" aria-hidden="true" />}
+      {isMobile && <span className="policy-filter-grab" aria-hidden="true" data-sheet-grab="" />}
       <SheetHeader className="policy-filter-header">
         <SheetTitle>{t('securityReviews.filters.title')}</SheetTitle>
         <SheetDescription className="sr-only">{t('securityReviews.filters.description')}</SheetDescription>

@@ -61,7 +61,7 @@ function AddWorkspaceSheet({ onCreate, onJoin, onOpenWorkspace, isMutating, auto
     <Button size="page" type="button" className="primary-action wsl-add" autoFocus={autoFocus} aria-haspopup="dialog" onClick={() => { setStep('choose'); setOpen(true) }}><Plus data-icon="inline-start" />{t('workspaces.addWorkspace')}</Button>
     <Sheet open={visible} onOpenChange={change}>
       <SheetContent side="bottom" className="wsl-sheet wsl-add-sheet" showCloseButton={false}>
-        <span className="wsl-sheet-grab" aria-hidden="true" />
+        <span className="wsl-sheet-grab" aria-hidden="true" data-sheet-grab="" />
         <div key={joining ? 'join' : 'choose'} className="wsl-step">
           {joining ? <>
             <SheetHeader className="wsl-sheet-header wsl-join-header">

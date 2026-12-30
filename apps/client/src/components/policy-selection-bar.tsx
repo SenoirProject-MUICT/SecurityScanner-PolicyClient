@@ -130,7 +130,7 @@ export function PolicySelectionBar({
             className="policy-actions-sheet"
             finalFocus={() => (switchingToExportRef.current ? false : actionsButtonRef.current)}
           >
-            <div className="policy-actions-handle" aria-hidden="true" />
+            <div className="policy-actions-handle" aria-hidden="true" data-sheet-grab="" />
             <SheetHeader className="policy-actions-head">
               <SheetTitle className="policy-actions-title">
                 {t(count === 1 ? 'selection.selectedOne' : 'selection.selectedMany', { n: count })}
@@ -221,7 +221,7 @@ export function PolicySelectionBar({
             className="policy-export-box policy-export-sheet"
             finalFocus={() => actionsButtonRef.current}
           >
-            <div className="policy-export-grab" aria-hidden="true" />
+            <div className="policy-export-grab" aria-hidden="true" data-sheet-grab="" />
             {exportContent((text) => <SheetTitle className="policy-export-title">{text}</SheetTitle>)}
           </SheetContent>
         </Sheet>

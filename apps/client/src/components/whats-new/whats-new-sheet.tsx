@@ -22,7 +22,7 @@ export function WhatsNewSheet({ open, onOpenChange }: { open: boolean; onOpenCha
   const date = release ? formatReleaseDate(release.publishedAt) : ''
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent side={isMobile ? 'bottom' : 'right'} className="release-sheet" showCloseButton={false}>
-      {isMobile && <span className="release-sheet-handle" aria-hidden="true" />}
+      {isMobile && <span className="release-sheet-handle" aria-hidden="true" data-sheet-grab="" />}
       <SheetHeader className="release-sheet-head">
         <SheetTitle className="release-title">{release ? releaseTitle(release) : 'What’s new'}</SheetTitle>
         <SheetDescription className="sr-only">{release ? `Version ${release.version}${date ? `, released ${date}` : ''}` : 'Release notes for this version.'}</SheetDescription>

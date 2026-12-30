@@ -64,6 +64,7 @@ test.describe('Cropping a profile picture on a phone', () => {
     await swipe(session, [{ x: frame.x + 10, y: middle.y }], [{ x: frame.x + frame.width - 5, y: middle.y }])
     // A long pull downwards inside the picture is a move, not a swipe that closes the sheet.
     await swipe(session, [{ x: middle.x, y: frame.y + 10 }], [{ x: middle.x, y: frame.y + frame.height - 5 }])
+    await expect(pictureWindow(page)).toBeVisible()
     expect(await pictureWindow(page).boundingBox()).toEqual(sheetBefore)
 
     await saveButton(page).click()
@@ -80,7 +81,8 @@ test.describe('Cropping a profile picture on a phone', () => {
     // The handle is decoration to screen readers, so it has no role to find it by.
     const handle = (await pictureWindow(page).locator('.shell-sheet-grab').boundingBox())!
     const grip = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 }
-    await swipe(await page.context().newCDPSession(page), [grip], [{ x: grip.x, y: grip.y + 150 }])
+    const sheetHeight = (await pictureWindow(page).boundingBox())!.height
+    await swipe(await page.context().newCDPSession(page), [grip], [{ x: grip.x, y: grip.y + sheetHeight * 0.3 }])
     await question.getByRole('button', { name: 'Keep editing' }).click()
 
     await pictureWindow(page).getByRole('button', { name: 'Close' }).click()

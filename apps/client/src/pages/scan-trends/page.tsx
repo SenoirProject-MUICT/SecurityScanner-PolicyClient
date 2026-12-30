@@ -118,7 +118,7 @@ export function ScanTrendsPage() {
         }}>
           <SheetTrigger className="trends-filter-trigger"><ListFilter aria-hidden="true" />{t('scanTrends.filter')}</SheetTrigger>
           <SheetContent side={mobile ? 'bottom' : 'right'} className="trends-filter-sheet">
-            {mobile && <SheetGrab onDismiss={() => setFilterOpen(false)} />}
+            {mobile && <SheetGrab />}
             <SheetTitle>{t('scanTrends.filterTitle')}</SheetTitle>
             <SheetDescription className="sr-only">{t('scanTrends.filterDescription')}</SheetDescription>
             <fieldset>

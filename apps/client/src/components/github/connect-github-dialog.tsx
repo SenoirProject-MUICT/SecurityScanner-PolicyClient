@@ -196,7 +196,7 @@ function GithubPicker({ open, onClose, onContinue, returnError = null, confirmRe
   if (isMobile) {
     return <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent side="bottom" layer={aboveSettings ? 'dialog' : 'sheet'} showCloseButton={false} initialFocus={initialFocus} className="connect-github-sheet">
-        <span className="connect-github-handle" aria-hidden="true" />
+        <span className="connect-github-handle" aria-hidden="true" data-sheet-grab="" />
         {heading}
         <div className="connect-github-body">{content}</div>
         <SheetFooter className="connect-github-footer">{footer}</SheetFooter>

@@ -10,7 +10,7 @@ import { usePolicies } from '@/libs/policies/hooks'
 import { PolicyLabelBadge } from '@/components/policy-label-badge'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { getPolicyLifecycle, toDateKey, type Policy } from '@/libs/policies'
@@ -75,7 +75,6 @@ export function PolicySchedule({ isLoading = false, announceLoading = true, vari
     </CardHeader>
     <CardContent>
       <div className="schedule-content-layout">
-      <TooltipProvider delay={350}>
       <div className="schedule-scroll" role="region" aria-label={t('policySchedule.calendarAria', { month: monthLabel })} tabIndex={0}>
         {isLoading ? <LoadingStatus className="calendar-loading" label={t('policySchedule.loading')} announce={announceLoading}><div className="calendar-loading-weekdays">{Array.from({ length: 7 }, (_, index) => <Skeleton key={index} />)}</div>{Array.from({ length: 5 }, (_, week) => <div className="calendar-loading-week" key={week}>{Array.from({ length: 7 }, (_, day) => <Skeleton key={day} />)}</div>)}</LoadingStatus> : <>
         <div className="calendar-month-grid">
@@ -100,7 +99,6 @@ export function PolicySchedule({ isLoading = false, announceLoading = true, vari
         {!scheduledPolicies.length && <p className="schedule-month-empty">{t('policySchedule.monthEmpty')}</p>}
         </>}
       </div>
-      </TooltipProvider>
       <aside className="schedule-detail-panel" aria-live="polite">
         {isLoading ? <LoadingStatus className="schedule-detail-loading" label={t('policySchedule.loadingDetails')} announce={announceLoading}><Skeleton className="loading-detail-label" /><Skeleton className="loading-detail-title" /><Skeleton className="loading-detail-copy" /><Skeleton className="loading-detail-copy short" /></LoadingStatus> : selectedPolicy ? <>
           <div className="schedule-detail-topline"><span>{t('policySchedule.detailsEyebrow')}</span><button type="button" aria-label={t('policySchedule.clearSelected')} onClick={() => { (document.querySelector<HTMLElement>('.schedule-bar.is-selected') ?? document.querySelector<HTMLElement>('.schedule-scroll'))?.focus(); setSelectedPolicyId(null) }}>×</button></div>

@@ -414,7 +414,7 @@ export function PictureUploadWindow({ kind, open, initialFiles, onOpenChange, re
     {phone
       ? <Sheet open={open} onOpenChange={change}>
         <SheetContent side="bottom" layer="dialog" showCloseButton={false} initialFocus={initialFocus} finalFocus={returnFocus} className={cn('pic-window pic-sheet motion-reduce:transition-none', kind.className)} {...drag}>
-          <SheetGrab onDismiss={requestClose} />
+          <SheetGrab />
           <div className="pic-header"><SheetTitle>{kind.title}</SheetTitle><SheetDescription className="sr-only">{description}</SheetDescription>{close}</div>
           {body}
         </SheetContent>

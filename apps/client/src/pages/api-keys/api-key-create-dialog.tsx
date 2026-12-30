@@ -458,7 +458,7 @@ export function ApiKeyCreateDialog({
           showCloseButton={false}
           className="max-h-[92vh] overflow-y-auto rounded-t-2xl px-5 pb-6"
         >
-          <SheetGrab onDismiss={handleRequestClose} />
+          <SheetGrab />
           <SheetHeader className="px-0 pt-2">
             <div className="flex items-start justify-between gap-3">
               <div className="grid gap-1">

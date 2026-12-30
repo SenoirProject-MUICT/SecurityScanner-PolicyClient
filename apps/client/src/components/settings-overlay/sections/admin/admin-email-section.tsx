@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   EmailFeatureRows,
   FeatureStatusRow,
@@ -540,20 +540,18 @@ function AddServiceAction({
           <span id="em-limit-reason" className="adm-muted">
             {t('admin.email.limitReached')}
           </span>
-          <TooltipProvider delay={200}>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button type="button" className="fsr-status-btn" aria-label={t('admin.email.whyDisabled')}>
-                    <Info className="fsr-info-icon" aria-hidden="true" strokeWidth={1.8} />
-                  </button>
-                }
-              />
-              <TooltipContent role="tooltip" side="top" className="fsr-tip-content">
-                {t('admin.email.deleteFirst')}
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button type="button" className="fsr-status-btn" aria-label={t('admin.email.whyDisabled')}>
+                  <Info className="fsr-info-icon" aria-hidden="true" strokeWidth={1.8} />
+                </button>
+              }
+            />
+            <TooltipContent role="tooltip" side="top" className="fsr-tip-content">
+              {t('admin.email.deleteFirst')}
+            </TooltipContent>
+          </Tooltip>
         </span>
       )}
     </div>

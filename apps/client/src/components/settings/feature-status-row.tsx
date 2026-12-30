@@ -13,7 +13,7 @@ import {
   Unplug,
   UserPlus,
 } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   emailStatusTips,
   type EmailTipAudience,
@@ -84,36 +84,34 @@ export function StatusBadgeWithTip({
   }
 
   return (
-    <TooltipProvider delay={200}>
-      <Tooltip
-        open={open}
-        onOpenChange={(next, details) => {
-          // A tap on phones presses the trigger; keep it open instead of toggling closed immediately.
-          if (!next && details?.reason === 'trigger-press') return
-          setOpen(next)
-        }}
+    <Tooltip
+      open={open}
+      onOpenChange={(next, details) => {
+        // A tap on phones presses the trigger; keep it open instead of toggling closed immediately.
+        if (!next && details?.reason === 'trigger-press') return
+        setOpen(next)
+      }}
+    >
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            className={`fsr-status fsr-status-btn ${meta.tone}`}
+            aria-label={`${featureName}: ${label}`}
+            aria-describedby={descriptionId}
+            onClick={() => setOpen(true)}
+          />
+        }
       >
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              className={`fsr-status fsr-status-btn ${meta.tone}`}
-              aria-label={`${featureName}: ${label}`}
-              aria-describedby={descriptionId}
-              onClick={() => setOpen(true)}
-            />
-          }
-        >
-          <StatusIcon kind={status} />
-          <span>{label}</span>
-          <Info className="fsr-info-icon" aria-hidden="true" strokeWidth={1.8} />
-        </TooltipTrigger>
-        <span id={descriptionId} className="sr-only">{tip}</span>
-        <TooltipContent role="tooltip" side={tipSide} className="fsr-tip-content">
-          {tip}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+        <StatusIcon kind={status} />
+        <span>{label}</span>
+        <Info className="fsr-info-icon" aria-hidden="true" strokeWidth={1.8} />
+      </TooltipTrigger>
+      <span id={descriptionId} className="sr-only">{tip}</span>
+      <TooltipContent role="tooltip" side={tipSide} className="fsr-tip-content">
+        {tip}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

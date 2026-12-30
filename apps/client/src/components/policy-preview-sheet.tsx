@@ -441,7 +441,7 @@ export function PolicyPreviewSheet({
         }}
       >
         <div className={`pv${isMobile ? ' is-phone' : ''}`}>
-          {isMobile && <SheetGrab onDismiss={handleClose} />}
+          {isMobile && <SheetGrab />}
 
           <div className="pv-bar">
             <button

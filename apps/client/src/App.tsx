@@ -7,6 +7,7 @@ import './onboarding.css'
 import './focus.css'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from '@/libs/api/query-client'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/sonner'
 import { AppRouter } from './app/router'
 import { ThemeProvider, useTheme } from 'next-themes'
@@ -36,5 +37,5 @@ export default function App() {
 
   // The device decides until someone picks Light or Dark; index.html sets the same theme before
   // the first paint, so the app never starts on the wrong one.
-  return <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey={BRAND.themeStorageKey} scriptProps={{ type: 'application/json' }}><ThemeColorMeta /><QueryClientProvider client={queryClient}><UpdateGate><AppRouter /></UpdateGate><Toaster position={isMobile ? 'bottom-center' : 'top-right'} closeButton={isMobile} offset={isMobile ? MOBILE_TOAST_OFFSET : undefined} mobileOffset={isMobile ? MOBILE_TOAST_OFFSET : undefined} /></QueryClientProvider></ThemeProvider>
+  return <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey={BRAND.themeStorageKey} scriptProps={{ type: 'application/json' }}><ThemeColorMeta /><QueryClientProvider client={queryClient}><TooltipProvider delay={500} closeDelay={300}><UpdateGate><AppRouter /></UpdateGate></TooltipProvider><Toaster position={isMobile ? 'bottom-center' : 'top-right'} closeButton={isMobile} offset={isMobile ? MOBILE_TOAST_OFFSET : undefined} mobileOffset={isMobile ? MOBILE_TOAST_OFFSET : undefined} /></QueryClientProvider></ThemeProvider>
 }

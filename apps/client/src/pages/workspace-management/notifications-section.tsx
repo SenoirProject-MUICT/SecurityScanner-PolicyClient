@@ -6,7 +6,7 @@ import { Lock } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Switch } from '@/components/ui/switch'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { InfoTip } from '@/components/notification-settings/info-tip'
 import { SaveBar } from '@/components/notification-settings/save-bar'
 import { StatusLabel } from '@/components/status-label'
@@ -176,17 +176,15 @@ function RoleLockTip({ roleLabel, eventLabel, reason }: { roleLabel: string; eve
   const { t } = useTranslation('settings')
   const [open, setOpen] = useState(false)
   const descriptionId = useId()
-  return <TooltipProvider delay={200}>
-    <Tooltip open={open} onOpenChange={(next, details) => {
-      // A tap presses the trigger; that must open the tooltip, not close it again.
-      if (!next && details?.reason === 'trigger-press') return
-      setOpen(next)
-    }}>
-      <TooltipTrigger render={<button type="button" className="nfs-tip nfs-lock-tip" aria-label={t('workspace.notificationsRules.whyNot', { role: roleLabel, event: eventLabel })} aria-describedby={descriptionId} onClick={() => setOpen(true)} />}>
-        <Lock aria-hidden="true" strokeWidth={1.75} />
-      </TooltipTrigger>
-      <span id={descriptionId} className="settings-visually-hidden">{reason}</span>
-      <TooltipContent role="tooltip" side="top" className="nfs-tip-content">{reason}</TooltipContent>
-    </Tooltip>
-  </TooltipProvider>
+  return <Tooltip open={open} onOpenChange={(next, details) => {
+    // A tap presses the trigger; that must open the tooltip, not close it again.
+    if (!next && details?.reason === 'trigger-press') return
+    setOpen(next)
+  }}>
+    <TooltipTrigger render={<button type="button" className="nfs-tip nfs-lock-tip" aria-label={t('workspace.notificationsRules.whyNot', { role: roleLabel, event: eventLabel })} aria-describedby={descriptionId} onClick={() => setOpen(true)} />}>
+      <Lock aria-hidden="true" strokeWidth={1.75} />
+    </TooltipTrigger>
+    <span id={descriptionId} className="settings-visually-hidden">{reason}</span>
+    <TooltipContent role="tooltip" side="top" className="nfs-tip-content">{reason}</TooltipContent>
+  </Tooltip>
 }
