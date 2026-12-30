@@ -5,7 +5,7 @@
 //   node scripts/release/check-releases.mjs [--releases file]
 // Environment: GH_TOKEN, GITHUB_REPOSITORY, DISCORD_WEBHOOK_URL (optional), RUN_URL (optional).
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -88,19 +88,25 @@ export function checkRelease({ tag, workRoot = process.cwd(), dir }) {
   mkdirSync(extracted, { recursive: true })
   mkdirSync(home, { recursive: true })
   try {
+    const listing = spawnSync('git', ['ls-tree', '--name-only', tag, '--', 'deploy/install.ps1'], {
+      cwd: workRoot, encoding: 'utf8',
+    })
+    if (listing.status !== 0) return [`${tag}: could not read the tag's files from git.`]
+    const hasWindows = Boolean(listing.stdout.trim())
     const archive = spawnSync('git', [
       'archive', '--format=tar', tag,
       'deploy/compose.yml', 'deploy/compose.ports.yml', 'deploy/compose.proxy.yml',
       'deploy/database/roles.sql', 'deploy/database/pg_hba.conf', 'deploy/router/Caddyfile',
-      'deploy/install.sh', MIGRATIONS_DIR,
+      'deploy/install.sh', ...(hasWindows ? ['deploy/install.ps1'] : []), MIGRATIONS_DIR,
     ], { cwd: workRoot, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 })
     if (archive.status !== 0) return [`${tag}: could not read the tag's files from git.`]
     const untar = spawnSync('tar', ['-x', '-C', tree], { input: archive.stdout })
     if (untar.status !== 0) return [`${tag}: could not unpack the tag's files.`]
 
-    // Release assets: manifest, signature bundle and the attached install script.
+    // The tag determines which installer assets are required, including for old releases.
     run('gh', ['release', 'download', tag, '--dir', extracted,
-      '--pattern', 'release.json', '--pattern', 'release.json.sigstore.json', '--pattern', 'install.sh'])
+      '--pattern', 'release.json', '--pattern', 'release.json.sigstore.json', '--pattern', 'install.sh',
+      ...(hasWindows ? ['--pattern', 'install.ps1'] : [])])
     for (const name of MANIFEST_FILES) {
       const from = path.join(tree, 'deploy', ...name.split('/'))
       const to = path.join(extracted, ...name.split('/'))
@@ -126,7 +132,12 @@ export function checkRelease({ tag, workRoot = process.cwd(), dir }) {
     ]))
     const template = readFileSync(path.join(tree, 'deploy', 'install.sh'), 'utf8')
     const attached = readFileSync(path.join(extracted, 'install.sh'), 'utf8')
-    const checked = verifyReleaseFiles({ manifest: release, files, migrations, install: attached, template })
+    const windowsPath = path.join(extracted, 'install.ps1')
+    const windows = hasWindows ? {
+      template: readFileSync(path.join(tree, 'deploy', 'install.ps1'), 'utf8'),
+      install: existsSync(windowsPath) ? readFileSync(windowsPath, 'utf8') : undefined,
+    } : undefined
+    const checked = verifyReleaseFiles({ manifest: release, files, migrations, install: attached, template, windows })
     for (const error of checked.errors) problems.push(`${tag}: ${error}`)
   } catch (error) {
     problems.push(`${tag}: ${error.message}`)

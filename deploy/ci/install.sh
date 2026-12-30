@@ -4,6 +4,7 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_OS:-} == Linux ]] || exit 1
 umask 077
 tmp=$(mktemp -d)
+local_project=zentralocaltest
 # shellcheck source=deploy/ci/redact.sh
 source deploy/ci/redact.sh
 # On failure, show what the server parts said. Nothing is printed unless it can be redacted.
@@ -17,6 +18,12 @@ cleanup() {
       echo "== $name"
       docker logs --tail 20 "$name" 2>&1 | redact_server_secrets "$tmp/secrets" || true
     done
+  fi
+  if [[ -d $tmp/local ]]; then
+    docker ps -aq --filter "label=com.docker.compose.project=$local_project" | xargs -r docker rm -f
+    docker network ls -q --filter "label=com.docker.compose.project=$local_project" | xargs -r docker network rm
+    docker volume ls -q --filter "label=com.docker.compose.project=$local_project" | xargs -r docker volume rm
+    sudo rm -rf -- "$tmp/local"
   fi
   rm -rf "$tmp"
 }
@@ -37,6 +44,7 @@ FROM zentra-tools:ci
 COPY . /test/
 COPY cosign /usr/local/bin/cosign
 COPY zentra ./zentra
+COPY zentra-mac ./zentra-mac
 DOCKER
 browser() {
   if ! pnpm exec playwright test --config deploy/ci/playwright.config.ts "$@" >"$tmp/browser" 2>&1; then
@@ -103,3 +111,24 @@ delete_server "http://$INSTALL_IP"
 pinned_after=$(pinned_images)
 printf '%s\n' "$pinned_after"
 [[ $pinned_after == "$pinned_before" ]] || { echo 'The installer pulled a pinned image'; exit 1; }
+
+# Run the Darwin branch and its installed helper against Docker using the same release fixture.
+# Only the OS check and the release transport are substituted.
+mkdir -p "$tmp/local-bin"
+cat >"$tmp/local-bin/uname" <<'SH'
+#!/bin/sh
+if [ "$1" = -s ]; then echo Darwin; else exec /usr/bin/uname "$@"; fi
+SH
+chmod +x "$tmp/local-bin/uname"
+export ZENTRA_HOME="$tmp/local" ZENTRA_PROJECT="$local_project"
+export PATH="$tmp/local-bin:$PATH"
+sh "$INSTALL_SCRIPT" --port 18123 >"$tmp/local-output"
+grep -Fq 'http://localhost:18123' "$tmp/local-output"
+grep -Eq 'Setup code +[A-Z2-9-]{19}' "$tmp/local-output"
+curl --fail --silent --retry 5 --retry-connrefused http://localhost:18123/ -o /dev/null
+helper="$ZENTRA_HOME/bin/zentra"
+"$helper" status | grep -F 'http://localhost:18123'
+"$helper" backup
+"$helper" backup --list | grep -F manual
+"$helper" stop
+[[ -z $(docker ps -q --filter "label=com.docker.compose.project=$local_project") ]]

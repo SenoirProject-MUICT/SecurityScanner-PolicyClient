@@ -121,11 +121,14 @@ test('a failed install says the command can be run again', async () => {
   assert.match(failureText(error, 'install'), /^Zentra could not start the database\.\nThen run the same command again\./)
   assert.equal(failureText(error, 'command'), error.message)
 })
-test('the installer explains its options without changing anything', async () => {
+test('the installer explains the options for the current OS without changing anything', async () => {
   const { spawnSync } = await import('node:child_process')
   const result = spawnSync('sh', [new URL('../install.sh', import.meta.url).pathname, '--help'], { encoding: 'utf8' })
   assert.equal(result.status, 0, result.stderr)
-  for (const option of ['--address', '--https', '--yes', '--accept-no-encryption', '--accept-other-address']) {
+  const options = process.platform === 'darwin'
+    ? ['--port', 'Docker Desktop', 'OrbStack']
+    : ['--address', '--https', '--yes', '--accept-no-encryption', '--accept-other-address']
+  for (const option of options) {
     assert.ok(result.stdout.includes(option), option)
   }
 })

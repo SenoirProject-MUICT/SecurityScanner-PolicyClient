@@ -25,6 +25,12 @@ export function failureText(error, mode) {
 
 export function ownsCommand(text) {
   return text.startsWith('#!/bin/sh\n# Zentra server command\n')
+    || /^@echo off\r?\nrem Zentra server command\r?\n/.test(text)
+}
+
+export function writeCommand(file, text) {
+  const batch = file.endsWith('.cmd')
+  writeAtomic(file, batch ? text.replace(/\r?\n/g, '\r\n') : text, { mode: 0o755, syncDirectory: !batch })
 }
 
 // These files are mounted individually. Postgres opens them after dropping root.

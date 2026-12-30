@@ -6,7 +6,7 @@ import { checkFormat, fail, readFile, version } from './release.mjs'
 
 export const API_IDS = Object.freeze({ uid: 10001, gid: 10001 })
 
-export function writeAtomic(file, data, { mode = 0o600, keep = false, owner } = {}) {
+export function writeAtomic(file, data, { mode = 0o600, keep = false, owner, syncDirectory = true } = {}) {
   const dir = path.dirname(file)
   const temp = path.join(dir, '.' + randomUUID())
   const fd = fs.openSync(temp, 'wx', 0o600)
@@ -23,8 +23,10 @@ export function writeAtomic(file, data, { mode = 0o600, keep = false, owner } = 
       fs.linkSync(temp, file)
       fs.unlinkSync(temp)
     } else fs.renameSync(temp, file)
-    const parent = fs.openSync(dir, 'r')
-    try { fs.fsyncSync(parent) } finally { fs.closeSync(parent) }
+    if (syncDirectory) {
+      const parent = fs.openSync(dir, 'r')
+      try { fs.fsyncSync(parent) } finally { fs.closeSync(parent) }
+    }
   } finally {
     fs.rmSync(temp, { force: true })
   }

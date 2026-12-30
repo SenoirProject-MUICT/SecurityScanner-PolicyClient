@@ -11,6 +11,38 @@ It is for teams that keep AI agent skills or knowledge files on GitHub and want 
 
 [Get started](#get-started) · [Help pages](docs/help/scanner/README.md) · [API guide](docs/help/api/README.md)
 
+## Get started
+
+Start Docker, then paste the command for your platform. **The macOS and Windows installers arrive in the next release after v1.0.0.** Until then, the Linux installer and the [source setup](#run-from-source) are available.
+
+### macOS
+
+Start Docker Desktop or OrbStack and run this in Terminal.
+
+```sh
+curl -fsSLo install.sh https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases/latest/download/install.sh && sh install.sh
+```
+
+### Windows
+
+Start Docker Desktop with the WSL 2 engine in Linux container mode, then run this in PowerShell.
+
+```powershell
+& { $installer = Join-Path $env:TEMP 'zentra-install.ps1'; Invoke-WebRequest -UseBasicParsing -ErrorAction Stop 'https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases/latest/download/install.ps1' -OutFile $installer; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer }
+```
+
+On either desktop platform, open <http://localhost:8080> and enter the setup code printed in the terminal. See the [desktop installation and commands guide](docs/server/install.md#install-on-macos-or-windows).
+
+### Linux server
+
+Use Ubuntu 24.04 or 26.04, or Debian 12 or 13, with Docker Engine and Compose.
+
+```sh
+curl -fsSLo install.sh https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases/latest/download/install.sh && sudo sh install.sh
+```
+
+Choose your address and HTTPS settings when prompted. See the [server installation guide](docs/server/install.md#linux-server).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/security-review-dark.webp">
   <img src="docs/images/security-review-light.webp" alt="A security review in Zentra: the scanner's findings in two files on the left, and the Safe or Risky decision with severity and reason on the right. Sample data.">
@@ -92,7 +124,7 @@ Post workspace or platform announcements and event alerts to a Slack or Discord 
 
 ### Run it on a server
 
-One command installs Zentra on a Linux server. The Platform owner is told when an update is out and can update from the app or with `sudo zentra update`, which takes a backup first and rolls back if the update fails. Backups also run on a schedule. You can change the domain or HTTPS mode with `sudo zentra address`, or move an installation to another server. See [Run Zentra on a company server](docs/server/README.md).
+One command installs Zentra on a Linux server. The Platform owner is told when an update is out and can update from the app or with `sudo zentra update`, which takes a backup first and rolls back if the update fails. Backups also run on a schedule. You can change the domain or HTTPS mode with `sudo zentra address`, or move an installation to another server. See [Run Zentra on a company server](docs/server/install.md).
 
 ### Use it in Thai, on your computer, or your phone
 
@@ -117,20 +149,7 @@ Zentra has a full Thai interface and Thai help pages, currently behind the `thai
 
 The scanner lives in its own repository, [SecurityScanner-Scanner](https://github.com/SenoirProject-MUICT/SecurityScanner-Scanner). It runs as a GitHub Action in your repository, and Zentra reads its results. To connect the two, follow [Add the scanner to your repository](docs/help/scanner/README.md).
 
-## Get started
-
-### On a Linux server (recommended for teams)
-
-You need Ubuntu 24.04 or 26.04, or Debian 12 or 13, with Docker. You do not need to clone this repository.
-
-```sh
-curl -fsSLO https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases/latest/download/install.sh
-sudo sh install.sh
-```
-
-The installer asks for the address people will open and how to handle HTTPS: automatic Let’s Encrypt, your own certificate files, a self-signed certificate, a reverse proxy, or off. It sets up nightly backups. Afterwards, run `sudo zentra` for everyday tasks: `status`, `update`, `address`, `backup`, `restore`, `reset-owner` and `import`. The [server guide](docs/server/install.md) covers each step.
-
-### On your own computer
+## Run from source
 
 You need Git, Node.js 22.12 or newer, pnpm 10, Python 3.12 or newer, and Docker running. Allow about 4 GB of disk space.
 
@@ -146,7 +165,7 @@ The first run takes several minutes. Then open <http://localhost:5173> and enter
 
 | To | Read |
 | --- | --- |
-| Install on a company server | [Run Zentra on a company server](docs/server/README.md): [Install](docs/server/install.md), [Change the address](docs/server/address.md), [Update](docs/server/update.md), [Back up and restore](docs/server/backup.md) |
+| Install on a company server | [Run Zentra on a company server](docs/server/install.md): [Install](docs/server/install.md), [Change the address](docs/server/address.md), [Update](docs/server/update.md), [Back up and restore](docs/server/backup.md) |
 | Install on your computer, add teammates, connect GitHub, use a phone, stop or reset | [Install and run Zentra](docs/install.md) |
 | Update a local install to a new release | [Update Zentra](docs/updating.md) |
 | Run it for a team: security, Platform owner, rate limits, policy review | [Run Zentra for a team](docs/operating.md) |

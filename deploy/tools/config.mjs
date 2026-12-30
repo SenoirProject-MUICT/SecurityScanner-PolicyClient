@@ -59,12 +59,18 @@ function networkSettings(appSubnet, appRange, webIp) {
 }
 
 export function buildSettings({ address, connection, trustedProxy, webhooks = connection === 'auto',
-  bindAddress, appSubnet, appRange, webIp, defaultSni, ownTls, updateCheck, ...extra }) {
-  const { host, isIp } = parseAddress(address)
+  bindAddress, appSubnet, appRange, webIp, defaultSni, ownTls, updateCheck, localPort, ...extra }) {
+  // A Mac or Windows install: plain HTTP on localhost, published only on this computer.
+  const local = localPort !== undefined
+  if (local && (address !== 'localhost' || connection !== 'http' || !Number.isInteger(localPort)
+    || localPort < 1024 || localPort > 65535 || webhooks !== false || bindAddress !== undefined
+    || defaultSni !== undefined || ownTls !== undefined || trustedProxy !== undefined
+    || [appSubnet, appRange, webIp].some(value => value !== undefined))) fail('bad-setting')
+  const { host, isIp } = local ? { host: 'localhost', isIp: false } : parseAddress(address)
   const proxy = connection === 'proxy'
   const http = connection === 'http'
-  if (Object.keys(extra).length || !(isIp ? ['own', 'http'] : ['auto', 'own', 'files', 'proxy']).includes(connection)
-    || (http && isPublicIp(host)) || typeof webhooks !== 'boolean'
+  if (Object.keys(extra).length || !(local ? ['http'] : isIp ? ['own', 'http'] : ['auto', 'own', 'files', 'proxy']).includes(connection)
+    || (http && !local && isPublicIp(host)) || typeof webhooks !== 'boolean'
     || (updateCheck !== undefined && typeof updateCheck !== 'boolean')
     || (webhooks && ['own', 'http'].includes(connection))
     || (proxy ? !isIPv4(trustedProxy) || trustedProxy.startsWith('0.') || parseInt(trustedProxy, 10) >= 224
@@ -80,7 +86,7 @@ export function buildSettings({ address, connection, trustedProxy, webhooks = co
   }
   if (ownTls !== undefined && (connection !== 'own' || ownTls !== 'dual')) fail('bad-setting')
   const effectiveSni = defaultSni ?? (connection === 'own' ? host : undefined)
-  const site = (http ? 'http://' : 'https://') + host
+  const site = (http ? 'http://' : 'https://') + host + (local ? ':' + localPort : '')
   return {
     SITE_URL: site,
     ...(bindAddress && { ZENTRA_BIND_ADDRESS: bindAddress }),
@@ -92,6 +98,7 @@ export function buildSettings({ address, connection, trustedProxy, webhooks = co
     ...(effectiveSni && { ZENTRA_DEFAULT_SNI: effectiveSni }),
     ...(ownTls && { ZENTRA_OWN_TLS: ownTls }),
     ...(proxy && { ZENTRA_TRUSTED_PROXY: trustedProxy + '/32' }),
+    ...(local && { ZENTRA_LOCAL_PORT: String(localPort) }),
   }
 }
 
@@ -131,7 +138,8 @@ export function readSettings(dir) {
   const expected = buildSettings({
     bindAddress: data.ZENTRA_BIND_ADDRESS, appSubnet: data.ZENTRA_APP_SUBNET,
     appRange: data.ZENTRA_APP_RANGE, webIp: data.ZENTRA_WEB_IP,
-    address: data.SITE_URL, connection: data.ZENTRA_CONNECTION,
+    address: data.ZENTRA_LOCAL_PORT ? 'localhost' : data.SITE_URL, connection: data.ZENTRA_CONNECTION,
+    localPort: data.ZENTRA_LOCAL_PORT === undefined ? undefined : Number(data.ZENTRA_LOCAL_PORT),
     trustedProxy: data.ZENTRA_TRUSTED_PROXY?.replace(/\/32$/, ''),
     webhooks: data.ZENTRA_GITHUB_WEBHOOKS === 'true',
     updateCheck: data.ZENTRA_UPDATE_CHECK === 'true' ? true : (data.ZENTRA_UPDATE_CHECK === 'false' ? false : undefined),
