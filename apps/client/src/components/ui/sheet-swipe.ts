@@ -22,7 +22,7 @@ export function listenForSheetSwipe(popup: HTMLElement, close: () => void) {
 
   function start(target: EventTarget | null, point: Point) {
     if (!(target instanceof Element) || target.closest('[data-slot="sheet-content"]') !== popup) return false
-    if (!popup.hasAttribute('data-open') || target.closest(interactive) || target.closest('[data-sheet-legacy-swipe]')) return false
+    if (!popup.hasAttribute('data-open') || target.closest(interactive) || target.closest('[data-sheet-legacy-swipe], [data-sheet-swipe-ignore]')) return false
     if (!target.closest(grabHandle) && hasScrolled(target, popup)) return false
     drag = { start: point, height: popup.offsetHeight, samples: [point], active: false }
     return true

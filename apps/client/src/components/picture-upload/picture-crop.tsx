@@ -81,7 +81,7 @@ export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, followi
   const control = phone ? 'size-11' : undefined
 
   return <div className="pic-crop">
-    <div ref={boxRef} className="pic-box" data-behind={behind} data-shape={shape} onPointerDownCapture={touch} onWheelCapture={touch} onKeyDownCapture={(event) => { if (MOVES[event.key]) touch() }} onKeyDown={onKeyDown} inert={disabled || undefined}>
+    <div ref={boxRef} className="pic-box" data-sheet-swipe-ignore="" data-behind={behind} data-shape={shape} onPointerDownCapture={touch} onWheelCapture={touch} onKeyDownCapture={(event) => { if (MOVES[event.key]) touch() }} onKeyDown={onKeyDown} inert={disabled || undefined}>
       <div ref={box} className="pic-box-inner">
         {frame && <Cropper
           image={url}
