@@ -118,6 +118,13 @@ test.describe('Two-step sign-in: login challenge, re-enrollment, and public help
     await page.getByRole('button', { name: 'Sign in' }).click()
 
     await expect(page.getByRole('heading', { name: 'Check your authenticator' })).toBeVisible()
+    // Cancelling the MFA step must return an empty password field
+    await page.getByRole('button', { name: 'Cancel sign-in' }).click()
+    await expect(page.getByLabel('Password')).toHaveValue('')
+
+    await page.getByLabel('Password').fill('demo-password')
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await expect(page.getByRole('heading', { name: 'Check your authenticator' })).toBeVisible()
     await page.getByLabel(/Authenticator code/).fill('000000')
     await page.getByRole('button', { name: 'Verify' }).click()
     await expect(page.getByRole('alert')).toContainText('That code didn’t work')
@@ -139,6 +146,13 @@ test.describe('Two-step sign-in: login challenge, re-enrollment, and public help
     await page.getByLabel('Password').fill('demo-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
+    await expect(page.getByRole('heading', { name: 'Set up a new authenticator to open Zentra' })).toBeVisible()
+    // Signing out from mandatory re-enrollment must return an empty password field
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await expect(page.getByLabel('Password')).toHaveValue('')
+
+    await page.getByLabel('Password').fill('demo-password')
+    await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.getByRole('heading', { name: 'Set up a new authenticator to open Zentra' })).toBeVisible()
     await expect(page.getByRole('img', { name: 'QR code for authenticator app setup' })).toBeVisible()
     await page.getByLabel(/Authenticator code/).fill('123456')

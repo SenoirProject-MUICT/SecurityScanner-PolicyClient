@@ -175,6 +175,7 @@ export function LoginPage() {
             navigate(options?.openSecurity ? '/?settings=security' : redirectTo, { replace: true })
           }}
           onCancel={() => {
+            form.resetField('password', { defaultValue: '' })
             clearPendingSignIn()
             setMfaPending(null)
             setError('')
@@ -214,6 +215,7 @@ export function LoginPage() {
       }
     } catch (cause) {
       if (isMfaChallengeError(cause)) {
+        form.resetField('password', { defaultValue: '' })
         setPendingSignIn(cause.pending)
         setMfaPending(cause.pending)
         setError('')
