@@ -1,0 +1,12 @@
+.deleted-result-page { align-items: center; text-align: center; }
+.deleted-result-page h1 { margin: 10px 0 6px; color: var(--text-primary); font-size: clamp(28px, 4vw, 36px); font-weight: 650; letter-spacing: -0.03em; line-height: 1.12; overflow-wrap: anywhere; }
+.deleted-result-page .workspace-setup-lede { max-width: 48ch; margin: 0 0 10px; }
+.deleted-result-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; margin-top: 18px; }
+.deleted-result-actions a { display: inline-flex; min-height: 36px; align-items: center; color: var(--text-primary); font-size: var(--type-sm); font-weight: 500; text-decoration: underline; text-decoration-color: var(--border-control); text-underline-offset: 3px; }
+.deleted-result-actions a:hover { text-decoration-color: var(--text-primary); }
+.deleted-result-actions a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: var(--radius-item); }
+.deleted-result-actions button { min-height: 40px; }
+@media (max-width: 767px) {
+  .deleted-result-actions > * { flex: 1 1 auto; }
+  .deleted-result-actions a, .deleted-result-actions button { min-height: 44px; justify-content: center; }
+}

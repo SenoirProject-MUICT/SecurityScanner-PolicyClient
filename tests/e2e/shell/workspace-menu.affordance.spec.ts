@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { menuItem, navLink, profileMenuButton, quickSettingsButton, sidebarToggle, workspaceMenuButton } from '../support/sidebar'
+import { settleLayout } from '../support/settings'
 
 const longName = 'The Very Long Security Engineering Workspace Of The Platform Team'
 
@@ -21,6 +22,7 @@ const css = (locator: Locator, prop: string) => locator.evaluate((el, name) => g
 async function openDesktopMenu(page: Page) {
   await workspaceMenuButton(page).click()
   await expect(page.getByRole('menu')).toBeVisible()
+  await settleLayout(page)
 }
 
 test.skip(({ mode }) => mode !== 'mock', 'The shell is drawn by the mock client; no API is involved.')

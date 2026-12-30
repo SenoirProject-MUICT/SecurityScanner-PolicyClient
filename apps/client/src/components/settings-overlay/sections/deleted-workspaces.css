@@ -1,0 +1,42 @@
+/* Deleted workspaces list, restore result and the restore dialog. */
+.dw-section { display: grid; gap: 0; min-width: 0; }
+.dw-list { display: grid; }
+.dw-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 17px 0; border-top: 1px solid var(--border-default); flex-wrap: wrap; }
+.dw-row:last-child { border-bottom: 1px solid var(--border-default); }
+.dw-row-main { min-width: 0; flex: 1 1 220px; }
+.dw-row-main strong { display: block; color: var(--text-primary); font-size: var(--type-base); font-weight: 550; line-height: var(--leading-base); overflow-wrap: anywhere; }
+.dw-row-main p { margin: 4px 0 0; color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); overflow-wrap: anywhere; }
+.dw-row-side { display: flex; flex: 0 0 auto; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dw-restore-button { min-height: 36px; }
+.dw-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 20px; }
+.dw-link { display: inline-flex; min-height: 32px; align-items: center; color: var(--text-primary); font-size: var(--type-sm); font-weight: 500; text-decoration: underline; text-decoration-color: var(--border-control); text-underline-offset: 3px; }
+.dw-link:hover { text-decoration-color: var(--text-primary); }
+.dw-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: var(--radius-item); }
+.dw-result { display: grid; gap: 2px; }
+.dw-result-title { margin: 10px 0 0; color: var(--text-primary); font-size: 20px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.3; overflow-wrap: anywhere; }
+.dw-result-desc { margin: 6px 0 0; max-width: 60ch; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.dw-result .dw-row { margin-top: 18px; }
+.dw-skeleton-row { display: grid; gap: 8px; padding: 17px 0; border-top: 1px solid var(--border-default); }
+.dw-skeleton-title { width: 34%; height: 16px; border-radius: var(--radius-item); }
+.dw-skeleton-meta { width: 58%; height: 12px; border-radius: var(--radius-item); }
+
+.dw-dialog-form { display: grid; gap: 14px; }
+.dw-dialog-id { color: var(--text-primary); font-weight: 550; }
+.dw-dialog-body { margin: 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.dw-dialog-help { margin: 4px 0 0; color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); }
+.dw-restore-dialog[data-slot="dialog-content"] { width: min(480px, calc(100vw - 32px)); max-width: none; gap: 16px; padding: 24px; }
+.dw-restore-dialog [data-slot="dialog-title"] { color: var(--text-primary); font-size: 18px; font-weight: 550; }
+.dw-restore-dialog [data-slot="dialog-description"] { color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.dw-restore-dialog [data-slot="field-label"] { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
+.dw-restore-dialog input { height: 40px; }
+
+@media (max-width: 767px) {
+  .dw-row { gap: 10px; }
+  .dw-row-side { width: 100%; justify-content: space-between; }
+  .dw-restore-button { min-height: 44px; }
+  .dw-link { min-height: 44px; }
+  .dw-actions > button { flex: 1 1 auto; min-height: 44px; justify-content: center; }
+  .dw-restore-dialog[data-slot="dialog-content"] { top: auto; right: 0; bottom: 0; left: 0; width: 100%; max-width: none; max-height: 92dvh; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); translate: none; border-radius: var(--radius-surface) var(--radius-surface) 0 0; }
+  .dw-restore-dialog input { height: 44px; min-height: 44px; font-size: 16px; }
+  .dw-restore-dialog button { min-height: 44px; }
+}

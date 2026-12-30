@@ -1,6 +1,8 @@
 export { getLanguage } from './language.ts'
 export {
   browserTimeZone,
+  formatBangkokDate,
+  formatBangkokDateTime,
   formatDateNumeric,
   formatDateTimeNumeric,
   formatDayMonth,

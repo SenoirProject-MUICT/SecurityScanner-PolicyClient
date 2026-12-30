@@ -115,7 +115,8 @@
       "kept": "เก็บไว้ใน การตั้งค่า เซิร์ฟเวอร์",
       "open": "เปิด"
     },
-    "yourWorkspaceLower": "พื้นที่ทำงานของคุณ"
+    "yourWorkspaceLower": "พื้นที่ทำงานของคุณ",
+    "deletedWorkspaces": "พื้นที่ทำงานที่ถูกลบ"
   },
   "shellCards": {
     "setup": {
@@ -416,7 +417,9 @@
       "statusCantUse": "ใช้ไม่ได้",
       "statusCantSend": "ส่งไม่ได้"
     },
-    "loadingAria": "กำลังโหลดพื้นที่ทำงานของคุณ"
+    "loadingAria": "กำลังโหลดพื้นที่ทำงานของคุณ",
+    "deletedWorkspaces": "พื้นที่ทำงานที่ถูกลบ",
+    "deletedHint": "คุณยังกู้คืนพื้นที่ทำงานที่คุณเป็นเจ้าของได้ภายใน 30 วัน"
   },
   "auth": {
     "layout": {

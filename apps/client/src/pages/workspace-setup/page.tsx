@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { AlertCircle, ArrowLeft, ArrowRight, LogOut } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -91,6 +91,7 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
         </div>
       </>}
       <p className="workspace-setup-account">{t('workspaces.signedInAs', { email: user?.email ?? '' })} · <button type="button" className="workspace-setup-signout" disabled={isSigningOut} onClick={() => void handleSignOut()}>{isSigningOut ? t('workspaces.setup.signingOut') : t('workspaces.setup.signOut')}</button></p>
+      <p className="workspace-setup-account workspace-setup-deleted-row"><Link className="workspace-setup-deleted" to={{ search: '?settings=deleted-workspaces' }}>{t('workspaces.deletedWorkspaces')}</Link> · {t('workspaces.deletedHint')}</p>
     </section>
   </main>
 }

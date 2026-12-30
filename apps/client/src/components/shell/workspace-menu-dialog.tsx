@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
-import { ArrowUpRight, Check, ChevronsUpDown, CircleHelp, History, KeyRound, LayoutGrid, Settings, UserPlus } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronsUpDown, CircleHelp, History, KeyRound, LayoutGrid, Settings, Trash2, UserPlus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { bannerIcon } from '@/libs/picture'
 import { helpLinkProps } from '@/components/shell/help-link'
@@ -171,6 +171,9 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
         <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to="/" onClick={closeDrawer} />}>
           <LayoutGrid aria-hidden="true" strokeWidth={1.75} />{t('shell.allWorkspaces')}
         </DropdownMenuLinkItem>
+        <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to={{ search: '?settings=deleted-workspaces' }} onClick={closeDrawer} />}>
+          <Trash2 aria-hidden="true" strokeWidth={1.75} />{t('shell.deletedWorkspaces')}
+        </DropdownMenuLinkItem>
       </DropdownMenuContent>
     </DropdownMenu>
     <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} workspaceName={workspaceName} busy={isMutating} inviteEmail={inviteEmail} createInvite={createEmailInvite} rotateInvite={rotateEmailInvite} onEmailUnavailable={() => { void refetch() }} />
@@ -261,6 +264,9 @@ function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, worksp
     </NavLink>}
     <NavLink className="shell-sheet-row" to="/" onClick={closeDrawer}>
       <LayoutGrid aria-hidden="true" strokeWidth={1.75} />{t('shell.allWorkspaces')}
+    </NavLink>
+    <NavLink className="shell-sheet-row" to={{ search: '?settings=deleted-workspaces' }} onClick={closeDrawer}>
+      <Trash2 aria-hidden="true" strokeWidth={1.75} />{t('shell.deletedWorkspaces')}
     </NavLink>
   </div>
 }

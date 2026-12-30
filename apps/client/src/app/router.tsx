@@ -26,6 +26,8 @@ import { SetupGate } from '@/components/setup/setup-gate'
 import { LanguageSync } from '@/components/language-sync'
 import { MaintenancePage } from '@/components/maintenance/maintenance-page'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
+import { DeletedWorkspaceResultPage } from '@/pages/deleted-workspace-result/page'
+import { useDeletedWorkspaceResultStore } from '@/stores/deleted-workspace-result-store'
 import { markdownRoutes } from '@/pages/help/markdown-routes'
 import { helpHome } from '@/pages/help/help-menu'
 import { HelpLoading, HelpPageError } from '@/pages/help/help-states'
@@ -53,6 +55,7 @@ const router = createBrowserRouter([
   { path: '/confirm-email', lazy: async () => ({ Component: (await import('@/pages/confirm-email/page')).ConfirmEmailPage }) },
   { path: '/invite', lazy: async () => ({ Component: (await import('@/pages/invite/page')).InvitePage }) },
   { path: '/maintenance', element: <MaintenancePage standalone /> },
+  { path: '/account-deleted', lazy: async () => ({ Component: (await import('@/pages/account-deleted/page')).AccountDeletedPage }) },
   { element: <ProtectedLayout />, children: [
     { index: true, element: null },
     { path: ':workspaceId', element: <AppShell />, children: [
@@ -212,6 +215,7 @@ function ProtectedLayout() {
   const setAccessNotice = useWorkspaceStore((state) => state.setAccessNotice)
   const location = useLocation()
   const navigate = useNavigate()
+  const justDeletedWorkspace = useDeletedWorkspaceResultStore((state) => state.justDeleted)
   const routeWorkspaceId = useMatches().map((match) => match.params.workspaceId).find(Boolean) ?? ''
   const reduceMotion = useReducedMotion()
   const routeWorkspaceExists = workspaces.some((workspace) => workspace.id === routeWorkspaceId)
@@ -330,7 +334,7 @@ function ProtectedLayout() {
         that overlay scroll with the page. Drop the resting transform once the scale-in has
         finished, so the frame keeps covering the strip above the sticky top bar. */}
     <motion.div key={loaderVisible ? 'workspace-loading' : accessDenied ? 'workspace-access-denied' : workspaceLoadError ? 'workspace-error' : workspaceState} className="workspace-transition" transformTemplate={({ scale }, generated) => (scale === 1 ? 'none' : generated)} initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.985 }} transition={{ duration: reduceMotion ? 0.12 : 0.24, ease: [0.23, 1, 0.32, 1] }}>
-      {loaderVisible ? <WorkspaceLoading onSettled={handleLoaderSettled} hidden={loaderHidden} /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceLoadError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceLoadError} accessNotice={accessNotice} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} accessNotice={accessNotice} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} leaveWorkspace={leaveMembership} isMutating={isMutating} /> : <Outlet />}
+      {loaderVisible ? <WorkspaceLoading onSettled={handleLoaderSettled} hidden={loaderHidden} /> : justDeletedWorkspace ? <DeletedWorkspaceResultPage /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceLoadError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceLoadError} accessNotice={accessNotice} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} accessNotice={accessNotice} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} leaveWorkspace={leaveMembership} isMutating={isMutating} /> : <Outlet />}
     </motion.div>
   </AnimatePresence>
   {user && <><SettingsOverlay /><WhatsNewHost /></>}

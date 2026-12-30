@@ -10,8 +10,8 @@ test.describe('Account settings accessibility', () => {
 
     await expect(page.getByRole('tabpanel').getByRole('heading', { level: 2 })).toHaveCount(1)
     await expect(page.getByRole('tabpanel').getByRole('heading', { level: 2, name: 'Account', exact: true })).toBeVisible()
-    for (const name of ['Profile', 'Sign-in', 'Where you’re signed in']) await expect(page.getByRole('region', { name })).toBeVisible()
-    await expect(page.getByRole('tabpanel').locator('section[aria-labelledby]')).toHaveCount(3)
+    for (const name of ['Profile', 'Sign-in', 'Where you’re signed in', 'Danger zone']) await expect(page.getByRole('region', { name })).toBeVisible()
+    await expect(page.getByRole('tabpanel').locator('section[aria-labelledby]')).toHaveCount(4)
 
     const upload = page.getByRole('button', { name: 'Upload photo', exact: true })
     await expect(upload).toHaveAccessibleDescription('PNG, JPEG or WebP, up to 10 MB.')

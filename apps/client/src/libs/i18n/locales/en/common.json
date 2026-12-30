@@ -115,7 +115,8 @@
       "kept": "Kept in Settings, Server",
       "open": "Open"
     },
-    "yourWorkspaceLower": "your workspace"
+    "yourWorkspaceLower": "your workspace",
+    "deletedWorkspaces": "Deleted workspaces"
   },
   "shellCards": {
     "setup": {
@@ -416,7 +417,9 @@
       "statusCantUse": "Can’t use",
       "statusCantSend": "Can’t send"
     },
-    "loadingAria": "Loading your workspaces"
+    "loadingAria": "Loading your workspaces",
+    "deletedWorkspaces": "Deleted workspaces",
+    "deletedHint": "You can still restore workspaces you own for 30 days."
   },
   "auth": {
     "layout": {

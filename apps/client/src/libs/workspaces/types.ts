@@ -105,6 +105,9 @@ export type AcceptedEmailInvite = {
 
 export type CreatedWorkspaceJoinCode = WorkspaceJoinCode & { code: string }
 
+/** What the server says after moving a workspace to Deleted workspaces for 30 days. */
+export type DeletedWorkspaceMove = { deletedAt: string; purgeAfter: string; revision: number }
+
 /** Roles a role change may grant. A second owner only ever appears through transferring ownership. */
 export type AssignableRole = Exclude<WorkspaceRole, 'owner'>
 
@@ -113,7 +116,7 @@ export type WorkspaceMemberService = {
   createWorkspace(name: string): Promise<string>
   joinWorkspace(code: string): Promise<string | undefined>
   updateWorkspace(workspaceId: string, name: string): Promise<void>
-  deleteWorkspace(workspaceId: string): Promise<void>
+  deleteWorkspace(workspaceId: string, workspaceName?: string): Promise<DeletedWorkspaceMove>
   /** Remove only the signed-in member's own membership. The owner is refused. */
   leaveWorkspace(workspaceId: string): Promise<void>
   uploadBanner(workspaceId: string, files: BannerFiles, options?: BannerUploadOptions): Promise<WorkspaceBanner>

@@ -8,6 +8,7 @@ export type {
   BannerFiles,
   BannerUploadOptions,
   CreatedWorkspaceJoinCode,
+  DeletedWorkspaceMove,
   EmailInvite,
   EmailInviteDelivery,
   EmailInviteDeliveryState,

@@ -84,6 +84,6 @@ test.describe('Audit log states', () => {
     const { workspaceId } = await openMockWorkspace(page)
     await page.goto(`/${workspaceId}/workspace-management?section=danger`)
     await page.getByRole('button', { name: /Delete workspace/ }).first().click()
-    await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).toContainText('The audit log entries are kept on the server, but nobody can open them in Zentra.')
+    await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).toContainText('Audit records are kept.')
   })
 })

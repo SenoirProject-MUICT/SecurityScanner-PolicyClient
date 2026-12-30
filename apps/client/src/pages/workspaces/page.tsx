@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Building2, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, Search, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -132,6 +132,9 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
       {isPhone && search}
 
       <WorkspaceList workspaces={workspaces} query={query} onClearQuery={() => setQuery('')} isLoading={isLoading} onOpen={enterWorkspace} leaveWorkspace={leaveWorkspace} onCreate={startCreate} onJoin={() => setJoinOpen(true)} onOpenSettings={(workspaceId, section) => { enterWorkspace(workspaceId); navigate(withWorkspaceId(`/workspace-management?section=${section}`, workspaceId)) }} />
+      <div className="wsl-deleted-link">
+        <Link to={{ search: '?settings=deleted-workspaces' }}><Trash2 aria-hidden="true" />{t('workspaces.deletedWorkspaces')}</Link>
+      </div>
     </motion.section>}
     </AnimatePresence>
     </div>

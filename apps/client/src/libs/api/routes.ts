@@ -18,6 +18,10 @@ export const ApiRoute = {
     refresh: '/auth/refresh',
     inspectEmailInvite: '/auth/email-invites/inspect',
     acceptEmailInvite: '/auth/email-invites/accept',
+    accountDeletion: '/auth/me/account-deletion',
+    accountDeletionConfirmation: '/auth/me/account-deletion/confirmation',
+    accountDeletionAccept: '/auth/me/account-deletion',
+    accountDeletionStatus: '/auth/account-deletion-status',
   },
   setup: {
     state: '/setup',
@@ -123,6 +127,8 @@ export const ApiRoute = {
     ownershipOfferDecline: (id: string) => `/me/ownership-offer/${encodeURIComponent(id)}/decline`,
   },
   workspaces: {
+    deleted: '/workspaces/deleted',
+    restore: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/restore`,
     overview: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/overview`,
     overviewDates: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/overview/dates`,
     banner: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/banner`,

@@ -1552,6 +1552,10 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .workspace-access-actions .workspace-check-access { border-color: #a9b9ad; background-color: var(--surface-hover); color: var(--text-primary); font-weight: 500; }
 .workspace-access-actions .workspace-check-access:hover { border-color: var(--action-hover-border); background-color: var(--action-selected-surface); color: var(--text-primary); }
 .workspace-setup-account { margin: 20px 0 0; color: var(--text-muted); font-size: 11px; }
+.workspace-setup-deleted-row { margin-top: 8px; }
+.workspace-setup-deleted { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.workspace-setup-deleted:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: var(--radius-item); }
+@media (max-width: 767px) { .workspace-setup-deleted { display: inline-flex; min-height: 44px; align-items: center; } }
 
 .workspace-manager-page { min-height: 100vh; min-height: 100svh; padding: 0 28px 64px; background: radial-gradient(ellipse at 50% 0%, rgba(86, 139, 107, .08), transparent 42%), #f5f7f4; color: var(--text-primary); }
 .workspace-manager-topbar { position: relative; z-index: var(--z-sticky); min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 18px; max-width: 1120px; margin: 0 auto; border-bottom: 1px solid var(--border-default); }

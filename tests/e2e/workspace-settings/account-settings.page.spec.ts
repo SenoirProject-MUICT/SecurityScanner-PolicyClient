@@ -11,7 +11,7 @@ test.describe('account settings', () => {
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     await expect(dialog.getByRole('heading', { level: 2, name: 'Account', exact: true })).toBeVisible()
     await expect(dialog.getByText('Your profile and how you sign in. Changes apply in every workspace.')).toBeVisible()
-    await expect(page.getByText('YOUR ACCOUNT')).toHaveCount(0)
+    await expect(page.getByText('YOUR ACCOUNT', { exact: true })).toHaveCount(0)
   })
 
   test('keeps developer .env instructions out of a production build @regression', async ({ team, mode }) => {

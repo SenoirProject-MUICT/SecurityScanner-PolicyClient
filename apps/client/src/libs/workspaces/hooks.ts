@@ -67,11 +67,11 @@ export function useWorkspaces() {
   const updateMutation = useMutation({ mutationKey: workspaceMutationKeys.update(), mutationFn: ({ workspaceId, name }: { workspaceId: string; name: string }) => updateWorkspace(workspaceId, name), onSuccess: () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') }) })
   const deleteMutation = useMutation({
     mutationKey: workspaceMutationKeys.delete(),
-    mutationFn: async (workspaceId: string) => {
-      await deleteWorkspace(workspaceId)
-      return workspaceId
+    mutationFn: async ({ workspaceId, workspaceName }: { workspaceId: string; workspaceName?: string }) => {
+      const moved = await deleteWorkspace(workspaceId, workspaceName)
+      return { workspaceId, ...moved }
     },
-    onSuccess: async (workspaceId) => {
+    onSuccess: async ({ workspaceId }) => {
       if (selectedWorkspaceId === workspaceId) {
         leaveWorkspace()
         resetSelection()
@@ -120,7 +120,7 @@ export function useWorkspaces() {
     createWorkspace: (name: string, open?: OpenWorkspace) => createMutation.mutateAsync({ name, open }),
     joinWorkspace: (code: string, open?: OpenWorkspace) => joinMutation.mutateAsync({ code, open }),
     updateWorkspace: (workspaceId: string, name: string) => updateMutation.mutateAsync({ workspaceId, name }),
-    deleteWorkspace: deleteMutation.mutateAsync,
+    deleteWorkspace: (workspaceId: string, workspaceName?: string) => deleteMutation.mutateAsync({ workspaceId, workspaceName }),
     leaveWorkspace: leaveMutation.mutateAsync,
     isLeaving: leaveMutation.isPending,
     uploadBanner: (workspaceId: string, files: BannerFiles, options?: BannerUploadOptions) => uploadBannerMutation.mutateAsync({ workspaceId, files, options }),

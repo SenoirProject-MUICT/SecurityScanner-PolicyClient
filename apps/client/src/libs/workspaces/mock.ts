@@ -19,7 +19,7 @@ const mockEmailSettingsKey = 'zentra.mock.platform.email'
 const mockInviteLimitKey = 'zentra.mock.email-invites.limit'
 const mockInviteConflictKey = 'zentra.mock.email-invites.conflict'
 const mockInviteEmailFailKey = 'zentra.mock.email-invites.fail'
-type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean; bannerUrl?: string; bannerIconUrl?: string; bannerPlaceholder?: string }
+type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean; bannerUrl?: string; bannerIconUrl?: string; bannerPlaceholder?: string; lifecycleState?: 'active' | 'deleted' | 'purging'; deletedAt?: string; purgeAfter?: string; lifecycleRevision?: number; hasIntegrations?: boolean }
 type MockJoinCode = WorkspaceJoinCode & { codeHash: string; code?: string }
 type MockMember = WorkspaceMember & { invitedBy?: string }
 type MockEmailInvite = EmailInvite & { digest: string; creatorName?: string; creatorId?: string | null }
@@ -29,9 +29,12 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
   async listWorkspaces(user) {
     await simulateMockLoading('workspaces')
     const data = readData()
-    const active = data.members.filter((member) => member.userId === user.id && member.status === 'active')
+    // Deleted workspaces stay in storage for 30 days but are not active memberships.
+    const activeWorkspaceIds = new Set(data.workspaces.filter((workspace) => (workspace.lifecycleState ?? 'active') === 'active').map((workspace) => workspace.id))
+    const memberships = data.members.filter((member) => member.userId === user.id && activeWorkspaceIds.has(member.workspaceId))
+    const active = memberships.filter((member) => member.status === 'active')
     // A pending invitation is not a membership yet; it must not hide the setup screen.
-    if (!active.length && data.members.some((member) => member.userId === user.id && member.status !== 'invited')) throw new WorkspaceAccessDeniedError()
+    if (!active.length && memberships.some((member) => member.status !== 'invited')) throw new WorkspaceAccessDeniedError()
     // A new user has no workspace yet; return none so the app shows workspace setup.
     if (!active.length) return []
     if (!active.some((member) => member.isDefault)) {
@@ -46,10 +49,11 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     if (!user) throw new Error('Sign in before creating a workspace.')
     const data = readData()
     const now = new Date().toISOString()
-    const hasWorkspace = data.members.some((member) => member.userId === user.id && member.status === 'active')
+    const activeWorkspaceIds = new Set(data.workspaces.filter((workspace) => (workspace.lifecycleState ?? 'active') === 'active').map((workspace) => workspace.id))
+    const hasWorkspace = data.members.some((member) => member.userId === user.id && member.status === 'active' && activeWorkspaceIds.has(member.workspaceId))
     const workspaceId = hasWorkspace ? `mock-workspace-${crypto.randomUUID()}` : getMockWorkspaceId(user.id)
     const workspace: MockWorkspace = { id: workspaceId, name: name.trim(), createdAt: now }
-    const isDefault = !data.members.some((member) => member.userId === user.id && member.status === 'active' && member.isDefault)
+    const isDefault = !data.members.some((member) => member.userId === user.id && member.status === 'active' && member.isDefault && activeWorkspaceIds.has(member.workspaceId))
     const owner: WorkspaceMember = { id: `mock-membership-${hash(`${workspaceId}:${user.id}`)}`, workspaceId, userId: user.id, email: user.email, name: user.name, role: 'owner', status: 'active', isDefault, createdAt: now }
     data.workspaces.push(workspace)
     data.members.push(owner)
@@ -97,20 +101,37 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     if (own.isDefault && next) next.isDefault = true
     writeData(data)
   },
-  async deleteWorkspace(workspaceId) {
-    await simulateMockLoading()
+  async deleteWorkspace(workspaceId, workspaceName) {
+    await simulateMockLoading('workspace-delete')
     const data = readData()
     requireAdmin(data, workspaceId)
-    data.workspaces = data.workspaces.filter((item) => item.id !== workspaceId)
-    data.members = data.members.filter((item) => item.workspaceId !== workspaceId)
+    const workspace = data.workspaces.find((item) => item.id === workspaceId)
+    if (!workspace) throw new Error('This workspace could not be found.')
+    if (workspaceName !== undefined && workspaceName !== workspace.name) {
+      throw new ApiError('Type the exact workspace name to confirm deletion.', 422, { code: 'confirmation_mismatch' })
+    }
+    if (workspace.lifecycleState === 'deleted' || workspace.lifecycleState === 'purging') {
+      return {
+        deletedAt: workspace.deletedAt ?? new Date().toISOString(),
+        purgeAfter: workspace.purgeAfter ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        revision: workspace.lifecycleRevision ?? 2,
+      }
+    }
+    // 30-day soft delete: the workspace, its data and members stay for restore.
+    const now = Date.now()
+    const deletedAt = new Date(now).toISOString()
+    const purgeAfter = new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString()
+    workspace.lifecycleState = 'deleted'
+    workspace.deletedAt = deletedAt
+    workspace.purgeAfter = purgeAfter
+    workspace.lifecycleRevision = (workspace.lifecycleRevision ?? 1) + 1
+    for (const member of data.members) {
+      if (member.workspaceId === workspaceId) member.isDefault = false
+    }
     data.joinCodes = data.joinCodes.filter((item) => item.workspaceId !== workspaceId)
     data.emailInvites = data.emailInvites.filter((item) => item.workspaceId !== workspaceId)
     writeData(data)
-    removeWorkspaceRows('policy-desk.policies.v2', workspaceId)
-    removeWorkspaceRows('policy-desk.policies.v1', workspaceId)
-    removeWorkspaceRows('policy-desk.activity.v1', workspaceId)
-    removeWorkspaceRows('policy-desk.labels.v1', workspaceId)
-    removeWorkspaceRows('policy-desk.approval-history.v1', workspaceId)
+    return { deletedAt, purgeAfter, revision: workspace.lifecycleRevision }
   },
   async uploadBanner(workspaceId, files, { signal, onProgress } = {}) {
     requireAdmin(readData(), workspaceId)
@@ -559,15 +580,6 @@ export function mockTokenDigest(token: string): string {
 function writeData(data: MockData) {
   try { window.localStorage.setItem(storageKey, JSON.stringify(data)) }
   catch { throw new Error('Your browser could not save workspace members. Check its storage settings and try again.') }
-}
-function removeWorkspaceRows(key: string, workspaceId: string) {
-  try {
-    const stored = window.localStorage.getItem(key)
-    if (!stored) return
-    const rows: unknown = JSON.parse(stored)
-    if (!Array.isArray(rows)) return
-    window.localStorage.setItem(key, JSON.stringify(rows.filter((row) => !row || typeof row !== 'object' || (row as { workspaceId?: unknown }).workspaceId !== workspaceId)))
-  } catch { throw new Error('Could not remove all local workspace data. Try again.') }
 }
 function hash(value: string) { let result = 2166136261; for (const character of value) result = Math.imul(result ^ character.charCodeAt(0), 16777619); return (result >>> 0).toString(36) }
 
