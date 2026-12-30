@@ -4,7 +4,6 @@ import { uniqueId } from './fixtures'
 export const DAY_MS = 86_400_000
 const AUTH_KEY = 'policy-desk.mock-auth.v1'
 const WORKSPACE_KEY = 'policy-desk.mock-workspaces.v1'
-const KEY_STORE = 'policy-desk.integration-metadata.v1'
 
 export type SeedWorkspace = {
   name: string
@@ -20,8 +19,6 @@ export type SeedWorkspace = {
 
 type SeedOptions = {
   workspaces?: SeedWorkspace[]
-  /** Active API keys created by the signed-in person, for the impact summary. */
-  keys?: number
   platformOwner?: boolean
   /** Navigate here after seeding (a path on this app, e.g. "/?settings=account"). */
   path?: string
@@ -54,21 +51,8 @@ export async function seedMockAccountSafety(page: Page, options: SeedOptions = {
     if (workspace.hasIntegrations) record.hasIntegrations = true
     return { record, members }
   })
-  const apiKeys = Array.from({ length: options.keys ?? 0 }, (_, index) => ({
-    id: `key-${index}-${uniqueId()}`,
-    workspaceId: String(rows[0]?.record.id ?? `mock-workspace-${uniqueId()}`),
-    name: `CI key ${index + 1}`,
-    prefix: `zk_${index}`,
-    scopes: ['policies:read'],
-    createdBy: user.id,
-    createdAt: new Date(now - DAY_MS).toISOString(),
-    lastUsedAt: null,
-    expiresAt: new Date(now + 30 * DAY_MS).toISOString(),
-    revokedAt: null,
-  }))
-
   await page.goto('/login')
-  await page.evaluate(({ authKey, workspaceKey, keyStore, user, rows, apiKeys, platformOwner }) => {
+  await page.evaluate(({ authKey, workspaceKey, user, rows, platformOwner }) => {
     localStorage.setItem(authKey, JSON.stringify(user))
     localStorage.setItem(workspaceKey, JSON.stringify({
       workspaces: rows.map((row) => row.record),
@@ -76,9 +60,8 @@ export async function seedMockAccountSafety(page: Page, options: SeedOptions = {
       joinCodes: [],
       emailInvites: [],
     }))
-    localStorage.setItem(keyStore, JSON.stringify(apiKeys))
     if (platformOwner) localStorage.setItem('zentra.mock.setup.owner', user.id)
-  }, { authKey: AUTH_KEY, workspaceKey: WORKSPACE_KEY, keyStore: KEY_STORE, user, rows, apiKeys, platformOwner: options.platformOwner ?? false })
+  }, { authKey: AUTH_KEY, workspaceKey: WORKSPACE_KEY, user, rows, platformOwner: options.platformOwner ?? false })
   if (options.path) await page.goto(options.path)
   return { ids, user }
 }

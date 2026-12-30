@@ -2,6 +2,7 @@ import { expect, test } from '../support/fixtures'
 import { horizontalOverflow } from '../support/app'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { seedMockAccountSafety } from '../support/mock-account-safety'
+import { makeKey, seedApiKeys } from '../support/api-keys'
 import { settleLayout } from '../support/settings'
 
 test.skip(({ mode }) => mode !== 'mock', 'Delete my account is drawn by the mock client.')
@@ -33,11 +34,12 @@ async function deleteAccountThroughDialogs(page: import('@playwright/test').Page
 
 test.describe('Delete my account', () => {
   test('shows the impact summary and deletes the account, ending the session @smoke', async ({ page }) => {
-    await seedMockAccountSafety(page, {
-      workspaces: [{ name: 'Atlas', owned: false }],
-      keys: 2,
-      path: '/?settings=account',
-    })
+    const seeded = await seedMockAccountSafety(page, { workspaces: [{ name: 'Atlas', owned: false }] })
+    await seedApiKeys(page, [
+      makeKey(seeded.ids.Atlas, { id: 'key-one', name: 'CI key 1' }),
+      makeKey(seeded.ids.Atlas, { id: 'key-two', name: 'CI key 2' }),
+    ])
+    await page.goto('/?settings=account')
     await openDeleteFlow(page)
     const content = page.getByRole('tabpanel')
     await expect(content.getByText('Your account will be deleted and you will be signed out on every device. There’s no waiting period or undo.')).toBeVisible()
