@@ -37,9 +37,9 @@
     "test:visual:update": "node scripts/visual-tests.mjs --update"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.11.0",
-    "@playwright/test": "1.56.1",
-    "nx": "24.1.1",
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "nx": "24.2.1",
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0",
     "remark-rehype": "11.1.2",
