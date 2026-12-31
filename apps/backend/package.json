@@ -9,6 +9,6 @@
     "api:run": "node ../../scripts/run-backend.mjs run"
   },
   "devDependencies": {
-    "supabase": "3.5.0"
+    "supabase": "3.8.0"
   }
 }
