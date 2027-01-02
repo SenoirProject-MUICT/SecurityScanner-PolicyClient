@@ -1,0 +1,82 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e7]:
+      - banner [ref=e8]:
+        - generic [ref=e9]:
+          - button [ref=e10]:
+            - img
+            - generic [ref=e11]: Toggle Sidebar
+          - navigation [ref=e12]:
+            - list [ref=e13]:
+              - listitem [ref=e14]:
+                - link [ref=e15] [cursor=pointer]:
+                  - /url: /mock-workspace-c538df34
+                  - text: E2E workspace
+              - listitem [ref=e16]:
+                - img [ref=e17]
+              - listitem [ref=e19]:
+                - link [disabled] [ref=e20]: Policies
+        - button [ref=e22] [cursor=pointer]:
+          - img [ref=e23]
+        - button [ref=e26]:
+          - img [ref=e27]
+      - main [ref=e31]:
+        - generic [ref=e33]:
+          - generic [ref=e34]:
+            - generic [ref=e35]:
+              - heading [level=1] [ref=e36]: Policies
+              - generic [ref=e37]:
+                - text: "1"
+                - generic [ref=e38]: policy
+            - button [ref=e39]:
+              - img
+          - generic [ref=e40]:
+            - generic [ref=e41]:
+              - navigation [ref=e42]:
+                - button [ref=e43] [cursor=pointer]: All policies
+                - button [ref=e44] [cursor=pointer]: Your turn
+              - radiogroup [ref=e45]:
+                - radio [checked] [ref=e46] [cursor=pointer]: List
+                - radio [ref=e47] [cursor=pointer]: Calendar
+            - generic [ref=e48]:
+              - generic [ref=e49]:
+                - img [ref=e50]
+                - generic [ref=e53]: Search policies
+                - textbox [ref=e54]:
+                  - /placeholder: Search
+              - button [ref=e55]:
+                - img
+                - generic [ref=e56]: Filter
+          - feed [ref=e57]:
+            - link [ref=e58] [cursor=pointer]:
+              - generic [ref=e59]:
+                - generic [ref=e60]: Swipe policy
+                - generic [ref=e62]:
+                  - img [ref=e63]
+                  - generic [ref=e72]: Draft
+                - generic [ref=e73]:
+                  - generic [ref=e74]:
+                    - generic [ref=e77]: AA
+                    - generic [ref=e78]: Alex Admin
+                  - generic [ref=e80]: edited today
+              - button [ref=e82]:
+                - img [ref=e83]
+    - region "Notifications alt+T"
+  - dialog "Swipe policy" [active] [ref=e90]:
+    - generic [ref=e92]:
+      - heading "Swipe policy" [level=2] [ref=e93]
+      - generic [ref=e95]:
+        - img
+        - text: Draft
+    - generic [ref=e96]:
+      - button "Edit policy" [ref=e97] [cursor=pointer]:
+        - img [ref=e98]
+        - text: Edit policy
+      - button "Delete policy" [ref=e101] [cursor=pointer]:
+        - img [ref=e102]
+        - text: Delete policy
+    - button "Cancel" [ref=e106]
+```

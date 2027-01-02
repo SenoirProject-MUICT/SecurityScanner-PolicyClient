@@ -1,0 +1,221 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e7]:
+      - banner [ref=e8]:
+        - generic [ref=e9]:
+          - button [ref=e10]:
+            - img
+            - generic [ref=e11]: Toggle Sidebar
+          - navigation [ref=e12]:
+            - list [ref=e13]:
+              - listitem [ref=e14]:
+                - link [ref=e15] [cursor=pointer]:
+                  - /url: /mock-workspace-71d6de67
+                  - text: E2E workspace
+              - listitem [ref=e16]:
+                - img [ref=e17]
+              - listitem [ref=e19]:
+                - link [disabled] [ref=e20]: Repository
+        - button [ref=e22] [cursor=pointer]:
+          - img [ref=e23]
+        - button [ref=e26]:
+          - img [ref=e27]
+      - main [ref=e31]:
+        - generic [ref=e33]:
+          - generic [ref=e34]:
+            - generic [ref=e35]:
+              - heading [level=1] [ref=e38]: Repository
+              - generic [ref=e39]:
+                - generic [ref=e40]:
+                  - button [ref=e41]:
+                    - img
+                    - generic [ref=e42]: Synced a few seconds ago
+                  - button [ref=e43]:
+                    - img
+                - button [ref=e44]:
+                  - img
+                  - generic [ref=e45]:
+                    - text: Add
+                    - generic [ref=e46]: repositories
+            - generic [ref=e47]: 5 open pull requests across 3 repositories.
+          - generic [ref=e48]:
+            - tablist [ref=e49]:
+              - tab [ref=e50] [cursor=pointer]:
+                - text: Repositories
+                - generic [ref=e51]: "3"
+              - tab [selected] [ref=e52] [cursor=pointer]:
+                - text: Open
+                - generic [ref=e53]:
+                  - text: "5"
+                  - generic [ref=e54]: pull requests
+              - tab [ref=e55] [cursor=pointer]:
+                - text: Merged
+                - generic [ref=e56]:
+                  - text: "1"
+                  - generic [ref=e57]: pull request
+            - tabpanel [ref=e58]:
+              - generic [ref=e59]:
+                - generic [ref=e60]:
+                  - generic [ref=e61]:
+                    - img
+                    - searchbox [ref=e62]
+                  - button [expanded] [ref=e63]:
+                    - img
+                    - generic [ref=e64]: Filters
+                - region [ref=e65]:
+                  - group [ref=e66]:
+                    - heading [level=2] [ref=e67]:
+                      - text: Needs attention
+                      - generic [ref=e68]: "3"
+                    - list [ref=e69]:
+                      - listitem [ref=e70]:
+                        - link [ref=e71] [cursor=pointer]:
+                          - /url: /mock-workspace-71d6de67/repositories/23f150e5-9821-41af-aaeb-c9440b61e751-repo-1/23f150e5-9821-41af-aaeb-c9440b61e751-repo-1-pr-128
+                          - generic [ref=e72]:
+                            - generic [ref=e73]: Expire stale sessions on the client
+                            - generic [ref=e74]: "#128"
+                          - generic [ref=e75]:
+                            - generic [ref=e76]:
+                              - img [ref=e77]
+                              - text: Checks failed
+                            - generic [ref=e81]: ·
+                            - generic [ref=e82]: policydesk-web
+                            - generic [ref=e83]: ·
+                            - generic [ref=e84]: alex-morgan
+                            - generic [ref=e85]: ·
+                            - generic [ref=e86]: fix/session-expiry
+                            - generic [ref=e87]: ·
+                            - generic [ref=e88]: 5 hours ago
+                      - listitem [ref=e89]:
+                        - link [ref=e90] [cursor=pointer]:
+                          - /url: /mock-workspace-71d6de67/repositories/23f150e5-9821-41af-aaeb-c9440b61e751-repo-1/23f150e5-9821-41af-aaeb-c9440b61e751-repo-1-pr-131
+                          - generic [ref=e91]:
+                            - generic [ref=e92]: Redesign the policy library empty state
+                            - generic [ref=e93]: "#131"
+                          - generic [ref=e94]:
+                            - generic [ref=e95]:
+                              - img [ref=e96]
+                              - text: Checks failed
+                            - generic [ref=e100]: ·
+                            - generic [ref=e101]:
+                              - img [ref=e102]
+                              - text: Needs review
+                            - generic [ref=e105]: ·
+                            - generic [ref=e106]: Draft
+                            - generic [ref=e107]: ·
+                            - generic [ref=e108]: policydesk-web
+                            - generic [ref=e109]: ·
+                            - generic [ref=e110]: jordan-lee
+                            - generic [ref=e111]: ·
+                            - generic [ref=e112]: design/library-empty-state
+                            - generic [ref=e113]: ·
+                            - generic [ref=e114]: 9 hours ago
+                      - listitem [ref=e115]:
+                        - link [ref=e116] [cursor=pointer]:
+                          - /url: /mock-workspace-71d6de67/repositories/23f150e5-9821-41af-aaeb-c9440b61e751-repo-2/23f150e5-9821-41af-aaeb-c9440b61e751-repo-2-pr-209
+                          - generic [ref=e117]:
+                            - generic [ref=e118]: Regenerate the API route table
+                            - generic [ref=e119]: "#209"
+                          - generic [ref=e120]:
+                            - generic [ref=e121]:
+                              - img [ref=e122]
+                              - text: Checks failed
+                            - generic [ref=e126]: ·
+                            - generic [ref=e127]: payments-api
+                            - generic [ref=e128]: ·
+                            - generic [ref=e129]: priya-shah
+                            - generic [ref=e130]: ·
+                            - generic [ref=e131]: chore/route-table-v2
+                            - generic [ref=e132]: ·
+                            - generic [ref=e133]: 2 days ago
+                  - group [ref=e134]:
+                    - heading [level=2] [ref=e135]:
+                      - text: Everything else
+                      - generic [ref=e136]: "2"
+                    - list [ref=e137]:
+                      - listitem [ref=e138]:
+                        - link [ref=e139] [cursor=pointer]:
+                          - /url: /mock-workspace-71d6de67/repositories/23f150e5-9821-41af-aaeb-c9440b61e751-repo-2/23f150e5-9821-41af-aaeb-c9440b61e751-repo-2-pr-214
+                          - generic [ref=e140]:
+                            - generic [ref=e141]: Add per-customer rate limiting to the charge endpoint
+                            - generic [ref=e142]: "#214"
+                          - generic [ref=e143]:
+                            - generic [ref=e144]:
+                              - img [ref=e145]
+                              - text: Checks running
+                            - generic [ref=e147]: ·
+                            - generic [ref=e148]: payments-api
+                            - generic [ref=e149]: ·
+                            - generic [ref=e150]: priya-shah
+                            - generic [ref=e151]: ·
+                            - generic [ref=e152]: feat/charge-rate-limit
+                            - generic [ref=e153]: ·
+                            - generic [ref=e154]: 2 hours ago
+                      - listitem [ref=e155]:
+                        - link [ref=e156] [cursor=pointer]:
+                          - /url: /mock-workspace-71d6de67/repositories/23f150e5-9821-41af-aaeb-c9440b61e751-repo-3/23f150e5-9821-41af-aaeb-c9440b61e751-repo-3-pr-57
+                          - generic [ref=e157]:
+                            - generic [ref=e158]: Rotate staging database credentials
+                            - generic [ref=e159]: "#57"
+                          - generic [ref=e160]:
+                            - generic [ref=e161]:
+                              - img [ref=e162]
+                              - text: Checks passed
+                            - generic [ref=e165]: ·
+                            - generic [ref=e166]: infra-config
+                            - generic [ref=e167]: ·
+                            - generic [ref=e168]: sam-okafor
+                            - generic [ref=e169]: ·
+                            - generic [ref=e170]: ops/rotate-staging-db
+                            - generic [ref=e171]: ·
+                            - generic [ref=e172]: a day ago
+    - region "Notifications alt+T"
+  - dialog "Filters" [ref=e176]:
+    - generic [ref=e178]:
+      - heading "Filters" [level=2] [ref=e179]
+      - paragraph [ref=e180]: Narrow the pull requests by repository, checks or author.
+      - button "Clear all" [disabled] [ref=e181]
+    - generic [ref=e183]:
+      - region "Repository" [ref=e184]:
+        - heading "Repository" [level=3] [ref=e185]
+        - generic [ref=e186]:
+          - checkbox "infra-config" [active] [ref=e187] [cursor=pointer]:
+            - generic [ref=e189]: infra-config
+          - checkbox "payments-api" [ref=e190] [cursor=pointer]:
+            - generic [ref=e192]: payments-api
+          - checkbox "policydesk-web" [ref=e193] [cursor=pointer]:
+            - generic [ref=e195]: policydesk-web
+      - region "Checks" [ref=e196]:
+        - heading "Checks" [level=3] [ref=e197]
+        - radiogroup "Checks" [ref=e198]:
+          - radio "Any" [checked] [ref=e199] [cursor=pointer]:
+            - generic [ref=e201]: Any
+          - radio "Failed" [ref=e202] [cursor=pointer]:
+            - generic [ref=e204]: Failed
+          - radio "Running" [ref=e205] [cursor=pointer]:
+            - generic [ref=e207]: Running
+          - radio "Passed" [ref=e208] [cursor=pointer]:
+            - generic [ref=e210]: Passed
+      - region "Author" [ref=e211]:
+        - heading "Author" [level=3] [ref=e212]
+        - generic [ref=e213]:
+          - checkbox "alex-morgan" [ref=e214] [cursor=pointer]:
+            - generic [ref=e216]: alex-morgan
+          - checkbox "jordan-lee" [ref=e217] [cursor=pointer]:
+            - generic [ref=e219]: jordan-lee
+          - checkbox "priya-shah" [ref=e220] [cursor=pointer]:
+            - generic [ref=e222]: priya-shah
+          - checkbox "sam-okafor" [ref=e223] [cursor=pointer]:
+            - generic [ref=e225]: sam-okafor
+      - region "Drafts" [ref=e226]:
+        - heading "Drafts" [level=3] [ref=e227]
+        - checkbox "Hide drafts" [ref=e229] [cursor=pointer]:
+          - generic [ref=e231]: Hide drafts
+    - button "Show 5 pull requests" [ref=e235]
+    - button "Close" [ref=e236]:
+      - img
+      - generic [ref=e237]: Close
+```

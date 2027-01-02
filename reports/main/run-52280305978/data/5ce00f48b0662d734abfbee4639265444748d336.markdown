@@ -1,0 +1,208 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+          - /url: /mock-workspace-a0f25fad
+          - img "Zentra" [ref=e12]:
+            - img [ref=e13]
+        - button "Workspace menu, currently E2E workspace" [ref=e14] [cursor=pointer]:
+          - generic [ref=e16]: EW
+          - generic [ref=e17]:
+            - strong [ref=e18]: E2E workspace
+            - generic [ref=e19]: Owner · 3 members
+          - img [ref=e20]
+        - generic [ref=e23]:
+          - button "Search Zentra" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e28]: Search
+            - generic [ref=e29]: Ctrl K
+          - button "New policy" [ref=e30]:
+            - img
+      - navigation "Main" [ref=e32]:
+        - list [ref=e35]:
+          - listitem [ref=e36]:
+            - link "Overview" [ref=e37] [cursor=pointer]:
+              - /url: /mock-workspace-a0f25fad
+              - img [ref=e38]
+              - generic [ref=e43]: Overview
+        - generic [ref=e44]:
+          - button "Library" [expanded] [ref=e45] [cursor=pointer]:
+            - text: Library
+            - img [ref=e46]
+          - list "Library" [ref=e50]:
+            - listitem [ref=e51]:
+              - link "Policies" [ref=e52] [cursor=pointer]:
+                - /url: /mock-workspace-a0f25fad/policies
+                - img [ref=e53]
+                - generic [ref=e56]: Policies
+            - listitem [ref=e57]:
+              - link "Labels" [ref=e58] [cursor=pointer]:
+                - /url: /mock-workspace-a0f25fad/labels
+                - img [ref=e59]
+                - generic [ref=e63]: Labels
+            - listitem [ref=e64]:
+              - link "Draft with AI" [ref=e65] [cursor=pointer]:
+                - /url: /mock-workspace-a0f25fad/assistant
+                - img [ref=e66]
+                - generic [ref=e69]: Draft with AI
+        - generic [ref=e70]:
+          - button "GitHub" [expanded] [ref=e71] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e72]
+          - list "GitHub" [ref=e76]:
+            - listitem [ref=e77]:
+              - link "Repository" [ref=e78] [cursor=pointer]:
+                - /url: /mock-workspace-a0f25fad/repositories
+                - img [ref=e79]
+                - generic [ref=e83]: Repository
+            - listitem [ref=e84]:
+              - link "Security reviews" [ref=e85] [cursor=pointer]:
+                - /url: /mock-workspace-a0f25fad/security-reviews
+                - img [ref=e86]
+                - generic [ref=e89]: Security reviews
+            - listitem [ref=e90]:
+              - link "Scan trends" [ref=e91] [cursor=pointer]:
+                - /url: /mock-workspace-a0f25fad/scan-trends
+                - img [ref=e92]
+                - generic [ref=e94]: Scan trends
+            - listitem [ref=e95]:
+              - link "Training data" [ref=e96] [cursor=pointer]:
+                - /url: /mock-workspace-a0f25fad/training-data
+                - img [ref=e97]
+                - generic [ref=e101]: Training data
+        - generic [ref=e102]:
+          - button "Workspace" [expanded] [ref=e103] [cursor=pointer]:
+            - text: Workspace
+            - img [ref=e104]
+          - list "Workspace" [ref=e108]:
+            - listitem [ref=e109]:
+              - link "Audit log" [ref=e110] [cursor=pointer]:
+                - /url: /mock-workspace-a0f25fad/audit-log
+                - img [ref=e111]
+                - generic [ref=e114]: Audit log
+      - generic [ref=e115]:
+        - status [ref=e116]
+        - list [ref=e117]:
+          - listitem [ref=e118]:
+            - link "Help (opens in a new tab)" [ref=e119] [cursor=pointer]:
+              - /url: /help/api
+              - img [ref=e120]
+              - generic [ref=e123]: Help
+              - img [ref=e124]
+        - generic [ref=e127]:
+          - button "Account menu, Alex Admin" [ref=e128] [cursor=pointer]:
+            - generic [ref=e130]: AA
+            - generic [ref=e131]:
+              - strong [ref=e132]: Alex Admin
+              - generic "alex@example.com" [ref=e133]
+            - img [ref=e134]
+          - generic [ref=e137]:
+            - button "Notifications" [ref=e138] [cursor=pointer]:
+              - img [ref=e139]
+            - button "Quick settings" [ref=e142] [cursor=pointer]:
+              - img [ref=e143]
+    - generic [ref=e147]:
+      - banner [ref=e148]:
+        - generic [ref=e149]:
+          - button "Toggle sidebar" [ref=e150]:
+            - img
+            - generic [ref=e151]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e152]:
+            - list [ref=e153]:
+              - listitem [ref=e154]:
+                - link "E2E workspace" [ref=e155] [cursor=pointer]:
+                  - /url: /mock-workspace-a0f25fad
+              - listitem [ref=e156]:
+                - img [ref=e157]
+              - listitem [ref=e159]:
+                - link "Policies" [ref=e160] [cursor=pointer]:
+                  - /url: /mock-workspace-a0f25fad/policies
+              - listitem [ref=e161]:
+                - img [ref=e162]
+              - listitem [ref=e164]:
+                - link "Approve me" [disabled] [ref=e165]
+      - main [ref=e167]:
+        - generic [ref=e169]:
+          - generic [ref=e170]:
+            - generic [ref=e171]:
+              - link "Policies" [ref=e172] [cursor=pointer]:
+                - /url: /mock-workspace-a0f25fad/policies
+              - img [ref=e173]
+              - generic "Approve me" [ref=e175]
+            - generic [ref=e176]:
+              - button "Edit" [ref=e177]:
+                - img
+                - text: Edit
+              - button "More actions" [ref=e178]:
+                - img
+          - generic [ref=e179]:
+            - complementary "Lifecycle" [ref=e180]:
+              - generic [ref=e181]:
+                - region "Applies to AI checks" [ref=e182]:
+                  - status [ref=e183]: Policy approved
+                  - generic [ref=e184]:
+                    - heading "Applies to AI checks" [level=2] [ref=e185]:
+                      - img [ref=e186]
+                      - generic [ref=e189]: Applies to AI checks
+                    - paragraph [ref=e190]: You approved version 1 on Dec 28, 2026. It applies until someone turns it off.
+                  - generic [ref=e191]:
+                    - switch "Applies to AI checks" [checked] [active] [ref=e192]
+                    - checkbox [checked] [ref=e193]
+                    - generic [ref=e194]: "On"
+                    - generic [ref=e195]: · turn off to stop it
+                - region "Timeline" [ref=e196]:
+                  - list "Policy lifecycle" [ref=e197]:
+                    - listitem [ref=e198]:
+                      - text: You submitted v1
+                      - time [ref=e200]: just now
+                    - listitem [ref=e201]:
+                      - text: You approved v1
+                      - time [ref=e203]: just now
+                    - listitem [ref=e204]: Today
+                - generic [ref=e205]:
+                  - group "Severity" [ref=e206]:
+                    - generic [ref=e207]: Severity
+                    - generic [ref=e208]: Medium
+                  - generic [ref=e209]:
+                    - generic [ref=e210]:
+                      - text: When it applies
+                      - button "What does When it applies mean?" [ref=e211]:
+                        - img [ref=e212]
+                    - generic [ref=e215]: From publishing, no end date
+                  - generic [ref=e216]:
+                    - generic [ref=e217]: Labels
+                    - paragraph [ref=e218]:
+                      - text: No labels
+                      - button "Add labels" [ref=e219]
+                  - generic [ref=e220]:
+                    - generic [ref=e221]: Policy ID
+                    - generic [ref=e222]:
+                      - code [ref=e223]: policy-3…fb25
+                      - button "Copy policy ID" [ref=e224]:
+                        - img
+            - article [ref=e225]:
+              - heading "Approve me" [level=1] [ref=e226]
+              - generic [ref=e227]:
+                - button "About Riley Secadmin" [ref=e228] [cursor=pointer]:
+                  - generic [ref=e231]: RS
+                  - generic [ref=e232]:
+                    - generic [ref=e233]: Riley Secadmin
+                    - generic [ref=e234]:
+                      - text: wrote this on
+                      - time [ref=e235]: Dec 28, 2026
+                - generic [ref=e236]:
+                  - generic [ref=e237]: Showing version 1, the one that applies
+                  - generic [ref=e239]:
+                    - text: Updated
+                    - time [ref=e240]: Dec 28, 2026
+                  - button "Compare versions" [ref=e242]
+              - region "Policy text" [ref=e243]:
+                - paragraph [ref=e244]:
+                  - text: No policy text yet.
+                  - button "Add a summary" [ref=e245]
+  - region "Notifications alt+T"
+```

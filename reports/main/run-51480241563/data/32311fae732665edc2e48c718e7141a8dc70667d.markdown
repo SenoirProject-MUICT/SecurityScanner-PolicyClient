@@ -1,0 +1,178 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+          - /url: /mock-workspace-f1aa89d7
+          - img "Zentra" [ref=e12]:
+            - img [ref=e13]
+        - button "Workspace menu, currently E2E workspace" [ref=e14] [cursor=pointer]:
+          - generic [ref=e16]: EW
+          - generic [ref=e17]:
+            - strong [ref=e18]: E2E workspace
+            - generic [ref=e19]: Owner · 1 member
+          - img [ref=e20]
+        - generic [ref=e23]:
+          - button "Search policies" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e28]: Search
+            - generic [ref=e29]: Ctrl K
+          - button "New policy" [ref=e30]:
+            - img
+      - navigation "Main" [ref=e32]:
+        - list [ref=e35]:
+          - listitem [ref=e36]:
+            - link "Overview" [ref=e37] [cursor=pointer]:
+              - /url: /mock-workspace-f1aa89d7
+              - img [ref=e38]
+              - generic [ref=e43]: Overview
+        - generic [ref=e44]:
+          - button "Library" [expanded] [ref=e45] [cursor=pointer]:
+            - text: Library
+            - img [ref=e46]
+          - list "Library" [ref=e50]:
+            - listitem [ref=e51]:
+              - link "Policies" [ref=e52] [cursor=pointer]:
+                - /url: /mock-workspace-f1aa89d7/policies
+                - img [ref=e53]
+                - generic [ref=e56]: Policies
+            - listitem [ref=e57]:
+              - link "Labels" [ref=e58] [cursor=pointer]:
+                - /url: /mock-workspace-f1aa89d7/labels
+                - img [ref=e59]
+                - generic [ref=e63]: Labels
+            - listitem [ref=e64]:
+              - link "Draft with AI" [ref=e65] [cursor=pointer]:
+                - /url: /mock-workspace-f1aa89d7/assistant
+                - img [ref=e66]
+                - generic [ref=e69]: Draft with AI
+        - generic [ref=e70]:
+          - button "GitHub" [expanded] [ref=e71] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e72]
+          - list "GitHub" [ref=e76]:
+            - listitem [ref=e77]:
+              - link "Repository" [ref=e78] [cursor=pointer]:
+                - /url: /mock-workspace-f1aa89d7/repositories
+                - img [ref=e79]
+                - generic [ref=e83]: Repository
+            - listitem [ref=e84]:
+              - link "Security reviews" [ref=e85] [cursor=pointer]:
+                - /url: /mock-workspace-f1aa89d7/security-reviews
+                - img [ref=e86]
+                - generic [ref=e89]: Security reviews
+            - listitem [ref=e90]:
+              - link "Training data" [ref=e91] [cursor=pointer]:
+                - /url: /mock-workspace-f1aa89d7/training-data
+                - img [ref=e92]
+                - generic [ref=e96]: Training data
+      - generic [ref=e99]:
+        - complementary "Set up E2E workspace" [ref=e101]:
+          - generic [ref=e102]:
+            - img [ref=e103]
+            - generic [ref=e109]:
+              - heading "Invite your team" [level=4] [ref=e110]
+              - paragraph [ref=e111]: Only you so far
+              - generic [ref=e112]: 2 of 3 done
+            - button "Hide setup guide" [ref=e113] [cursor=pointer]:
+              - img [ref=e114]
+          - button "Invite people" [ref=e118]
+        - status [ref=e119]
+        - list [ref=e120]:
+          - listitem [ref=e121]:
+            - link "Help (opens in a new tab)" [ref=e122] [cursor=pointer]:
+              - /url: /help/api
+              - img [ref=e123]
+              - generic [ref=e126]: Help
+              - img [ref=e127]
+        - generic [ref=e130]:
+          - button "Account menu, Alex Admin" [ref=e131] [cursor=pointer]:
+            - generic [ref=e133]: AA
+            - generic [ref=e134]:
+              - strong [ref=e135]: Alex Admin
+              - generic "alex@example.com" [ref=e136]
+            - img [ref=e137]
+          - generic [ref=e140]:
+            - button "Notifications" [ref=e141] [cursor=pointer]:
+              - img [ref=e142]
+            - button "Quick settings" [ref=e145] [cursor=pointer]:
+              - img [ref=e146]
+    - generic [ref=e150]:
+      - banner [ref=e151]:
+        - generic [ref=e152]:
+          - button "Toggle sidebar" [ref=e153]:
+            - img
+            - generic [ref=e154]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e155]:
+            - list [ref=e156]:
+              - listitem [ref=e157]:
+                - link "E2E workspace" [ref=e158] [cursor=pointer]:
+                  - /url: /mock-workspace-f1aa89d7
+              - listitem [ref=e159]:
+                - img [ref=e160]
+              - listitem [ref=e162]:
+                - link "Labels" [disabled] [ref=e163]
+      - main [ref=e165]:
+        - generic [ref=e167]:
+          - generic [ref=e168]:
+            - heading "Labels" [level=1] [ref=e169]
+            - generic [ref=e170]: "3"
+            - generic [ref=e171]:
+              - button "Browse policies" [ref=e172]
+              - button "New label" [ref=e173]:
+                - img
+                - text: New label
+          - generic [ref=e174]:
+            - img
+            - searchbox "Filter labels" [ref=e175]
+          - table "Labels" [ref=e176]:
+            - row "Label Policies Created by Actions" [ref=e177]:
+              - columnheader "Label" [ref=e178]
+              - columnheader "Policies" [ref=e179]
+              - columnheader "Created by" [ref=e180]
+              - columnheader "Actions":
+                - generic [ref=e181]: Actions
+            - row "Rename Compliance No policies Alex Admin Actions for Compliance" [ref=e182]:
+              - cell "Rename Compliance" [ref=e183]:
+                - button "Rename Compliance" [ref=e184] [cursor=pointer]:
+                  - generic [ref=e187]: Compliance
+              - cell "No policies" [ref=e188]:
+                - generic [ref=e189]: No policies
+              - cell "Alex Admin" [ref=e190]:
+                - generic [ref=e192]: AA
+                - generic "Alex Admin" [ref=e193]
+              - cell "Actions for Compliance" [ref=e194]:
+                - button "Actions for Compliance" [ref=e195] [cursor=pointer]:
+                  - img [ref=e196]
+            - row "Rename legacy-regulatory-data-retention-exemption-2019-emea 1 policy labelled legacy-regulatory-data-retention-exemption-2019-emea Added on a policy Actions for legacy-regulatory-data-retention-exemption-2019-emea" [ref=e200]:
+              - cell "Rename legacy-regulatory-data-retention-exemption-2019-emea" [ref=e201]:
+                - button "Rename legacy-regulatory-data-retention-exemption-2019-emea" [ref=e202] [cursor=pointer]:
+                  - generic [ref=e205]: legacy-regulatory-data-retention-exemption-2019-emea
+              - cell "1 policy labelled legacy-regulatory-data-retention-exemption-2019-emea" [ref=e206]:
+                - button "1 policy labelled legacy-regulatory-data-retention-exemption-2019-emea" [ref=e207] [cursor=pointer]:
+                  - text: 1 policy
+                  - img [ref=e208]
+              - cell "Added on a policy" [ref=e211]:
+                - generic [ref=e212]: Added on a policy
+              - cell "Actions for legacy-regulatory-data-retention-exemption-2019-emea" [ref=e213]:
+                - button "Actions for legacy-regulatory-data-retention-exemption-2019-emea" [ref=e214] [cursor=pointer]:
+                  - img [ref=e215]
+            - row "Rename Security 2 policies labelled Security Alex Admin Actions for Security" [ref=e219]:
+              - cell "Rename Security" [ref=e220]:
+                - button "Rename Security" [ref=e221] [cursor=pointer]:
+                  - generic [ref=e224]: Security
+              - cell "2 policies labelled Security" [ref=e225]:
+                - button "2 policies labelled Security" [ref=e226] [cursor=pointer]:
+                  - text: 2 policies
+                  - img [ref=e227]
+              - cell "Alex Admin" [ref=e230]:
+                - generic [ref=e232]: AA
+                - generic "Alex Admin" [ref=e233]
+              - cell "Actions for Security" [ref=e234]:
+                - button "Actions for Security" [ref=e235] [cursor=pointer]:
+                  - img [ref=e236]
+  - region "Notifications alt+T"
+```

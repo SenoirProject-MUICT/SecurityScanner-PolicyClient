@@ -1,0 +1,50 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e7]:
+    - banner [ref=e8]:
+      - generic [ref=e9]:
+        - button "Toggle sidebar" [ref=e10]:
+          - img
+          - generic [ref=e11]: Toggle Sidebar
+        - navigation "breadcrumb" [ref=e12]:
+          - list [ref=e13]:
+            - listitem [ref=e14]:
+              - link "E2E workspace" [ref=e15] [cursor=pointer]:
+                - /url: /mock-workspace-a52a90ed
+            - listitem [ref=e16]:
+              - img [ref=e17]
+            - listitem [ref=e19]:
+              - link "Workspace settings" [disabled] [ref=e20]
+      - button "Notifications" [ref=e22] [cursor=pointer]:
+        - img [ref=e23]
+      - button "Search policies" [ref=e26]:
+        - img [ref=e27]
+    - main [ref=e31]:
+      - generic [ref=e34]:
+        - link "Settings" [ref=e35] [cursor=pointer]:
+          - /url: /mock-workspace-a52a90ed/workspace-management
+          - img [ref=e36]
+          - text: Settings
+        - generic [ref=e39]:
+          - heading "Training data" [level=1] [ref=e40]
+          - paragraph [ref=e41]: Manage how long the workspace keeps file text collected from security reviews.
+        - generic [ref=e42]:
+          - heading "Keep training file text" [level=2] [ref=e43]
+          - paragraph [ref=e44]: When a sample reaches this age, its file text is deleted and the sample is marked Incomplete. Labels, scanner output and review history are kept.
+          - radiogroup "Keep training file text" [ref=e45]:
+            - generic [ref=e46]:
+              - radio "30 days" [ref=e47] [cursor=pointer]
+              - generic [ref=e48]: 30 days
+            - generic [ref=e49]:
+              - radio "90 days" [ref=e50] [cursor=pointer]
+              - generic [ref=e51]: 90 days
+            - generic [ref=e52]:
+              - radio "365 days" [ref=e53] [cursor=pointer]
+              - generic [ref=e54]: 365 days
+            - generic [ref=e55]:
+              - radio "Forever" [checked] [ref=e56] [cursor=pointer]
+              - generic [ref=e57]: Forever
+  - region "Notifications alt+T"
+```

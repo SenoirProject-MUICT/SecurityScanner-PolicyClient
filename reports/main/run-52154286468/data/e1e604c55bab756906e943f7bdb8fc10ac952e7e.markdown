@@ -1,0 +1,207 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e8]:
+        - generic [ref=e9]:
+          - link [ref=e11] [cursor=pointer]:
+            - /url: /mock-workspace-c63a7a8e
+            - img [ref=e12]:
+              - img [ref=e13]
+          - button [ref=e14] [cursor=pointer]:
+            - generic [ref=e16]: EW
+            - generic [ref=e17]:
+              - strong [ref=e18]: E2E workspace
+              - generic [ref=e19]: Owner · 3 members
+            - img [ref=e20]
+          - generic [ref=e23]:
+            - button [ref=e24] [cursor=pointer]:
+              - img [ref=e25]
+              - generic [ref=e28]: Search
+              - generic [ref=e29]: Ctrl K
+            - button [ref=e30]:
+              - img
+        - navigation [ref=e32]:
+          - list [ref=e35]:
+            - listitem [ref=e36]:
+              - link [ref=e37] [cursor=pointer]:
+                - /url: /mock-workspace-c63a7a8e
+                - img [ref=e38]
+                - generic [ref=e43]: Overview
+          - generic [ref=e44]:
+            - button [expanded] [ref=e45] [cursor=pointer]:
+              - text: Library
+              - img [ref=e46]
+            - list [ref=e50]:
+              - listitem [ref=e51]:
+                - link [ref=e52] [cursor=pointer]:
+                  - /url: /mock-workspace-c63a7a8e/policies
+                  - img [ref=e53]
+                  - generic [ref=e56]: Policies
+              - listitem [ref=e57]:
+                - link [ref=e58] [cursor=pointer]:
+                  - /url: /mock-workspace-c63a7a8e/labels
+                  - img [ref=e59]
+                  - generic [ref=e63]: Labels
+              - listitem [ref=e64]:
+                - link [ref=e65] [cursor=pointer]:
+                  - /url: /mock-workspace-c63a7a8e/assistant
+                  - img [ref=e66]
+                  - generic [ref=e69]: Draft with AI
+          - generic [ref=e70]:
+            - button [expanded] [ref=e71] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e72]
+            - list [ref=e76]:
+              - listitem [ref=e77]:
+                - link [ref=e78] [cursor=pointer]:
+                  - /url: /mock-workspace-c63a7a8e/repositories
+                  - img [ref=e79]
+                  - generic [ref=e83]: Repository
+              - listitem [ref=e84]:
+                - link [ref=e85] [cursor=pointer]:
+                  - /url: /mock-workspace-c63a7a8e/security-reviews
+                  - img [ref=e86]
+                  - generic [ref=e89]: Security reviews
+              - listitem [ref=e90]:
+                - link [ref=e91] [cursor=pointer]:
+                  - /url: /mock-workspace-c63a7a8e/training-data
+                  - img [ref=e92]
+                  - generic [ref=e96]: Training data
+          - generic [ref=e97]:
+            - button [expanded] [ref=e98] [cursor=pointer]:
+              - text: Workspace
+              - img [ref=e99]
+            - list [ref=e103]:
+              - listitem [ref=e104]:
+                - link [ref=e105] [cursor=pointer]:
+                  - /url: /mock-workspace-c63a7a8e/audit-log
+                  - img [ref=e106]
+                  - generic [ref=e109]: Audit log
+        - generic [ref=e110]:
+          - status [ref=e111]
+          - list [ref=e112]:
+            - listitem [ref=e113]:
+              - link [ref=e114] [cursor=pointer]:
+                - /url: /help/api
+                - img [ref=e115]
+                - generic [ref=e118]: Help
+                - img [ref=e119]
+          - generic [ref=e122]:
+            - button [ref=e123] [cursor=pointer]:
+              - generic [ref=e125]: AA
+              - generic [ref=e126]:
+                - strong [ref=e127]: Alex Admin
+                - generic [ref=e128]: alex@example.com
+              - img [ref=e129]
+            - generic [ref=e132]:
+              - button [ref=e133] [cursor=pointer]:
+                - img [ref=e134]
+              - button [ref=e137] [cursor=pointer]:
+                - img [ref=e138]
+      - generic [ref=e142]:
+        - banner [ref=e143]:
+          - generic [ref=e144]:
+            - button [ref=e145]:
+              - img
+              - generic [ref=e146]: Toggle Sidebar
+            - navigation [ref=e147]:
+              - list [ref=e148]:
+                - listitem [ref=e149]:
+                  - link [ref=e150] [cursor=pointer]:
+                    - /url: /mock-workspace-c63a7a8e
+                    - text: E2E workspace
+                - listitem [ref=e151]:
+                  - img [ref=e152]
+                - listitem [ref=e154]:
+                  - link [disabled] [ref=e155]: Policies
+        - main [ref=e157]:
+          - generic [ref=e159]:
+            - generic [ref=e161]:
+              - generic [ref=e163]:
+                - heading [level=1] [ref=e164]: Policies
+                - generic [ref=e165]:
+                  - text: "1"
+                  - generic [ref=e166]: policy
+              - button [ref=e168]:
+                - img
+                - text: New policy
+            - generic [ref=e169]:
+              - navigation [ref=e171]:
+                - button [ref=e172] [cursor=pointer]: All policies
+                - button [ref=e173] [cursor=pointer]: Your turn
+              - generic [ref=e174]:
+                - generic [ref=e175]:
+                  - img [ref=e176]
+                  - generic [ref=e179]: Search policies
+                  - textbox [ref=e180]:
+                    - /placeholder: Search titles, text, labels, people
+                  - generic [ref=e181]: /
+                - button [ref=e182]:
+                  - img
+                  - generic [ref=e183]: Filter
+                - button [ref=e184]:
+                  - img
+                  - generic [ref=e185]: Newest changes
+                - radiogroup [ref=e186]:
+                  - radio [checked] [ref=e187] [cursor=pointer]: List
+                  - radio [ref=e188] [cursor=pointer]: Calendar
+            - feed [ref=e189]:
+              - link [ref=e190] [cursor=pointer]:
+                - generic [ref=e191]:
+                  - generic [ref=e192]: Keep secrets out of code
+                  - paragraph [ref=e193]: Newest updated text from another admin.
+                  - generic [ref=e194]:
+                    - generic [ref=e195]: Medium severity
+                    - generic [ref=e197]:
+                      - generic [ref=e200]: AA
+                      - generic [ref=e201]: Alex Admin
+                    - generic [ref=e203]: edited today
+                - generic [ref=e204]:
+                  - button [ref=e205]:
+                    - img
+                  - button [ref=e206]:
+                    - img
+                  - button [ref=e207]:
+                    - img
+                - generic [ref=e208]:
+                  - generic [ref=e209]:
+                    - img [ref=e210]
+                    - generic [ref=e213]: "On"
+                  - generic [ref=e214]:
+                    - switch [checked] [ref=e215]
+                    - checkbox [checked] [ref=e216]
+    - region "Notifications alt+T"
+  - dialog "Preview" [ref=e220]:
+    - generic [ref=e221]:
+      - generic [ref=e222]:
+        - button "Previous policy" [disabled] [ref=e223]:
+          - img [ref=e224]
+        - button "Next policy" [disabled] [ref=e226]:
+          - img [ref=e227]
+        - generic [ref=e229]: 1 of 1
+        - button "Close preview" [active] [ref=e230] [cursor=pointer]:
+          - img [ref=e231]
+      - status [ref=e234]: "Preview: Keep secrets out of code, 1 of 1"
+      - generic [ref=e235]:
+        - heading "Keep secrets out of code" [level=2] [ref=e236]
+        - generic [ref=e237]:
+          - generic [ref=e238]:
+            - img [ref=e239]
+            - generic [ref=e242]: "On"
+          - generic [ref=e243]:
+            - 'switch "On or off: Keep secrets out of code" [checked] [ref=e244] [cursor=pointer]'
+            - checkbox [checked] [ref=e245]
+        - generic [ref=e247]: Medium severity
+        - generic [ref=e248]:
+          - term [ref=e249]: Created
+          - definition [ref=e250]: 27 Dec 2026 by Alex Admin
+          - term [ref=e251]: Changed
+          - definition [ref=e252]: Today
+        - paragraph [ref=e253]: Newest updated text from another admin.
+      - generic [ref=e254]:
+        - button "Open policy" [ref=e255]
+        - button "Edit" [ref=e256]
+```

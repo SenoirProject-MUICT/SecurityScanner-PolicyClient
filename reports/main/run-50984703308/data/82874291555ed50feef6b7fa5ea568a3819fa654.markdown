@@ -1,0 +1,53 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e4]:
+    - complementary "Setup progress" [ref=e5]:
+      - img "Zentra" [ref=e6]:
+        - img [ref=e7]
+      - generic [ref=e8]:
+        - heading "Set up Zentra" [level=2] [ref=e9]
+        - paragraph [ref=e10]: This install stays locked until setup is finished. It takes about two minutes.
+        - list [ref=e11]:
+          - listitem [ref=e12]:
+            - img [ref=e14]
+            - generic [ref=e16]:
+              - strong [ref=e17]: Setup code
+              - text: From your terminal
+              - generic [ref=e18]: (done)
+          - listitem [ref=e19]:
+            - img [ref=e21]
+            - generic [ref=e23]:
+              - strong [ref=e24]: Owner account
+              - text: Create or sign in
+              - generic [ref=e25]: (done)
+          - listitem [ref=e26]:
+            - generic [ref=e27]: "3"
+            - generic [ref=e28]:
+              - strong [ref=e29]: GitHub
+              - text: Optional
+          - listitem [ref=e30]:
+            - generic [ref=e31]: "4"
+            - generic [ref=e32]:
+              - strong [ref=e33]: Done
+              - generic [ref=e34]: (not started)
+        - paragraph [ref=e35]: Steps 1 and 2 are final.
+      - paragraph [ref=e36]: Only someone with access to the server has the setup code.
+    - main [ref=e37]:
+      - generic [ref=e38]:
+        - status [ref=e39]: "Step 3 of 4: GitHub"
+        - generic [ref=e40]:
+          - heading "GitHub is connected" [active] [level=1] [ref=e41]
+          - paragraph [ref=e42]: Workspaces can now link their repositories.
+        - generic [ref=e43]:
+          - generic [ref=e44]:
+            - generic [ref=e45]:
+              - strong [ref=e46]: Connected through server settings
+              - text: This server's environment provides the GitHub App. Change it there.
+            - generic [ref=e47]:
+              - img [ref=e48]
+              - text: Connected
+          - button "Continue" [ref=e50]
+  - region "Notifications alt+T"
+```

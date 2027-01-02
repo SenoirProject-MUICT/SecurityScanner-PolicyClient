@@ -1,0 +1,229 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e7]:
+    - banner [ref=e8]:
+      - generic [ref=e9]:
+        - button "Toggle sidebar" [ref=e10]:
+          - img
+          - generic [ref=e11]: Toggle Sidebar
+        - navigation "breadcrumb" [ref=e12]:
+          - list [ref=e13]:
+            - listitem [ref=e14]:
+              - link "E2E workspace" [ref=e15] [cursor=pointer]:
+                - /url: /mock-workspace-7df40272
+            - listitem [ref=e16]:
+              - img [ref=e17]
+            - listitem [ref=e19]:
+              - link "Overview" [disabled] [ref=e20]
+      - button "Notifications" [ref=e22] [cursor=pointer]:
+        - img [ref=e23]
+      - button "Search Zentra" [ref=e26]:
+        - img [ref=e27]
+    - main [ref=e31]:
+      - generic [ref=e33]:
+        - generic [ref=e34]:
+          - generic [ref=e35]:
+            - heading "Good evening, Alex." [level=1] [ref=e36]
+            - paragraph [ref=e37]: 1 thing needs you.
+          - generic [ref=e38]:
+            - button "Last 30 days 29 Nov to 28 Dec" [ref=e39] [cursor=pointer]:
+              - img [ref=e40]
+              - generic [ref=e42]: Last 30 days
+              - generic [ref=e43]: 29 Nov to 28 Dec
+              - img [ref=e44]
+            - button "Create policy" [ref=e46]:
+              - img
+              - generic [ref=e47]: Create policy
+        - region "Needs you 1" [ref=e48]:
+          - generic [ref=e49]:
+            - heading "Needs you 1" [level=2] [ref=e50]
+            - generic "How it is now. Does not follow the dates." [ref=e51]:
+              - img [ref=e52]
+              - text: Now
+          - list [ref=e55]:
+            - listitem [ref=e56]:
+              - img [ref=e58]
+              - heading "1 policy to approve" [level=3] [ref=e62]
+              - paragraph [ref=e63]: 2 days · Awaiting approval
+              - link "Open 1 policy to approve" [ref=e64] [cursor=pointer]:
+                - /url: /mock-workspace-7df40272/policies/policy-awaiting-approval
+                - img [ref=e65]
+        - generic [ref=e67]:
+          - region "Scans 93" [ref=e68]:
+            - generic [ref=e69]:
+              - heading "Scans 93" [level=2] [ref=e70]
+              - generic [ref=e72]:
+                - img [ref=e73]
+                - text: 29 Nov to 28 Dec
+            - generic [ref=e76]:
+              - list "Scans totals" [ref=e77]:
+                - listitem [ref=e78]:
+                  - generic [ref=e80]: Allowed
+                  - strong [ref=e81]: "71"
+                  - generic [ref=e82]:
+                    - generic [ref=e83]: ↑28
+                    - generic [ref=e84]: 28 more than before
+                - listitem [ref=e85]:
+                  - generic [ref=e87]: Needs review
+                  - strong [ref=e88]: "11"
+                - listitem [ref=e89]:
+                  - generic [ref=e91]: Blocked
+                  - strong [ref=e92]: "8"
+                  - generic [ref=e93]:
+                    - generic [ref=e94]: ↑4
+                    - generic [ref=e95]: 4 more than before
+                - listitem [ref=e96]:
+                  - generic [ref=e98]: Scan error
+                  - strong [ref=e99]: "3"
+              - generic [ref=e100]:
+                - generic [ref=e102]: "0"
+                - generic [ref=e104]: "2"
+                - generic [ref=e106]: "4"
+                - generic [ref=e108]: "6"
+                - group "Scans, by day. Use the arrow keys to move between columns." [ref=e109]:
+                  - 'button "29 Nov: Allowed 1, Blocked 1" [ref=e110] [cursor=pointer]'
+                  - 'button "30 Nov: Allowed 4" [ref=e113] [cursor=pointer]':
+                    - generic [ref=e115]: 30 Nov
+                  - 'button "1 Dec: Allowed 4, Needs review 1" [ref=e116] [cursor=pointer]'
+                  - 'button "2 Dec: Allowed 2, Blocked 1" [ref=e119] [cursor=pointer]'
+                  - 'button "3 Dec: Allowed 4" [ref=e122] [cursor=pointer]'
+                  - 'button "4 Dec: Allowed 2, Needs review 1" [ref=e124] [cursor=pointer]'
+                  - 'button "5 Dec: Allowed 4" [ref=e127] [cursor=pointer]'
+                  - 'button "6 Dec: Allowed 2, Needs review 1, Scan error 1" [ref=e129] [cursor=pointer]'
+                  - 'button "7 Dec: Allowed 4, Blocked 1" [ref=e133] [cursor=pointer]':
+                    - generic [ref=e136]: 7 Dec
+                  - 'button "8 Dec: Allowed 2" [ref=e137] [cursor=pointer]'
+                  - 'button "9 Dec: Allowed 3, Needs review 1" [ref=e139] [cursor=pointer]'
+                  - 'button "10 Dec: Allowed 2, Needs review 1" [ref=e142] [cursor=pointer]'
+                  - 'button "11 Dec: Allowed 2" [ref=e145] [cursor=pointer]'
+                  - 'button "12 Dec: Allowed 2, Blocked 1" [ref=e147] [cursor=pointer]'
+                  - 'button "13 Dec: Allowed 2, Needs review 1" [ref=e150] [cursor=pointer]'
+                  - 'button "14 Dec: Allowed 2, Scan error 1" [ref=e153] [cursor=pointer]':
+                    - generic [ref=e156]: 14 Dec
+                  - 'button "15 Dec: Allowed 2" [ref=e157] [cursor=pointer]'
+                  - 'button "16 Dec: Allowed 2, Needs review 1" [ref=e159] [cursor=pointer]'
+                  - 'button "17 Dec: Allowed 2, Blocked 1" [ref=e162] [cursor=pointer]'
+                  - 'button "18 Dec: Allowed 2" [ref=e165] [cursor=pointer]'
+                  - 'button "19 Dec: Allowed 3, Needs review 1, Blocked 1" [ref=e167] [cursor=pointer]'
+                  - 'button "20 Dec: Allowed 2, Needs review 1" [ref=e171] [cursor=pointer]'
+                  - 'button "21 Dec: Allowed 2, Blocked 1" [ref=e174] [cursor=pointer]':
+                    - generic [ref=e177]: 21 Dec
+                  - 'button "22 Dec: Allowed 2" [ref=e178] [cursor=pointer]'
+                  - 'button "23 Dec: Allowed 2, Needs review 1" [ref=e180] [cursor=pointer]'
+                  - 'button "24 Dec: Allowed 2" [ref=e183] [cursor=pointer]'
+                  - 'button "25 Dec: Allowed 2, Scan error 1" [ref=e185] [cursor=pointer]'
+                  - 'button "26 Dec: Allowed 2, Needs review 1, Blocked 1" [ref=e188] [cursor=pointer]'
+                  - 'button "27 Dec: Allowed 2" [ref=e192] [cursor=pointer]'
+                  - 'button "28 Dec: Allowed 2" [ref=e194] [cursor=pointer]':
+                    - generic [ref=e196]: 28 Dec
+              - paragraph [ref=e197]:
+                - link "Scan trends" [ref=e198] [cursor=pointer]:
+                  - /url: /mock-workspace-7df40272/scan-trends?range=30d
+                - button "Table" [ref=e199] [cursor=pointer]:
+                  - img [ref=e200]
+                  - text: Table
+                - generic [ref=e202]:
+                  - img [ref=e203]
+                  - img [ref=e205]
+                  - text: Against 30 Oct to 28 Nov
+          - region "Important changes" [ref=e207]:
+            - generic [ref=e208]:
+              - heading "Important changes" [level=2] [ref=e209]
+              - generic [ref=e211]:
+                - img [ref=e212]
+                - text: 29 Nov to 28 Dec
+            - generic [ref=e214]:
+              - list [ref=e215]:
+                - listitem [ref=e216]:
+                  - img [ref=e217]
+                  - generic [ref=e221]:
+                    - text: Trust checks off for
+                    - strong [ref=e222]: kb-articles
+                    - generic [ref=e223]: Priya Shah, today 20:09
+                - listitem [ref=e224]:
+                  - img [ref=e225]
+                  - generic [ref=e230]:
+                    - strong [ref=e231]: Priya Shah
+                    - text: is now a security admin
+                    - generic [ref=e232]: Alex Morgan, yesterday 20:09
+                - listitem [ref=e233]:
+                  - img [ref=e234]
+                  - generic [ref=e237]:
+                    - text: API key
+                    - strong [ref=e238]: Release pipeline
+                    - text: created
+                    - generic [ref=e239]: Priya Shah, 25 Dec
+                - listitem [ref=e240]:
+                  - img [ref=e241]
+                  - generic [ref=e244]:
+                    - strong [ref=e245]: refunds-agent
+                    - text: linked
+                    - generic [ref=e246]: Alex Morgan, 23 Dec
+              - paragraph [ref=e247]:
+                - link "Audit log" [ref=e248] [cursor=pointer]:
+                  - /url: /mock-workspace-7df40272/audit-log
+        - region "Reviews waiting 0" [ref=e250]:
+          - generic [ref=e251]:
+            - heading "Reviews waiting 0" [level=2] [ref=e252]
+            - generic "How it is now. Does not follow the dates." [ref=e253]:
+              - img [ref=e254]
+              - text: Now
+          - paragraph [ref=e257]:
+            - generic [ref=e258]:
+              - img [ref=e259]
+              - text: None waiting
+        - generic [ref=e262]:
+          - region "Policies 1" [ref=e263]:
+            - generic [ref=e264]:
+              - heading "Policies 1" [level=2] [ref=e265]
+              - generic "How it is now. Does not follow the dates." [ref=e266]:
+                - img [ref=e267]
+                - text: Now
+            - generic [ref=e271]:
+              - 'img "Policies: Active 0, Starts later 0, Waiting for approval 1, Draft 0, Off 0" [ref=e272]'
+              - list "Policies" [ref=e274]:
+                - listitem [ref=e275]:
+                  - generic [ref=e276]:
+                    - img [ref=e277]
+                    - text: Active
+                  - strong [ref=e280]: "0"
+                - listitem [ref=e281]:
+                  - generic [ref=e282]:
+                    - img [ref=e283]
+                    - text: Starts later
+                  - strong [ref=e287]: "0"
+                - listitem [ref=e288]:
+                  - generic [ref=e289]:
+                    - img [ref=e290]
+                    - text: Waiting for approval
+                  - strong [ref=e293]: "1"
+                - listitem [ref=e294]:
+                  - generic [ref=e295]:
+                    - img [ref=e296]
+                    - text: Draft
+                  - strong [ref=e299]: "0"
+                - listitem [ref=e300]:
+                  - generic [ref=e301]:
+                    - img [ref=e302]
+                    - text: "Off"
+                  - strong [ref=e304]: "0"
+              - paragraph [ref=e305]:
+                - link "All policies" [ref=e306] [cursor=pointer]:
+                  - /url: /mock-workspace-7df40272/policies
+          - region "Ending in the next 90 days" [ref=e307]:
+            - generic [ref=e308]:
+              - heading "Ending in the next 90 days" [level=2] [ref=e309]
+              - generic "How it is now. Does not follow the dates." [ref=e310]:
+                - img [ref=e311]
+                - text: Now
+            - paragraph [ref=e314]:
+              - generic [ref=e315]:
+                - img [ref=e316]
+                - text: None
+            - paragraph [ref=e319]:
+              - link "Calendar" [ref=e320] [cursor=pointer]:
+                - /url: /mock-workspace-7df40272/policies?view=calendar
+  - region "Notifications alt+T"
+```

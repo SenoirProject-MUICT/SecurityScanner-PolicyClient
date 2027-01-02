@@ -1,0 +1,184 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e6]:
+      - generic [ref=e9]:
+        - generic [ref=e10]:
+          - link "Zentra, go to Overview" [ref=e12] [cursor=pointer]:
+            - /url: /mock-workspace-e142d3d1
+            - img "Zentra" [ref=e13]:
+              - img [ref=e14]
+          - button "Workspace menu, currently E2E workspace" [ref=e15] [cursor=pointer]:
+            - generic [ref=e17]: EW
+            - generic [ref=e18]:
+              - strong [ref=e19]: E2E workspace
+              - generic [ref=e20]: Owner · 1 member
+            - img [ref=e21]
+          - generic [ref=e24]:
+            - button "Search Zentra" [ref=e25] [cursor=pointer]:
+              - img [ref=e26]
+              - generic [ref=e29]: Search
+              - generic [ref=e30]: Ctrl K
+            - button "New policy" [ref=e31]:
+              - img
+        - navigation "Main" [ref=e33]:
+          - list [ref=e36]:
+            - listitem [ref=e37]:
+              - link "Overview" [ref=e38] [cursor=pointer]:
+                - /url: /mock-workspace-e142d3d1
+                - img [ref=e39]
+                - generic [ref=e44]: Overview
+          - generic [ref=e45]:
+            - button "Library" [expanded] [ref=e46] [cursor=pointer]:
+              - text: Library
+              - img [ref=e47]
+            - list "Library" [ref=e51]:
+              - listitem [ref=e52]:
+                - link "Policies" [ref=e53] [cursor=pointer]:
+                  - /url: /mock-workspace-e142d3d1/policies
+                  - img [ref=e54]
+                  - generic [ref=e57]: Policies
+              - listitem [ref=e58]:
+                - link "Labels" [ref=e59] [cursor=pointer]:
+                  - /url: /mock-workspace-e142d3d1/labels
+                  - img [ref=e60]
+                  - generic [ref=e64]: Labels
+              - listitem [ref=e65]:
+                - link "Draft with AI" [ref=e66] [cursor=pointer]:
+                  - /url: /mock-workspace-e142d3d1/assistant
+                  - img [ref=e67]
+                  - generic [ref=e70]: Draft with AI
+          - generic [ref=e71]:
+            - button "GitHub" [expanded] [ref=e72] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e73]
+            - list "GitHub" [ref=e77]:
+              - listitem [ref=e78]:
+                - link "Repository" [ref=e79] [cursor=pointer]:
+                  - /url: /mock-workspace-e142d3d1/repositories
+                  - img [ref=e80]
+                  - generic [ref=e84]: Repository
+              - listitem [ref=e85]:
+                - link "Security reviews" [ref=e86] [cursor=pointer]:
+                  - /url: /mock-workspace-e142d3d1/security-reviews
+                  - img [ref=e87]
+                  - generic [ref=e90]: Security reviews
+              - listitem [ref=e91]:
+                - link "Scan trends" [ref=e92] [cursor=pointer]:
+                  - /url: /mock-workspace-e142d3d1/scan-trends
+                  - img [ref=e93]
+                  - generic [ref=e95]: Scan trends
+              - listitem [ref=e96]:
+                - link "Training data" [ref=e97] [cursor=pointer]:
+                  - /url: /mock-workspace-e142d3d1/training-data
+                  - img [ref=e98]
+                  - generic [ref=e102]: Training data
+          - generic [ref=e103]:
+            - button "Workspace" [expanded] [ref=e104] [cursor=pointer]:
+              - text: Workspace
+              - img [ref=e105]
+            - list "Workspace" [ref=e109]:
+              - listitem [ref=e110]:
+                - link "Audit log" [ref=e111] [cursor=pointer]:
+                  - /url: /mock-workspace-e142d3d1/audit-log
+                  - img [ref=e112]
+                  - generic [ref=e115]: Audit log
+        - generic [ref=e118]:
+          - 'button "Setup guide: Write your first policy, 1 of 3" [ref=e120] [cursor=pointer]':
+            - img [ref=e121]
+            - generic [ref=e125]: Write your first policy
+            - generic [ref=e126]: 1 of 3
+            - img [ref=e127]
+          - status [ref=e129]
+          - list [ref=e130]:
+            - listitem [ref=e131]:
+              - link "Help (opens in a new tab)" [ref=e132] [cursor=pointer]:
+                - /url: /help/api
+                - img [ref=e133]
+                - generic [ref=e136]: Help
+                - img [ref=e137]
+          - generic [ref=e140]:
+            - button "Account menu, Alex Admin" [ref=e141] [cursor=pointer]:
+              - generic [ref=e143]: AA
+              - generic [ref=e144]:
+                - strong [ref=e145]: Alex Admin
+                - generic "alex@example.com" [ref=e146]
+              - img [ref=e147]
+            - generic [ref=e150]:
+              - button "Notifications" [ref=e151] [cursor=pointer]:
+                - img [ref=e152]
+              - button "Quick settings" [expanded] [ref=e156] [cursor=pointer]:
+                - img [ref=e157]
+              - menu "Quick settings" [active] [ref=e163]:
+                - group "Appearance" [ref=e164]:
+                  - generic [ref=e165]: Appearance
+                  - group [ref=e166]:
+                    - menuitemradio "Light" [checked] [ref=e167] [cursor=pointer]:
+                      - img [ref=e168]
+                      - text: Light
+                      - img [ref=e175]
+                    - menuitemradio "Dark" [ref=e177] [cursor=pointer]:
+                      - img [ref=e178]
+                      - text: Dark
+                    - menuitemradio "System" [ref=e180] [cursor=pointer]:
+                      - img [ref=e181]
+                      - text: System
+                - separator [ref=e183]
+                - menuitem "Settings" [ref=e184] [cursor=pointer]:
+                  - img [ref=e185]
+                  - text: Settings
+      - generic [ref=e191]:
+        - banner [ref=e192]:
+          - generic [ref=e193]:
+            - button "Toggle sidebar" [ref=e194]:
+              - img
+            - navigation "breadcrumb" [ref=e195]:
+              - list [ref=e196]:
+                - listitem [ref=e197]:
+                  - link "E2E workspace" [ref=e198] [cursor=pointer]:
+                    - /url: /mock-workspace-e142d3d1
+                - listitem [ref=e199]:
+                  - img [ref=e200]
+                - listitem [ref=e202]:
+                  - link "Overview" [disabled] [ref=e203]
+        - main [ref=e205]:
+          - region "Getting started" [ref=e207]:
+            - heading "Set up E2E workspace" [level=1] [ref=e210]
+            - generic [ref=e216]: 1 of 3 done
+            - list [ref=e217]:
+              - listitem [ref=e218]:
+                - generic [ref=e219]:
+                  - img [ref=e221]
+                  - strong [ref=e223]:
+                    - text: Workspace created
+                    - generic [ref=e224]: ", done"
+              - listitem [ref=e225]:
+                - generic [ref=e226]:
+                  - heading "Add your first policy" [level=2] [ref=e228]
+                  - paragraph [ref=e229]: A rule your team agrees to follow.
+                  - button "Create policy" [ref=e230]:
+                    - img
+                    - text: Create policy
+                  - group [ref=e231]:
+                    - generic "Start from an example" [ref=e232] [cursor=pointer]:
+                      - generic [ref=e233]: Start from an example
+                      - img [ref=e234]
+              - listitem [ref=e236]:
+                - button "Invite your team" [ref=e237] [cursor=pointer]:
+                  - generic [ref=e239]:
+                    - strong [ref=e240]: Invite your team
+                    - generic [ref=e241]: Only you so far
+                  - img [ref=e242]
+              - listitem [ref=e244]:
+                - button "Connect GitHub" [ref=e245] [cursor=pointer]:
+                  - generic [ref=e247]:
+                    - strong [ref=e248]:
+                      - img [ref=e249]
+                      - text: Connect GitHub
+                    - generic [ref=e251]: Optional · scan your pull requests
+                  - img [ref=e252]
+    - status [ref=e254]
+  - region "Notifications alt+T"
+```

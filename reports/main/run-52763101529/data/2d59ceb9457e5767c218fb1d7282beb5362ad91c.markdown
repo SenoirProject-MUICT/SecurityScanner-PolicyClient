@@ -1,0 +1,145 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e6]:
+      - generic [ref=e9]:
+        - generic [ref=e10]:
+          - link "Zentra, go to Overview" [ref=e12] [cursor=pointer]:
+            - /url: /mock-workspace-61578d30
+            - img "Zentra" [ref=e13]:
+              - img [ref=e14]
+          - button "Workspace menu, currently E2E workspace" [ref=e15] [cursor=pointer]:
+            - generic [ref=e17]: EW
+            - generic [ref=e18]:
+              - strong [ref=e19]: E2E workspace
+              - generic [ref=e20]: Owner · 1 member
+            - img [ref=e21]
+          - generic [ref=e24]:
+            - button "Search Zentra" [ref=e25] [cursor=pointer]:
+              - img [ref=e26]
+              - generic [ref=e29]: Search
+              - generic [ref=e30]: Ctrl K
+            - button "New policy" [ref=e31]:
+              - img
+        - navigation "Main" [ref=e33]:
+          - list [ref=e36]:
+            - listitem [ref=e37]:
+              - link "Overview" [ref=e38] [cursor=pointer]:
+                - /url: /mock-workspace-61578d30
+                - img [ref=e39]
+                - generic [ref=e44]: Overview
+          - generic [ref=e45]:
+            - button "Library" [expanded] [ref=e46] [cursor=pointer]:
+              - text: Library
+              - img [ref=e47]
+            - list "Library" [ref=e51]:
+              - listitem [ref=e52]:
+                - link "Policies" [ref=e53] [cursor=pointer]:
+                  - /url: /mock-workspace-61578d30/policies
+                  - img [ref=e54]
+                  - generic [ref=e57]: Policies
+              - listitem [ref=e58]:
+                - link "Labels" [ref=e59] [cursor=pointer]:
+                  - /url: /mock-workspace-61578d30/labels
+                  - img [ref=e60]
+                  - generic [ref=e64]: Labels
+              - listitem [ref=e65]:
+                - link "Draft with AI" [ref=e66] [cursor=pointer]:
+                  - /url: /mock-workspace-61578d30/assistant
+                  - img [ref=e67]
+                  - generic [ref=e70]: Draft with AI
+          - generic [ref=e71]:
+            - button "GitHub" [expanded] [ref=e72] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e73]
+            - list "GitHub" [ref=e77]:
+              - listitem [ref=e78]:
+                - link "Repository" [ref=e79] [cursor=pointer]:
+                  - /url: /mock-workspace-61578d30/repositories
+                  - img [ref=e80]
+                  - generic [ref=e84]: Repository
+              - listitem [ref=e85]:
+                - link "Security reviews" [ref=e86] [cursor=pointer]:
+                  - /url: /mock-workspace-61578d30/security-reviews
+                  - img [ref=e87]
+                  - generic [ref=e90]: Security reviews
+              - listitem [ref=e91]:
+                - link "Scan trends" [ref=e92] [cursor=pointer]:
+                  - /url: /mock-workspace-61578d30/scan-trends
+                  - img [ref=e93]
+                  - generic [ref=e95]: Scan trends
+              - listitem [ref=e96]:
+                - link "Training data" [ref=e97] [cursor=pointer]:
+                  - /url: /mock-workspace-61578d30/training-data
+                  - img [ref=e98]
+                  - generic [ref=e102]: Training data
+          - generic [ref=e103]:
+            - button "Workspace" [expanded] [ref=e104] [cursor=pointer]:
+              - text: Workspace
+              - img [ref=e105]
+            - list "Workspace" [ref=e109]:
+              - listitem [ref=e110]:
+                - link "Audit log" [ref=e111] [cursor=pointer]:
+                  - /url: /mock-workspace-61578d30/audit-log
+                  - img [ref=e112]
+                  - generic [ref=e115]: Audit log
+        - generic [ref=e116]:
+          - status [ref=e117]
+          - list [ref=e118]:
+            - listitem [ref=e119]:
+              - link "Help (opens in a new tab)" [ref=e120] [cursor=pointer]:
+                - /url: /help/api
+                - img [ref=e121]
+                - generic [ref=e124]: Help
+                - img [ref=e125]
+          - generic [ref=e128]:
+            - button "Account menu, Alex Admin" [ref=e129] [cursor=pointer]:
+              - generic [ref=e131]: AA
+              - generic [ref=e132]:
+                - strong [ref=e133]: Alex Admin
+                - generic "alex@example.com" [ref=e134]
+              - img [ref=e135]
+            - generic [ref=e138]:
+              - button "Notifications" [ref=e139] [cursor=pointer]:
+                - img [ref=e140]
+              - button "Quick settings" [active] [ref=e143] [cursor=pointer]:
+                - img [ref=e144]
+      - generic [ref=e148]:
+        - banner [ref=e149]:
+          - generic [ref=e150]:
+            - button "Toggle sidebar" [ref=e151]:
+              - img
+            - navigation "breadcrumb" [ref=e152]:
+              - list [ref=e153]:
+                - listitem [ref=e154]:
+                  - link "E2E workspace" [ref=e155] [cursor=pointer]:
+                    - /url: /mock-workspace-61578d30
+                - listitem [ref=e156]:
+                  - img [ref=e157]
+                - listitem [ref=e159]:
+                  - link "Policies" [disabled] [ref=e160]
+        - main [ref=e162]:
+          - generic [ref=e164]:
+            - generic [ref=e168]:
+              - heading "Policies" [level=1] [ref=e169]
+              - generic [ref=e170]:
+                - text: "0"
+                - generic [ref=e171]: policies
+            - status [ref=e172]
+            - status [ref=e173]:
+              - generic [ref=e174]:
+                - img
+              - generic [ref=e175]:
+                - heading "Write your first policy" [level=2] [ref=e176]
+                - paragraph [ref=e177]: A policy is a rule in plain words. Write it once, and your team and your tools can read it.
+              - generic [ref=e178]:
+                - button "New policy" [ref=e179]:
+                  - img
+                  - generic [ref=e180]: New policy
+                - button "Use a starter policy" [ref=e181] [cursor=pointer]:
+                  - generic [ref=e182]: Use a starter policy
+    - status [ref=e183]
+  - region "Notifications alt+T"
+```

@@ -1,0 +1,215 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e6]:
+        - generic [ref=e9]:
+          - generic [ref=e10]:
+            - link "Zentra, go to Overview" [ref=e12] [cursor=pointer]:
+              - /url: /9515602c-7213-47f4-9e20-278161653e17
+              - img "Zentra" [ref=e13]:
+                - img [ref=e14]
+            - button "Workspace menu, currently E2E d5f375bf" [ref=e15] [cursor=pointer]:
+              - generic [ref=e17]: ED
+              - generic [ref=e18]:
+                - strong [ref=e19]: E2E d5f375bf
+                - generic [ref=e20]: Owner · 3 members
+              - img [ref=e21]
+            - generic [ref=e24]:
+              - button "Search Zentra" [ref=e25] [cursor=pointer]:
+                - img [ref=e26]
+                - generic [ref=e29]: Search
+                - generic [ref=e30]: Ctrl K
+              - button "New policy" [ref=e31]:
+                - img
+          - navigation "Main" [ref=e33]:
+            - list [ref=e36]:
+              - listitem [ref=e37]:
+                - link "Overview" [ref=e38] [cursor=pointer]:
+                  - /url: /9515602c-7213-47f4-9e20-278161653e17
+                  - img [ref=e39]
+                  - generic [ref=e44]: Overview
+            - generic [ref=e45]:
+              - button "Library" [expanded] [ref=e46] [cursor=pointer]:
+                - text: Library
+                - img [ref=e47]
+              - list "Library" [ref=e51]:
+                - listitem [ref=e52]:
+                  - link "Policies" [ref=e53] [cursor=pointer]:
+                    - /url: /9515602c-7213-47f4-9e20-278161653e17/policies
+                    - img [ref=e54]
+                    - generic [ref=e57]: Policies
+                - listitem [ref=e58]:
+                  - link "Labels" [ref=e59] [cursor=pointer]:
+                    - /url: /9515602c-7213-47f4-9e20-278161653e17/labels
+                    - img [ref=e60]
+                    - generic [ref=e64]: Labels
+                - listitem [ref=e65]:
+                  - link "Draft with AI" [ref=e66] [cursor=pointer]:
+                    - /url: /9515602c-7213-47f4-9e20-278161653e17/assistant
+                    - img [ref=e67]
+                    - generic [ref=e70]: Draft with AI
+            - generic [ref=e71]:
+              - button "GitHub" [expanded] [ref=e72] [cursor=pointer]:
+                - text: GitHub
+                - img [ref=e73]
+              - list "GitHub" [ref=e77]:
+                - listitem [ref=e78]:
+                  - link "Repository" [ref=e79] [cursor=pointer]:
+                    - /url: /9515602c-7213-47f4-9e20-278161653e17/repositories
+                    - img [ref=e80]
+                    - generic [ref=e84]: Repository
+                - listitem [ref=e85]:
+                  - link "Security reviews" [ref=e86] [cursor=pointer]:
+                    - /url: /9515602c-7213-47f4-9e20-278161653e17/security-reviews
+                    - img [ref=e87]
+                    - generic [ref=e90]: Security reviews
+                - listitem [ref=e91]:
+                  - link "Scan trends" [ref=e92] [cursor=pointer]:
+                    - /url: /9515602c-7213-47f4-9e20-278161653e17/scan-trends
+                    - img [ref=e93]
+                    - generic [ref=e95]: Scan trends
+                - listitem [ref=e96]:
+                  - link "Training data" [ref=e97] [cursor=pointer]:
+                    - /url: /9515602c-7213-47f4-9e20-278161653e17/training-data
+                    - img [ref=e98]
+                    - generic [ref=e102]: Training data
+            - generic [ref=e103]:
+              - button "Workspace" [expanded] [ref=e104] [cursor=pointer]:
+                - text: Workspace
+                - img [ref=e105]
+              - list "Workspace" [ref=e109]:
+                - listitem [ref=e110]:
+                  - link "Audit log" [ref=e111] [cursor=pointer]:
+                    - /url: /9515602c-7213-47f4-9e20-278161653e17/audit-log
+                    - img [ref=e112]
+                    - generic [ref=e115]: Audit log
+          - generic [ref=e116]:
+            - status [ref=e117]
+            - list [ref=e118]:
+              - listitem [ref=e119]:
+                - link "Help (opens in a new tab)" [ref=e120] [cursor=pointer]:
+                  - /url: /help/api
+                  - img [ref=e121]
+                  - generic [ref=e124]: Help
+                  - img [ref=e125]
+            - generic [ref=e128]:
+              - button "Account menu, E2E admin dff64b65" [ref=e129] [cursor=pointer]:
+                - generic [ref=e131]: EA
+                - generic [ref=e132]:
+                  - strong [ref=e133]: E2E admin dff64b65
+                  - generic "e2e-admin-82465ec2@example.com" [ref=e134]
+                - img [ref=e135]
+              - generic [ref=e138]:
+                - button "Notifications, 2 unread" [ref=e139] [cursor=pointer]:
+                  - img [ref=e140]
+                  - generic [ref=e143]: "2"
+                - button "Quick settings" [ref=e144] [cursor=pointer]:
+                  - img [ref=e145]
+        - generic [ref=e149]:
+          - banner [ref=e150]:
+            - generic [ref=e151]:
+              - button "Toggle sidebar" [ref=e152]:
+                - img
+              - navigation "breadcrumb" [ref=e153]:
+                - list [ref=e154]:
+                  - listitem [ref=e155]:
+                    - link "E2E d5f375bf" [ref=e156] [cursor=pointer]:
+                      - /url: /9515602c-7213-47f4-9e20-278161653e17
+                  - listitem [ref=e157]:
+                    - img [ref=e158]
+                  - listitem [ref=e160]:
+                    - link "Labels" [disabled] [ref=e161]
+          - main [ref=e163]:
+            - generic [ref=e166]:
+              - generic [ref=e168]:
+                - generic [ref=e170]:
+                  - heading "Labels" [level=1] [ref=e171]
+                  - generic [ref=e172]: "1"
+                - button "New label" [ref=e174]:
+                  - img
+                  - text: New label
+              - generic [ref=e175]:
+                - navigation "Views" [ref=e176]:
+                  - button "All labels" [pressed] [ref=e177] [cursor=pointer]
+                  - button "Unused" [ref=e178] [cursor=pointer]
+                - generic [ref=e179]:
+                  - generic [ref=e180]:
+                    - img [ref=e181]
+                    - generic [ref=e184]: Search labels
+                    - textbox "Search labels" [ref=e185]
+                    - generic [ref=e186]: /
+                  - 'button "Sort: Name A–Z" [ref=e187]':
+                    - img
+                    - generic [ref=e188]: Name A–Z
+              - generic [ref=e189]:
+                - list "Labels" [ref=e190]:
+                  - listitem [ref=e191]:
+                    - button "Privacy 1 policy" [ref=e192] [cursor=pointer]:
+                      - generic "Privacy" [ref=e195]
+                      - generic [ref=e196]:
+                        - text: "1"
+                        - generic [ref=e197]: 1 policy
+                - region "Privacy" [ref=e198]:
+                  - generic [ref=e199]:
+                    - heading "Privacy" [level=2] [ref=e200]: Privacy
+                    - generic [ref=e202]:
+                      - button "Edit" [ref=e203]:
+                        - img
+                        - text: Edit
+                      - button "More actions for Privacy" [ref=e204]:
+                        - img
+                  - paragraph [ref=e205]:
+                    - generic [ref=e206]: 1 policy
+                    - generic [ref=e207]: Created by E2E admin dff64b65
+                    - generic [ref=e208]: Dec 30, 2026
+                  - generic [ref=e209]:
+                    - heading "Policies" [level=3] [ref=e210]
+                    - button "Choose policies" [active] [ref=e211]:
+                      - img
+                      - text: Choose policies
+                  - list "Policies" [ref=e212]:
+                    - listitem [ref=e213]:
+                      - img [ref=e214]
+                      - generic [ref=e217]:
+                        - link "Labelled" [ref=e218] [cursor=pointer]:
+                          - /url: /9515602c-7213-47f4-9e20-278161653e17/policies/d4a329ab-1672-4fbf-8221-9ba63ac0a355
+                        - paragraph [ref=e219]:
+                          - generic [ref=e220]: "On"
+                          - generic [ref=e221]: Medium severity
+                          - generic [ref=e222]: Edited today
+                      - button "Remove the label from Labelled" [ref=e223] [cursor=pointer]:
+                        - img [ref=e224]
+      - status [ref=e227]
+    - region "Notifications alt+T":
+      - list:
+        - listitem [ref=e228]:
+          - img [ref=e230]
+          - generic [ref=e234]: 1 policy updated.
+        - listitem [ref=e235]:
+          - img [ref=e237]
+          - generic [ref=e241]: Label removed from “Labelled”.
+          - button "Undo" [ref=e242] [cursor=pointer]
+        - listitem [ref=e243]:
+          - img [ref=e245]
+          - generic [ref=e249]: Merged into “Privacy”. 1 policy updated.
+  - dialog "Policies labelled “Privacy”" [ref=e251]:
+    - generic [ref=e252]:
+      - heading "Policies labelled “Privacy”" [level=2] [ref=e253]
+      - button "Close" [ref=e254]:
+        - img
+    - generic [ref=e255]:
+      - img
+      - generic [ref=e256]: Search policies
+      - textbox "Search policies" [ref=e257]
+    - generic [ref=e259] [cursor=pointer]:
+      - checkbox "Labelled On" [checked] [ref=e260]
+      - generic [ref=e261]:
+        - generic [ref=e262]: Labelled
+        - generic [ref=e263]: "On"
+    - generic [ref=e264]:
+      - generic [ref=e265]: Add to 1
+      - button "Save" [ref=e266]
+```

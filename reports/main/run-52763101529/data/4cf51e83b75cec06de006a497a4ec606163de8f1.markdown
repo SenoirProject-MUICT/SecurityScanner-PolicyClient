@@ -1,0 +1,291 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - banner [ref=e9]:
+        - generic [ref=e10]:
+          - button "Toggle sidebar" [ref=e11]:
+            - img
+          - navigation "breadcrumb" [ref=e12]:
+            - list [ref=e13]:
+              - listitem [ref=e14]:
+                - link "E2E workspace" [ref=e15] [cursor=pointer]:
+                  - /url: /mock-workspace-a93513ef
+              - listitem [ref=e16]:
+                - img [ref=e17]
+              - listitem [ref=e19]:
+                - link "Workspace settings" [disabled] [ref=e20]
+        - button "Notifications" [ref=e22] [cursor=pointer]:
+          - img [ref=e23]
+        - button "Search Zentra" [ref=e26]:
+          - img [ref=e27]
+      - main [ref=e31]:
+        - generic [ref=e34]:
+          - link "Settings" [ref=e35] [cursor=pointer]:
+            - /url: /mock-workspace-a93513ef/workspace-management
+            - img [ref=e36]
+            - text: Settings
+          - generic [ref=e39]:
+            - heading "Notifications" [level=1] [ref=e40]
+            - paragraph [ref=e41]: Choose how your workspace keeps you informed.
+          - generic [ref=e42]:
+            - generic [ref=e43]:
+              - generic [ref=e44]:
+                - text: Owner
+                - button "About the Owner role" [ref=e45]:
+                  - img [ref=e46]
+                - generic [ref=e48]: The person who owns this workspace and manages its members, settings and GitHub connection.
+              - generic [ref=e49]:
+                - text: Security admin
+                - button "About the Security admin role" [ref=e50]:
+                  - img [ref=e51]
+                - generic [ref=e53]: Manages policies, labels and pull request decisions, but not members or workspace settings.
+              - generic [ref=e54]:
+                - text: Reviewer
+                - button "About the Reviewer role" [ref=e55]:
+                  - img [ref=e56]
+                - generic [ref=e58]: Reads everything and changes nothing. Good for people who only need to stay informed.
+            - generic [ref=e59]:
+              - group "A scan blocks a pull request" [ref=e60]:
+                - generic [ref=e61]:
+                  - generic [ref=e62]: A scan blocks a pull request
+                  - button "About A scan blocks a pull request" [ref=e63]:
+                    - img [ref=e64]
+                  - generic [ref=e66]: A trusted scan blocked a pull request. Reported once until it passes and is blocked again, at most once a day.
+                - generic [ref=e67] [cursor=pointer]:
+                  - switch "A scan blocks a pull request" [checked] [ref=e68]
+                  - checkbox [checked] [ref=e69]
+                  - generic [ref=e71]:
+                    - img [ref=e72]
+                    - text: "On"
+                - generic [ref=e75] [cursor=pointer]:
+                  - 'checkbox "A scan blocks a pull request: Owner" [checked] [ref=e76]'
+                  - generic [ref=e77]: Owner
+                - generic [ref=e78] [cursor=pointer]:
+                  - 'checkbox "A scan blocks a pull request: Security admin" [checked] [ref=e79]'
+                  - generic [ref=e80]: Security admin
+                - generic [ref=e81] [cursor=pointer]:
+                  - 'checkbox "A scan blocks a pull request: Reviewer" [ref=e82]'
+                  - generic [ref=e83]: Reviewer
+              - group "A policy waits for approval" [ref=e84]:
+                - generic [ref=e85]:
+                  - generic [ref=e86]: A policy waits for approval
+                  - button "About A policy waits for approval" [ref=e87]:
+                    - img [ref=e88]
+                  - generic [ref=e90]: Sent to people who can approve policies, except the person who sent it in.
+                - generic [ref=e91] [cursor=pointer]:
+                  - switch "A policy waits for approval" [checked] [ref=e92]
+                  - checkbox [checked] [ref=e93]
+                  - generic [ref=e95]:
+                    - img [ref=e96]
+                    - text: "On"
+                - generic [ref=e99] [cursor=pointer]:
+                  - 'checkbox "A policy waits for approval: Owner" [checked] [ref=e100]'
+                  - generic [ref=e101]: Owner
+                - generic [ref=e102] [cursor=pointer]:
+                  - 'checkbox "A policy waits for approval: Security admin" [checked] [ref=e103]'
+                  - generic [ref=e104]: Security admin
+                - generic [ref=e105]:
+                  - 'checkbox "A policy waits for approval: Reviewer" [disabled] [ref=e106]'
+                  - generic [ref=e107]: Reviewer
+                  - button "Why Reviewer cannot get A policy waits for approval" [ref=e108]:
+                    - img [ref=e109]
+                  - generic [ref=e112]: Only the Owner and Security admin can get this notification.
+                  - generic [ref=e113]: Not available for Reviewer
+              - group "A policy is changed" [ref=e114]:
+                - generic [ref=e115]:
+                  - generic [ref=e116]: A policy is changed
+                  - button "About A policy is changed" [ref=e117]:
+                    - img [ref=e118]
+                  - generic [ref=e120]: Someone changes an active policy. Several edits within an hour count as one. Off by default.
+                - generic [ref=e121] [cursor=pointer]:
+                  - switch "A policy is changed" [ref=e122]
+                  - checkbox [ref=e123]
+                  - generic [ref=e125]:
+                    - img [ref=e126]
+                    - text: "Off"
+                - generic [ref=e128] [cursor=pointer]:
+                  - 'checkbox "A policy is changed: Owner" [disabled] [ref=e129]'
+                  - generic [ref=e130]: Owner
+                - generic [ref=e131] [cursor=pointer]:
+                  - 'checkbox "A policy is changed: Security admin" [disabled] [ref=e132]'
+                  - generic [ref=e133]: Security admin
+                - generic [ref=e134] [cursor=pointer]:
+                  - 'checkbox "A policy is changed: Reviewer" [disabled] [ref=e135]'
+                  - generic [ref=e136]: Reviewer
+              - group "A policy is about to end" [ref=e137]:
+                - generic [ref=e138]:
+                  - generic [ref=e139]: A policy is about to end
+                  - button "About A policy is about to end" [ref=e140]:
+                    - img [ref=e141]
+                  - generic [ref=e143]: Sent 14 days and 1 day before a policy ends. The person who wrote it always gets it, unless they turned off workspace notifications.
+                - generic [ref=e144] [cursor=pointer]:
+                  - switch "A policy is about to end" [checked] [ref=e145]
+                  - checkbox [checked] [ref=e146]
+                  - generic [ref=e148]:
+                    - img [ref=e149]
+                    - text: "On"
+                - generic [ref=e152] [cursor=pointer]:
+                  - 'checkbox "A policy is about to end: Owner" [checked] [ref=e153]'
+                  - generic [ref=e154]: Owner
+                - generic [ref=e155] [cursor=pointer]:
+                  - 'checkbox "A policy is about to end: Security admin" [checked] [ref=e156]'
+                  - generic [ref=e157]: Security admin
+                - generic [ref=e158]:
+                  - 'checkbox "A policy is about to end: Reviewer" [disabled] [ref=e159]'
+                  - generic [ref=e160]: Reviewer
+                  - button "Why Reviewer cannot get A policy is about to end" [ref=e161]:
+                    - img [ref=e162]
+                  - generic [ref=e165]: Only the Owner and Security admin can get this notification.
+                  - generic [ref=e166]: Not available for Reviewer
+              - group "GitHub sync fails" [ref=e167]:
+                - generic [ref=e168]:
+                  - generic [ref=e169]: GitHub sync fails
+                  - button "About GitHub sync fails" [ref=e170]:
+                    - img [ref=e171]
+                  - generic [ref=e173]: Zentra could not read a connected repository, so its pull requests may be out of date.
+                - generic [ref=e174] [cursor=pointer]:
+                  - switch "GitHub sync fails" [checked] [ref=e175]
+                  - checkbox [checked] [ref=e176]
+                  - generic [ref=e178]:
+                    - img [ref=e179]
+                    - text: "On"
+                - generic [ref=e182] [cursor=pointer]:
+                  - 'checkbox "GitHub sync fails: Owner" [checked] [ref=e183]'
+                  - generic [ref=e184]: Owner
+                - generic [ref=e185] [cursor=pointer]:
+                  - 'checkbox "GitHub sync fails: Security admin" [checked] [ref=e186]'
+                  - generic [ref=e187]: Security admin
+                - generic [ref=e188] [cursor=pointer]:
+                  - 'checkbox "GitHub sync fails: Reviewer" [ref=e189]'
+                  - generic [ref=e190]: Reviewer
+              - group "A member joins" [ref=e191]:
+                - generic [ref=e192]:
+                  - generic [ref=e193]: A member joins
+                  - button "About A member joins" [active] [ref=e194]:
+                    - img [ref=e195]
+                  - generic [ref=e197]: Someone accepts an invitation or uses a join code and becomes a member of this workspace.
+                - generic [ref=e198] [cursor=pointer]:
+                  - switch "A member joins" [checked] [ref=e199]
+                  - checkbox [checked] [ref=e200]
+                  - generic [ref=e202]:
+                    - img [ref=e203]
+                    - text: "On"
+                - generic [ref=e206] [cursor=pointer]:
+                  - 'checkbox "A member joins: Owner" [checked] [ref=e207]'
+                  - generic [ref=e208]: Owner
+                - generic [ref=e209] [cursor=pointer]:
+                  - 'checkbox "A member joins: Security admin" [ref=e210]'
+                  - generic [ref=e211]: Security admin
+                - generic [ref=e212] [cursor=pointer]:
+                  - 'checkbox "A member joins: Reviewer" [ref=e213]'
+                  - generic [ref=e214]: Reviewer
+              - group "A member leaves" [ref=e215]:
+                - generic [ref=e216]:
+                  - generic [ref=e217]: A member leaves
+                  - button "About A member leaves" [ref=e218]:
+                    - img [ref=e219]
+                  - generic [ref=e221]: A member leaves the workspace, or the Owner removes them.
+                - generic [ref=e222] [cursor=pointer]:
+                  - switch "A member leaves" [checked] [ref=e223]
+                  - checkbox [checked] [ref=e224]
+                  - generic [ref=e226]:
+                    - img [ref=e227]
+                    - text: "On"
+                - generic [ref=e230] [cursor=pointer]:
+                  - 'checkbox "A member leaves: Owner" [checked] [ref=e231]'
+                  - generic [ref=e232]: Owner
+                - generic [ref=e233] [cursor=pointer]:
+                  - 'checkbox "A member leaves: Security admin" [ref=e234]'
+                  - generic [ref=e235]: Security admin
+                - generic [ref=e236] [cursor=pointer]:
+                  - 'checkbox "A member leaves: Reviewer" [ref=e237]'
+                  - generic [ref=e238]: Reviewer
+              - group "A member’s role changes" [ref=e239]:
+                - generic [ref=e240]:
+                  - generic [ref=e241]: A member’s role changes
+                  - button "About A member’s role changes" [ref=e242]:
+                    - img [ref=e243]
+                  - generic [ref=e245]: The Owner moves someone between Security admin and Reviewer.
+                - generic [ref=e246] [cursor=pointer]:
+                  - switch "A member’s role changes" [checked] [ref=e247]
+                  - checkbox [checked] [ref=e248]
+                  - generic [ref=e250]:
+                    - img [ref=e251]
+                    - text: "On"
+                - generic [ref=e254] [cursor=pointer]:
+                  - 'checkbox "A member’s role changes: Owner" [checked] [ref=e255]'
+                  - generic [ref=e256]: Owner
+                - generic [ref=e257] [cursor=pointer]:
+                  - 'checkbox "A member’s role changes: Security admin" [ref=e258]'
+                  - generic [ref=e259]: Security admin
+                - generic [ref=e260] [cursor=pointer]:
+                  - 'checkbox "A member’s role changes: Reviewer" [ref=e261]'
+                  - generic [ref=e262]: Reviewer
+              - group "An invitation is answered" [ref=e263]:
+                - generic [ref=e264]:
+                  - generic [ref=e265]: An invitation is answered
+                  - button "About An invitation is answered" [ref=e266]:
+                    - img [ref=e267]
+                  - generic [ref=e269]: Someone accepts or declines an invitation the Owner sent. Only the Owner can receive this.
+                - generic [ref=e270] [cursor=pointer]:
+                  - switch "An invitation is answered" [checked] [ref=e271]
+                  - checkbox [checked] [ref=e272]
+                  - generic [ref=e274]:
+                    - img [ref=e275]
+                    - text: "On"
+                - generic [ref=e278] [cursor=pointer]:
+                  - 'checkbox "An invitation is answered: Owner" [checked] [ref=e279]'
+                  - generic [ref=e280]: Owner
+                - generic [ref=e281]:
+                  - 'checkbox "An invitation is answered: Security admin" [disabled] [ref=e282]'
+                  - generic [ref=e283]: Security admin
+                  - button "Why Security admin cannot get An invitation is answered" [ref=e284]:
+                    - img [ref=e285]
+                  - generic [ref=e288]: Only the Owner can get this notification.
+                  - generic [ref=e289]: Not available for Security admin
+                - generic [ref=e290]:
+                  - 'checkbox "An invitation is answered: Reviewer" [disabled] [ref=e291]'
+                  - generic [ref=e292]: Reviewer
+                  - button "Why Reviewer cannot get An invitation is answered" [ref=e293]:
+                    - img [ref=e294]
+                  - generic [ref=e297]: Only the Owner can get this notification.
+                  - generic [ref=e298]: Not available for Reviewer
+              - group "GitHub connection is lost" [ref=e299]:
+                - generic [ref=e300]:
+                  - generic [ref=e301]: GitHub connection is lost
+                  - button "About GitHub connection is lost" [ref=e302]:
+                    - img [ref=e303]
+                  - generic [ref=e305]: The GitHub App was disconnected or lost access. Only the Owner can reconnect it, so only the Owner can receive this.
+                - generic [ref=e306] [cursor=pointer]:
+                  - switch "GitHub connection is lost" [checked] [ref=e307]
+                  - checkbox [checked] [ref=e308]
+                  - generic [ref=e310]:
+                    - img [ref=e311]
+                    - text: "On"
+                - generic [ref=e314] [cursor=pointer]:
+                  - 'checkbox "GitHub connection is lost: Owner" [checked] [ref=e315]'
+                  - generic [ref=e316]: Owner
+                - generic [ref=e317]:
+                  - 'checkbox "GitHub connection is lost: Security admin" [disabled] [ref=e318]'
+                  - generic [ref=e319]: Security admin
+                  - button "Why Security admin cannot get GitHub connection is lost" [ref=e320]:
+                    - img [ref=e321]
+                  - generic [ref=e324]: Only the Owner can get this notification.
+                  - generic [ref=e325]: Not available for Security admin
+                - generic [ref=e326]:
+                  - 'checkbox "GitHub connection is lost: Reviewer" [disabled] [ref=e327]'
+                  - generic [ref=e328]: Reviewer
+                  - button "Why Reviewer cannot get GitHub connection is lost" [ref=e329]:
+                    - img [ref=e330]
+                  - generic [ref=e333]: Only the Owner can get this notification.
+                  - generic [ref=e334]: Not available for Reviewer
+            - generic [ref=e336]:
+              - button "Save changes" [disabled] [ref=e337]
+              - button "Cancel" [disabled] [ref=e338]
+              - status
+    - status [ref=e341]
+  - region "Notifications alt+T"
+```

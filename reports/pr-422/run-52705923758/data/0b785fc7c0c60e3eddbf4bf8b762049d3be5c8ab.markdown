@@ -1,0 +1,394 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e6]:
+        - generic [ref=e9]:
+          - generic [ref=e10]:
+            - link [ref=e12] [cursor=pointer]:
+              - /url: /mock-workspace-af27e1ca
+              - img [ref=e13]:
+                - img [ref=e14]
+            - button [ref=e15] [cursor=pointer]:
+              - generic [ref=e17]: EW
+              - generic [ref=e18]:
+                - strong [ref=e19]: E2E workspace
+                - generic [ref=e20]: Owner · 1 member
+              - img [ref=e21]
+            - generic [ref=e24]:
+              - button [ref=e25] [cursor=pointer]:
+                - img [ref=e26]
+                - generic [ref=e29]: Search
+                - generic [ref=e30]: Ctrl K
+              - button [ref=e31]:
+                - img
+          - navigation [ref=e33]:
+            - list [ref=e36]:
+              - listitem [ref=e37]:
+                - link [ref=e38] [cursor=pointer]:
+                  - /url: /mock-workspace-af27e1ca
+                  - img [ref=e39]
+                  - generic [ref=e44]: Overview
+            - generic [ref=e45]:
+              - button [expanded] [ref=e46] [cursor=pointer]:
+                - text: Library
+                - img [ref=e47]
+              - list [ref=e51]:
+                - listitem [ref=e52]:
+                  - link [ref=e53] [cursor=pointer]:
+                    - /url: /mock-workspace-af27e1ca/policies
+                    - img [ref=e54]
+                    - generic [ref=e57]: Policies
+                - listitem [ref=e58]:
+                  - link [ref=e59] [cursor=pointer]:
+                    - /url: /mock-workspace-af27e1ca/labels
+                    - img [ref=e60]
+                    - generic [ref=e64]: Labels
+                - listitem [ref=e65]:
+                  - link [ref=e66] [cursor=pointer]:
+                    - /url: /mock-workspace-af27e1ca/assistant
+                    - img [ref=e67]
+                    - generic [ref=e70]: Draft with AI
+            - generic [ref=e71]:
+              - button [expanded] [ref=e72] [cursor=pointer]:
+                - text: GitHub
+                - img [ref=e73]
+              - list [ref=e77]:
+                - listitem [ref=e78]:
+                  - link [ref=e79] [cursor=pointer]:
+                    - /url: /mock-workspace-af27e1ca/repositories
+                    - img [ref=e80]
+                    - generic [ref=e84]: Repository
+                - listitem [ref=e85]:
+                  - link [ref=e86] [cursor=pointer]:
+                    - /url: /mock-workspace-af27e1ca/security-reviews
+                    - img [ref=e87]
+                    - generic [ref=e90]: Security reviews
+                - listitem [ref=e91]:
+                  - link [ref=e92] [cursor=pointer]:
+                    - /url: /mock-workspace-af27e1ca/scan-trends
+                    - img [ref=e93]
+                    - generic [ref=e95]: Scan trends
+                - listitem [ref=e96]:
+                  - link [ref=e97] [cursor=pointer]:
+                    - /url: /mock-workspace-af27e1ca/training-data
+                    - img [ref=e98]
+                    - generic [ref=e102]: Training data
+            - generic [ref=e103]:
+              - button [expanded] [ref=e104] [cursor=pointer]:
+                - text: Workspace
+                - img [ref=e105]
+              - list [ref=e109]:
+                - listitem [ref=e110]:
+                  - link [ref=e111] [cursor=pointer]:
+                    - /url: /mock-workspace-af27e1ca/audit-log
+                    - img [ref=e112]
+                    - generic [ref=e115]: Audit log
+          - generic [ref=e118]:
+            - complementary [ref=e120]:
+              - generic [ref=e121]:
+                - img [ref=e122]
+                - generic [ref=e128]:
+                  - heading [level=4] [ref=e129]: Write your first policy
+                  - paragraph [ref=e130]: A rule your team agrees to follow.
+                  - generic [ref=e131]: 1 of 3 done
+                - button [ref=e132] [cursor=pointer]:
+                  - img [ref=e133]
+              - generic [ref=e136]:
+                - button [ref=e137]: Create policy
+                - button [ref=e138] [cursor=pointer]: Use an example
+            - status [ref=e139]
+            - list [ref=e140]:
+              - listitem [ref=e141]:
+                - link [ref=e142] [cursor=pointer]:
+                  - /url: /help/api
+                  - img [ref=e143]
+                  - generic [ref=e146]: Help
+                  - img [ref=e147]
+            - generic [ref=e150]:
+              - button [ref=e151] [cursor=pointer]:
+                - generic [ref=e153]: AA
+                - generic [ref=e154]:
+                  - strong [ref=e155]: Alex Admin
+                  - generic [ref=e156]: alex@example.com
+                - img [ref=e157]
+              - generic [ref=e160]:
+                - button [ref=e161] [cursor=pointer]:
+                  - img [ref=e162]
+                - button [ref=e165] [cursor=pointer]:
+                  - img [ref=e166]
+        - generic [ref=e170]:
+          - banner [ref=e171]:
+            - generic [ref=e172]:
+              - button [ref=e173]:
+                - img
+              - navigation [ref=e174]:
+                - list [ref=e175]:
+                  - listitem [ref=e176]:
+                    - link [ref=e177] [cursor=pointer]:
+                      - /url: /mock-workspace-af27e1ca
+                      - text: E2E workspace
+                  - listitem [ref=e178]:
+                    - img [ref=e179]
+                  - listitem [ref=e181]:
+                    - link [disabled] [ref=e182]: Audit log
+          - main [ref=e184]:
+            - generic [ref=e186]:
+              - generic [ref=e187]:
+                - generic [ref=e188]:
+                  - heading [level=1] [ref=e191]: Audit log
+                  - generic [ref=e192]:
+                    - button [expanded] [ref=e193]:
+                      - img
+                      - text: Filters
+                    - button [ref=e194]:
+                      - img
+                      - text: Download
+                - generic [ref=e195]: Who changed what in this workspace, and when. Entries can’t be changed or deleted in Zentra.
+              - generic [ref=e196]:
+                - generic [ref=e197]:
+                  - img [ref=e198]
+                  - searchbox [ref=e201]
+                - status [ref=e202]: 8 entries
+                - paragraph [ref=e203]: Times in your time zone, GMT+7
+              - generic [ref=e205]:
+                - region [ref=e206]:
+                  - heading [level=2] [ref=e207]:
+                    - generic [ref=e208]: Today
+                    - generic [ref=e209]: 26 December
+                  - list [ref=e210]:
+                    - listitem [ref=e211]:
+                      - button [ref=e212] [cursor=pointer]:
+                        - time [ref=e213]: 14:32
+                        - generic [ref=e215]: MS
+                        - generic [ref=e216]:
+                          - strong [ref=e217]: Mina Sato
+                          - text: approved
+                          - strong [ref=e218]: Block secrets in skills
+                        - generic [ref=e219]: Policies
+                        - img [ref=e220]
+                    - listitem [ref=e222]:
+                      - button [expanded] [ref=e223] [cursor=pointer]:
+                        - time [ref=e224]: 14:05
+                        - generic [ref=e226]: OH
+                        - generic [ref=e227]:
+                          - strong [ref=e228]: Owen Hart
+                          - text: changed
+                          - strong [ref=e229]: Priya Nair
+                          - text: ’s role from Reviewer to Security admin
+                        - generic [ref=e230]: Members
+                        - img [ref=e231]
+                      - generic [ref=e233]:
+                        - generic [ref=e234]:
+                          - generic [ref=e235]:
+                            - term [ref=e236]: Role
+                            - definition [ref=e237]:
+                              - generic [ref=e238]: Changed from
+                              - text: Reviewer
+                              - img [ref=e239]
+                              - generic [ref=e241]: to
+                              - strong [ref=e242]: Security admin
+                          - generic [ref=e243]:
+                            - term [ref=e244]: Outcome
+                            - definition [ref=e245]: Succeeded
+                          - generic [ref=e246]:
+                            - term [ref=e247]: Done by
+                            - definition [ref=e248]:
+                              - text: Owen Hart · Owner at the time
+                              - generic [ref=e249]: Person ID actor-owen
+                          - generic [ref=e250]:
+                            - term [ref=e251]: Exact time
+                            - definition [ref=e252]:
+                              - time [ref=e253]: Saturday 26 December 2026, 14:05:41
+                              - generic [ref=e254]: GMT+7 (07:05:41 UTC)
+                          - generic [ref=e255]:
+                            - term [ref=e256]: Entry number
+                            - definition [ref=e257]:
+                              - text: "1839"
+                              - generic [ref=e258]: Numbers are shared by all workspaces, so gaps are normal.
+                        - generic [ref=e259]:
+                          - button [ref=e260] [cursor=pointer]: All entries about Priya Nair
+                          - button [ref=e261] [cursor=pointer]: Copy link to this entry
+                    - listitem [ref=e262]:
+                      - button [ref=e263] [cursor=pointer]:
+                        - time [ref=e264]: 13:02
+                        - generic [ref=e266]: MS
+                        - generic [ref=e267]:
+                          - strong [ref=e268]: Mina Sato
+                          - text: tried to merge
+                          - strong [ref=e269]: "skills-library #91"
+                          - generic [ref=e270]:
+                            - img [ref=e271]
+                            - text: Failed
+                        - generic [ref=e275]: Pull requests
+                        - img [ref=e276]
+                    - listitem [ref=e278]:
+                      - button [ref=e279] [cursor=pointer]:
+                        - time [ref=e280]: 11:20
+                        - generic [ref=e282]: MS
+                        - generic [ref=e283]:
+                          - strong [ref=e284]: Mina Sato
+                          - text: marked the scan of
+                          - strong [ref=e285]: "payments-api #214"
+                          - text: as risky
+                        - generic [ref=e286]: Security reviews
+                        - img [ref=e287]
+                    - listitem [ref=e289]:
+                      - button [ref=e290] [cursor=pointer]:
+                        - time [ref=e291]: 08:47
+                        - img [ref=e293]
+                        - generic [ref=e295]:
+                          - strong [ref=e296]: GitHub
+                          - text: restored the connection to
+                          - strong [ref=e297]: fernwood-labs
+                        - generic [ref=e298]: GitHub
+                        - img [ref=e299]
+                - region [ref=e301]:
+                  - heading [level=2] [ref=e302]:
+                    - generic [ref=e303]: Yesterday
+                    - generic [ref=e304]: 25 December
+                  - list [ref=e305]:
+                    - listitem [ref=e306]:
+                      - button [ref=e307] [cursor=pointer]:
+                        - time [ref=e308]: 15:05
+                        - generic [ref=e310]: MS
+                        - generic [ref=e311]:
+                          - strong [ref=e312]: Mina Sato
+                          - text: asked GitHub to merge
+                          - strong [ref=e313]: "skills-library #88"
+                          - generic [ref=e314]:
+                            - img [ref=e315]
+                            - text: Result unknown
+                        - generic [ref=e318]: Pull requests
+                        - img [ref=e319]
+                - region [ref=e321]:
+                  - heading [level=2] [ref=e322]:
+                    - generic [ref=e323]: Monday
+                    - generic [ref=e324]: 21 December
+                  - list [ref=e325]:
+                    - listitem [ref=e326]:
+                      - button [ref=e327] [cursor=pointer]:
+                        - time [ref=e328]: 09:12
+                        - generic [ref=e330]: JO
+                        - generic [ref=e331]:
+                          - strong [ref=e332]: Jonas Okafor
+                          - text: revoked the API key
+                          - strong [ref=e333]: Old build server
+                        - generic [ref=e334]: API keys
+                        - img [ref=e335]
+                - region [ref=e337]:
+                  - heading [level=2] [ref=e338]:
+                    - generic [ref=e339]: Friday
+                    - generic [ref=e340]: 18 December
+                  - list [ref=e341]:
+                    - listitem [ref=e342]:
+                      - button [ref=e343] [cursor=pointer]:
+                        - time [ref=e344]: 10:03
+                        - generic [ref=e347]:
+                          - strong [ref=e348]: Zentra
+                          - text: started recording changes. Earlier changes are not in this log
+                        - generic [ref=e349]: Workspace
+                        - img [ref=e350]
+      - status [ref=e352]
+    - region "Notifications alt+T"
+  - dialog "Filters" [ref=e356]:
+    - generic [ref=e357]:
+      - heading "Filters" [level=2] [ref=e358]
+      - paragraph [ref=e359]: Choose which entries to show.
+    - generic [ref=e360]:
+      - generic [ref=e361]:
+        - group "When" [ref=e362]:
+          - generic [ref=e363]: When
+          - generic [ref=e364]:
+            - generic [ref=e365] [cursor=pointer]:
+              - radio "Any time" [ref=e366]
+              - text: Any time
+            - generic [ref=e367] [cursor=pointer]:
+              - radio "Today" [ref=e368]
+              - text: Today
+            - generic [ref=e369] [cursor=pointer]:
+              - radio "Last 7 days" [ref=e370]
+              - text: Last 7 days
+            - generic [ref=e371] [cursor=pointer]:
+              - radio "Last 30 days" [ref=e372]
+              - text: Last 30 days
+            - generic [ref=e373] [cursor=pointer]:
+              - radio "Choose dates" [checked] [active] [ref=e374]
+              - text: Choose dates
+          - button "Choose start and end dates" [ref=e376] [cursor=pointer]:
+            - img [ref=e377]
+            - generic [ref=e379]: Choose start and end dates
+          - paragraph [ref=e380]: Both days are included. You can fill in only one.
+        - group "Kind of action" [ref=e381]:
+          - generic [ref=e382]: Kind of action
+          - generic [ref=e383]:
+            - generic [ref=e384] [cursor=pointer]:
+              - radio "Any kind" [checked] [ref=e385]
+              - text: Any kind
+            - generic [ref=e386] [cursor=pointer]:
+              - radio "Policies" [ref=e387]
+              - text: Policies
+            - generic [ref=e388] [cursor=pointer]:
+              - radio "Labels" [ref=e389]
+              - text: Labels
+            - generic [ref=e390] [cursor=pointer]:
+              - radio "Members" [ref=e391]
+              - text: Members
+            - generic [ref=e392] [cursor=pointer]:
+              - radio "Join codes" [ref=e393]
+              - text: Join codes
+            - generic [ref=e394] [cursor=pointer]:
+              - radio "API keys" [ref=e395]
+              - text: API keys
+            - generic [ref=e396] [cursor=pointer]:
+              - radio "GitHub" [ref=e397]
+              - text: GitHub
+            - generic [ref=e398] [cursor=pointer]:
+              - radio "Scanner" [ref=e399]
+              - text: Scanner
+            - generic [ref=e400] [cursor=pointer]:
+              - radio "Pull requests" [ref=e401]
+              - text: Pull requests
+            - generic [ref=e402] [cursor=pointer]:
+              - radio "Security reviews" [ref=e403]
+              - text: Security reviews
+            - generic [ref=e404] [cursor=pointer]:
+              - radio "Training data" [ref=e405]
+              - text: Training data
+            - generic [ref=e406] [cursor=pointer]:
+              - radio "Workspace" [ref=e407]
+              - text: Workspace
+            - generic [ref=e408] [cursor=pointer]:
+              - radio "Announcements" [ref=e409]
+              - text: Announcements
+            - generic [ref=e410] [cursor=pointer]:
+              - radio "Audit log" [ref=e411]
+              - text: Audit log
+        - group "Person" [ref=e412]:
+          - generic [ref=e413]: Person
+          - generic [ref=e414]:
+            - img [ref=e415]
+            - searchbox "Find a person" [ref=e418]
+          - generic [ref=e419]:
+            - generic [ref=e420] [cursor=pointer]:
+              - radio "Anyone" [checked] [ref=e421]
+              - text: Anyone
+            - generic [ref=e422] [cursor=pointer]:
+              - radio "Jonas Okafor" [ref=e423]
+              - text: Jonas Okafor
+            - generic [ref=e424] [cursor=pointer]:
+              - radio "Mina Sato" [ref=e425]
+              - text: Mina Sato
+            - generic [ref=e426] [cursor=pointer]:
+              - radio "Owen Hart" [ref=e427]
+              - text: Owen Hart
+          - paragraph [ref=e428]: Includes people who have left the workspace.
+      - generic [ref=e429]:
+        - button "Clear all" [ref=e430]
+        - button "Apply filters" [ref=e431]
+    - button "Close" [ref=e432]:
+      - img
+      - generic [ref=e433]: Close
+```

@@ -1,0 +1,189 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e6]:
+      - generic [ref=e9]:
+        - generic [ref=e10]:
+          - link "Zentra, go to Overview" [ref=e12] [cursor=pointer]:
+            - /url: /mock-workspace-e4ff02eb
+            - img "Zentra" [ref=e13]:
+              - img [ref=e14]
+          - button "Workspace menu, currently E2E workspace" [ref=e15] [cursor=pointer]:
+            - generic [ref=e17]: EW
+            - generic [ref=e18]:
+              - strong [ref=e19]: E2E workspace
+              - generic [ref=e20]: Owner · 3 members
+            - img [ref=e21]
+          - generic [ref=e24]:
+            - button "Search Zentra" [ref=e25] [cursor=pointer]:
+              - img [ref=e26]
+              - generic [ref=e29]: Search
+              - generic [ref=e30]: Ctrl K
+            - button "New policy" [ref=e31]:
+              - img
+        - navigation "Main" [ref=e33]:
+          - list [ref=e36]:
+            - listitem [ref=e37]:
+              - link "Overview" [ref=e38] [cursor=pointer]:
+                - /url: /mock-workspace-e4ff02eb
+                - img [ref=e39]
+                - generic [ref=e44]: Overview
+          - generic [ref=e45]:
+            - button "Library" [expanded] [ref=e46] [cursor=pointer]:
+              - text: Library
+              - img [ref=e47]
+            - list "Library" [ref=e51]:
+              - listitem [ref=e52]:
+                - link "Policies" [ref=e53] [cursor=pointer]:
+                  - /url: /mock-workspace-e4ff02eb/policies
+                  - img [ref=e54]
+                  - generic [ref=e57]: Policies
+              - listitem [ref=e58]:
+                - link "Labels" [ref=e59] [cursor=pointer]:
+                  - /url: /mock-workspace-e4ff02eb/labels
+                  - img [ref=e60]
+                  - generic [ref=e64]: Labels
+              - listitem [ref=e65]:
+                - link "Draft with AI" [ref=e66] [cursor=pointer]:
+                  - /url: /mock-workspace-e4ff02eb/assistant
+                  - img [ref=e67]
+                  - generic [ref=e70]: Draft with AI
+          - generic [ref=e71]:
+            - button "GitHub" [expanded] [ref=e72] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e73]
+            - list "GitHub" [ref=e77]:
+              - listitem [ref=e78]:
+                - link "Repository" [ref=e79] [cursor=pointer]:
+                  - /url: /mock-workspace-e4ff02eb/repositories
+                  - img [ref=e80]
+                  - generic [ref=e84]: Repository
+              - listitem [ref=e85]:
+                - link "Security reviews" [ref=e86] [cursor=pointer]:
+                  - /url: /mock-workspace-e4ff02eb/security-reviews
+                  - img [ref=e87]
+                  - generic [ref=e90]: Security reviews
+              - listitem [ref=e91]:
+                - link "Scan trends" [ref=e92] [cursor=pointer]:
+                  - /url: /mock-workspace-e4ff02eb/scan-trends
+                  - img [ref=e93]
+                  - generic [ref=e95]: Scan trends
+              - listitem [ref=e96]:
+                - link "Training data" [ref=e97] [cursor=pointer]:
+                  - /url: /mock-workspace-e4ff02eb/training-data
+                  - img [ref=e98]
+                  - generic [ref=e102]: Training data
+          - generic [ref=e103]:
+            - button "Workspace" [expanded] [ref=e104] [cursor=pointer]:
+              - text: Workspace
+              - img [ref=e105]
+            - list "Workspace" [ref=e109]:
+              - listitem [ref=e110]:
+                - link "Audit log" [ref=e111] [cursor=pointer]:
+                  - /url: /mock-workspace-e4ff02eb/audit-log
+                  - img [ref=e112]
+                  - generic [ref=e115]: Audit log
+        - generic [ref=e116]:
+          - status [ref=e117]
+          - list [ref=e118]:
+            - listitem [ref=e119]:
+              - link "Help (opens in a new tab)" [ref=e120] [cursor=pointer]:
+                - /url: /help/api
+                - img [ref=e121]
+                - generic [ref=e124]: Help
+                - img [ref=e125]
+          - generic [ref=e128]:
+            - button "Account menu, Alex Admin" [ref=e129] [cursor=pointer]:
+              - generic [ref=e131]: AA
+              - generic [ref=e132]:
+                - strong [ref=e133]: Alex Admin
+                - generic "alex@example.com" [ref=e134]
+              - img [ref=e135]
+            - generic [ref=e138]:
+              - button "Notifications" [ref=e139] [cursor=pointer]:
+                - img [ref=e140]
+              - button "Quick settings" [ref=e143] [cursor=pointer]:
+                - img [ref=e144]
+      - generic [ref=e148]:
+        - banner [ref=e149]:
+          - generic [ref=e150]:
+            - button "Toggle sidebar" [ref=e151]:
+              - img
+            - navigation "breadcrumb" [ref=e152]:
+              - list [ref=e153]:
+                - listitem [ref=e154]:
+                  - link "E2E workspace" [ref=e155] [cursor=pointer]:
+                    - /url: /mock-workspace-e4ff02eb
+                - listitem [ref=e156]:
+                  - img [ref=e157]
+                - listitem [ref=e159]:
+                  - link "Policies" [disabled] [ref=e160]
+        - main [ref=e162]:
+          - generic [ref=e164]:
+            - generic [ref=e166]:
+              - generic [ref=e168]:
+                - heading "Policies" [level=1] [ref=e169]
+                - generic [ref=e170]:
+                  - text: "1"
+                  - generic [ref=e171]: policy
+              - generic [ref=e172]:
+                - button "Select" [ref=e173]:
+                  - img
+                  - text: Select
+                - button "Export" [ref=e174]:
+                  - img
+                  - text: Export
+                - button "New policy" [ref=e175]:
+                  - img
+                  - text: New policy
+            - status [ref=e176]
+            - generic [ref=e177]:
+              - navigation "Views" [ref=e179]:
+                - button "All policies" [ref=e180] [cursor=pointer]
+                - button "Your turn" [ref=e181] [cursor=pointer]
+              - generic [ref=e182]:
+                - generic [ref=e183]:
+                  - img [ref=e184]
+                  - generic [ref=e187]: Search policies
+                  - textbox "Search policies" [ref=e188]:
+                    - /placeholder: Search titles, text, labels, people
+                  - generic [ref=e189]: /
+                - button "Filter" [ref=e190]:
+                  - img
+                  - generic [ref=e191]: Filter
+                - button "Newest changes" [ref=e192]:
+                  - img
+                  - generic [ref=e193]: Newest changes
+                - radiogroup "Policy view" [ref=e194]:
+                  - radio "List" [checked] [ref=e195] [cursor=pointer]
+                  - radio "Calendar" [ref=e196] [cursor=pointer]
+            - feed [ref=e197]:
+              - link "Next year rule" [ref=e198] [cursor=pointer]:
+                - generic [ref=e199]:
+                  - generic "Next year rule" [ref=e200]
+                  - paragraph [ref=e201]: No policy text yet.
+                  - generic [ref=e202]:
+                    - generic [ref=e203]: Medium severity
+                    - generic [ref=e205]:
+                      - generic [ref=e208]: AA
+                      - generic "Alex Admin" [ref=e209]
+                    - generic [ref=e211]: edited today
+                - generic [ref=e212]:
+                  - button "Preview Next year rule" [ref=e213]:
+                    - img
+                  - button "Edit Next year rule" [ref=e214]:
+                    - img
+                  - button "More actions for Next year rule" [ref=e215]:
+                    - img
+                - generic [ref=e216]:
+                  - generic [ref=e217]:
+                    - img [ref=e218]
+                    - generic [ref=e221]: "On"
+                  - generic [ref=e222]:
+                    - 'switch "On or off: Next year rule" [checked] [active] [ref=e223]'
+                    - checkbox [checked] [ref=e224]
+    - status [ref=e225]
+  - region "Notifications alt+T"
+```

@@ -1,0 +1,46 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - main [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e6]:
+        - img "Zentra" [ref=e7]:
+          - img [ref=e8]
+        - generic [ref=e9]:
+          - heading "Create your account" [level=2] [ref=e10]
+          - paragraph [ref=e11]: Set up an account to keep your team’s policies together.
+        - generic [ref=e12]:
+          - group [ref=e13]:
+            - generic [ref=e14]: Your name
+            - textbox "Your name" [active] [ref=e15]:
+              - /placeholder: e.g. Alex Morgan
+          - group [ref=e16]:
+            - generic [ref=e17]: Email address
+            - textbox "Email address" [ref=e18]:
+              - /placeholder: you@company.com
+          - group [ref=e19]:
+            - generic [ref=e20]: Password
+            - textbox "Password" [ref=e21]:
+              - /placeholder: At least 8 characters
+          - button "Create account" [ref=e22]:
+            - text: Create account
+            - img
+        - paragraph [ref=e23]: Have a join code? Enter it after you create your account.
+        - paragraph [ref=e24]:
+          - text: Connecting a tool?
+          - link "Read the API guide" [ref=e25] [cursor=pointer]:
+            - /url: /help/api
+        - generic [ref=e26]:
+          - text: Already have an account?
+          - button "Sign in" [ref=e27] [cursor=pointer]
+        - generic [ref=e29]: OR
+        - button "Continue as demo user" [ref=e30]:
+          - img
+          - text: Continue as demo user
+        - paragraph [ref=e31]:
+          - img [ref=e32]
+          - text: Mock sign-in stays on this device. Any valid email works.
+      - generic [ref=e36]: By continuing, you agree to use generated policy drafts as a starting point for review.
+  - region "Notifications alt+T"
+```

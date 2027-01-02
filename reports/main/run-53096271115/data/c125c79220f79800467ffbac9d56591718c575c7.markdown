@@ -1,0 +1,191 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e8]:
+        - banner [ref=e9]:
+          - generic [ref=e10]:
+            - button [ref=e11]:
+              - img
+            - navigation [ref=e12]:
+              - list [ref=e13]:
+                - listitem [ref=e14]:
+                  - link [ref=e15] [cursor=pointer]:
+                    - /url: /mock-workspace-7f8ed1b6
+                    - text: E2E workspace
+                - listitem [ref=e16]:
+                  - img [ref=e17]
+                - listitem [ref=e19]:
+                  - link [disabled] [ref=e20]: Overview
+          - button [ref=e22] [cursor=pointer]:
+            - img [ref=e23]
+          - button [ref=e26]:
+            - img [ref=e27]
+        - main [ref=e31]:
+          - region [ref=e33]:
+            - heading [level=1] [ref=e36]: Set up E2E workspace
+            - generic [ref=e42]: 1 of 3 done
+            - list [ref=e43]:
+              - listitem [ref=e44]:
+                - generic [ref=e45]:
+                  - img [ref=e47]
+                  - strong [ref=e49]:
+                    - text: Workspace created
+                    - generic [ref=e50]: ", done"
+              - listitem [ref=e51]:
+                - generic [ref=e52]:
+                  - heading [level=2] [ref=e54]: Add your first policy
+                  - paragraph [ref=e55]: A rule your team agrees to follow.
+                  - button [ref=e56]:
+                    - img
+                    - text: Create policy
+                  - group [ref=e57]:
+                    - generic [ref=e58] [cursor=pointer]:
+                      - generic [ref=e59]: Start from an example
+                      - img [ref=e60]
+              - listitem [ref=e62]:
+                - button [ref=e63] [cursor=pointer]:
+                  - generic [ref=e65]:
+                    - strong [ref=e66]: Invite your team
+                    - generic [ref=e67]: Only you so far
+                  - img [ref=e68]
+              - listitem [ref=e70]:
+                - button [ref=e71] [cursor=pointer]:
+                  - generic [ref=e73]:
+                    - strong [ref=e74]:
+                      - img [ref=e75]
+                      - text: Connect GitHub
+                    - generic [ref=e77]: Optional · scan your pull requests
+                  - img [ref=e78]
+      - status [ref=e80]
+    - region "Notifications alt+T"
+  - generic:
+    - dialog [ref=e83]:
+      - heading [level=2] [ref=e84]: Settings
+      - button [ref=e86] [cursor=pointer]:
+        - img [ref=e87]
+      - region [ref=e90]:
+        - generic [ref=e91]:
+          - heading [level=2] [ref=e92]: Account
+          - paragraph [ref=e93]: Your profile and how you sign in. Changes apply in every workspace.
+        - region [ref=e94]:
+          - heading [level=3] [ref=e95]: Profile
+          - paragraph [ref=e96]: How teammates see you next to policies and reviews.
+          - generic [ref=e97]:
+            - generic [ref=e98]:
+              - generic [ref=e99]:
+                - generic [ref=e100]: Photo
+                - generic [ref=e101]: PNG, JPEG or WebP, up to 10 MB.
+              - generic [ref=e103]:
+                - generic [ref=e106]: AA
+                - generic [ref=e107]:
+                  - button [ref=e108] [cursor=pointer]:
+                    - img
+                    - text: Upload photo
+                  - button [ref=e109]
+            - generic [ref=e110]:
+              - generic [ref=e111]:
+                - generic [ref=e112] [cursor=pointer]: Name
+                - generic [ref=e113]: Shown beside policies you create.
+              - generic [ref=e115]:
+                - textbox [ref=e117]: Alex Admin
+                - button [disabled]: Save
+        - region [ref=e118]:
+          - heading [level=3] [ref=e119]: Sign-in
+          - paragraph [ref=e120]: The details you use to get into Zentra.
+          - generic [ref=e121]:
+            - generic [ref=e122]:
+              - generic [ref=e123]:
+                - generic [ref=e124]: Email
+                - generic [ref=e125]: Confirm it so you can reset your password.
+              - generic [ref=e127]:
+                - paragraph [ref=e128]: alex@example.com
+                - status [ref=e129]
+                - list [ref=e131]:
+                  - listitem [ref=e132]:
+                    - generic [ref=e133]:
+                      - img [ref=e135]
+                      - generic [ref=e140]: Confirmation emails
+                    - generic [ref=e141]:
+                      - button [ref=e142]:
+                        - img [ref=e143]
+                        - generic [ref=e146]: Can’t use
+                        - img [ref=e147]
+                      - generic [ref=e149]: Email isn’t connected. Ask your platform owner to connect email. You can still sign in.
+            - generic [ref=e150]:
+              - generic [ref=e151]:
+                - generic [ref=e152]: Password
+                - generic [ref=e153]: Changing it keeps you signed in here and signs out your other devices.
+              - generic [ref=e156]:
+                - generic [ref=e157]: ••••••••
+                - button [ref=e158] [cursor=pointer]: Change password
+        - region [ref=e160]:
+          - heading [level=3] [ref=e161]: Where you’re signed in
+          - paragraph [ref=e162]: If you don’t know a device, sign it out and change your password.
+          - generic [ref=e163]:
+            - list [ref=e164]:
+              - listitem [ref=e165]:
+                - img [ref=e166]
+                - generic [ref=e168]:
+                  - paragraph [ref=e169]:
+                    - generic [ref=e170]: Chrome on macOS
+                    - generic [ref=e171]: This device
+                  - paragraph [ref=e172]:
+                    - text: Active now · Signed in
+                    - time [ref=e173]: Nov 28, 2020
+                - button [ref=e174] [cursor=pointer]: Sign out
+              - listitem [ref=e175]:
+                - img [ref=e176]
+                - generic [ref=e178]:
+                  - paragraph [ref=e179]:
+                    - generic [ref=e180]: Safari on iPhone
+                  - paragraph [ref=e181]:
+                    - text: Last active 2 hours ago · Signed in
+                    - time [ref=e182]: Nov 28, 2020
+                - button [ref=e183] [cursor=pointer]: Sign out
+              - listitem [ref=e184]:
+                - img [ref=e185]
+                - generic [ref=e187]:
+                  - paragraph [ref=e188]:
+                    - generic [ref=e189]: Firefox on Windows
+                  - paragraph [ref=e190]:
+                    - text: Last active Dec 11, 2020 · Signed in
+                    - time [ref=e191]: Nov 28, 2020
+                - button [ref=e192] [cursor=pointer]: Sign out
+              - listitem [ref=e193]:
+                - img [ref=e194]
+                - generic [ref=e196]:
+                  - paragraph [ref=e197]:
+                    - generic [ref=e198]: Unknown device
+                  - paragraph [ref=e199]:
+                    - text: Last active Dec 4, 2020 · Signed in
+                    - time [ref=e200]: Nov 28, 2020
+                - button [ref=e201] [cursor=pointer]: Sign out
+              - listitem [ref=e202]:
+                - img [ref=e203]
+                - generic [ref=e205]:
+                  - paragraph [ref=e206]:
+                    - generic [ref=e207]: A-very-long-browser-name-that-goes-on and on and on on Windows
+                  - paragraph [ref=e208]:
+                    - text: Last active 2 hours ago · Signed in
+                    - time [ref=e209]: Nov 28, 2020
+                - button [ref=e210] [cursor=pointer]: Sign out
+            - button [ref=e211] [cursor=pointer]: Sign out all other devices
+        - region [ref=e212]:
+          - heading [level=3] [ref=e213]: Danger zone
+          - paragraph [ref=e214]: Actions here can’t be undone.
+          - generic [ref=e216]:
+            - generic [ref=e217]:
+              - strong [ref=e218]: Delete my account
+              - paragraph [ref=e219]: Permanently remove your account and sign out on every device.
+            - button [ref=e220]: Delete my account
+    - alertdialog "Sign out all other devices?" [ref=e227]:
+      - generic [ref=e229]:
+        - heading "Sign out all other devices?" [level=2] [ref=e230]
+        - paragraph [ref=e231]: You stay signed in here. The other 4 devices need your password to get back in.
+      - generic [ref=e232]:
+        - button "Cancel" [active] [ref=e233]
+        - button "Sign out 4 devices" [ref=e234]
+```

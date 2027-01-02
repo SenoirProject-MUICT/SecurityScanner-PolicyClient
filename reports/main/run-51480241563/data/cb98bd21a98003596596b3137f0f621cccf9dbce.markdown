@@ -1,0 +1,119 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+          - /url: /mock-workspace-a384e637
+          - img "Zentra" [ref=e12]:
+            - img [ref=e13]
+        - button "Workspace menu, currently E2E workspace" [ref=e14] [cursor=pointer]:
+          - generic [ref=e16]: EW
+          - generic [ref=e17]:
+            - strong [ref=e18]: E2E workspace
+            - generic [ref=e19]: Owner · 3 members
+          - img [ref=e20]
+        - generic [ref=e23]:
+          - button "Search policies" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e28]: Search
+            - generic [ref=e29]: Ctrl K
+          - button "New policy" [ref=e30]:
+            - img
+      - navigation "Main" [ref=e32]:
+        - list [ref=e35]:
+          - listitem [ref=e36]:
+            - link "Overview" [ref=e37] [cursor=pointer]:
+              - /url: /mock-workspace-a384e637
+              - img [ref=e38]
+              - generic [ref=e43]: Overview
+        - generic [ref=e44]:
+          - button "Library" [expanded] [ref=e45] [cursor=pointer]:
+            - text: Library
+            - img [ref=e46]
+          - list "Library" [ref=e50]:
+            - listitem [ref=e51]:
+              - link "Policies" [ref=e52] [cursor=pointer]:
+                - /url: /mock-workspace-a384e637/policies
+                - img [ref=e53]
+                - generic [ref=e56]: Policies
+            - listitem [ref=e57]:
+              - link "Labels" [ref=e58] [cursor=pointer]:
+                - /url: /mock-workspace-a384e637/labels
+                - img [ref=e59]
+                - generic [ref=e63]: Labels
+            - listitem [ref=e64]:
+              - link "Draft with AI" [ref=e65] [cursor=pointer]:
+                - /url: /mock-workspace-a384e637/assistant
+                - img [ref=e66]
+                - generic [ref=e69]: Draft with AI
+        - generic [ref=e70]:
+          - button "GitHub" [expanded] [ref=e71] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e72]
+          - list "GitHub" [ref=e76]:
+            - listitem [ref=e77]:
+              - link "Repository" [ref=e78] [cursor=pointer]:
+                - /url: /mock-workspace-a384e637/repositories
+                - img [ref=e79]
+                - generic [ref=e83]: Repository
+            - listitem [ref=e84]:
+              - link "Security reviews" [ref=e85] [cursor=pointer]:
+                - /url: /mock-workspace-a384e637/security-reviews
+                - img [ref=e86]
+                - generic [ref=e89]: Security reviews
+            - listitem [ref=e90]:
+              - link "Training data" [ref=e91] [cursor=pointer]:
+                - /url: /mock-workspace-a384e637/training-data
+                - img [ref=e92]
+                - generic [ref=e96]: Training data
+      - generic [ref=e97]:
+        - status [ref=e98]
+        - list [ref=e99]:
+          - listitem [ref=e100]:
+            - link "Help (opens in a new tab)" [ref=e101] [cursor=pointer]:
+              - /url: /help/api
+              - img [ref=e102]
+              - generic [ref=e105]: Help
+              - img [ref=e106]
+        - generic [ref=e109]:
+          - button "Account menu, Alex Admin" [ref=e110] [cursor=pointer]:
+            - generic [ref=e112]: AA
+            - generic [ref=e113]:
+              - strong [ref=e114]: Alex Admin
+              - generic "alex@example.com" [ref=e115]
+            - img [ref=e116]
+          - generic [ref=e119]:
+            - button "Notifications" [ref=e120] [cursor=pointer]:
+              - img [ref=e121]
+            - button "Quick settings" [ref=e124] [cursor=pointer]:
+              - img [ref=e125]
+    - generic [ref=e129]:
+      - banner [ref=e130]:
+        - generic [ref=e131]:
+          - button "Toggle sidebar" [ref=e132]:
+            - img
+            - generic [ref=e133]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e134]:
+            - list [ref=e135]:
+              - listitem [ref=e136]:
+                - link "E2E workspace" [ref=e137] [cursor=pointer]:
+                  - /url: /mock-workspace-a384e637
+              - listitem [ref=e138]:
+                - img [ref=e139]
+              - listitem [ref=e141]:
+                - link "Policies" [ref=e142] [cursor=pointer]:
+                  - /url: /mock-workspace-a384e637/policies
+      - main [ref=e144]:
+        - status [ref=e146]:
+          - generic [ref=e147]:
+            - img
+          - generic [ref=e148]:
+            - heading "Policy not found" [level=1] [ref=e149]
+            - paragraph [ref=e150]: It may have been removed, or it belongs to a workspace you’re not in.
+          - button "Back to policies" [ref=e152]:
+            - generic [ref=e153]: Back to policies
+  - region "Notifications alt+T"
+```

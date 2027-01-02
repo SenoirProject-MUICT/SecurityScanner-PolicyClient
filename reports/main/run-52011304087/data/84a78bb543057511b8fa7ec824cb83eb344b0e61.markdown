@@ -1,0 +1,179 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+          - /url: /9bf5f752-b1cf-4af8-99d7-a821f7ac06c0
+          - img "Zentra" [ref=e12]:
+            - img [ref=e13]
+        - button "Workspace menu, currently E2E ead4421e" [ref=e14] [cursor=pointer]:
+          - generic [ref=e16]: EE
+          - generic [ref=e17]:
+            - strong [ref=e18]: E2E ead4421e
+            - generic [ref=e19]: Owner · 3 members
+          - img [ref=e20]
+        - generic [ref=e23]:
+          - button "Search policies" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e28]: Search
+            - generic [ref=e29]: Ctrl K
+          - button "New policy" [ref=e30]:
+            - img
+      - navigation "Main" [ref=e32]:
+        - list [ref=e35]:
+          - listitem [ref=e36]:
+            - link "Overview" [ref=e37] [cursor=pointer]:
+              - /url: /9bf5f752-b1cf-4af8-99d7-a821f7ac06c0
+              - img [ref=e38]
+              - generic [ref=e43]: Overview
+        - generic [ref=e44]:
+          - button "Library" [expanded] [ref=e45] [cursor=pointer]:
+            - text: Library
+            - img [ref=e46]
+          - list "Library" [ref=e50]:
+            - listitem [ref=e51]:
+              - link "Policies" [ref=e52] [cursor=pointer]:
+                - /url: /9bf5f752-b1cf-4af8-99d7-a821f7ac06c0/policies
+                - img [ref=e53]
+                - generic [ref=e56]: Policies
+            - listitem [ref=e57]:
+              - link "Labels" [ref=e58] [cursor=pointer]:
+                - /url: /9bf5f752-b1cf-4af8-99d7-a821f7ac06c0/labels
+                - img [ref=e59]
+                - generic [ref=e63]: Labels
+            - listitem [ref=e64]:
+              - link "Draft with AI" [ref=e65] [cursor=pointer]:
+                - /url: /9bf5f752-b1cf-4af8-99d7-a821f7ac06c0/assistant
+                - img [ref=e66]
+                - generic [ref=e69]: Draft with AI
+        - generic [ref=e70]:
+          - button "GitHub" [expanded] [ref=e71] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e72]
+          - list "GitHub" [ref=e76]:
+            - listitem [ref=e77]:
+              - link "Repository" [ref=e78] [cursor=pointer]:
+                - /url: /9bf5f752-b1cf-4af8-99d7-a821f7ac06c0/repositories
+                - img [ref=e79]
+                - generic [ref=e83]: Repository
+            - listitem [ref=e84]:
+              - link "Security reviews" [ref=e85] [cursor=pointer]:
+                - /url: /9bf5f752-b1cf-4af8-99d7-a821f7ac06c0/security-reviews
+                - img [ref=e86]
+                - generic [ref=e89]: Security reviews
+            - listitem [ref=e90]:
+              - link "Training data" [ref=e91] [cursor=pointer]:
+                - /url: /9bf5f752-b1cf-4af8-99d7-a821f7ac06c0/training-data
+                - img [ref=e92]
+                - generic [ref=e96]: Training data
+        - generic [ref=e97]:
+          - button "Workspace" [expanded] [ref=e98] [cursor=pointer]:
+            - text: Workspace
+            - img [ref=e99]
+          - list "Workspace" [ref=e103]:
+            - listitem [ref=e104]:
+              - link "Audit log" [ref=e105] [cursor=pointer]:
+                - /url: /9bf5f752-b1cf-4af8-99d7-a821f7ac06c0/audit-log
+                - img [ref=e106]
+                - generic [ref=e109]: Audit log
+      - generic [ref=e112]:
+        - generic [ref=e113]:
+          - complementary "New version available" [ref=e114]:
+            - generic [ref=e115]:
+              - generic [ref=e116]:
+                - heading "99.0.0 is out" [level=4] [ref=e117]:
+                  - generic [ref=e118]:
+                    - generic [ref=e119]: "99"
+                    - generic [ref=e120]: ".0"
+                    - generic [ref=e121]: ".0"
+                  - text: is out
+                - button "Hide this update" [ref=e122] [cursor=pointer]:
+                  - img [ref=e123]
+              - paragraph [ref=e126]: A new version of Zentra is ready to install.
+              - generic [ref=e127]:
+                - generic [ref=e128]: You have
+                - generic [ref=e129]: 0.1.0
+            - generic [ref=e130]:
+              - button "Update" [ref=e131]
+              - button "What’s new" [ref=e132] [cursor=pointer]
+          - 'button "Setup guide: Write your first policy, 2 of 3" [ref=e133] [cursor=pointer]':
+            - img [ref=e134]
+            - generic [ref=e138]: Write your first policy
+            - generic [ref=e139]: 2 of 3
+            - img [ref=e140]
+        - status [ref=e142]
+        - list [ref=e143]:
+          - listitem [ref=e144]:
+            - link "Help (opens in a new tab)" [ref=e145] [cursor=pointer]:
+              - /url: /help/api
+              - img [ref=e146]
+              - generic [ref=e149]: Help
+              - img [ref=e150]
+        - generic [ref=e153]:
+          - button "Account menu, E2E admin a7943e31" [ref=e154] [cursor=pointer]:
+            - generic [ref=e156]: EA
+            - generic [ref=e157]:
+              - strong [ref=e158]: E2E admin a7943e31
+              - generic "e2e-admin-b436e576@example.com" [ref=e159]
+            - img [ref=e160]
+          - generic [ref=e163]:
+            - button "Notifications, 2 unread" [ref=e164] [cursor=pointer]:
+              - img [ref=e165]
+              - generic [ref=e168]: "2"
+            - button "Quick settings" [ref=e169] [cursor=pointer]:
+              - img [ref=e170]
+    - generic [ref=e174]:
+      - banner [ref=e175]:
+        - generic [ref=e176]:
+          - button "Toggle sidebar" [ref=e177]:
+            - img
+            - generic [ref=e178]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e179]:
+            - list [ref=e180]:
+              - listitem [ref=e181]:
+                - link "E2E ead4421e" [ref=e182] [cursor=pointer]:
+                  - /url: /9bf5f752-b1cf-4af8-99d7-a821f7ac06c0
+              - listitem [ref=e183]:
+                - img [ref=e184]
+              - listitem [ref=e186]:
+                - link "Overview" [disabled] [ref=e187]
+      - main [ref=e189]:
+        - region "Getting started" [ref=e191]:
+          - heading "Set up E2E ead4421e" [level=1] [ref=e194]
+          - generic [ref=e200]: 2 of 3 done
+          - list [ref=e201]:
+            - listitem [ref=e202]:
+              - generic [ref=e203]:
+                - img [ref=e205]
+                - strong [ref=e207]:
+                  - text: Workspace created
+                  - generic [ref=e208]: ", done"
+            - listitem [ref=e209]:
+              - generic [ref=e210]:
+                - heading "Add your first policy" [level=2] [ref=e212]
+                - paragraph [ref=e213]: A rule your team agrees to follow.
+                - button "Create policy" [ref=e214]:
+                  - img
+                  - text: Create policy
+                - group [ref=e215]:
+                  - generic "Start from an example" [ref=e216] [cursor=pointer]:
+                    - generic [ref=e217]: Start from an example
+                    - img [ref=e218]
+            - listitem [ref=e220]:
+              - button "3 people in this workspace , done" [ref=e221] [cursor=pointer]:
+                - img [ref=e223]
+                - strong [ref=e226]:
+                  - text: 3 people in this workspace
+                  - generic [ref=e227]: ", done"
+                - img [ref=e228]
+            - listitem [ref=e230]:
+              - button "Connect GitHub" [ref=e231] [cursor=pointer]:
+                - generic [ref=e233]:
+                  - strong [ref=e234]: Connect GitHub
+                  - generic [ref=e235]: Optional · for code review
+                - img [ref=e236]
+  - region "Notifications alt+T"
+```
